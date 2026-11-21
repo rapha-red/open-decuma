@@ -2,6 +2,11 @@
 
 Public repository (private on GitHub until the license and trademark decisions are made, then public). Open-source application layer of Decuma: German bookkeeping and tax stack, operable by humans and MCP-capable agents. Product context and the hosted tiers live in the private `decuma` repo; this repo holds only what is safe and useful for everyone.
 
+## Skills
+
+- `legal-research`: any new legal or format fact into `kb/`, from primary sources.
+- `port-knowledge`: anything that comes from the private repos.
+
 ## Public-repo discipline
 
 Everything committed here is world-readable forever, including git history. A leak cannot be undone by a later commit.

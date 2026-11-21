@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git config core.hooksPath .githooks && echo 'open-decuma is a public repo: leakguard pre-commit hook active; run scripts/leakguard.py --history before every push.'"
+          }
+        ]
+      }
+    ]
+  }
+}

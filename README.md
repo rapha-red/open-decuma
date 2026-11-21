@@ -21,6 +21,7 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 | `docs/adr/` | Architecture and product decisions |
 | `scripts/` | Repository tooling (`leakguard.py`, `check_okf.py`) |
 | `tests/` | Tests with synthetic data only |
+| `.claude/skills/` | Agent skills: `legal-research`, `port-knowledge` |
 
 ## Contributing
 
