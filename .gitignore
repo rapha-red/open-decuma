@@ -1,0 +1,22 @@
+# Secrets and certificates never live here
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+# Real data never lives here; synthetic fixtures go to tests/fixtures/
+data/
+private/
+output/
+*.pdf
+*.zip
+# Tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+target/
+node_modules/
+.claude/settings.local.json
+CLAUDE.local.md

@@ -1,0 +1,29 @@
+name: leakguard
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  leakguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Load private denylist (absent on forks)
+        env:
+          DENYLIST: ${{ secrets.DECUMA_LEAK_DENYLIST }}
+        run: printf '%s\n' "$DENYLIST" > "$RUNNER_TEMP/denylist.txt"
+      - name: Scan tree
+        run: DECUMA_LEAK_DENYLIST="$RUNNER_TEMP/denylist.txt" python3 scripts/leakguard.py --all
+      - name: Scan full history
+        run: DECUMA_LEAK_DENYLIST="$RUNNER_TEMP/denylist.txt" python3 scripts/leakguard.py --history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests and kb
+        run: |
+          pip install --quiet pytest pyyaml
+          python -m pytest -q tests
+          python scripts/check_okf.py kb
