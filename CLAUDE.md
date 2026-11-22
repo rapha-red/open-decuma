@@ -4,7 +4,7 @@ Public repository (private on GitHub until the license and trademark decisions a
 
 ## Skills
 
-- `legal-research`: any new legal or format fact into `kb/`, from primary sources.
+- `legal-research` now lives in `../decuma-plugin/skills/`, with the knowledge base it writes to.
 - `port-knowledge`: anything that comes from the private repos.
 
 ## Public-repo discipline
@@ -19,14 +19,16 @@ Everything committed here is world-readable forever, including git history. A le
 
 ## Product rules
 
-- Tier rule: deterministic logic belongs here. Bounded non-deterministic steps (OCR, decision models) only through open, provider-agnostic ports, with no model required for any core workflow. Multi-step agent work belongs to the hosted product.
+- Tier rule: deterministic logic belongs here. Bounded non-deterministic steps (OCR, decision models) only through open, provider-agnostic ports, with no model required for any core workflow. Multi-step agent work belongs to the hosted product. A self-hosted installation depends on no service of the maintainer.
+- Vocabulary: Mandant, Betrieb, Eingang, Vorgang, Beleg, Vorschlag, Rückfrage, Buchung, Storno, Meldung, Freigabe, Übermittlung, Prüfvermerk, Regel, Command, Event. Use these names in code and text.
 - Agents act only through the same command layer as the UI; every write is logged with its rationale (GoBD evidence).
-- The user is always the declarant: transmission under the user's own ELSTER certificate after an explicit release screen.
-- Wording: never "Steuerberater", "KI-Steuerberater" or "Steuer-Coach" for the software or any part of it. General information only; judgment topics (vGA, Rückstellungen, Organschaft, Betriebsaufspaltung) are flagged for a Steuerberater.
+- The Mandant is always the declarant. A filing is transmitted only after a human of the Mandant released exactly the values shown (release bound to their hash, one release per transmission). Ways in this repository: by hand in the official portal, and ERiC with the user's own certificate. ERiC is never in the repository or an image.
+- Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed from Buchungen.
+- Wording: never "Steuerberater", "KI-Steuerberater" or "Steuer-Coach" for the software or any part of it; "Hinweis", never "Beratung"; address the user with "du". General information only; judgment topics (vGA, Rückstellungen, Organschaft, Betriebsaufspaltung) are flagged to the user, never decided.
 
 ## Knowledge and sources
 
-- `kb/` follows OKF v0.2 (see `CONTEXT.md`); validate with `python3 scripts/check_okf.py kb`.
+- The knowledge base moved to the private repository `decuma-plugin` (`kb/`, OKF v0.2). Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced in CI.
 - No German tax law, deadline, threshold, ELSTER Kennzahl or portal behaviour from memory: cite the primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) with URL and retrieval date. Unverified statements carry "[nicht verifiziert]"; judgment calls carry "StB-Frage".
 
 ## Conventions
@@ -34,4 +36,4 @@ Everything committed here is world-readable forever, including git history. A le
 - English prose in code, docs and commits; German terms for legal and tax concepts without a precise English equivalent (Voranmeldung, Vorsteuer, Kennzahl, Kontenrahmen, Gesellschafterbeschluss). The kb content itself is German.
 - Money is a decimal type, never float.
 - No em dashes in generated documents.
-- Open decisions are ADRs in `docs/adr/`; record the decision there before building on it.
+- Decisions are ADRs in `docs/adr/` (index in its README, open points in 0001); record a decision there before building on it.

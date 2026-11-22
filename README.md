@@ -11,17 +11,16 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 - **The user is the declarant.** Every filing is transmitted under the user's own ELSTER access after an explicit release step. OpenDecuma is a tool for the user's own affairs; it provides general information, not individual tax advice.
 - **Deterministic first.** Bookkeeping and filing logic is rule-based and testable. Optional non-deterministic steps (OCR, matching suggestions) plug in through open, provider-agnostic ports.
 - **Agents use the same command layer as the UI.** No hidden paths; every write is logged with its rationale.
-- **Primary sources.** Every legal or format statement in `kb/` cites the statute, BMF, ELSTER or another primary source with retrieval date.
+- **Primary sources.** Every rule the software encodes carries its primary source (statute, BMF, ELSTER) with retrieval date.
 
 ## Repository layout
 
 | Path | Holds |
 |---|---|
-| `kb/` | Knowledge base (German tax and accounting law, with sources), OKF v0.2 |
 | `docs/adr/` | Architecture and product decisions |
-| `scripts/` | Repository tooling (`leakguard.py`, `check_okf.py`) |
+| `scripts/` | Repository tooling (`leakguard.py`) |
 | `tests/` | Tests with synthetic data only |
-| `.claude/skills/` | Agent skills: `legal-research`, `port-knowledge` |
+| `.claude/skills/` | Agent skills: `port-knowledge` |
 
 ## Contributing
 
@@ -29,7 +28,7 @@ Not open for contributions yet. Before any commit, run `git config core.hooksPat
 
 ## Disclaimer
 
-OpenDecuma is software, not a Steuerberatung. Content in `kb/` is general information on the law as cited and is not reviewed by a Steuerberater. Check every result before filing; for questions that need a judgment on your individual case, consult a Steuerberater.
+OpenDecuma is software, not a Steuerberatung. Its content is general information on the law as cited and is not reviewed by a Steuerberater. Check every result before filing; for questions that need a judgment on your individual case, consult a Steuerberater.
 
 ## License
 

@@ -22,8 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Tests and kb
+      - name: Tests
         run: |
           pip install --quiet pytest pyyaml
           python -m pytest -q tests
-          python scripts/check_okf.py kb

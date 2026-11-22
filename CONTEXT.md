@@ -1,6 +1,6 @@
 # CONTEXT
 
-How knowledge is organized in OpenDecuma. Read before creating or moving a document in `kb/`.
+The knowledge base moved to the private repository `decuma-plugin` (2026-11-22); the rules below apply there. This repository keeps code, rule data with its primary sources, ADRs and tests.
 
 ## Knowledge rules (Open Knowledge Format v0.2)
 
@@ -8,15 +8,14 @@ How knowledge is organized in OpenDecuma. Read before creating or moving a docum
 - Frontmatter is exactly `type` (table below), `title`, `description`, `tags`, `status` (`draft | stable | deprecated`).
 - Every legal statement cites its source in a `## Quellen` section with URL and retrieval date.
 - Every directory has an `index.md` (headings and `* [Title](/path.md) - description` entries only); `kb/log.md` records each change.
-- Validate: `python3 scripts/check_okf.py kb` (0 errors) and `python3 scripts/leakguard.py --all` (0 findings).
+- Validate there: `python3 scripts/check_okf.py kb` (0 errors) and `python3 scripts/leakguard.py --all` (0 findings).
 
 ## Where things live
 
 | Path | Holds |
 |---|---|
-| `kb/` | German tax and accounting knowledge with primary sources |
 | `docs/adr/` | Decisions (architecture, license, product scope) |
-| `scripts/` | `leakguard.py` (public-repo guard), `check_okf.py` (kb validator) |
+| `scripts/` | `leakguard.py` (public-repo guard) |
 | `tests/` | Tests; `tests/fixtures/` synthetic data only |
 
 ## Types in use here

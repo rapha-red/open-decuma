@@ -1,0 +1,19 @@
+# ADRs
+
+One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a status line, then context, decision and reason in a few sentences; "Considered" and "Consequence" only where they add something. An ADR is written when a decision is hard to reverse, surprising without context, and the result of a real trade-off. An ADR is never rewritten; a later ADR supersedes it.
+
+| No. | Title | Status |
+|---|---|---|
+| 0001 | [Open decisions](0001-open-decisions.md) | open |
+| 0002 | [Licences: AGPL-3.0 with CLA, Apache-2.0 for SDKs, kb unpublished](0002-licence.md) | accepted |
+| 0003 | [Rust and PostgreSQL in every tier](0003-rust-postgresql.md) | accepted |
+| 0004 | [Greenfield; other projects are references](0004-greenfield.md) | accepted |
+| 0005 | [Every state change is a typed command from one registry](0005-command-layer.md) | accepted |
+| 0006 | [Immutable double-entry journal; filings are computed from it](0006-immutable-journal.md) | accepted |
+| 0007 | [One database, shared schema, row-level security per Mandant](0007-row-level-security.md) | accepted |
+| 0008 | [Ports are Rust traits with HTTP providers; no plugin system](0008-ports.md) | accepted |
+| 0009 | [Transmission port; release bound to a hash; ERiC in its own process](0009-transmission.md) | accepted |
+| 0010 | [One rule mechanism for Kontierung, automation and approval policy](0010-rule-mechanism.md) | accepted |
+| 0011 | [Bank ladder; no bank credentials on a server run for others](0011-bank-access.md) | accepted |
+| 0012 | [Svelte single-page app served from the binary](0012-frontend.md) | accepted |
+| 0013 | [Tax rules are versioned data with a primary source; quality is enforced in the pipeline](0013-rule-data-and-verification.md) | accepted |
