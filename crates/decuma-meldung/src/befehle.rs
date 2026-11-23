@@ -1191,7 +1191,10 @@ impl Command for Freigeben {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        // A Berichtigung has no Frist of its own: the period was filed, and a correction is due
+        // without delay (§ 153 Abs. 1 AO), not late (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md).
         if let Some(f) = &s.frist
+            && s.gesendet.is_empty()
             && f.lage != FristLage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();
