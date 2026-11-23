@@ -5,7 +5,6 @@ Generated from `regelwerk/formulardefinition-ustva-2026-01-01.toml` by `crates/d
 | Kennzahl | Zeile | Reason |
 |---|---|---|
 | 22 | 11 | Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten |
-| 70 | 12 | Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung: Kleinunternehmer erst mit Books 2 (kb umsatzsteuer/kleinunternehmer-19-ustg.md) |
 | 87 | 15 | Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk |
 | 35 | 16 | Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk |
 | 36 | 16 | Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk |

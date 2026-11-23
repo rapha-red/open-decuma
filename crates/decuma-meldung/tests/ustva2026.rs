@@ -195,6 +195,7 @@ fn golden_per_kennzahl() {
     let r = f.rechnen("2026-03-01", "2026-03-31", None, false);
     let soll = [
         ("10", "0|0"),
+        ("70", "0|0"),
         ("81", "1000.40|1000"),
         ("z13.steuer", "190.08|190.08"), // 1000.40 x 19 % = 190.076
         ("86", "100.60|101"),            // half and more rounds up
