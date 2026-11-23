@@ -2,6 +2,7 @@
 //! The secret is shown once and stored as a hash.
 
 use chrono::{DateTime, Utc};
+use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
@@ -82,7 +83,17 @@ pub struct Info {
     pub gueltig_bis: Option<DateTime<Utc>>,
     pub widerrufen_am: Option<DateTime<Utc>>,
     pub erstellt_am: DateTime<Utc>,
+    /// aktiv, widerrufen or abgelaufen.
+    pub status: String,
 }
+
+const SPALTEN: Spalten = Spalten {
+    text: &["bezeichnung"],
+    datum: Some("erstellt_am"),
+    kategorien: &["status"],
+    sortierbar: &["bezeichnung", "erstellt_am", "gueltig_bis"],
+    csv: None,
+};
 
 type Row = (
     Uuid,
@@ -97,20 +108,30 @@ pub struct Liste;
 
 impl Command for Liste {
     const NAME: &'static str = "api_schluessel.liste";
-    const DESCRIPTION: &'static str = "List the API-Schlüssel of this Mandant (without secrets).";
+    const DESCRIPTION: &'static str =
+        "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
-    type Payload = Leer;
-    type Output = Vec<Info>;
-    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Info>, Error> {
+    type Payload = Listenabfrage;
+    type Output = Liste_<Info>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Info>, Error> {
         let rows: Vec<Row> = sqlx::query_as(
             "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel order by erstellt_am",
         )
         .fetch_all(ctx.db())
         .await?;
-        Ok(rows
+        let now = ctx.now;
+        let rows = rows
             .into_iter()
             .map(
                 |(id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am)| Info {
+                    status: if widerrufen_am.is_some() {
+                        "widerrufen"
+                    } else if gueltig_bis.is_some_and(|b| b <= now) {
+                        "abgelaufen"
+                    } else {
+                        "aktiv"
+                    }
+                    .into(),
                     id,
                     bezeichnung,
                     freigabeklassen,
@@ -119,7 +140,8 @@ impl Command for Liste {
                     erstellt_am,
                 },
             )
-            .collect())
+            .collect();
+        q.anwenden(rows, &SPALTEN)
     }
 }
 
