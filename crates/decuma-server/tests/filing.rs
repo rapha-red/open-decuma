@@ -578,7 +578,8 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     .unwrap();
     assert_eq!(res["result"]["structuredContent"]["code"], "conflict", "{res}");
 
-    // An open Vorgang of the period.
+    // An open Vorgang of the period (an Entwurf, not a Buchung) changes no value.
+    let vorher = i.q(&t, &m, "meldung.lesen", mel.clone()).await["stand"]["hash"].clone();
     let (_, d) = i.post("/v1/queries/mandant.lesen", &t, Some(&m), json!({})).await;
     assert_eq!(d["steuernummer"], "Muster-Steuernummer");
     let rd = i
@@ -601,6 +602,10 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     );
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(l["offene_vorgaenge"][0]["vorgang_id"], offen["vorgang_id"]);
+    assert_eq!(
+        l["stand"]["hash"], vorher,
+        "an open Vorgang must not change the Meldungsstand"
+    );
     let ok = i
         .ok(
             &t,
