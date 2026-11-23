@@ -10,6 +10,7 @@ pub mod account;
 pub mod auth;
 pub mod bereitschaft;
 pub mod email;
+pub mod fristen;
 pub mod konto;
 pub mod mandant;
 pub mod richtlinie;
@@ -45,6 +46,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),
         entry::<bereitschaft::Abfrage>(),
+        entry::<fristen::Liste>(),
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),

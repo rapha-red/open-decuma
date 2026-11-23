@@ -1,0 +1,536 @@
+# Public holidays per Land that move the end of a Frist (§ 108 Abs. 3 AO): the statewide holidays
+# of each Land's Feiertagsgesetz for 2026 and 2027, from kb fristen/feiertage-und-fristverschiebung.md
+# (table "Feiertage der Länder" and "Daten 2026 und 2027"). The Land that counts is that of the
+# Finanzamt (BMF, Anlage "Ablauf der Steuererklärungsfristen 2020 bis 2025"; Brandenburg,
+# Verwaltungsvorschrift "Maßgebliches Feiertagsrecht"). Per entry: schluessel (the Land), name,
+# tage (datum, name), nicht_geprueft (holidays of the Land not applied: only in parts of the Land,
+# or marked [nicht verifiziert] in the kb). Sundays among the holidays (Ostersonntag, Pfingstsonntag
+# in Brandenburg) are left out, a Sunday moves a Frist anyway. The entry "bund" holds the 3 October
+# (Art. 2 Abs. 2 Einigungsvertrag), which § 1 of the Feiertagsgesetz Baden-Württemberg does not name.
+# Not checked for any Land: one-off holidays by ordinance [nicht verifiziert]. Moving holidays are
+# computed from Easter in the kb, not taken from an official list.
+art = "frist"
+kennung = "feiertage"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.bmi.bund.de/DE/themen/verfassung/staatliche-symbole/nationale-feiertage/nationale-feiertage-node.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bund"
+name = "Bund"
+tage = [
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/einigvtr/art_2.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "BW"
+name = "Baden-Württemberg"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-01-06, name = "Heilige Drei Könige" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-11-01, name = "Allerheiligen" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-01-06, name = "Heilige Drei Könige" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-11-01, name = "Allerheiligen" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.landesrecht-bw.de/perma?j=FeiertG_BW_!_1"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "BY"
+name = "Bayern"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-01-06, name = "Heilige Drei Könige" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-11-01, name = "Allerheiligen" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-01-06, name = "Heilige Drei Könige" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-11-01, name = "Allerheiligen" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = ["Friedensfest (8. August, nur in der Stadt Augsburg)", "Mariä Himmelfahrt (nur in Gemeinden mit überwiegend katholischer Bevölkerung)"]
+[eintrag.quelle]
+url = "https://www.gesetze-bayern.de/Content/Document/BayFTG"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "BE"
+name = "Berlin"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-03-08, name = "Frauentag" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-08, name = "Frauentag" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://gesetze.berlin.de/perma?j=FeiertG_BE_!_1"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "BB"
+name = "Brandenburg"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://bravors.brandenburg.de/gesetze/ftg_2015"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "HB"
+name = "Bremen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.transparenz.bremen.de/metainformationen/gesetz-ueber-die-sonn-gedenk-und-feiertage-vom-12-november-1954-296390?asl=bremen203_tpgesetz.c.55340.de&template=20_gp_ifg_meta_detail_d"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "HH"
+name = "Hamburg"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.landesrecht-hamburg.de/bsha/document/jlr-NNLHH00006CB9NN00000000002" # leakguard: allow (portal document id, not a Steuer-ID)
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "HE"
+name = "Hessen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.rv.hessenrecht.hessen.de/perma?j=FeiertG_HE_!_1"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "MV"
+name = "Mecklenburg-Vorpommern"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-03-08, name = "Frauentag" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-08, name = "Frauentag" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.landesrecht-mv.de/bsmv/document/jlr-NNLMV00007A2FNN00000000003" # leakguard: allow (portal document id, not a Steuer-ID)
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NI"
+name = "Niedersachsen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://voris.wolterskluwer-online.de/browse/document/f74bc6e7-6ded-3c2c-9afb-b34620456e56"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NW"
+name = "Nordrhein-Westfalen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-11-01, name = "Allerheiligen" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-11-01, name = "Allerheiligen" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://recht.nrw.de/lrgv/gesetz/01012000-bekanntmachung-der-neufassung-des-gesetzes-ueber-die-sonn-und-feiertage/"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RP"
+name = "Rheinland-Pfalz"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-11-01, name = "Allerheiligen" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-11-01, name = "Allerheiligen" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://landesrecht.rlp.de/bsrp/document/jlr-NNLRP00006125NN00000000004" # leakguard: allow (portal document id, not a Steuer-ID)
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "SL"
+name = "Saarland"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-06-04, name = "Fronleichnam" },
+  { datum = 2026-08-15, name = "Mariä Himmelfahrt" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-11-01, name = "Allerheiligen" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-05-27, name = "Fronleichnam" },
+  { datum = 2027-08-15, name = "Mariä Himmelfahrt" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-11-01, name = "Allerheiligen" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://recht.saarland.de/bssl/document/jlr-NNLSL0000A2D6NN00000000007" # leakguard: allow (portal document id, not a Steuer-ID)
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "SN"
+name = "Sachsen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = ["Fronleichnam (nur in den Gemeinden der Fronleichnamsverordnung)", "Buß- und Bettag (Datumsregel nicht im Gesetzestext, nicht verifiziert)"]
+[eintrag.quelle]
+url = "https://www.revosax.sachsen.de/vorschrift/3997-SaechsSFG"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "ST"
+name = "Sachsen-Anhalt"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-01-06, name = "Heilige Drei Könige" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-01-06, name = "Heilige Drei Könige" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.landesrecht.sachsen-anhalt.de/bsst/document/jlr-NNLST0000411CNN00000000003" # leakguard: allow (portal document id, not a Steuer-ID)
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "SH"
+name = "Schleswig-Holstein"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = []
+[eintrag.quelle]
+url = "https://www.gesetze-rechtsprechung.sh.juris.de/perma?j=FeiertG_SH_!_2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "TH"
+name = "Thüringen"
+tage = [
+  { datum = 2026-01-01, name = "Neujahr" },
+  { datum = 2026-04-03, name = "Karfreitag" },
+  { datum = 2026-04-06, name = "Ostermontag" },
+  { datum = 2026-05-01, name = "1. Mai" },
+  { datum = 2026-05-14, name = "Christi Himmelfahrt" },
+  { datum = 2026-05-25, name = "Pfingstmontag" },
+  { datum = 2026-09-20, name = "Weltkindertag" },
+  { datum = 2026-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2026-10-31, name = "Reformationstag" },
+  { datum = 2026-12-25, name = "1. Weihnachtstag" },
+  { datum = 2026-12-26, name = "2. Weihnachtstag" },
+  { datum = 2027-01-01, name = "Neujahr" },
+  { datum = 2027-03-26, name = "Karfreitag" },
+  { datum = 2027-03-29, name = "Ostermontag" },
+  { datum = 2027-05-01, name = "1. Mai" },
+  { datum = 2027-05-06, name = "Christi Himmelfahrt" },
+  { datum = 2027-05-17, name = "Pfingstmontag" },
+  { datum = 2027-09-20, name = "Weltkindertag" },
+  { datum = 2027-10-03, name = "Tag der Deutschen Einheit" },
+  { datum = 2027-10-31, name = "Reformationstag" },
+  { datum = 2027-12-25, name = "1. Weihnachtstag" },
+  { datum = 2027-12-26, name = "2. Weihnachtstag" },
+]
+nicht_geprueft = ["Fronleichnam (nur in Teilen Thüringens)"]
+[eintrag.quelle]
+url = "https://landesrecht.thueringen.de/perma?j=FeiertG_TH_!_2"
+abgerufen_am = 2026-11-23
