@@ -447,7 +447,8 @@ pub struct AbPayload {
     #[serde(default)]
     pub finanzamt_land: Option<crate::fristen::Land>,
     /// The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first
-    /// year, binding five calendar years; sets `kleinunternehmer: false` from that day.
+    /// year or from the start of the activity, binding five calendar years; sets
+    /// `kleinunternehmer: false` from that day.
     #[serde(default)]
     pub kleinunternehmer_verzicht: Option<bool>,
     /// The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
@@ -470,15 +471,27 @@ impl Command for StammdatenAbSetzen {
                 "wirtschaftsjahr_beginn_monat is a month, 1 to 12",
             ));
         }
+        // A Verzicht from the start of the activity (Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE, kb
+        // umsatzsteuer/kleinunternehmer-19-ustg.md): the Mandant was never a Kleinunternehmer, so no
+        // change is recorded and no Kennzahl 70 follows (the kb does not name one for this case
+        // [nicht verifiziert]).
+        let ab_beginn = p.kleinunternehmer_verzicht == Some(true)
+            && (p.taetigkeit_beginn == Some(true)
+                || sqlx::query_scalar::<_, Option<NaiveDate>>(
+                    "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
+                )
+                .fetch_one(ctx.db())
+                .await?
+                    == Some(p.gueltig_ab));
         if p.kleinunternehmer_verzicht == Some(true) {
-            if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) {
+            if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) && !ab_beginn {
                 return Err(Error::new(
                     Code::Validation,
-                    "the Verzicht (§ 19 Abs. 3 UStG) applies from 1 January of a year",
+                    "the Verzicht (§ 19 Abs. 3 UStG) applies from 1 January of a year, or from the start of the activity",
                 )
-                .de("Der Verzicht (§ 19 Abs. 3 UStG) gilt ab dem 1. Januar eines Jahres.")
-                .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
-                .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+                .de("Der Verzicht (§ 19 Abs. 3 UStG) gilt ab dem 1. Januar eines Jahres oder ab Beginn der Tätigkeit.")
+                .next(format!("Set gueltig_ab to {}-01-01, or to the day the activity began (taetigkeit_beginn).", p.gueltig_ab.year()))
+                .next_de(format!("Setze gueltig_ab auf den 1. Januar {} oder auf den Tag, an dem die Tätigkeit begann (taetigkeit_beginn).", p.gueltig_ab.year())));
             }
             if p.kleinunternehmer == Some(true) {
                 return Err(Error::new(Code::Validation, "a Verzicht means kleinunternehmer false")
@@ -520,7 +533,11 @@ impl Command for StammdatenAbSetzen {
             ("kleinunternehmer_verzicht", json!(p.kleinunternehmer_verzicht)),
             (
                 "kleinunternehmer_wechsel",
-                if verzicht { json!("verzicht") } else { Value::Null },
+                if verzicht && !ab_beginn {
+                    json!("verzicht")
+                } else {
+                    Value::Null
+                },
             ),
             ("taetigkeit_beginn", json!(p.taetigkeit_beginn)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),

@@ -1299,3 +1299,38 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
     assert_eq!(codes(&z), ["kleinunternehmer_nachversteuerung"], "{z}");
     i.ende().await;
 }
+
+/// The Verzicht may start with the activity itself (Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE, kb
+/// umsatzsteuer/kleinunternehmer-19-ustg.md); no change is recorded, so no Kennzahl 70.
+#[tokio::test(flavor = "multi_thread")]
+async fn verzicht_from_the_start_of_the_activity() {
+    let i = start("2026-05-20T09:00:00Z", regeln(|_| {})).await;
+    let (t, m) = i
+        .mandant("gruender@example.com", "natuerliche_person", "soll", true)
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-03-02", "kleinunternehmer_verzicht": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-03-02", "taetigkeit_beginn": true, "kleinunternehmer_verzicht": true }),
+    )
+    .await;
+    let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
+    assert_eq!(st["kleinunternehmer"], false, "{st}");
+    assert_eq!(st["wechsel"], Value::Null, "{st}");
+    assert_eq!(
+        st["verzicht"],
+        json!({ "ab_jahr": 2026, "widerruf_ab_jahr": 2031 }),
+        "{st}"
+    );
+    i.ende().await;
+}

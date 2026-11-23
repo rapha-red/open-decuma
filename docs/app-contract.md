@@ -437,7 +437,7 @@ The Besteuerungsart valid on the day that decides the Meldezeitraum of a revenue
 
 Master data: `stammdaten.ab_setzen` gains two fields (with `gueltig_ab`), and `stammdaten.gueltig` returns them:
 
-- `kleinunternehmer_verzicht: true`: the Verzicht (§ 19 Abs. 3 UStG); `gueltig_ab` must be 1 January of its first year (`validation`); it also sets `kleinunternehmer: false` from that day. It binds five calendar years: `kleinunternehmer: true` from a day before 1 January of the first year + 5 is `conflict`.
+- `kleinunternehmer_verzicht: true`: the Verzicht (§ 19 Abs. 3 UStG); `gueltig_ab` must be 1 January of its first year, or the day the activity began (`taetigkeit_beginn` with the same `gueltig_ab`, in this call or before; Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE), else `validation`; from the start of the activity there is no change, so no `wechsel` and no Kennzahl 70 (the kb names none for this case, unverified); it also sets `kleinunternehmer: false` from that day. It binds five calendar years: `kleinunternehmer: true` from a day before 1 January of the first year + 5 is `conflict`.
 - `taetigkeit_beginn: true`: the business began on `gueltig_ab`; its year is the year of foundation, in which the lower limit applies to the running year.
 
 | Name | Payload | Result |
@@ -461,7 +461,7 @@ Refusals (`detail` and `next_step` in German and English):
 | A taxed revenue key or a key with Vorsteuer for a Kleinunternehmer | `validation` | lists the allowed keys |
 | `KLEINUNTERNEHMER` for a Mandant that is not one | `validation` | lists the revenue keys |
 | Revenue with `KLEINUNTERNEHMER` while `kleinunternehmer_grenze` or `kleinunternehmer_vorjahr` is open | `conflict` | names the Rückfrage (`#/eingang/<vorgang_id>`) |
-| `kleinunternehmer_verzicht` not on 1 January; `kleinunternehmer: true` inside the five years of a Verzicht | `validation`; `conflict` | the first possible day |
+| `kleinunternehmer_verzicht` neither on 1 January nor on the start of the activity; `kleinunternehmer: true` inside the five years of a Verzicht | `validation`; `conflict` | the first possible day |
 | `zaehlt_nicht` or `nicht_ueberschritten` without `begruendung` | `validation` | |
 
 Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kleinunternehmer_grenze_ueberschritten` (names the Rückfrage). After a change by the limit, a payment of a Posten booked with `KLEINUNTERNEHMER` warns `kleinunternehmer_nachversteuerung`: an Entgelt received after the change is taxable, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE); the Buchung needs a Korrektur by the person.
