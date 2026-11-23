@@ -319,7 +319,7 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
     if s.organkreis == "ja" {
         return Some(schritt(
             "organkreis_ja",
-            "Als Teil eines Organkreises meldet der Organträger; für dieses Unternehmen entfällt die Voranmeldung.",
+            "Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet das Produkt nicht (§ 2 Abs. 2 Nr. 2 UStG).",
             Some(r),
         ));
     }
@@ -384,7 +384,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     if s.organkreis == "ja" && s.gesendet.is_empty() {
         return schritt(
             "keiner",
-            "Entfällt für dieses Unternehmen: der Organträger meldet die Umsätze des Organkreises.",
+            "Entfällt für dieses Unternehmen als Organgesellschaft: der Organträger meldet die Umsätze des Organkreises. Ist es selbst der Organträger, gib die Voranmeldung des ganzen Organkreises in Mein ELSTER ab.",
             None,
         );
     }
@@ -1076,10 +1076,10 @@ impl Command for Freigeben {
             }
             "ja" => {
                 return Err(conflict(
-                    "the business belongs to an Organkreis: the Organträger files, no Freigabe here",
-                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet, hier gibt es keine Freigabe.",
-                    "Change the answer if it was wrong.",
-                    "Antwort ändern, falls sie nicht stimmt",
+                    "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
+                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
+                    "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
+                    "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
                 ));
             }
             _ => {}
@@ -1647,7 +1647,7 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.beantworten";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja the Voranmeldung entfällt for this business: the Organträger files.";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {
