@@ -112,14 +112,15 @@ schluessel = "KLEINUNTERNEHMER"
 bezeichnung = "Umsatz eines Kleinunternehmers"
 richtung = "ausgang"
 behandlung = "steuerfrei nach § 19 Abs. 1 Satz 1 UStG, Vorsteuerabzug ausgeschlossen; Kennzahl 48 nur, wenn überhaupt eine Voranmeldung abzugeben ist"
-# The kb names no Meldezeitraum for this key (its tax is nil, § 19 Abs. 1 Satz 2 UStG takes the
-# Erklärungspflichten away); like FREI_OHNE_VST the day of the performance [nicht verifiziert].
+# Meldezeitraum: Anleitung USt 1 E 2026 zu Zeile 23 (which names § 19 Abs. 1 UStG turnover):
+# "Anzahlungen zu steuerfreien Umsätzen tragen Sie bitte nicht ein. Den Gesamtbetrag ... geben Sie
+# bitte im Voranmeldungszeitraum der Leistungsausführung an."
 meldezeitraum = "leistung"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 19 Abs. 1 UStG; § 15 Abs. 2 Satz 1 Nr. 1 UStG"
-hinweis = "Nur solange der Status Kleinunternehmer gilt. Meldezeitraum für Kennzahl 48 vom kb nicht festgelegt [nicht verifiziert]; vorläufig der Tag der Leistung wie bei FREI_OHNE_VST."
+hinweis = "Nur solange der Status Kleinunternehmer gilt. Kennzahl 48 im Zeitraum der Leistungsausführung, Anzahlungen nicht eintragen (Anleitung USt 1 E 2026 zu Zeile 23)."
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
 abgerufen_am = 2026-11-22
