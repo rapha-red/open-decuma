@@ -1,0 +1,68 @@
+# A self-hosted installation: PostgreSQL 16 and decuma, Belege on a local volume.
+# Put the three passwords into .env next to this file (see docs/self-hosting.md), then:
+#   docker compose up -d --build
+# The app listens on 127.0.0.1:8080; put a TLS reverse proxy in front of it.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      DECUMA_OWNER_PASSWORD: ${DECUMA_OWNER_PASSWORD:?set in .env}
+      DECUMA_APP_PASSWORD: ${DECUMA_APP_PASSWORD:?set in .env}
+    configs:
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sh
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      # TCP, so the temporary server of the first start (socket only) does not count
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    image: decuma:local
+    build: .
+    command: ["migrate"]
+    environment:
+      DECUMA_OWNER_DATABASE_URL: postgres://decuma_owner:${DECUMA_OWNER_PASSWORD}@db/decuma
+    depends_on:
+      db: { condition: service_healthy }
+
+  decuma:
+    image: decuma:local
+    build: .
+    environment:
+      DECUMA_DATABASE_URL: postgres://decuma_app:${DECUMA_APP_PASSWORD}@db/decuma
+      DECUMA_PUBLIC_URL: ${DECUMA_PUBLIC_URL:-http://127.0.0.1:8080}
+      DECUMA_SMTP_HOST: ${DECUMA_SMTP_HOST:-}
+      DECUMA_SMTP_PORT: ${DECUMA_SMTP_PORT:-}
+      DECUMA_SMTP_ENCRYPTION: ${DECUMA_SMTP_ENCRYPTION:-}
+      DECUMA_SMTP_USER: ${DECUMA_SMTP_USER:-}
+      DECUMA_SMTP_PASSWORD: ${DECUMA_SMTP_PASSWORD:-}
+      DECUMA_SMTP_FROM: ${DECUMA_SMTP_FROM:-}
+    volumes:
+      - ablage:/var/lib/decuma/ablage
+    ports:
+      - "127.0.0.1:${DECUMA_PORT:-8080}:8080"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+# The roles of ADR 0016, created once when the database volume is new.
+configs:
+  roles:
+    content: |
+      set -e
+      psql -v ON_ERROR_STOP=1 -U postgres -v owner="$$DECUMA_OWNER_PASSWORD" -v app="$$DECUMA_APP_PASSWORD" <<'SQL'
+      create role decuma_owner login password :'owner';
+      create role decuma_app login nosuperuser nobypassrls password :'app';
+      create role decuma_deletion nologin nosuperuser nobypassrls;
+      grant decuma_deletion to decuma_owner;
+      create database decuma owner decuma_owner;
+      SQL
+
+volumes:
+  db:
+  ablage:

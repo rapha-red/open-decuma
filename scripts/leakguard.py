@@ -9,7 +9,7 @@ Usage:
   python3 scripts/leakguard.py --history     # every blob and commit message in git history
 
 Denylist: one term per line (case-insensitive substring, '#' comments), read from the file named in
-$DECUMA_LEAK_DENYLIST, else from ../decuma-personal/config/leak-denylist.txt if present. The denylist
+$DECUMA_LEAK_DENYLIST, else from `git config decuma.leakDenylist` (the summary line says "with denylist" or "without denylist"). The denylist
 itself must never be committed here.
 
 A line containing the marker "leakguard: allow" is skipped (for documented synthetic examples).
@@ -56,9 +56,11 @@ def deny_pattern(term: str) -> re.Pattern:
 
 
 def load_denylist() -> list[re.Pattern]:
-    path = os.environ.get("DECUMA_LEAK_DENYLIST") or str(ROOT.parent / "decuma-personal/config/leak-denylist.txt")
-    p = Path(path)
-    if not p.is_file():
+    path = os.environ.get("DECUMA_LEAK_DENYLIST") or subprocess.run(
+        ["git", "config", "--get", "decuma.leakDenylist"], capture_output=True, text=True, cwd=ROOT
+    ).stdout.strip()
+    p = Path(path) if path else None
+    if p is None or not p.is_file():
         return []
     terms = []
     for line in p.read_text(encoding="utf-8").splitlines():

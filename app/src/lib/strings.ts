@@ -1,6 +1,6 @@
 // Every text of the app, German and English side by side. `npm run check` fails on a key that
 // lacks a language, on an em dash or an exclamation mark, and on a consequence line (`folge.*`)
-// without its knowledge-base document (`quelle`, a path in the kb of the decuma-plugin).
+// without its knowledge-base document (`quelle`, the path of the knowledge-base document it rests on).
 // German domain terms stay German in English text.
 
 type Entry = { de: string; en: string; quelle?: string }

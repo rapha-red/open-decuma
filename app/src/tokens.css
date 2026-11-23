@@ -1,5 +1,5 @@
 /* Decuma design tokens. Theme "petrol", decided 2026-11-22. Light theme only.
-   Single source: the UI prototype and the landing page take their values from this file.
+   Single source: other Decuma surfaces take their values from this file.
    Rules for using them: README.md in this folder. */
 :root {
   /* colour: surfaces */
