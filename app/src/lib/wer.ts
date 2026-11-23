@@ -5,7 +5,8 @@ import type { Key } from './strings'
 
 export type Actor = { kind: string; account_id?: string }
 
-export function wer(a: Actor | null | undefined): string {
+export function wer(x: unknown): string {
+  const a = x as Actor | null | undefined
   if (!a) return ''
   if (a.kind === 'human') return a.account_id === app.account?.account_id ? t('actor.du') : t('actor.human')
   return t(`actor.${a.kind}` as Key)

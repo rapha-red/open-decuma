@@ -32,6 +32,8 @@
   const bestaetigt = $state<Record<Name, boolean>>({ aussteller: false, belegdatum: false, brutto: false, kategorie: false })
   let liste = $state<Kategorie[]>([])
   let bezahlt = $state<Bezahlt>('noch_offen')
+  // Not one of the four card fields, but it decides the Meldezeitraum of most keys: asked here.
+  let leistungsdatum = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
   let nach = $state<{ warnungen?: { code: string; text: string }[] } | null>(null)
@@ -40,7 +42,8 @@
     if (!gelesen) return
     for (const n of ['aussteller', 'belegdatum', 'kategorie'] as Name[]) werte[n] = String(feld(n)?.wert ?? '')
     werte.brutto = eingabe(cent(String(feld('brutto')?.wert ?? '')))
-    kategorien(werte.belegdatum || undefined).then((k) => (liste = k), () => {})
+    leistungsdatum = String(gelesen.leistungsdatum?.wert ?? '')
+    kategorien(String(feld('belegdatum')?.wert ?? '') || undefined).then((k) => (liste = k), () => {})
   })
   const NAMEN: Name[] = ['aussteller', 'belegdatum', 'brutto', 'kategorie']
   const offen = $derived(NAMEN.filter((n) => (!feld(n) || feld(n)!.zustand === 'bitte_pruefen') && !bestaetigt[n] && !(werte[n] && werte[n] !== String(feld(n)?.wert ?? ''))))
@@ -57,20 +60,26 @@
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l) => ({ kategorie: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
         : [{ kategorie: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
       const r = await command('buchung.erfassen', {
         beleg_id: e!.beleg_id,
         vorgang_id: e!.vorgang_id ?? undefined,
-        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
+        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
         bezahlt,
       })
       nach = r
-      karte.gebucht = r.buchung_id
       zaehlen()
+      if (!r.buchung_id) {
+        toast(t('toast.rueckfrage'))
+        karte.gebucht = 'rueckfrage'
+        return
+      }
+      karte.gebucht = r.buchung_id
+      const id = r.buchung_id
       toast(t('toast.gebucht'), async () => {
         try {
-          await command('buchung.stornieren', { buchung_id: r.buchung_id }, { begruendung: t('rueckgaengig.begruendung') })
+          await command('buchung.stornieren', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
           karte.gebucht = null
           nach = null
           zaehlen()
@@ -90,7 +99,7 @@
 <article class="karte" class:attn={abgelehnt || karte.stand === 'fehler'} aria-label={karte.name}>
   <div class="rest">
     <h3>{(werte.aussteller || karte.name) + (karte.seiten > 1 ? ` · ${t('scan.seiten', { n: karte.seiten })}` : '')}</h3>
-    <span class="status" class:an={karte.stand === 'erhalten'} class:attn={karte.stand === 'fehler'}>{t(`karte.${karte.gebucht ? 'gebucht' : karte.stand}` as Key)}</span>
+    <span class="status" class:an={karte.stand === 'erhalten'} class:attn={karte.stand === 'fehler'}>{t(`karte.${karte.gebucht === 'rueckfrage' ? 'rueckfrage' : karte.gebucht ? 'gebucht' : karte.stand}` as Key)}</span>
   </div>
 
   {#if karte.stand === 'fehler'}
@@ -135,6 +144,9 @@
             {#if n === 'kategorie' && werte.kategorie && f?.wert && f.wert !== werte.kategorie}<p class="quiet">{t('mark.gelesen_war', { wert: katText(String(f.wert)) })}</p>{/if}
           </div>
         {/each}
+        {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.zustand === 'bitte_pruefen'}
+          <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>
+        {/if}
         <label class="field">
           <span>{t('bezahlt.frage')}</span>
           <select bind:value={bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>

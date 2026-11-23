@@ -15,6 +15,7 @@
     onconfirm,
   }: { open: boolean; title: string; action: string; passwort?: boolean; children?: Snippet; onconfirm: (passwort: string) => Promise<unknown> } = $props()
 
+  const id = $props.id()
   let dialog: HTMLDialogElement
   let pw = $state('')
   let error = $state<unknown>(null)
@@ -43,12 +44,12 @@
   }
 </script>
 
-<dialog class="confirm" bind:this={dialog} aria-labelledby="confirm-title" onclose={() => (open = false)}>
+<dialog class="confirm" bind:this={dialog} aria-labelledby={`${id}-title`} onclose={() => (open = false)}>
   <form onsubmit={submit}>
-    <h2 id="confirm-title">{title}</h2>
+    <h2 id={`${id}-title`}>{title}</h2>
     {#if children}{@render children()}{/if}
     {#if passwort}
-      <Passwort id="confirm-pw" label={t('feld.passwort')} bind:value={pw} autocomplete="current-password" invalid={!!error} />
+      <Passwort id={`${id}-pw`} label={t('feld.passwort')} bind:value={pw} autocomplete="current-password" invalid={!!error} />
     {/if}
     <Refusal {error} />
     <div class="actions">

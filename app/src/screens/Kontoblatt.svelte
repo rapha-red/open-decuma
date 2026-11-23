@@ -9,9 +9,10 @@
   import Refusal from '../lib/Refusal.svelte'
 
   let { konto, close }: { konto: string; close: string } = $props()
-  let blatt = $state<Schemas['Kontoblatt'] | null>(null)
+  let blatt = $state<Schemas['Blatt'] | null>(null)
   let error = $state<unknown>(null)
-  query('konto.blatt', { konto }).then((b) => (blatt = b), (e) => (error = e))
+  const laden = () => query('konto.blatt', { konto }).then((b) => (blatt = b), (e) => (error = e))
+  laden()
 </script>
 
 <Sheet title={blatt ? `${app.profi ? konto + ' ' : ''}${blatt.konto.bezeichnung}` : konto} sub={t('kontoblatt.sub')} {close} trail={[[t('auswertungen.kontenplan'), close]]} wide>

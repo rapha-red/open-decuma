@@ -55,10 +55,16 @@
         bezahlt: f.bezahlt,
       })
       zaehlen()
+      const id = r.buchung_id
+      if (!id) {
+        toast([t('toast.rueckfrage'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
+        go(schliessen.slice(1))
+        return
+      }
       // The warnings of the Command come with the confirmation, as they arrived.
       toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '), async () => {
         try {
-          await command('buchung.stornieren', { buchung_id: r.buchung_id }, { begruendung: t('rueckgaengig.begruendung') })
+          await command('buchung.stornieren', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
           zaehlen()
           toast(t('toast.rueckgaengig.ok'))
         } catch (err) {

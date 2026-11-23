@@ -5,7 +5,9 @@
 </script>
 
 {#if warnungen?.length}
-  <ul class="warnungen" role="status">
-    {#each warnungen as w (w.code)}<li data-code={w.code}>{w.text}</li>{/each}
-  </ul>
+  <div role="status">
+    <ul class="warnungen">
+      {#each warnungen as w (w.code)}<li data-code={w.code}>{w.text}</li>{/each}
+    </ul>
+  </div>
 {/if}

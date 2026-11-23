@@ -55,7 +55,7 @@
   let korrigieren = $state(false)
   const bd = $derived(beleg?.belegdaten ?? null)
   const fe = $derived((bd?.felder ?? {}) as Record<string, Feld<string> | undefined>)
-  const text = (x: Feld<unknown> | undefined) => (x?.wert == null ? '' : String(x.wert))
+  const text = (x: Feld<unknown> | null | undefined) => (x?.wert == null ? '' : String(x.wert))
 
   function fuellen() {
     const fd = beleg?.belegdaten?.felder
@@ -63,7 +63,7 @@
     f.belegdatum = text(fd?.belegdatum)
     f.leistungsdatum = text(fd?.leistungsdatum)
     f.rechnungsnummer = text(fd?.rechnungsnummer)
-    f.bezahlt = (v?.vorschlag?.bezahlt as Bezahlt) ?? 'noch_offen'
+    f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
     zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))) }))
     if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
@@ -125,7 +125,8 @@
     tun(async () => {
       const r = await command('buchung.erfassen', { vorgang_id: v!.vorgang_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), bezahlt: f.bezahlt })
       warnungen = r.warnungen ?? []
-      toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
+      if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
+      else toast(t('toast.rueckfrage'))
       zaehlen()
       await laden()
     })
@@ -162,11 +163,12 @@
     <div>
       {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{/if}
       {#if beleg?.eigenbeleg}
+        {@const eb = beleg.eigenbeleg as { nummer: string; empfaenger: string; zweck: string; begruendung: string }}
         <dl class="facts eigen">
-          <div class="fact"><dt>{t('eigenbeleg.titel')}</dt><dd>{beleg.eigenbeleg.nummer}</dd></div>
-          <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{beleg.eigenbeleg.empfaenger}</dd></div>
-          <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{beleg.eigenbeleg.zweck}</dd></div>
-          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{beleg.eigenbeleg.begruendung}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.titel')}</dt><dd>{eb.nummer}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{eb.empfaenger}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{eb.zweck}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.begruendung}</dd></div>
         </dl>
       {/if}
       {#if andere}
@@ -193,7 +195,7 @@
         {#if v.vorschlag && !gebucht}
           <p class="lead">{v.vorschlag.satz}</p>
           {#if app.profi}
-            <ul class="plain mono">{#each v.vorschlag.zeilen as z, i (i)}<li>{z.konto} · {z.steuerschluessel} · {geld(z.brutto)}</li>{/each}</ul>
+            <ul class="plain mono">{#each v.vorschlag.erfassung.belegdaten.zeilen ?? [] as z, i (i)}{@const k = liste.find((x) => x.schluessel === z.kategorie)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
           {/if}
         {/if}
 
@@ -240,7 +242,7 @@
             </table>
           {/if}
           {#if zeilenAlt}
-            <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => geld(text(z.brutto))).join(', ') })}</p>
+            <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
             <label class="field">

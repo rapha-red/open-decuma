@@ -121,7 +121,7 @@
           <li>
             <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? label : undefined} use:tip={rail ? label : hint}>
               <Icon name={icon} /><span class="lbl">{label}</span>
-              {#if h === '/eingang' && zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage} aria-label={t('nav.eingang.offen', { n: zaehler.eingang })}>{zaehler.eingang}</span>{/if}
+              {#if h === '/eingang' && zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}<span class="sr"> {t('nav.offen')}</span></span>{/if}
             </a>
           </li>
         {/each}

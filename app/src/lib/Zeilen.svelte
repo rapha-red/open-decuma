@@ -48,7 +48,7 @@
     <legend>{zeilen.length > 1 ? t('erfassen.zeile_n', { n: i + 1 }) : t('erfassen.zeile')}</legend>
     <label class="field">
       <span>{t('beleg.feld.kategorie')}</span>
-      <select id={`${id}-kat-${i}`} bind:value={z.kategorie} onchange={() => kategorie(z)} required>
+      <select id={`${id}-kat-${i}`} bind:value={z.kategorie} onchange={(e) => ((z.kategorie = e.currentTarget.value), kategorie(z))} required>
         <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
         {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
       </select>
@@ -58,7 +58,7 @@
       <label class="field"><span>{t('beleg.feld.netto')}</span><input inputmode="decimal" bind:value={z.netto} oninput={() => vonNetto(z)} /></label>
       <label class="field">
         <span>{t('beleg.feld.steuersatz')}</span>
-        <select bind:value={z.satz} onchange={() => vonNetto(z)} disabled={saetze(z.kategorie).length < 2}>
+        <select bind:value={z.satz} onchange={(e) => ((z.satz = e.currentTarget.value), vonNetto(z))} disabled={saetze(z.kategorie).length < 2}>
           {#each saetze(z.kategorie) as s (s)}<option value={s}>{s.replace(/\.0+$/, '')} %</option>{/each}
           {#if !saetze(z.kategorie).length}<option value="">–</option>{/if}
         </select>

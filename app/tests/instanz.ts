@@ -1,4 +1,4 @@
-// Starts a throwaway local instance (`decuma dev --seed muster-gmbh`) for the browser tests and
+// Starts a throwaway local instance (`decuma dev --seed muster-gmbh`, OCR fake on) for the browser tests and
 // stops it afterwards. The binary serves the built app at its root.
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -6,7 +6,9 @@ import { resolve } from 'node:path'
 export const BIN = process.env.DECUMA_BIN ?? resolve(import.meta.dirname, '../../target/debug/decuma')
 
 export function starte(args: string[] = []): Promise<{ url: string; stop: () => Promise<void> }> {
-  const child = spawn(BIN, ['dev', '--seed', 'muster-gmbh', ...args], { stdio: ['ignore', 'pipe', 'inherit'] })
+  // The OCR fake answers only for files the test registered (PUT /dev/lesung); any other Beleg is
+  // stored unread, as without a provider.
+  const child = spawn(BIN, ['dev', '--seed', 'muster-gmbh', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DECUMA_LESUNG: 'fake' } })
   const stop = () =>
     new Promise<void>((done) => {
       if (child.exitCode !== null) return done()

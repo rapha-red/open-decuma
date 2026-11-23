@@ -42,7 +42,7 @@
       const r = await command('buchung.buchen', {
         datum: f.datum,
         text: f.text.trim(),
-        zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? 'brutto' : undefined })),
+        zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined })),
         belege: f.eigen || !f.beleg ? undefined : [f.beleg],
         eigenbeleg: f.eigen ? { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
       })

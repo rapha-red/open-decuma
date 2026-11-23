@@ -425,7 +425,7 @@ export const S = {
   // books: shell
   'nav.eingang': { de: 'Eingang', en: 'Eingang' },
   'nav.eingang.tip': { de: 'Was angekommen ist und auf dich wartet', en: 'Eingang (inbox): what arrived and waits for you' },
-  'nav.eingang.offen': { de: '{n} offen', en: '{n} open' },
+  'nav.offen': { de: 'offen', en: 'open' },
   'nav.belege': { de: 'Belege', en: 'Belege' },
   'nav.belege.tip': { de: 'Alle Belege mit ihren Originaldateien', en: 'Belege (documents): every document with its original files' },
   'nav.auswertungen': { de: 'Auswertungen', en: 'Auswertungen' },
@@ -682,6 +682,8 @@ export const S = {
   'warum.noch_nicht_erfasst': { de: "noch nicht erfasst", en: "not captured yet" },
   'warum.rueckfrage_offen': { de: "eine Frage wartet auf dich", en: "a question waits for you" },
   'warum.vorschlag_wartet': { de: "Vorschlag wartet auf dich", en: "Vorschlag waits for you" },
+  'toast.rueckfrage': { de: "Nicht gebucht: eine Rückfrage wartet im Eingang.", en: "Not booked: a Rückfrage (question) waits in the Eingang." },
+  'karte.rueckfrage': { de: "Rückfrage", en: "Rückfrage (question)" },
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S
