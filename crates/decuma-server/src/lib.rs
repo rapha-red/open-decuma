@@ -19,6 +19,7 @@ use sqlx::PgPool;
 
 pub mod export;
 mod run;
+mod web;
 pub use run::run;
 
 /// The flags the open layer declares.
@@ -309,6 +310,7 @@ fn routes(app: App, secure_cookie: bool) -> Router {
         .route("/v1/dateien/{ref}", get(export::laden))
         .with_state(app)
         .merge(api)
+        .fallback(web::datei)
 }
 
 /// Routes of `decuma dev`: the served routes plus the dev-only ones. The session cookie lacks

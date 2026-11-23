@@ -1680,3 +1680,34 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     );
     i.db.drop().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_app_is_served_at_the_root_from_the_instance_only() {
+    let i = start().await;
+    let r = i.http.get(format!("{}/", i.url)).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    let csp = r.headers()["content-security-policy"].to_str().unwrap().to_string();
+    assert!(csp.starts_with("default-src 'self'"), "{csp}");
+    assert!(r.text().await.unwrap().contains("<html"));
+    assert_eq!(
+        i.http
+            .get(format!("{}/gibt-es-nicht.js", i.url))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        404
+    );
+    assert_eq!(
+        i.http
+            .get(format!("{}/health", i.url))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        200
+    );
+    i.db.drop().await.unwrap();
+}
