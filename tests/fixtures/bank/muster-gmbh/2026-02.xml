@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic statement of the Muster GmbH; names, accounts and references are invented. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>MUSTER-MSG-1-0002</MsgId>
+      <CreDtTm>2026-02-27T20:00:00+01:00</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>MUSTER-STMT-1-0002</Id>
+      <StmtPgntn><PgNb>1</PgNb><LastPgInd>true</LastPgInd></StmtPgntn>
+      <ElctrncSeqNb>2</ElctrncSeqNb>
+      <Acct>
+        <Id><IBAN>{IBAN_1}</IBAN></Id>
+        <Ccy>EUR</Ccy>
+        <Ownr><Nm>Muster GmbH</Nm></Ownr>
+        <Svcr><FinInstnId><BICFI>MUSTDEFFXXX</BICFI></FinInstnId></Svcr>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">20497.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-01-31</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">22287.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-02-27</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <NtryRef>1</NtryRef>
+        <Amt Ccy="EUR">2000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-05</Dt></BookgDt>
+        <ValDt><Dt>2026-02-05</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-01</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">2000.00</Amt>
+            <CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Beispiel SA</Nm></Pty></Dbtr>
+              <DbtrAcct><Id><IBAN>{IBAN_3}</IBAN></Id></DbtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>AR-2026-003</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>2</NtryRef>
+        <Amt Ccy="EUR">1500.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-10</Dt></BookgDt>
+        <ValDt><Dt>2026-02-10</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-02</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">1500.00</Amt>
+            <CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Example Inc.</Nm></Pty></Dbtr>
+              <DbtrAcct><Id><IBAN>{IBAN_3}</IBAN></Id></DbtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>AR-2026-004</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>3</NtryRef>
+        <Amt Ccy="EUR">200.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-14</Dt></BookgDt>
+        <ValDt><Dt>2026-02-14</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-03</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">200.00</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+            <RltdPties>
+              <Cdtr><Pty><Nm>Cloud Muster SARL</Nm></Pty></Cdtr>
+              <CdtrAcct><Id><IBAN>{IBAN_5}</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>C-100</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>4</NtryRef>
+        <Amt Ccy="EUR">100.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-16</Dt></BookgDt>
+        <ValDt><Dt>2026-02-16</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-04</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">100.00</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+            <RltdPties>
+              <Cdtr><Pty><Nm>Verlag Muster BV</Nm></Pty></Cdtr>
+              <CdtrAcct><Id><IBAN>{IBAN_5}</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>E-7</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>5</NtryRef>
+        <Amt Ccy="EUR">400.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-18</Dt></BookgDt>
+        <ValDt><Dt>2026-02-18</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-05</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">400.00</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+            <RltdPties>
+              <Cdtr><Pty><Nm>Software Muster Inc.</Nm></Pty></Cdtr>
+              <CdtrAcct><Id><IBAN>{IBAN_5}</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>INV-400</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>6</NtryRef>
+        <Amt Ccy="EUR">1000.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-26</Dt></BookgDt>
+        <ValDt><Dt>2026-02-26</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-06</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">1000.00</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+            <RltdPties>
+              <Cdtr><Pty><Nm>Waren Muster SRL</Nm></Pty></Cdtr>
+              <CdtrAcct><Id><IBAN>{IBAN_5}</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>Wareneinkauf Februar</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>7</NtryRef>
+        <Amt Ccy="EUR">10.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-02-27</Dt></BookgDt>
+        <ValDt><Dt>2026-02-27</Dt></ValDt>
+        <AcctSvcrRef>BANKREF-2026-02-07</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="EUR">10.00</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+            <RltdPties>
+              <Cdtr><Pty><Nm>Musterbank</Nm></Pty></Cdtr>
+            </RltdPties>
+            <RmtInf><Ustrd>Kontoführung Februar</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

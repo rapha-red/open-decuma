@@ -539,3 +539,51 @@ async fn the_export_contains_payments_and_links() {
     }
     i.ende().await;
 }
+
+/// The seed of the Muster GmbH: three months of statements, linked; the bank fee without Beleg is
+/// the one Rückfrage; the bank Konten of the Journal equal the statements but for that open line;
+/// each month in the other two formats adds nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_seed_reconciles() {
+    let i = start("2026-06-15T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let (_, r) = i
+        .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }))
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let ml = i.post("/v1/queries/mandant.liste", Some(&t), None, json!({})).await.1;
+    let m = ml["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
+    let l = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
+    let offen: Vec<(String, String)> = l["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["zustand"] != "zugeordnet")
+        .map(|z| (z["verwendungszweck"].as_str().unwrap().into(), z["zustand"].as_str().unwrap().into()))
+        .collect();
+    assert_eq!(offen, [("Kontoführung Februar".to_string(), "rueckfrage".to_string())], "{l}");
+    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "1800", "bis": "2026-03-31" })).await;
+    assert_eq!(dec(&blatt["endsaldo"]), b("14907.00"), "statement 14,897.00 without the open fee of -10.00");
+    let tg = i.q(&t, &m, "konto.blatt", json!({ "konto": "1810", "bis": "2026-03-31" })).await;
+    assert_eq!(dec(&tg["endsaldo"]), b("5000.00"));
+    let konten = i.q(&t, &m, "bankkonto.liste", json!({})).await;
+    let k = konten["bankkonten"].as_array().unwrap().iter().find(|k| k["iban"] == iban(1)).unwrap()["bankkonto_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let p = i.q(&t, &m, "bankprofil.liste", json!({})).await;
+    let profil = p.as_array().unwrap().last().unwrap()["profil_id"].clone();
+    for name in ["2026-01.mt940.txt", "2026-01.csv", "2026-02.xml", "2026-02.csv", "2026-03.xml", "2026-03.mt940.txt"] {
+        let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/bank/muster-gmbh").join(name)).unwrap();
+        for n in 1..=9 {
+            text = text.replace(&format!("{{IBAN_{n}}}"), &iban(n));
+        }
+        let mut pl = json!({ "bankkonto_id": k, "inhalt": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text) });
+        if name.ends_with(".csv") {
+            pl["profil_id"] = profil.clone();
+        }
+        let r = i.ok(&t, &m, "bankdatei.importieren", pl).await;
+        assert_eq!((r["zeilen_neu"].as_u64(), codes(&r)), (Some(0), vec!["zeilen_bekannt".to_string()]), "{name}: {r}");
+    }
+    i.ende().await;
+}

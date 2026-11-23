@@ -64,8 +64,8 @@ pub struct Zuordnung {
     pub lebt: bool,
 }
 
-/// A payment recorded before that a Bankumsatz may be: its Buchung and the signed amount on the
-/// money Konto (credit positive).
+/// A Buchung recorded before that a Bankumsatz may be: the signed amount on the Konto of a
+/// Bankkonto (credit positive).
 struct Frei {
     buchung_id: Uuid,
     nummer: i64,
@@ -120,12 +120,15 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
         sqlx::query_as("select id, konto, iban, geschlossen_am is null from bankkonto")
             .fetch_all(ctx.db())
             .await?;
+    // Every Buchung that moved money on the Konto of a Bankkonto (a payment by hand, a capture
+    // paid by bank, a manual Buchung) is a payment a Bankumsatz may be.
     let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String)> = sqlx::query_as(
-        "select z.buchung_id, b.nummer, min(z.datum), z.konto,
-           sum(case when z.art = 'forderung' then z.betrag else -z.betrag end), b.text
-         from zahlung z join buchung b on b.id = z.buchung_id
-         where z.weg = 'bank' and not exists (select 1 from buchung s where s.storno_von = b.id)
-         group by z.buchung_id, b.nummer, z.konto, b.text",
+        "select b.id, b.nummer, b.datum, l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), b.text
+         from buchung b join buchungszeile l on l.buchung_id = b.id
+         where l.konto in (select konto from bankkonto) and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+         group by b.id, b.nummer, b.datum, l.konto, b.text
+         having sum(case when l.seite = 'soll' then l.betrag else -l.betrag end) <> 0",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -320,6 +323,11 @@ impl Lage {
                     passt: true,
                 });
             }
+        }
+        // The amount alone is the weakest reason: such a Posten stays a candidate only when no
+        // stronger one exists (a Buchung with amount and date, or a Posten with a further reason).
+        if out.iter().any(|k| !(k.art == "posten" && k.gruende.len() == 1 && k.gruende[0].code == "betrag")) {
+            out.retain(|k| !(k.art == "posten" && k.gruende.len() == 1 && k.gruende[0].code == "betrag"));
         }
         if out.len() != 1 {
             for k in &mut out {
@@ -759,7 +767,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
     if let Some(b) = p.zahlung_buchung_id {
         let f = l.frei.iter().find(|f| f.buchung_id == b).ok_or_else(|| {
             validation(
-                "this Buchung is no payment by bank that a Bankumsatz could be (or one is linked to it already)",
+                "this Buchung moves no money on a Bankkonto that a Bankumsatz could be (or one is linked to it already)",
                 "Diese Buchung ist keine Bankzahlung, die zu einem Bankumsatz passt (oder ihr ist schon einer zugeordnet).",
             )
         })?;
