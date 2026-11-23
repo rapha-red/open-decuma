@@ -2,7 +2,8 @@
 // no other origin, the accessibility check, and setup through the same API the app uses.
 import { test as base, expect, type Page, type APIRequestContext } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { crc32, deflateSync } from 'node:zlib'
 
 export const PASSWORT = 'Muster-Passwort-2026' // synthetic test password, leakguard: allow
 
@@ -91,4 +92,47 @@ export function totp(geheimnis: string, zeit = Date.now()) {
   const h = createHmac('sha1', key).update(counter).digest()
   const o = h[h.length - 1] & 0xf
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+/** A small synthetic PNG (a grey page with one random line), different on every call. */
+export function png(): Buffer {
+  const chunk = (typ: string, d: Buffer) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(d.length)
+    const td = Buffer.concat([Buffer.from(typ), d])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(td))
+    return Buffer.concat([len, td, crc])
+  }
+  const [w, h] = [40, 56]
+  const kopf = Buffer.alloc(13)
+  kopf.writeUInt32BE(w, 0)
+  kopf.writeUInt32BE(h, 4)
+  kopf[8] = 8
+  kopf[9] = 2
+  const zufall = Math.floor(Math.random() * h)
+  const zeilen = Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, y === zufall ? Math.floor(Math.random() * 200) : 235)]))
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', kopf), chunk('IDAT', deflateSync(Buffer.concat(zeilen))), chunk('IEND', Buffer.alloc(0))])
+}
+/** A small synthetic PDF, different on every call. */
+export const pdf = () => Buffer.from(`%PDF-1.4\n% ${randomUUID()}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`)
+export const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+
+/** Stores a file through the file route and delivers it as one Beleg; returns the answer. */
+export async function einliefern(r: APIRequestContext, mandant: string, seiten: Buffer[], typ = 'image/png') {
+  const hashes: string[] = []
+  for (const b of seiten) {
+    const res = await r.post('/v1/dateien', { headers: { 'X-Decuma-Client': 'web', 'Decuma-Mandant': mandant, 'Content-Type': typ }, data: b })
+    expect(res.status(), await res.text()).toBe(200)
+    hashes.push((await res.json()).hash)
+  }
+  const e = await api(r, 'commands', 'beleg.einliefern', { seiten: hashes }, { 'Decuma-Mandant': mandant })
+  expect(e.status, JSON.stringify(e.body)).toBe(200)
+  return e.body
+}
+
+/** The answer of the OCR fake for a Beleg whose first page is this file (`decuma dev --lesung fake`). */
+export async function lesung(r: APIRequestContext, datei: Buffer, felder: unknown) {
+  const res = await r.put(`/dev/lesung/${sha256(datei)}`, { data: { felder } })
+  expect(res.status(), await res.text()).toBeLessThan(300)
 }
