@@ -27,3 +27,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0021 | [Every refusal names the next step; results carry warnings](0021-refusals-and-warnings.md) | accepted |
 | 0022 | [A build with more crates reuses the binary through one trait](0022-builds-with-more-crates.md) | accepted |
 | 0023 | [Backend of the web app: languages, mail, links by e-mail, browser session, lists, export, embedded app](0023-app-backend.md) | accepted |
+| 0024 | [Books 1: Eingang, capture and Journal](0024-books-1.md) | accepted |

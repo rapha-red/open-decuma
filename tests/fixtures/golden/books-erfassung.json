@@ -1,0 +1,57 @@
+[
+  {
+    "betrag": "100.00",
+    "konto": "6815",
+    "konto_bezeichnung": "Bürobedarf und Verbrauchsmaterial",
+    "meldedatum": "2026-03-10",
+    "pos": 1,
+    "rolle": "basis",
+    "seite": "soll",
+    "steuerschluessel": "VST_19",
+    "steuerschluessel_version": "2026-01-01"
+  },
+  {
+    "betrag": "19.00",
+    "konto": "1406",
+    "konto_bezeichnung": "Vorsteuer aus Rechnungen, 19 Prozent",
+    "meldedatum": "2026-03-10",
+    "pos": 2,
+    "rolle": "vorsteuer",
+    "seite": "soll",
+    "steuerschluessel": "VST_19",
+    "steuerschluessel_version": "2026-01-01"
+  },
+  {
+    "betrag": "100.00",
+    "konto": "6815",
+    "konto_bezeichnung": "Bürobedarf und Verbrauchsmaterial",
+    "meldedatum": "2026-03-10",
+    "pos": 3,
+    "rolle": "basis",
+    "seite": "soll",
+    "steuerschluessel": "VST_7",
+    "steuerschluessel_version": "2026-01-01"
+  },
+  {
+    "betrag": "7.00",
+    "konto": "1401",
+    "konto_bezeichnung": "Vorsteuer aus Rechnungen, 7 Prozent",
+    "meldedatum": "2026-03-10",
+    "pos": 4,
+    "rolle": "vorsteuer",
+    "seite": "soll",
+    "steuerschluessel": "VST_7",
+    "steuerschluessel_version": "2026-01-01"
+  },
+  {
+    "betrag": "226.00",
+    "konto": "3300",
+    "konto_bezeichnung": "Verbindlichkeiten aus Lieferungen und Leistungen",
+    "meldedatum": null,
+    "pos": 5,
+    "rolle": null,
+    "seite": "haben",
+    "steuerschluessel": null,
+    "steuerschluessel_version": null
+  }
+]

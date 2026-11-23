@@ -1,0 +1,1062 @@
+//! Books 1 (#113): Eingang, Belege, capture, Journal, Kontenplan. One test per acceptance
+//! criterion without a screen, against a local instance with the OCR fake where the criterion
+//! needs a reading. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::sync::Arc;
+
+use base64::Engine;
+use decuma_cli::Client;
+use decuma_core::{SettableClock, Uuid};
+use decuma_ports::LesungFake;
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
+
+const PASSWORT: &str = "Muster-Passwort-4711";
+
+fn admin_url() -> String {
+    std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL")
+}
+
+struct I {
+    ablage_dir: std::path::PathBuf,
+    db: DevDatabase,
+    url: String,
+    app: App,
+    fake: Arc<LesungFake>,
+    http: reqwest::Client,
+}
+
+/// An instance at a fixed clock; with `fake` the OCR fake is the reading port.
+async fn start(fake: bool) -> I {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-04-02T09:00:00Z".parse().unwrap()));
+    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
+        .await
+        .unwrap();
+    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
+    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let (app, f) = if fake {
+        app.mit_lesung_fake()
+    } else {
+        (app, Arc::new(LesungFake::default()))
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    I {
+        ablage_dir,
+        db,
+        url,
+        app,
+        fake: f,
+        http: reqwest::Client::new(),
+    }
+}
+
+impl I {
+    async fn post(
+        &self,
+        path: &str,
+        token: &str,
+        mandant: Option<&str>,
+        body: Value,
+        key: Option<&str>,
+    ) -> (u16, Value) {
+        let mut r = self
+            .http
+            .post(format!("{}{path}", self.url))
+            .bearer_auth(token)
+            .json(&body);
+        if let Some(m) = mandant {
+            r = r.header("decuma-mandant", m);
+        }
+        if let Some(k) = key {
+            r = r.header("idempotency-key", k);
+        }
+        let r = r.header("accept-language", "de").send().await.unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn cmd(&self, t: &str, m: &str, name: &str, payload: Value) -> (u16, Value) {
+        self.post(
+            &format!("/v1/commands/{name}"),
+            t,
+            Some(m),
+            json!({ "payload": payload }),
+            None,
+        )
+        .await
+    }
+    async fn ok(&self, t: &str, m: &str, name: &str, payload: Value) -> Value {
+        let (s, r) = self.cmd(t, m, name, payload).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn query(&self, t: &str, m: &str, name: &str, payload: Value) -> (u16, Value) {
+        self.post(
+            &format!("/v1/queries/{name}"),
+            t,
+            Some(m),
+            json!({ "payload": payload }),
+            None,
+        )
+        .await
+    }
+    async fn q(&self, t: &str, m: &str, name: &str, payload: Value) -> Value {
+        let (s, r) = self.query(t, m, name, payload).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    /// Registers, confirms and signs in; returns the session token.
+    async fn account(&self, email: &str) -> String {
+        let anon = |name: &str, p: Value| {
+            self.http
+                .post(format!("{}/v1/commands/{name}", self.url))
+                .json(&json!({ "payload": p }))
+                .send()
+        };
+        assert!(
+            anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        let token = link.split("token=").nth(1).unwrap();
+        assert!(
+            anon("account.email_bestaetigen", json!({ "token": token }))
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
+        let r: Value = anon("sitzung.anmelden", json!({ "email": email, "passwort": PASSWORT }))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        r["token"].as_str().unwrap().into()
+    }
+    async fn mandant(&self, t: &str, payload: Value) -> String {
+        let (s, r) = self
+            .post(
+                "/v1/commands/mandant.anlegen",
+                t,
+                None,
+                json!({ "payload": payload }),
+                None,
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        r["mandant_id"].as_str().unwrap().into()
+    }
+    async fn gmbh(&self, email: &str) -> (String, String) {
+        let t = self.account(email).await;
+        let m = self
+            .mandant(
+                &t,
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+            )
+            .await;
+        (t, m)
+    }
+    /// `POST /v1/dateien`.
+    async fn hochladen(&self, t: &str, m: &str, bytes: Vec<u8>, typ: &str) -> (u16, Value) {
+        let r = self
+            .http
+            .post(format!("{}/v1/dateien", self.url))
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .header("content-type", typ)
+            .header("accept-language", "de")
+            .body(bytes)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    /// Uploads a synthetic PDF and turns it into a Beleg; returns the result of beleg.einliefern.
+    async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
+        let (s, d) = self.hochladen(t, m, pdf(text), "application/pdf").await;
+        assert_eq!(s, 200, "{d}");
+        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await
+    }
+    async fn admin(&self) -> PgConnection {
+        PgConnection::connect_with(&self.db.admin).await.unwrap()
+    }
+    async fn ende(self) {
+        let _ = std::fs::remove_dir_all(&self.ablage_dir);
+        self.db.drop().await.unwrap();
+    }
+}
+
+fn pdf(text: &str) -> Vec<u8> {
+    format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes()
+}
+
+fn codes(r: &Value) -> Vec<String> {
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| w["code"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// A capture of a stationery receipt with two tax rates, not yet paid.
+fn zwei_saetze(beleg: &Value) -> Value {
+    json!({
+        "beleg_id": beleg["beleg_id"],
+        "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
+            "leistungsdatum": "2026-03-09", "rechnungsnummer": "R-100", "brutto": "226.00",
+            "zeilen": [
+                { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" },
+                { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "7" }
+            ]
+        }
+    })
+}
+
+/// Replaces ids and hashes so a golden file is stable.
+fn normal(v: &Value) -> Value {
+    match v {
+        Value::String(s) if Uuid::parse_str(s).is_ok() => json!("<id>"),
+        Value::Array(a) => a.iter().map(normal).collect(),
+        Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), normal(v))).collect(),
+        other => other.clone(),
+    }
+}
+
+fn golden(name: &str, actual: &Value) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/golden")
+        .join(name);
+    let text = serde_json::to_string_pretty(actual).unwrap() + "\n";
+    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &text).unwrap();
+    }
+    let want = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(text, want, "golden file {name}; UPDATE_SNAPSHOTS=1 rewrites it");
+}
+
+async fn einlieferungen(admin: &mut PgConnection) -> i64 {
+    sqlx::query_scalar("select count(*) from einlieferung")
+        .fetch_one(admin)
+        .await
+        .unwrap()
+}
+
+// ---------- tests ----------
+
+/// Upload a PDF, beleg.einliefern, capture with two tax rates and "noch offen": the Journal holds
+/// one balanced Buchung with the key of each rate, the derived tax lines and the deciding day on
+/// each (golden file); the same path through the CLI. No reading port is configured.
+#[tokio::test(flavor = "multi_thread")]
+async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("pfad@example.com").await;
+    let b = i.beleg(&t, &m, "Papier Muster KG R-100").await;
+    assert_eq!(
+        (b["zustand"].as_str(), b["belegdaten"].is_null()),
+        (Some("neu"), true),
+        "unread: {b}"
+    );
+    let r = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    assert_eq!(codes(&r), ["gegenkonto_fehlt"]);
+    let j = i.q(&t, &m, "journal.liste", json!({})).await;
+    assert_eq!(
+        (j["soll"].as_str(), j["haben"].as_str()),
+        (Some("226.00"), Some("226.00"))
+    );
+    golden("books-erfassung.json", &normal(&j["zeilen"][0]["zeilen"]));
+
+    // The CLI with an API-Schlüssel of the Mandant: the same three steps.
+    let (_, k) = i
+        .post(
+            "/v1/commands/api_schluessel.anlegen",
+            &t,
+            Some(&m),
+            json!({ "payload": { "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] } }),
+            None,
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let cli = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+            .args(args)
+            .args(["--output", "json"])
+            .env("DECUMA_URL", &i.url)
+            .env("DECUMA_API_KEY", &key)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let inhalt = base64::engine::general_purpose::STANDARD.encode(pdf("Papier Muster KG R-101"));
+    let d = cli(&["datei.ablegen", "--medientyp", "application/pdf", "--inhalt", &inhalt]);
+    let b2 = cli(&[
+        "beleg.einliefern",
+        "--payload",
+        &json!({ "seiten": [d["hash"]] }).to_string(),
+    ]);
+    let mut e = zwei_saetze(&b2);
+    e["belegdaten"]["rechnungsnummer"] = json!("R-101");
+    let r2 = cli(&["buchung.erfassen", "--payload", &e.to_string()]);
+    let gebucht = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r2["buchung_id"] }))
+        .await;
+    assert_eq!(
+        normal(&gebucht["zeilen"]),
+        normal(&j["zeilen"][0]["zeilen"]),
+        "the CLI books the same lines"
+    );
+    i.ende().await;
+}
+
+/// The application role cannot update or delete a Buchung, a Buchungszeile, a Belegdaten record
+/// or an Einlieferung: the database refuses.
+#[tokio::test]
+async fn database_refuses_changes_to_the_records_of_the_journal_and_the_eingang() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("db@example.com").await;
+    let b = i.beleg(&t, &m, "Beleg").await;
+    i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    let mut db = decuma_store::begin_mandant(&i.app.exec.pool, decuma_core::MandantId(m.parse().unwrap()))
+        .await
+        .unwrap();
+    for sql in [
+        "update buchung set text = 'x'",
+        "delete from buchung",
+        "update buchungszeile set betrag = 1",
+        "delete from buchungszeile",
+        "update belegdaten set felder = '{}'",
+        "delete from belegdaten",
+        "update einlieferung set kanal = 'app'",
+        "delete from einlieferung",
+    ] {
+        let mut sp = sqlx::Connection::begin(&mut *db).await.unwrap();
+        let e = sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut *sp).await;
+        assert!(e.is_err(), "{sql} must be refused");
+        sp.rollback().await.unwrap();
+    }
+    db.rollback().await.unwrap();
+    i.ende().await;
+}
+
+/// The refusals, each on REST with code, detail and next step; once in the CLI and in MCP.
+#[tokio::test(flavor = "multi_thread")]
+async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("nein@example.com").await;
+    let b = i.beleg(&t, &m, "Beleg").await;
+    let refused = |r: &Value, code: &str| {
+        assert_eq!(r["code"], code, "{r}");
+        assert!(!r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty());
+    };
+    let ohne = json!({ "datum": "2026-03-01", "text": "Ohne Beleg", "zeilen": [
+        { "konto": "6815", "seite": "soll", "betrag": "10.00" },
+        { "konto": "1800", "seite": "haben", "betrag": "10.00" } ] });
+    let (s, r) = i.cmd(&t, &m, "buchung.buchen", ohne.clone()).await;
+    assert_eq!(s, 422);
+    refused(&r, "validation");
+    assert_eq!(r["next_step"], "Beleg angeben oder Eigenbeleg mit Begründung erstellen");
+
+    let schief = json!({ "datum": "2026-03-01", "text": "Schief", "belege": [b["beleg_id"]], "zeilen": [
+        { "konto": "6815", "seite": "soll", "betrag": "10.00" },
+        { "konto": "1800", "seite": "haben", "betrag": "9.00" } ] });
+    let (_, r) = i.cmd(&t, &m, "buchung.buchen", schief).await;
+    refused(&r, "validation");
+    assert!(
+        r["detail"].as_str().unwrap().contains("1.00") && r["detail"].as_str().unwrap().contains("Haben"),
+        "{r}"
+    );
+
+    let eigen = |key: &str| {
+        json!({ "eigenbeleg": { "begruendung": "Quittung verloren", "empfaenger": "Parkhaus", "zweck": "Parken" },
+                "bezahlt": "bar",
+                "belegdaten": { "belegdatum": "2026-03-02", "zeilen": [
+                    { "kategorie": "buerobedarf", "brutto": "11.90", "steuersatz": "19", "steuerschluessel": key } ] } })
+    };
+    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", eigen("VST_19")).await;
+    refused(&r, "validation");
+    assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
+    let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
+    let gebucht = r["buchung_id"].clone();
+
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
+        .await;
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
+        .await;
+    assert_eq!(s, 409);
+    refused(&r, "conflict");
+    assert!(r["detail"].as_str().unwrap().contains("Storno"), "{r}");
+
+    // CLI: exit code 3 (validation) and the next step in the JSON body.
+    let (_, k) = i
+        .post(
+            "/v1/commands/api_schluessel.anlegen",
+            &t,
+            Some(&m),
+            json!({ "payload": { "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] } }),
+            None,
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["buchung.buchen", "--payload", &ohne.to_string(), "--output", "json"])
+        .env("DECUMA_URL", &i.url)
+        .env("DECUMA_API_KEY", &key)
+        .env("LANG", "de_DE.UTF-8")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let all = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert!(all.contains("Eigenbeleg mit Begründung erstellen"), "{all}");
+
+    // MCP: a tool result with isError and the problem as structured content.
+    let registry = decuma_server::registry("").unwrap();
+    let client = Client::new(&i.url, Some(key), None);
+    let res = decuma_mcp::handle(
+        &registry,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne } } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["result"]["isError"], true);
+    assert_eq!(res["result"]["structuredContent"]["code"], "validation");
+    assert!(res["result"]["structuredContent"]["next_step"].as_str().is_some());
+    i.ende().await;
+}
+
+/// A capture whose gross differs from what the fake read books and warns with both values; the
+/// same with fitting amounts warns not; without "Wie bezahlt?" it books against the open items.
+#[tokio::test]
+async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("warn@example.com").await;
+    let gelesen = |n: &str| {
+        json!({ "felder": {
+            "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+            "aussteller": { "wert": "Telefon Muster AG", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-03-05", "zustand": "gelesen" },
+            "leistungsdatum": { "wert": "2026-02-28", "zustand": "gelesen" },
+            "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
+            "brutto": { "wert": "119.00", "zustand": "gelesen" },
+            "zeilen": [{ "kategorie": { "wert": "telefon_internet", "zustand": "gelesen" },
+                         "netto": { "wert": "100.00", "zustand": "gelesen" },
+                         "steuersatz": { "wert": "19", "zustand": "gelesen" } }] } })
+    };
+    let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
+        json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
+            "aussteller": "Telefon Muster AG", "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
+            "rechnungsnummer": n, "brutto": brutto,
+            "zeilen": [{ "kategorie": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
+    };
+    let mut ergebnisse = vec![];
+    for (n, brutto, bezahlt) in [
+        ("T-1", "120.00", Some("bank")),
+        ("T-2", "119.00", Some("bank")),
+        ("T-3", "119.00", None),
+    ] {
+        let bytes = pdf(n);
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        i.fake.setzen(&hash, gelesen(n)["felder"].clone());
+        let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+        let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+        assert_eq!(b["zustand"], "vorgeschlagen", "{b}");
+        ergebnisse.push(
+            i.ok(&t, &m, "buchung.erfassen", erfassung(&b, n, brutto, bezahlt))
+                .await,
+        );
+    }
+    let w = &ergebnisse[0]["warnungen"];
+    assert!(
+        codes(&ergebnisse[0]).contains(&"betrag_weicht_vom_beleg_ab".to_string()),
+        "{w}"
+    );
+    let text = w
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["code"] == "betrag_weicht_vom_beleg_ab")
+        .unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        text.contains("119.00") && text.contains("120.00") && text.contains("brutto"),
+        "{text}"
+    );
+    assert!(codes(&ergebnisse[1]).is_empty(), "{}", ergebnisse[1]);
+    assert_eq!(codes(&ergebnisse[2]), ["gegenkonto_fehlt"]);
+    let b = i
+        .q(
+            &t,
+            &m,
+            "buchung.lesen",
+            json!({ "buchung_id": ergebnisse[2]["buchung_id"] }),
+        )
+        .await;
+    let gegen = b["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["rolle"].is_null())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (gegen["konto"].as_str(), gegen["seite"].as_str()),
+        (Some("3300"), Some("haben"))
+    );
+    i.ende().await;
+}
+
+/// buchung.korrigieren with a failing replacement leaves neither the Storno nor the replacement.
+#[tokio::test]
+async fn korrektur_with_a_failing_replacement_writes_nothing() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("korr@example.com").await;
+    let b = i.beleg(&t, &m, "Beleg").await;
+    let r = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    let schief = json!({ "buchung_id": r["buchung_id"], "neu": { "buchung": {
+        "datum": "2026-03-10", "text": "Ersatz", "belege": [b["beleg_id"]], "zeilen": [
+            { "konto": "6815", "seite": "soll", "betrag": "200.00" },
+            { "konto": "3300", "seite": "haben", "betrag": "190.00" } ] } } });
+    let (s, _) = i.cmd(&t, &m, "buchung.korrigieren", schief).await;
+    assert_eq!(s, 422);
+    let j = i.q(&t, &m, "journal.liste", json!({})).await;
+    assert_eq!(j["gesamt"], 1, "only the original: {j}");
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .await;
+    assert_eq!(v["zustand"], "gebucht");
+    i.ende().await;
+}
+
+/// The same file twice: with "ablehnen" one Beleg and the second answer links the first with a
+/// warning; with "zulassen" two, the second marked. The same REST key returns the first result
+/// without a new Einlieferung.
+#[tokio::test]
+async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_key() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("dup@example.com").await;
+    let (_, d) = i.hochladen(&t, &m, pdf("Einmal"), "application/pdf").await;
+    let seiten = json!({ "seiten": [d["hash"]] });
+    let erst = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
+    let zweit = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
+    assert_eq!(zweit["beleg_id"], erst["beleg_id"]);
+    assert_eq!(codes(&zweit), ["dublette"]);
+    assert!(
+        zweit["warnungen"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(erst["beleg_id"].as_str().unwrap())
+    );
+    i.ok(
+        &t,
+        &m,
+        "eingang.einstellungen_setzen",
+        json!({ "dubletten": "zulassen" }),
+    )
+    .await;
+    let dritt = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
+    assert_ne!(dritt["beleg_id"], erst["beleg_id"]);
+    assert_eq!(
+        (dritt["dublette_von"].clone(), codes(&dritt)),
+        (erst["beleg_id"].clone(), vec!["dublette".to_string()])
+    );
+    let l = i.q(&t, &m, "belege.liste", json!({})).await;
+    assert_eq!(l["gesamt"], 2);
+
+    let mut admin = i.admin().await;
+    let vorher = einlieferungen(&mut admin).await;
+    let body = json!({ "payload": { "seiten": [d["hash"]], "kanal": "app" } });
+    let (_, a) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-1"))
+        .await;
+    let (_, b) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-1"))
+        .await;
+    assert_eq!(a, b);
+    assert_eq!(
+        einlieferungen(&mut admin).await,
+        vorher + 1,
+        "one Einlieferung for one key"
+    );
+    i.ende().await;
+}
+
+/// A second file with the same issuer, number, date and amount becomes the Rückfrage "Ist das
+/// derselbe Beleg?" and no Buchung, under both values of the setting.
+#[tokio::test]
+async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("inhalt@example.com").await;
+    let felder = json!({
+        "aussteller": { "wert": "Muster Beratung", "zustand": "gelesen" },
+        "belegdatum": { "wert": "2026-02-10", "zustand": "gelesen" },
+        "leistungsdatum": { "wert": "2026-02-01", "zustand": "gelesen" },
+        "rechnungsnummer": { "wert": "B-7", "zustand": "gelesen" },
+        "brutto": { "wert": "238.00", "zustand": "gelesen" },
+        "zeilen": [{ "kategorie": { "wert": "beratung", "zustand": "gelesen" },
+                     "netto": { "wert": "200.00", "zustand": "gelesen" },
+                     "steuersatz": { "wert": "19", "zustand": "gelesen" } }] });
+    for (n, setting) in [(0, "ablehnen"), (1, "zulassen")] {
+        i.ok(&t, &m, "eingang.einstellungen_setzen", json!({ "dubletten": setting }))
+            .await;
+        let mut zustaende = vec![];
+        for datei in ["Foto", "PDF"] {
+            let bytes = pdf(&format!("{datei} {n}"));
+            let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+            i.fake.setzen(&hash, felder.clone());
+            let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+            let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+            zustaende.push(b);
+        }
+        assert_eq!(zustaende[1]["zustand"], "rueckfrage", "{setting}: {}", zustaende[1]);
+        let v = i
+            .q(
+                &t,
+                &m,
+                "vorgang.lesen",
+                json!({ "vorgang_id": zustaende[1]["vorgang_id"] }),
+            )
+            .await;
+        assert_eq!(v["rueckfragen"][0]["frage"], "Ist das derselbe Beleg?");
+        assert!(v["rueckfragen"][0]["andere_beleg_id"].is_string());
+        assert_eq!(v["buchungen"], json!([]));
+        // Answer it: "derselbe" closes the Vorgang, nothing is booked.
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "rueckfrage.beantworten",
+                json!({ "rueckfrage_id": v["rueckfragen"][0]["rueckfrage_id"], "antwort": "derselbe" }),
+            )
+            .await;
+        assert_eq!(
+            (a["zustand"].as_str(), a["buchung_id"].is_null()),
+            (Some("erledigt_ohne_buchung"), true)
+        );
+    }
+    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0);
+    i.ende().await;
+}
+
+/// An oversized file and an unsupported type are refused with validation, each with its own
+/// detail, and leave no stored object.
+#[tokio::test]
+async fn an_oversized_file_and_an_unsupported_type_are_refused_and_nothing_is_stored() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("gross@example.com").await;
+    let mut gross = pdf("gross");
+    gross.resize(25 * 1024 * 1024 + 1, b' ');
+    let (s1, r1) = i.hochladen(&t, &m, gross, "application/pdf").await;
+    let (s2, r2) = i.hochladen(&t, &m, b"just text".to_vec(), "text/plain").await;
+    let (s3, r3) = i.hochladen(&t, &m, b"not a pdf".to_vec(), "application/pdf").await;
+    assert_eq!((s1, s2, s3), (422, 422, 422));
+    assert!(r1["detail"].as_str().unwrap().contains("25 MB"), "{r1}");
+    assert!(
+        r2["detail"].as_str().unwrap().contains("text/plain") && r2["detail"].as_str().unwrap().contains("image/heic")
+    );
+    assert_ne!(r1["detail"], r2["detail"]);
+    assert_eq!(r3["code"], "validation");
+    let mut admin = i.admin().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from datei")
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    let objekte = std::fs::read_dir(&i.ablage_dir).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(objekte, 0, "no object in the Belegablage");
+    i.ende().await;
+}
+
+/// With the fake returning one field as unsure, the reading marks that field "bitte prüfen" and
+/// the Vorgang waits for a look instead of offering a Vorschlag.
+#[tokio::test]
+async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("pruefen@example.com").await;
+    let bytes = pdf("b3");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    // Through the dev route, as the browser tests set it.
+    let dev = decuma_server::dev_router(
+        i.app.clone(),
+        Arc::new(SettableClock::new("2026-04-02T09:00:00Z".parse().unwrap())),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dev_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, dev).await.unwrap() });
+    let r = i
+        .http
+        .put(format!("{dev_url}/dev/lesung/{hash}"))
+        .json(&json!({ "felder": {
+            "aussteller": { "wert": "Druckerei Muster", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-03-20", "zustand": "gelesen" },
+            "brutto": { "wert": "59.50", "zustand": "bitte_pruefen" } } }))
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_success());
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    assert_eq!(b["belegdaten"]["felder"]["brutto"]["zustand"], "bitte_pruefen");
+    assert_eq!(b["belegdaten"]["felder"]["aussteller"]["zustand"], "gelesen");
+    assert_eq!(b["zustand"], "gelesen", "no Vorschlag while a field needs a look");
+    let gelesen: Vec<Value> = i
+        .http
+        .get(format!("{dev_url}/dev/lesung"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(gelesen.len(), 1);
+    i.ende().await;
+}
+
+/// Correcting a read amount on a booked Vorgang writes a new Belegdaten record, a Storno and a
+/// new Buchung; the earlier reading stays readable.
+#[tokio::test]
+async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("b3@example.com").await;
+    let bytes = pdf("Software Muster");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    i.fake.setzen(
+        &hash,
+        json!({
+            "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+            "aussteller": { "wert": "Software Muster GmbH", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-03-01", "zustand": "gelesen" },
+            "leistungsdatum": { "wert": "2026-03-01", "zustand": "gelesen" },
+            "rechnungsnummer": { "wert": "S-1", "zustand": "gelesen" },
+            "brutto": { "wert": "119.00", "zustand": "gelesen" },
+            "zeilen": [{ "kategorie": { "wert": "software_inland", "zustand": "gelesen" },
+                         "brutto": { "wert": "119.00", "zustand": "gelesen" },
+                         "steuersatz": { "wert": "19", "zustand": "gelesen" } }] }),
+    );
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .await;
+    let mut e = v["vorschlag"]["erfassung"].clone();
+    e["bezahlt"] = json!("bank");
+    let gebucht = i.ok(&t, &m, "buchung.erfassen", e.clone()).await;
+    let mut neu = e["belegdaten"].clone();
+    neu["brutto"] = json!("238.00");
+    neu["zeilen"][0]["brutto"] = json!("238.00");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "belegdaten.korrigieren",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": neu }),
+        )
+        .await;
+    assert_eq!(s, 409, "asks first: {r}");
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "belegdaten.korrigieren",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": neu, "korrektur_buchen": true }),
+        )
+        .await;
+    let alt = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": gebucht["buchung_id"] }))
+        .await;
+    assert_eq!(alt["storniert_durch"], k["storno_id"]);
+    let ersatz = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] }))
+        .await;
+    assert_eq!(
+        (ersatz["korrektur_von"].clone(), ersatz["soll"].as_str()),
+        (gebucht["buchung_id"].clone(), Some("238.00"))
+    );
+    let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": b["beleg_id"] })).await;
+    let verlauf = beleg["verlauf"].as_array().unwrap();
+    assert_eq!(verlauf.len(), 3, "port reading, capture, correction");
+    assert_eq!(beleg["belegdaten"]["felder"]["brutto"]["wert"], "238.00");
+    assert_eq!(verlauf.last().unwrap()["quelle"], "port");
+    assert_eq!(
+        verlauf.last().unwrap()["felder"]["brutto"]["wert"],
+        "119.00",
+        "the earlier reading stays"
+    );
+    let vg = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .await;
+    assert_eq!(vg["zustand"], "gebucht");
+    i.ende().await;
+}
+
+/// The tab "Ohne Buchung": each of the three next steps works; "Nicht relevant" without a reason
+/// is refused.
+#[tokio::test]
+async fn belege_without_buchung_offer_three_next_steps() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("offen@example.com").await;
+    let a = i.beleg(&t, &m, "A").await;
+    let b = i.beleg(&t, &m, "B").await;
+    let c = i.beleg(&t, &m, "C").await;
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "belege.liste",
+            json!({ "filter": { "status": ["ohne_buchung"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 3);
+    assert_eq!(offen["zeilen"][0]["warum_offen"], "noch_nicht_erfasst");
+    assert_eq!(
+        offen["zeilen"][0]["naechste_schritte"],
+        json!(["buchen", "zuordnen", "nicht_relevant"])
+    );
+    let gebucht = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&a)).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg.zuordnen",
+        json!({ "beleg_id": b["beleg_id"], "buchung_id": gebucht["buchung_id"] }),
+    )
+    .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "vorgang.ohne_buchung_erledigen",
+            json!({ "vorgang_id": c["vorgang_id"] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
+    i.ok(
+        &t,
+        &m,
+        "vorgang.ohne_buchung_erledigen",
+        json!({ "vorgang_id": c["vorgang_id"], "grund": "kein_geschaeftsvorfall" }),
+    )
+    .await;
+    let l = i.q(&t, &m, "belege.liste", json!({ "sortierung": "nummer" })).await;
+    let status: Vec<&str> = l["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(status, ["gebucht", "gebucht", "erledigt"]);
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": gebucht["buchung_id"] }))
+        .await;
+    assert_eq!(bu["belege"].as_array().unwrap().len(), 2, "one Buchung, two Belege");
+    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 1);
+    i.ende().await;
+}
+
+/// The Journal and the Kontenplan of the seed: the footer equals the sum of every line, a class
+/// balance equals its Konten, a Konto's sheet ends at its balance and leads to the Buchung and on
+/// to the Beleg.
+#[tokio::test]
+async fn journal_and_kontenplan_of_the_seed_add_up() {
+    let i = start(false).await;
+    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let r: Value = i
+        .http
+        .post(format!("{}/v1/commands/sitzung.anmelden", i.url))
+        .json(&json!({ "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" } }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let t = r["token"].as_str().unwrap().to_string();
+    let (_, l) = i.post("/v1/queries/mandant.liste", &t, None, json!({}), None).await;
+    let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
+    let j = i.q(&t, &m, "journal.liste", json!({ "pro_seite": 500 })).await;
+    let dec = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    let (mut soll, mut haben) = (decuma_core::Betrag::ZERO, decuma_core::Betrag::ZERO);
+    let mut keys = std::collections::BTreeSet::new();
+    for b in j["zeilen"].as_array().unwrap() {
+        assert_eq!(b["soll"], b["haben"], "balanced: {b}");
+        for z in b["zeilen"].as_array().unwrap() {
+            if z["seite"] == "soll" {
+                soll += dec(&z["betrag"])
+            } else {
+                haben += dec(&z["betrag"])
+            }
+            if let Some(k) = z["steuerschluessel"].as_str() {
+                keys.insert(k.to_string());
+            }
+        }
+    }
+    assert_eq!(
+        (dec(&j["soll"]), dec(&j["haben"]), dec(&j["saldo"])),
+        (soll, haben, decuma_core::Betrag::ZERO)
+    );
+    let alle = i
+        .q(&t, &m, "steuerschluessel.gueltig", json!({ "datum": "2026-03-01" }))
+        .await;
+    for s in alle["eintraege"].as_array().unwrap() {
+        assert!(
+            keys.contains(s["schluessel"].as_str().unwrap()),
+            "the seed uses {}",
+            s["schluessel"]
+        );
+    }
+    let kp = i.q(&t, &m, "kontenplan.lesen", json!({ "bis": "2026-03-31" })).await;
+    let mut gesamt = decuma_core::Betrag::ZERO;
+    for k in kp["klassen"].as_array().unwrap() {
+        let summe: decuma_core::Betrag = k["konten"].as_array().unwrap().iter().map(|x| dec(&x["saldo"])).sum();
+        assert_eq!(summe, dec(&k["saldo"]));
+        gesamt += summe;
+    }
+    assert_eq!(
+        gesamt,
+        decuma_core::Betrag::ZERO,
+        "the balances of all Konten add up to zero"
+    );
+    let bank = kp["klassen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|k| k["konten"].as_array().unwrap())
+        .find(|x| x["nummer"] == "1800")
+        .unwrap()
+        .clone();
+    let blatt = i
+        .q(&t, &m, "konto.blatt", json!({ "konto": "1800", "bis": "2026-03-31" }))
+        .await;
+    assert_eq!(blatt["endsaldo"], bank["saldo"]);
+    let zeile = &blatt["zeilen"][0];
+    let buchung = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": zeile["buchung_id"] }))
+        .await;
+    let beleg = i
+        .q(
+            &t,
+            &m,
+            "beleg.lesen",
+            json!({ "beleg_id": buchung["belege"][0]["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(beleg["beleg_id"], buchung["belege"][0]["beleg_id"]);
+    let gefiltert = i
+        .q(
+            &t,
+            &m,
+            "journal.liste",
+            json!({ "filter": { "konto": ["1800"] }, "bis": "2026-03-31", "pro_seite": 500 }),
+        )
+        .await;
+    assert_eq!(
+        dec(&gefiltert["saldo"]),
+        dec(&bank["saldo"]),
+        "the footer with a Konto filter is its balance"
+    );
+    let csv = i.q(&t, &m, "journal.liste", json!({ "format": "csv" })).await;
+    assert!(csv["csv"].as_str().unwrap().starts_with("nummer,datum,text,pos,konto"));
+    i.ende().await;
+}
+
+/// A Mandant "Privat" uploads a Beleg, sees it in the list and downloads the original; a Command
+/// of the Journal is refused with not_allowed.
+#[tokio::test]
+async fn a_privat_mandant_collects_belege_but_has_no_journal() {
+    let i = start(false).await;
+    let t = i.account("privat@example.com").await;
+    let m = i
+        .mandant(&t, json!({ "anzeigename": "Erika privat", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }))
+        .await;
+    let bytes = pdf("Arztrechnung");
+    let b = i.beleg(&t, &m, "Arztrechnung").await;
+    assert!(b["vorgang_id"].is_null());
+    let l = i.q(&t, &m, "belege.liste", json!({})).await;
+    assert_eq!(l["zeilen"][0]["status"], "abgelegt");
+    let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": b["beleg_id"] })).await;
+    let hash = beleg["seiten"][0]["hash"].as_str().unwrap();
+    let r = i
+        .http
+        .get(format!("{}/v1/dateien/{hash}", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.headers()["content-type"], "application/pdf");
+    assert_eq!(r.bytes().await.unwrap().to_vec(), bytes);
+    for (name, payload) in [
+        ("buchung.erfassen", zwei_saetze(&b)),
+        (
+            "buchung.buchen",
+            json!({ "datum": "2026-03-01", "text": "x", "zeilen": [] }),
+        ),
+    ] {
+        let (s, r) = i.cmd(&t, &m, name, payload).await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+    }
+    let (s, r) = i.query(&t, &m, "journal.liste", json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
+    let bereit = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    assert_eq!(
+        (bereit[0]["abzugeben"].as_bool(), bereit[0]["fehlend"].clone()),
+        (Some(false), json!([]))
+    );
+    i.ende().await;
+}
+
+/// Who files a Voranmeldung: a Kleinunternehmer with only own turnover does not; once the
+/// Journal holds tax he owes as recipient of a service (§ 13b), he does.
+#[tokio::test]
+async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipient() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("klein@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    assert_eq!(
+        (r[0]["abzugeben"].as_bool(), r[0]["fehlend"].clone()),
+        (Some(false), json!([]))
+    );
+    assert!(r[0]["grund"].as_str().unwrap().contains("Kleinunternehmer"));
+    let b = i.beleg(&t, &m, "Cloud EU").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+        "aussteller": "Cloud Muster SARL", "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-28",
+        "zeilen": [{ "kategorie": "software_eu", "netto": "100.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    assert_eq!(r[0]["abzugeben"], true, "{r}");
+    assert!(r[0]["grund"].as_str().unwrap().contains("13b"));
+    i.ende().await;
+}
