@@ -841,6 +841,9 @@ td.act {
 .langs .btn {
   min-width: 44px;
 }
+.narrow form {
+  margin-bottom: var(--s4);
+}
 .narrow {
   max-width: 400px;
   margin: 0 auto;

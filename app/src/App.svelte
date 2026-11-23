@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import { route, go, seg, href } from './lib/router.svelte'
+  import { route, go, seg } from './lib/router.svelte'
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
-  import { app, installation, laden, waehlen, abgemeldet, istProblem } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known } from './lib/routes'
-  import Icon, { type IconName } from './lib/Icon.svelte'
+  import Icon from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
@@ -52,10 +52,6 @@
     if (!offen && !bereit && !REDIRECTS[route.path]) start()
   })
 
-  const nav: [string, string, IconName][] = [
-    ['/startseite', 'nav.startseite', 'start'],
-    ['/konto', 'nav.konto', 'konto'],
-  ]
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
@@ -101,13 +97,11 @@
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
       <ul>
-        {#each nav.slice(0, 1) as [h, k, i] (h)}
-          <li>
-            <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? t(k as 'nav.startseite') : undefined} use:tip={rail ? t(k as 'nav.startseite') : undefined}>
-              <Icon name={i} /><span class="lbl">{t(k as 'nav.startseite')}</span>
-            </a>
-          </li>
-        {/each}
+        <li>
+          <a href="#/startseite" aria-current={isActive('/startseite') ? 'page' : undefined} aria-label={rail ? t('nav.startseite') : undefined} use:tip={rail ? t('nav.startseite') : undefined}>
+            <Icon name="start" /><span class="lbl">{t('nav.startseite')}</span>
+          </a>
+        </li>
       </ul>
       <div class="bottom">
         <a href="#/konto" aria-current={isActive('/konto') ? 'page' : undefined} aria-label={rail ? t('nav.konto') : undefined} use:tip={t('nav.konto.tip')}>

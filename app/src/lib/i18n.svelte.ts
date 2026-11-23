@@ -34,9 +34,6 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
   return S[key][state.lang].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
 }
 
-/** The knowledge-base document a consequence line comes from (shown in a tooltip). */
-export const quelle = (key: Key): string | undefined => (S[key] as { quelle?: string }).quelle
-
 export function datum(iso: string | null | undefined, withTime = false): string {
   if (!iso) return ''
   const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso)
