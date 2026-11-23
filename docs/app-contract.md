@@ -353,3 +353,117 @@ Refusals (`detail` and `next_step` in German and English); a refused import stor
 | An XML file with a DOCTYPE or an entity other than the five of XML: refused, never resolved or fetched | `validation` | |
 
 Bank files are read as data only: nothing in them is executed, resolved or fetched; a text that a spreadsheet would run as a formula keeps its text and gets the apostrophe of the CSV export.
+
+## Books 2: payments, Abgleich, Ist, Kleinunternehmer
+
+Offene Posten, payments by hand, the Abgleich of Bankumsätze by hand and by rules, Ist-Versteuerung in the Voranmeldung and the Kleinunternehmer status (issue #115, second block; ADR 0028). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings, dates `YYYY-MM-DD` (days in the installation's time zone). Routes the app uses (prototype): `#/auswertungen/offene-posten`, `#/ausgaben/zahlungen` (a tab "Zahlungen" of the Eingang), `#/ausgaben/zahlungen/<umsatz_id>`.
+
+### Offene Posten
+
+An Offener Posten is derived from the Journal, never created by hand: a Buchung (not a Storno, not reversed) with a line on Forderungen (`1200`, Soll: `forderung`) or Verbindlichkeiten (`3300`, Haben: `verbindlichkeit`), as the capture books "noch offen". Its id `posten_id` is the `buchung_id` of that Buchung. Its remainder is its amount minus the payments linked to it whose payment Buchung is not reversed.
+
+| Name | Payload | Result |
+|---|---|---|
+| `offene_posten.liste` (query) | `Listenabfrage`; `bis` is also the Stichtag (default today): payments dated after it do not count | `Liste` of `OffenerPosten` plus `{summe_forderungen, summe_verbindlichkeiten, altersklassen: [{klasse, anzahl, summe}]}` over every filtered row with `rest` not zero. Text `text`, `rechnungsnummer`; date `datum`; categorical `art` (`forderung`, `verbindlichkeit`), `zustand` (`offen`, `ausgeglichen`, `guthaben`), `altersklasse` (`bis_30`, `31_60`, `61_90`, `ueber_90`: days from `datum` to the Stichtag, a classification of the product); sortable `datum`, `rest`, `alter_tage`; CSV yes. The screen sends `filter: {zustand: ["offen", "guthaben"]}` |
+| `offener_posten.lesen` (query) | `{posten_id}` | `OffenerPosten` with `buchung: Buchung` (section Books 1) |
+
+- `OffenerPosten` = `{posten_id, art, buchung_id, nummer, datum, text, rechnungsnummer, leistungsdatum, beleg_ids, betrag, gezahlt, rest, zustand, alter_tage, altersklasse, zahlungen: [Zahlung], buchung?}`. `zustand`: `offen` (rest above zero), `ausgeglichen` (zero), `guthaben` (below zero: an overpayment, a credit of the other side). No controls for Anzahlung or Forderungsausfall.
+- `Zahlung` = `{zahlung_id, buchung_id, nummer, datum, betrag, weg: "bank" | "bar" | "privat_ausgelegt", bankkonto_id, umsatz_ids, storniert}`: one part of a payment Buchung that settles this Posten; `betrag` is negative for a returned payment; `storniert: true` when its Buchung was reversed (it no longer counts).
+
+### Payment by hand
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `zahlung.erfassen` (idempotent) | `{posten: [{posten_id, betrag?}], datum, weg: "bank" \| "bar" \| "privat_ausgelegt", bankkonto_id?, text?}`; `betrag` defaults to the remainder; `datum` is the day the money moved (for a receipt: the day of the credit) | `{buchung_id, nummer, posten: [{posten_id, betrag, rest}]}`: one payment Buchung (Bank, Kasse `1600` or the Konto of "privat ausgelegt" against Forderungen or Verbindlichkeiten, one line per Posten) that cites the Belege of what it pays. `bank` uses the Konto of `bankkonto_id`; without it the only open Bankkonto, else `1800` when there is none; with several `validation`. This is the whole manual way: no bank file is needed |
+
+Refusals: a Posten already settled (`rest` zero or below) is `conflict` (`next_step` "Offene Posten ansehen"); a `betrag` above the remainder, Forderungen and Verbindlichkeiten in one payment, `privat_ausgelegt` for a Forderung, an unknown Posten are `validation`. Warnings: `zahlung_vor_leistung`, `zeitraum_bereits_gemeldet`, `kleinunternehmer_grenze_nah`.
+
+### Abgleich
+
+The link between a Bankumsatz and what it pays (`Zuordnung`), insert-only; "lösen" ends a link and never deletes it. A Bankumsatz is `zugeordnet` when its live links reach its amount, `rueckfrage` while its Rückfrage is open, else `offen`.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `bankumsatz.liste` (query) | `Listenabfrage` (as in "Books 2: bank import") | `Liste` of `Bankumsatz` now with `{zustand, zugeordnet, passt, vorgang_id}` per row plus `{summe_eingang, summe_ausgang, summe_offen}` over the filtered rows; categorical also `zustand` |
+| `bankumsatz.lesen` (query) | `{umsatz_id}` | `Abgleich` |
+| `bankumsatz.zuordnen` (idempotent) | `{umsatz_id}` and exactly one of `posten: [posten_id]`, `zahlung_buchung_id`, `umbuchung_umsatz_id`, `erfassung: Erfassung` (section Books 1); with `posten` also `differenz?: "rest_offen" \| "bankgebuehr"` | `{umsatz_id, buchung_id, posten: [{posten_id, betrag, rest}]}`. See below |
+| `bankumsaetze.passende_zuordnen` | `{bankkonto_id?}` | `{anzahl, zugeordnet: [{umsatz_id, buchung_id}]}`: every open Bankumsatz marked `passt`, linked to its one candidate in one step |
+| `bankumsatz.loesen` (idempotent) | `{umsatz_id}`; Begründung in the envelope | `{umsatz_id, storno_ids, posten: [posten_id]}`: "Zuordnung lösen" is a Korrektur: every live link ends; a payment Buchung the link posted is reversed by a Storno and its Posten reopen; a link to a payment recorded by hand ends without a Storno (the payment stays; reverse it with `buchung.stornieren`). Warning `zeitraum_bereits_gemeldet` when a reversed line lies in a festgeschriebener period: that Meldung then reads `berichtigung_noetig`. `conflict` when nothing is linked |
+| `bankumsatz.klaeren` | `{umsatz_id, antwort: "beleg_folgt" \| "kein_beleg" \| "privat", kategorie?, steuersatz?, eigenbeleg?: {begruendung, empfaenger, zweck}}` | `{umsatz_id, rueckfrage_id, buchung_id, beleg_id}`: the typed answer to the Rückfrage of a Bankumsatz without candidate (below) |
+
+`bankumsatz.zuordnen`:
+
+- `posten`: posts the payment Buchung on the booking day of the Bankumsatz (Konto of the Bankkonto against Forderungen or Verbindlichkeiten), citing the bank statement and the Belege of the Posten. The amount fills the Posten in the given order up to each remainder. Less than the remainders: the last Posten keeps the rest (`rest_offen`, the default), or with `bankgebuehr` (only for a credit) the difference is booked in the same Buchung to the Kategorie `bankgebuehren` and the Posten is settled; warning `betrag_weicht_ab` names the difference and the two answers. More than the remainders: the last Posten carries the excess as a credit (`guthaben`), warning `betrag_weicht_ab`, and the Rückfrage `ueberzahlung` ("Wird der Mehrbetrag erstattet oder verrechnet?", answers `wird_erstattet`, `wird_verrechnet`, recorded only). A Bankumsatz with the opposite sign of the Posten (a returned debit, a refund) is linked to the payment it returns: it posts the reverse payment Buchung and the Posten reopens.
+- `zahlung_buchung_id`: a payment recorded before (by hand with `weg: "bank"`, or a capture with "Wie bezahlt?" `bank`) that this Bankumsatz is: linked, no Buchung posted; warning `zahlung_bereits_erfasst`. The amounts must be equal (`validation`).
+- `umbuchung_umsatz_id`: a transfer between two Bankkonten of the Mandant: both Bankumsätze (opposite amounts) are linked to one Buchung between the two Konten, citing both statements; booked once.
+- `erfassung`: a Beleg not booked yet is captured with "Bankkonto" as the way (the Konto of this Bankkonto) and linked; its gross must equal the amount (`validation`).
+
+Refusals: a Bankumsatz already fully linked is `conflict` (`next_step` "Zuordnung lösen"); a Posten already settled is `conflict`; a credit for a Verbindlichkeit or a debit for a Forderung without a payment to return, `bankgebuehr` on a debit or without a difference, amounts that differ are `validation`; under Istversteuerung an overpayment of a Forderung is `validation` (how its tax is shown is a StB-Frage in the kb; `next_step` says so and leaves the Bankumsatz open), and so is a returned payment of a Forderung whose payment made tax due.
+
+Candidates by rules (no model; deterministic): for a credit the Forderungen, for a debit the Verbindlichkeiten with a remainder, each with its reasons: `betrag` (the amount equals the remainder), `rechnungsnummer` (the invoice number of its Beleg occurs in the reference text, ignoring case and spaces), `name` (the name of the other side occurs in the Buchung text or the issuer of its Beleg, ignoring case), `iban` (an earlier Bankumsatz from this IBAN was linked to a Posten with the same text); a Posten is a candidate with at least one reason. Also: payments recorded before on the Konto of this Bankkonto that no Bankumsatz has, with the same amount and a date at most 5 days apart (`zahlung`, reasons `betrag`, `datum`); on another open Bankkonto of the Mandant an open Bankumsatz with the opposite amount, at most 5 days apart, whose IBAN of the other side is one of the two Bankkonten (`umbuchung`); for a Bankumsatz opposite to a Posten, a linked payment of that Posten with the same amount (`rueckbuchung`). `passt`: exactly one candidate, and its remainder (or amount) equals the amount of the Bankumsatz. Matching only proposes: nothing is linked without `bankumsatz.zuordnen`, `bankumsaetze.passende_zuordnen` or an API caller sending them.
+
+A Bankumsatz without any candidate when it is imported becomes a Vorgang in the Eingang (`zustand: "rueckfrage"`, `zeile` names the other side, amount and day) with the Rückfrage `bankumsatz_ohne_beleg` ("Zu diesem Zahlungseingang fehlt ein Beleg. Was ist es?"). Answers, sent with `bankumsatz.klaeren` (`rueckfrage.beantworten` refuses this art with `next_step` `bankumsatz.klaeren`):
+
+- `beleg_folgt` ("Beleg hochladen"): recorded; the Vorgang waits; the Beleg is linked later with `bankumsatz.zuordnen` and `erfassung`.
+- `kein_beleg`: the product writes the Eigenbeleg with the Begründung (`eigenbeleg`, all three fields required) and books it with `kategorie` (and `steuersatz` where the Kategorie has several) against the Konto of the Bankkonto. No Vorsteuer: a key with Vorsteuer is `validation` with `next_step` listing the allowed keys.
+- `privat`: offered only where the kb documents the booking: for a natürliche Person a credit is a Privateinlage (Konto `2180`, Eigenbeleg with `begruendung`). For a juristische Person private money in the company account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung (StB-Frage, kb `buchfuehrung/kassenbuch-und-bargeld.md`): not offered; a debit of a natürliche Person (Privatentnahme) has no Konto in the rule data yet: not offered. Sent anyway it is `validation` with the reason.
+- A transfer between own Bankkonten is recognised as a candidate (`umbuchung`) once both statements are imported; until then the Rückfrage stays.
+
+Linking a Bankumsatz that has a Vorgang closes it: `gebucht` when a Buchung was posted, else `erledigt_ohne_buchung` with `grund: "zugeordnet"`; its open Rückfrage is withdrawn.
+
+Shapes:
+
+- `Abgleich` = `{umsatz: Bankumsatz, bankkonto: {bankkonto_id, name, konto}, zustand, zugeordnet, offen, passt, kandidaten: [Kandidat], zuordnungen: [Zuordnung], rueckfrage: Rueckfrage | null, vorgang_id}`; `offen` = amount minus `zugeordnet`.
+- `Kandidat` = `{art: "posten" | "zahlung" | "umbuchung" | "rueckbuchung", posten_id, buchung_id, umsatz_id, datum, text, betrag, gruende: [{code, text}], passt}`; for `posten` and `rueckbuchung` `posten_id` and `betrag` (the remainder, or the payment returned); for `zahlung` `buchung_id`; for `umbuchung` `umsatz_id` of the other side. "Zuordnen" sends `posten: [posten_id]`, `zahlung_buchung_id: buchung_id` or `umbuchung_umsatz_id: umsatz_id`.
+- `Zuordnung` = `{zuordnung_id, buchung_id, nummer, betrag, eigene_buchung, angelegt_am, geloest_am, storno_id, posten: [posten_id]}`; `eigene_buchung: true` when the link posted the Buchung (lösen reverses it).
+
+### Istversteuerung
+
+The Besteuerungsart valid on the day that decides the Meldezeitraum of a revenue line under Soll (its Leistungsdatum) decides how its output tax counts. Under Soll nothing changes against Books 1 and Filing 1.
+
+- Under Ist a revenue Buchung captured "noch offen" is booked as before; its lines with output tax owed by the Unternehmer (keys `richtung: ausgang`, `steuer_schuldet: leistender`) are not yet due and never count in a Meldung.
+- Every payment of such a Posten (by hand or by Abgleich) adds to its payment Buchung, per key of the Rechnung, the share of Bemessungsgrundlage and tax that becomes due, in proportion to the amount received: tax share = tax of the Rechnung x amount / gross, to the cent (half away from zero), Bemessungsgrundlage = the amount's part of that key minus the tax share; the payment that settles the Posten takes the rest, so that the parts add up to the Rechnung (kb `banking/zahlungsabgleich-und-offene-posten.md`; no official rounding rule, marked unverified). These lines carry `bei_zahlung: true`, the payment day as `meldedatum` and the Rechnung's own deciding day as `leistung_meldedatum`; each is booked as a pair on the same Konto (the key on one side), so no Konto balance changes: the kb documents no Konto "Umsatzsteuer nicht fällig" and the rule data has none.
+- A revenue Buchung captured as paid at once (`bank`, `bar`) under Ist is due with its date: its tax lines carry `bei_zahlung: true` and the Buchung date as `meldedatum`.
+- The Meldung engine counts a line of such a key only when `bei_zahlung` equals "Ist on its Soll deciding day"; every other key as before. Nothing is computed outside the Journal: the drill-down `Beitrag` of a Kennzahl names the payment Buchung, whose `belege` lead to the bank statement and the Rechnung.
+- A change of the Besteuerungsart with a valid-from date: a Rechnung performed under Soll is counted at its performance and its later payment adds nothing; a Rechnung performed under Ist counts only through its payments. A Storno of a payment Buchung (also through `bankumsatz.loesen`) reverses its due lines in the payment's period.
+- Vorsteuer is not touched by the Besteuerungsart (2026 and 2027; the rule from 2028 is not built).
+- Warning `zahlung_vor_leistung` on a payment of a Forderung dated before its Leistungsdatum: "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut." Nothing else.
+- `Buchungszeile` (section Books 1) gains `bei_zahlung: bool` and `leistung_meldedatum: date | null`.
+- The Freigabe refusal for Istversteuerung and the `freigabe_fehlt` code `books2` are gone.
+
+### Kleinunternehmer
+
+Master data: `stammdaten.ab_setzen` gains two fields (with `gueltig_ab`), and `stammdaten.gueltig` returns them:
+
+- `kleinunternehmer_verzicht: true`: the Verzicht (§ 19 Abs. 3 UStG); `gueltig_ab` must be 1 January of its first year (`validation`); it also sets `kleinunternehmer: false` from that day. It binds five calendar years: `kleinunternehmer: true` from a day before 1 January of the first year + 5 is `conflict`.
+- `taetigkeit_beginn: true`: the business began on `gueltig_ab`; its year is the year of foundation, in which the lower limit applies to the running year.
+
+| Name | Payload | Result |
+|---|---|---|
+| `kleinunternehmer.status` (query) | `{jahr?}` (default the year of today) | `KleinunternehmerStatus` |
+
+`KleinunternehmerStatus` = `{jahr, kleinunternehmer (on today, or the last day of a past jahr), wechsel: {datum, grund: "grenze" \| "verzicht" \| "vorjahr"} \| null, verzicht: {ab_jahr, widerruf_ab_jahr} \| null, gruendungsjahr: bool, taetigkeit_beginn: date \| null, gesamtumsatz: {betrag, grenze, grenze_art: "laufendes_jahr" \| "gruendungsjahr", warnung_ab}, vorjahr: {jahr, betrag, grenze}, grenzen: {gueltig_ab, quelle_url, abgerufen_am}, rueckfrage: Rueckfrage \| null, folgen: [{text, norm}]}`. `gesamtumsatz.betrag`: the payments received in the year for revenue Buchungen (§ 19 Abs. 2 UStG: vereinnahmte Entgelte), less those answered "zählt nicht"; `warnung_ab` = `grenze` x the configured margin. `folgen`: the consequences of the kb document (no Vorsteuer, no Voranmeldung except § 18 Abs. 4a UStG, no Zusammenfassende Meldung, invoice without tax), for the company card and the questionnaire. Without `taetigkeit_beginn` the year counts as not the year of foundation, and `folgen` says that the date is missing.
+
+Rule data: the Steuerschlüssel `KLEINUNTERNEHMER` (revenue, tax-free under § 19 Abs. 1 UStG, Kennzahl 48 where a Voranmeldung is filed at all); the limits as a rule set of the new art `grenze` (`regelwerk/grenze-kleinunternehmer-2025-01-01.toml`: `vorjahr` 25,000, `laufendes_jahr` 100,000, `gruendungsjahr` 25,000, each with its source). The margin of the warning is configuration: `DECUMA_KLEINUNTERNEHMER_WARNUNG` (percent of the limit, default 90).
+
+While the status holds (on the day that decides the line), a Buchung accepts for revenue only `KLEINUNTERNEHMER`, for expenses only keys without Vorsteuer, and the reverse-charge and Erwerb keys without the Vorsteuer side (the gross amount of an expense is the cost). `KLEINUNTERNEHMER` is refused for a Mandant that is not one.
+
+Threshold watch on every payment received (by hand, by Abgleich, a capture paid at once): warning `kleinunternehmer_grenze_nah` (`text` names the total and the limit) from `warnung_ab`; the payment that brings the total above the limit never switches the status: it raises the Rückfrage `kleinunternehmer_grenze` on a Vorgang of its own ("Gesamtumsatz über der Grenze von ..."). Answers by `rueckfrage.beantworten`: `regelbesteuerung` ("Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung": records `kleinunternehmer: false` from the day of that payment, `wechsel.grund: "grenze"`) or `zaehlt_nicht` ("Dieser Zahlungseingang zählt nicht zum Gesamtumsatz", the reason in the envelope's `begruendung`, required). At the first revenue Buchung or payment of a year whose previous year's total exceeds the `vorjahr` limit, the Rückfrage `kleinunternehmer_vorjahr` asks whether regular taxation applies from 1 January (answers `regelbesteuerung`, records the change from 1 January with `grund: "vorjahr"`, or `nicht_ueberschritten` with a reason). While either is open, revenue with `KLEINUNTERNEHMER` is `conflict` (`next_step` names the Rückfrage).
+
+Voranmeldung and Fristen: a period in which the status holds on its first day has no Meldung (absent from `meldung.liste`; `meldung.lesen` is `validation` with the reason) and no Frist (absent from `fristen.liste`), except a period with lines of a key that a Kleinunternehmer declares too (§ 18 Abs. 4a UStG: tax as recipient under § 13b, Erwerb): its Meldung is offered with those Kennzahlen (tax owed, no Vorsteuer) and the own tax-free revenue in Kennzahl 48. After a change to regular taxation by the limit or the Verzicht, the Meldung of the period that contains the day of the change carries it in Kennzahl 70 (Zeile 12, "Datum des Wechsels"): `Kennzahlwert.datum` holds the day, `gemeldet` is 1; the Eingabeblatt shows `TT.MM.JJJJ`. No Zusammenfassende Meldung is ever prepared for a Kleinunternehmer (§ 18a Abs. 4 UStG; for the ticket that builds it).
+
+Refusals (`detail` and `next_step` in German and English):
+
+| Case | Code | `next_step` |
+|---|---|---|
+| A taxed revenue key or a key with Vorsteuer for a Kleinunternehmer | `validation` | lists the allowed keys |
+| `KLEINUNTERNEHMER` for a Mandant that is not one | `validation` | lists the revenue keys |
+| Revenue with `KLEINUNTERNEHMER` while `kleinunternehmer_grenze` or `kleinunternehmer_vorjahr` is open | `conflict` | names the Rückfrage (`#/eingang/<vorgang_id>`) |
+| `kleinunternehmer_verzicht` not on 1 January; `kleinunternehmer: true` inside the five years of a Verzicht | `validation`; `conflict` | the first possible day |
+| `zaehlt_nicht` or `nicht_ueberschritten` without `begruendung` | `validation` | |
+
+Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kleinunternehmer_grenze_ueberschritten` (names the Rückfrage).
+
+### Export and isolation
+
+The export of the Mandant contains the new tables (`zahlung`, `zuordnung`, `zuordnung_loesung`, `bankumsatz_vorgang`, `umsatz_ausnahme`) with Bankkonten, Bankumsätze and mapping profiles; the isolation suite covers them.
