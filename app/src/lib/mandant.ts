@@ -1,14 +1,9 @@
 // How the screens group a Mandant. Presentation only: which topics and facts a kind shows.
-import { pending, type Schemas } from './api'
+import { query, type Schemas } from './api'
 
 export type MandantInfo = Schemas['MandantInfo']
 export type Stand = Schemas['StammdatenAmTag']
-export type Bereitschaft = {
-  meldung: string
-  bereit: boolean
-  fehlend: { feld: string; text: string }[]
-  naechster_schritt: string | null
-}
+export type Bereitschaft = Schemas['Bereitschaft']
 
 /** GmbH and UG; Personengesellschaft; a natürliche Person with a Betrieb (selbstständig); without one (Privat). */
 export type Gruppe = 'firma' | 'gesellschaft' | 'selbst' | 'privat'
@@ -39,5 +34,4 @@ export function themaVon(feld: string, g: Gruppe): Thema {
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const heute = () => iso(new Date())
 /** Per filing what is missing in the master data, and the one next step. */
-// TEMPORARY catch until mandant.bereitschaft exists on the instance.
-export const bereitschaft = (): Promise<Bereitschaft[]> => pending('queries', 'mandant.bereitschaft').catch(() => [])
+export const bereitschaft = (): Promise<Bereitschaft[]> => query('mandant.bereitschaft', {})

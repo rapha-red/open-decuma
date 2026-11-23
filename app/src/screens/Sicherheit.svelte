@@ -61,7 +61,7 @@
   })
 
   const neueCodes = async () => {
-    codes = (await pending('commands', 'account.wiederherstellungscodes_erzeugen', { passwort: pw })).codes
+    codes = (await command('account.wiederherstellungscodes_erzeugen', { passwort: pw })).codes
     offen = 'codes'
   }
 
@@ -116,7 +116,7 @@
           offen = 'scannen'
         } else if (offen === 'neue_codes') await neueCodes()
         else {
-          await pending('commands', 'account.zweiter_faktor.ausschalten', { passwort: pw })
+          await command('account.zweiter_faktor.ausschalten', { passwort: pw })
           if (app.account) app.account.zweiter_faktor_aktiv = false
           toast(t('faktor.aus.ok'))
           offen = null
@@ -193,7 +193,7 @@
   title={t('sitzungen.ueberall.frage')}
   action={t('sitzungen.ueberall')}
   onconfirm={async () => {
-    await pending('commands', 'sitzung.alle_beenden')
+    await command('sitzung.alle_beenden', {})
     abgemeldet()
     go('/anmelden')
   }}

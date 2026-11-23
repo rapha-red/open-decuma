@@ -1,7 +1,7 @@
 <script lang="ts">
   // One topic of the questionnaire as a sheet with its own route. Nothing is stored before
   // "Speichern". Values that change from a date ask "Gilt ab" and show the earlier value below.
-  import { command, pending, type Warnung } from '../lib/api'
+  import { command, query, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { heute, type Gruppe, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
@@ -49,7 +49,7 @@
   const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
   let verlauf = $state<Eintrag[]>([])
   const ladeVerlauf = () =>
-    AB[thema] && pending('queries', 'stammdaten.verlauf').then((r: Eintrag[]) => (verlauf = r.filter((e) => AB[thema].includes(e.feld))))
+    AB[thema] && query('stammdaten.verlauf', {}).then((r: Eintrag[]) => (verlauf = r.filter((e) => AB[thema].includes(e.feld))))
   ladeVerlauf()
 
   // master data changed in place

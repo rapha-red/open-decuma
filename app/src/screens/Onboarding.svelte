@@ -80,7 +80,7 @@
       mandantHeader.id = r.mandant_id
       if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0] })
       if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
-      await pending('commands', 'account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
+      await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
       angelegt = true

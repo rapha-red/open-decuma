@@ -44,9 +44,6 @@ function headers(): Record<string, string> {
     'X-Decuma-Client': 'web',
   }
   if (mandantHeader.id) h['Decuma-Mandant'] = mandantHeader.id
-  // TEMPORARY until the session cookie exists on the instance: the token of sitzung.anmelden.
-  const tmp = sessionStorage.getItem('decuma.tmp')
-  if (tmp) h['Authorization'] = `Bearer ${tmp}`
   return h
 }
 

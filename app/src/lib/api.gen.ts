@@ -4,6 +4,74 @@
  */
 
 export interface paths {
+    "/v1/commands/account.daten_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set your name or your language; fields left out stay. */
+        post: operations["account.daten_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.email_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the e-mail address with the token of the confirmation link. */
+        post: operations["account.email_bestaetigen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.email_bestaetigt_markieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs). */
+        post: operations["account.email_bestaetigt_markieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.email_bestaetigung_anfordern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a new confirmation link to the address. Answers the same whether the address has an Account or not. */
+        post: operations["account.email_bestaetigung_anfordern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.loeschen": {
         parameters: {
             query?: never;
@@ -38,6 +106,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.passwort_vergessen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a link to set a new password. Answers the same whether the address has an Account or not. */
+        post: operations["account.passwort_vergessen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.passwort_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password with the token of the reset link; ends every session of the Account. */
+        post: operations["account.passwort_zuruecksetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.registrieren": {
         parameters: {
             query?: never;
@@ -49,6 +151,40 @@ export interface paths {
         put?: never;
         /** Register an Account with e-mail and password. */
         post: operations["account.registrieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.wiederherstellungscodes_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password. */
+        post: operations["account.wiederherstellungscodes_erzeugen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.zweiter_faktor.ausschalten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch the second factor off and remove the recovery codes. Needs your password. */
+        post: operations["account.zweiter_faktor.ausschalten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -225,6 +361,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/sitzung.alle_beenden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out everywhere: end every session of your Account, this one included. */
+        post: operations["sitzung.alle_beenden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/sitzung.anmelden": {
         parameters: {
             query?: never;
@@ -287,6 +440,40 @@ export interface paths {
         put?: never;
         /** Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
         post: operations["stammdaten.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dateien/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it. */
+        get: operations["dateien.laden"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/account.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on. */
+        post: operations["account.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -395,6 +582,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/installation.links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The links to terms, privacy notice and legal notice of this installation; null where unset. */
+        post: operations["installation.links"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/mandant.bereitschaft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung). */
+        post: operations["mandant.bereitschaft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/mandant.lesen": {
         parameters: {
             query?: never;
@@ -497,6 +718,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/stammdaten.verlauf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field. */
+        post: operations["stammdaten.verlauf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -555,9 +793,26 @@ export interface components {
              */
             wirtschaftsjahr_beginn_monat?: number | null;
         };
+        AccountInfo: {
+            /** Format: uuid */
+            account_id: string;
+            anzeigename?: string | null;
+            email: string;
+            email_bestaetigt: boolean;
+            /** @description de or en; null: not chosen, the browser decides. */
+            sprache?: components["schemas"]["Sprache"] | null;
+            zweiter_faktor_aktiv: boolean;
+        };
         AccountRef: {
             /** Format: uuid */
             account_id: string;
+        };
+        AlleBeendet: {
+            /**
+             * Format: uint64
+             * @description Sessions ended, this one included.
+             */
+            beendet: number;
         };
         Angelegt: {
             /** Format: uuid */
@@ -621,6 +876,14 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
+        Bereitschaft: {
+            bereit: boolean;
+            fehlend: components["schemas"]["Fehlend"][];
+            /** @description The filing: umsatzsteuer_voranmeldung. */
+            meldung: string;
+            /** @description One sentence: the first missing value, or that nothing is missing. */
+            naechster_schritt: string;
+        };
         /**
          * @description Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
          *     (https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).
@@ -645,6 +908,19 @@ export interface components {
         Code6: {
             code: string;
         };
+        Codes: {
+            /** @description Shown once; each works once in place of the code of the second factor. */
+            codes: string[];
+        };
+        DatenPayload: {
+            /** @default null */
+            anzeigename?: string | null;
+            /**
+             * @description de or en.
+             * @default null
+             */
+            sprache?: components["schemas"]["Sprache"] | null;
+        };
         Datum: {
             /** Format: date */
             datum: string;
@@ -658,12 +934,21 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
+        EmailPayload: {
+            email: string;
+        };
         Fault: {
             kind: components["schemas"]["FaultKind"];
             /** Format: int64 */
             seq: number;
         };
         FaultKind: "content" | "previous" | "gap";
+        Fehlend: {
+            /** @description steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum. */
+            feld: string;
+            /** @description What is missing and why the filing needs it, in the caller's language. */
+            text: string;
+        };
         FlagState: {
             description: string;
             name: string;
@@ -738,6 +1023,14 @@ export interface components {
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
+        Leer6: Record<string, never>;
+        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
+        Links: {
+            agb?: string | null;
+            datenschutz?: string | null;
+            impressum?: string | null;
+        };
+        LinksPayload: Record<string, never>;
         MandantGeloescht: {
             /** Format: uuid */
             mandant_id: string;
@@ -855,6 +1148,11 @@ export interface components {
             /** @description Bearer token for REST, CLI and the browser cookie. Shown once. */
             token: string;
         };
+        /**
+         * @description The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.
+         * @enum {string}
+         */
+        Sprache: "de" | "en";
         StammdatenAmTag: {
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /** Format: date */
@@ -883,6 +1181,10 @@ export interface components {
             /** @default null */
             ust_idnr?: string | null;
         };
+        TokenPayload: {
+            /** @description The token from the link. */
+            token: string;
+        };
         Verification: {
             /** Format: int64 */
             entries: number;
@@ -897,6 +1199,14 @@ export interface components {
             quelle: boolean;
             /** @description A second, independent derivation agrees. */
             zweite_ableitung: boolean;
+        };
+        Verlaufseintrag: {
+            /** Format: date-time */
+            erfasst_am: string;
+            feld: string;
+            /** Format: date */
+            gueltig_ab: string;
+            wert: unknown;
         };
         /** @description A loaded version with its source and Verifikationsstatus. */
         VersionInfo: {
@@ -929,6 +1239,11 @@ export interface components {
          * @enum {string}
          */
         Voranmeldungszeitraum: "monat" | "quartal" | "befreit";
+        ZuruecksetzenPayload: {
+            neues_passwort: string;
+            /** @description The token from the link. */
+            token: string;
+        };
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
             geheimnis: string;
@@ -943,6 +1258,154 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "account.daten_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DatenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.email_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["TokenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.email_bestaetigt_markieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.email_bestaetigung_anfordern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmailPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.loeschen": {
         parameters: {
             query?: never;
@@ -1017,6 +1480,80 @@ export interface operations {
             };
         };
     };
+    "account.passwort_vergessen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmailPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.passwort_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuruecksetzenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.registrieren": {
         parameters: {
             query?: never;
@@ -1041,6 +1578,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountRef"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.wiederherstellungscodes_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["NurPasswort"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Codes"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.zweiter_faktor.ausschalten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["NurPasswort"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
                 };
             };
             /** @description Problem */
@@ -1420,7 +2031,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer2"];
                 };
             };
         };
@@ -1432,6 +2043,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Beendet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sitzung.alle_beenden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlleBeendet"];
                 };
             };
             /** @description Problem */
@@ -1599,6 +2247,77 @@ export interface operations {
             };
         };
     };
+    "dateien.laden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, streamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -1611,7 +2330,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["Leer3"];
                 };
             };
         };
@@ -1651,7 +2370,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer2"];
+                    payload?: components["schemas"]["Leer4"];
                 };
             };
         };
@@ -1731,7 +2450,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["Leer3"];
                 };
             };
         };
@@ -1771,7 +2490,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer3"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -1808,7 +2527,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["Leer3"];
                 };
             };
         };
@@ -1820,6 +2539,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlagState"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "installation.links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LinksPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Links"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mandant.bereitschaft": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bereitschaft"][];
                 };
             };
             /** @description Problem */
@@ -1848,7 +2644,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer6"];
                 };
             };
         };
@@ -1885,7 +2681,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer6"];
                 };
             };
         };
@@ -1996,7 +2792,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer2"];
                 };
             };
         };
@@ -2061,6 +2857,46 @@ export interface operations {
             };
         };
     };
+    "stammdaten.verlauf": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verlaufseintrag"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -2076,7 +2912,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["Leer3"];
                 };
             };
         };
@@ -2116,7 +2952,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["Leer3"];
                 };
             };
         };

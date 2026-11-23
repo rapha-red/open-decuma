@@ -47,9 +47,8 @@
     }
   }
 
-  async function angemeldet(r: { token?: string }) {
-    // TEMPORARY until the instance sets the session cookie: keep the token for this tab.
-    if (r.token) sessionStorage.setItem('decuma.tmp', r.token)
+  // The instance sets the session cookie (HttpOnly); the app never holds the token.
+  async function angemeldet() {
     merk.passwort = ''
     await laden()
     const ziel = route.query.zurueck
@@ -60,8 +59,8 @@
     e.preventDefault()
     return run(async () => {
       try {
-        const r = await command('sitzung.anmelden', { email, passwort })
-        await angemeldet(r)
+        await command('sitzung.anmelden', { email, passwort })
+        await angemeldet()
       } catch (p) {
         // `validation` on sign-in means the second factor is on and the code is missing: the code
         // step follows, with the password kept in memory.
@@ -77,7 +76,10 @@
 
   const mitCode = (e: SubmitEvent) => {
     e.preventDefault()
-    return run(async () => angemeldet(await command('sitzung.anmelden', { email: merk.email, passwort: merk.passwort, code })))
+    return run(async () => {
+      await command('sitzung.anmelden', { email: merk.email, passwort: merk.passwort, code })
+      await angemeldet()
+    })
   }
 
   const registrieren = (e: SubmitEvent) => {
@@ -90,13 +92,13 @@
   }
 
   const erneut = () => run(async () => {
-    await pending('commands', 'account.email_bestaetigung_anfordern', { email: merk.email || email })
+    await command('account.email_bestaetigung_anfordern', { email: merk.email || email })
     fertig = true
   })
 
   function bestaetigen(token: string) {
     return run(async () => {
-      await pending('commands', 'account.email_bestaetigen', { token })
+      await command('account.email_bestaetigen', { token })
       // Signed in already (same browser): on to the onboarding; otherwise sign in first.
       try {
         await laden()
@@ -110,7 +112,7 @@
   const vergessen = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await pending('commands', 'account.passwort_vergessen', { email })
+      await command('account.passwort_vergessen', { email })
       fertig = true
     })
   }
@@ -118,7 +120,7 @@
   const neu = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await pending('commands', 'account.passwort_zuruecksetzen', { token: route.query.token ?? '', neues_passwort: passwort })
+      await command('account.passwort_zuruecksetzen', { token: route.query.token ?? '', neues_passwort: passwort })
       fertig = true
     })
   }

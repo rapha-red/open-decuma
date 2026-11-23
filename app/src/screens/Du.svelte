@@ -21,7 +21,7 @@
     e.preventDefault()
     error = null
     try {
-      await pending('commands', 'account.daten_setzen', payload)
+      await command('account.daten_setzen', payload)
       if (app.account) Object.assign(app.account, payload)
       if (payload.sprache) setLang(payload.sprache)
       toast(t('toast.gespeichert'))
