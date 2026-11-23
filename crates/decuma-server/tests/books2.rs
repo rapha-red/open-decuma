@@ -1170,6 +1170,19 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
             .await;
         if vorher == "ist" {
             assert_eq!(s, 422, "a returned payment with due tax is not guessed: {r}");
+            // A key without an entry in the Voranmeldung has no period to decide under Ist either.
+            let bel = i.beleg(&t, &m, "Innenumsatz").await;
+            let (s, r) = i
+                .cmd(
+                    &t,
+                    &m,
+                    "buchung.buchen",
+                    json!({ "datum": "2026-12-05", "text": "Innenumsatz", "belege": [bel["beleg_id"]], "zeilen": [
+                    { "konto": "1800", "seite": "soll", "betrag": "100.00" },
+                    { "konto": "4100", "seite": "haben", "betrag": "100.00", "steuerschluessel": "NSTB_INLAND" } ] }),
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
             assert_ne!(
                 i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await["zustand"],
                 "zugeordnet"
