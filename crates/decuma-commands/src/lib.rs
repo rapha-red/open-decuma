@@ -425,7 +425,16 @@ pub struct Ctx {
     /// False when the chain the entry would go to is deleted by the Command itself.
     pub log: bool,
     events: Vec<(String, Value)>,
+    warnungen: Vec<Warnung>,
     begruendung: Option<String>,
+}
+
+/// A warning in the result of a successful Command: it never blocks (a refusal does).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Warnung {
+    /// Stable code, named in the ticket that introduces the warning.
+    pub code: String,
+    pub text: String,
 }
 
 impl Ctx {
@@ -433,6 +442,13 @@ impl Ctx {
         &mut self.tx
     }
     /// Emits an Event, written to the outbox with the log entry.
+    /// Adds a warning to the result (`warnungen` on REST, CLI and MCP).
+    pub fn warn(&mut self, code: &str, text: impl Into<String>) {
+        self.warnungen.push(Warnung {
+            code: code.into(),
+            text: text.into(),
+        });
+    }
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
@@ -712,6 +728,7 @@ impl Executor {
             address: call.address.clone(),
             log: true,
             events: Vec::new(),
+            warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
         };
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
@@ -720,8 +737,10 @@ impl Executor {
             events,
             target,
             log,
+            warnungen,
             ..
         } = ctx;
+        let out = with_warnings(out, warnungen);
         if log {
             let log_seq = chain::append(
                 &mut tx,
@@ -792,11 +811,28 @@ impl Executor {
             address: call.address,
             log: false,
             events: Vec::new(),
+            warnungen: Vec::new(),
             begruendung: None,
         };
         let out = (entry.run)(call.payload, &mut ctx).await;
         ctx.tx.rollback().await?;
         out
+    }
+}
+
+/// Puts the warnings into the result: as the field `warnungen` of an object result, or around any
+/// other result as `{"result": ..., "warnungen": [...]}`. Without warnings the result is unchanged.
+fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
+    if warnungen.is_empty() {
+        return out;
+    }
+    let w = serde_json::to_value(warnungen).expect("warnings serialise");
+    match out {
+        Value::Object(mut map) => {
+            map.insert("warnungen".into(), w);
+            Value::Object(map)
+        }
+        other => serde_json::json!({ "result": other, "warnungen": w }),
     }
 }
 

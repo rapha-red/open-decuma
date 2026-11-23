@@ -43,7 +43,10 @@ impl Command for Buchen {
     const IDEMPOTENT: bool = true;
     type Payload = BuchenPayload;
     type Output = Echo;
-    async fn handle(p: BuchenPayload, _: &mut Ctx) -> Result<Echo, Error> {
+    async fn handle(p: BuchenPayload, ctx: &mut Ctx) -> Result<Echo, Error> {
+        if p.betrag >= decuma_core::Betrag::from(1000) {
+            ctx.warn("beispiel.hoher_betrag", "Der Betrag ist ungewöhnlich hoch; prüfe ihn.");
+        }
         Ok(Echo {
             betrag: p.betrag,
             text: p.text,
@@ -428,4 +431,53 @@ fn committed_openapi_document_is_current_and_valid() {
         let errors: Vec<String> = validator.iter_errors(&d).map(|e| e.to_string()).collect();
         assert!(errors.is_empty(), "{errors:?}");
     }
+}
+
+#[tokio::test]
+async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
+    let i = start(None, &[]).await;
+    let r = registry(&[]);
+    let hoch = json!({ "betrag": "5000.00", "text": "Server" });
+    let (status, body) = post(
+        &i.url,
+        "/v1/commands/beispiel.buchen",
+        &human(),
+        json!({ "payload": hoch }),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["warnungen"][0]["code"], "beispiel.hoher_betrag");
+    let client = Client::new(&i.url, Some(human()), None);
+    let res = decuma_mcp::handle(
+        &r,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch } } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["result"]["isError"], false);
+    assert_eq!(
+        res["result"]["structuredContent"]["result"]["warnungen"][0]["code"],
+        "beispiel.hoher_betrag"
+    );
+    let out = client
+        .call(Kind::Command, "beispiel.buchen", hoch, None, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        out["warnungen"].as_array().unwrap().len(),
+        1,
+        "the CLI's JSON output is this body"
+    );
+    let (_, plain) = post(
+        &i.url,
+        "/v1/commands/beispiel.buchen",
+        &human(),
+        json!({ "payload": { "betrag": "10.00", "text": "Stift" } }),
+        None,
+    )
+    .await;
+    assert!(plain.get("warnungen").is_none());
+    i.db.drop().await.unwrap();
 }

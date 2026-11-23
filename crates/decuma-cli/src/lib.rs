@@ -304,8 +304,16 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
     let begruendung = m.try_get_one::<String>("begruendung").ok().flatten().cloned();
     let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
     match client.call(entry.kind, name, payload, begruendung, key).await {
-        Ok(v) => {
-            println!("{}", if json_out { v.to_string() } else { text(&v, 0) });
+        Ok(mut v) => {
+            if json_out {
+                println!("{v}");
+            } else {
+                let warnungen = v.as_object_mut().and_then(|m| m.remove("warnungen"));
+                println!("{}", text(&v, 0));
+                for w in warnungen.as_ref().and_then(Value::as_array).into_iter().flatten() {
+                    eprintln!("warnung: {}", w["text"].as_str().unwrap_or_default());
+                }
+            }
             0
         }
         Err(p) => {
