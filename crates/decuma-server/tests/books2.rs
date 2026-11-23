@@ -1108,3 +1108,194 @@ async fn the_seed_reconciles() {
     }
     i.ende().await;
 }
+
+/// Audit: a change of the Besteuerungsart at a year end with a partial payment across it counts
+/// each Rechnung once by the Besteuerungsart on its Leistungsdatum (§ 20 Satz 3 UStG, Abschnitt
+/// 13.6 Abs. 3 UStAE); a returned payment of a Forderung whose payment made tax due under Ist is
+/// refused and the Bankumsatz stays open.
+#[tokio::test(flavor = "multi_thread")]
+async fn audit_year_end_partial_payment_and_return_under_ist() {
+    let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
+    for (mail, vorher, nachher, dez, jan) in [
+        ("sollist@example.com", "soll", "ist", "1000.00", "0"),
+        ("istsoll@example.com", "ist", "soll", "500.00", "500.00"),
+    ] {
+        let (t, m) = i.mandant(mail, "juristische_person", vorher, false).await;
+        i.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": nachher }),
+        )
+        .await;
+        let k = i.bankkonto(&t, &m).await;
+        let (_, re) = i
+            .erfassen(
+                &t,
+                &m,
+                "RE-30",
+                "2026-12-10",
+                "erloes_inland_19",
+                "1000.00",
+                None,
+                "noch_offen",
+            )
+            .await;
+        let u = i
+            .liefern(
+                &t,
+                &m,
+                &k,
+                &[
+                    ("2026-12-20", "595.00", "Beispiel AG", "RE-30"),
+                    ("2026-12-22", "-595.00", "Beispiel AG", "Ruecklastschrift RE-30"),
+                    ("2027-01-15", "595.00", "Beispiel AG", "RE-30"),
+                ],
+            )
+            .await;
+        i.ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] }),
+        )
+        .await;
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "bankumsatz.zuordnen",
+                json!({ "umsatz_id": u[1], "posten": [re["buchung_id"]] }),
+            )
+            .await;
+        if vorher == "ist" {
+            assert_eq!(s, 422, "a returned payment with due tax is not guessed: {r}");
+            // A key without an entry in the Voranmeldung has no period to decide under Ist either.
+            let bel = i.beleg(&t, &m, "Innenumsatz").await;
+            let (s, r) = i
+                .cmd(
+                    &t,
+                    &m,
+                    "buchung.buchen",
+                    json!({ "datum": "2026-12-05", "text": "Innenumsatz", "belege": [bel["beleg_id"]], "zeilen": [
+                    { "konto": "1800", "seite": "soll", "betrag": "100.00" },
+                    { "konto": "4100", "seite": "haben", "betrag": "100.00", "steuerschluessel": "NSTB_INLAND" } ] }),
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
+            assert_ne!(
+                i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await["zustand"],
+                "zugeordnet"
+            );
+        } else {
+            assert_eq!(s, 200, "{r}");
+        }
+        i.ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[2], "posten": [re["buchung_id"]] }),
+        )
+        .await;
+        assert_eq!(
+            dec(&i.kz(&t, &m, "ustva-2026-12", "81").await["exakt"]),
+            b(dez),
+            "{mail}"
+        );
+        assert_eq!(
+            dec(&i.kz(&t, &m, "ustva-2027-01", "81").await["exakt"]),
+            b(jan),
+            "{mail}"
+        );
+    }
+    i.ende().await;
+}
+
+/// Audit: the Gesamtumsatz counts Entgelte, net of the Umsatzsteuer (§ 19 Abs. 2, § 10 Abs. 1
+/// Satz 2 UStG): 22,000.00 net (26,180.00 received) in a regularly taxed year stays under the
+/// vorjahr limit. A capture paid before its Leistungsdatum warns `zahlung_vor_leistung`. After the
+/// change by the limit, a payment of a Posten booked with KLEINUNTERNEHMER warns that it is taxable
+/// (Abschnitt 19.7 Abs. 1 UStAE).
+#[tokio::test(flavor = "multi_thread")]
+async fn audit_gesamtumsatz_net_and_after_the_limit() {
+    let i = start("2027-06-20T09:00:00Z", mit_2027()).await;
+    let (t, m) = i
+        .mandant("netto@example.com", "natuerliche_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "RE-40").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": bel["beleg_id"], "bezahlt": "bank", "belegdaten": {
+                "belegart": "rechnung", "aussteller": "Muster e. K.", "belegdatum": "2026-07-01",
+                "leistungsdatum": "2026-07-10", "rechnungsnummer": "RE-40",
+                "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "22000.00" }] } }),
+        )
+        .await;
+    assert_eq!(codes(&r), ["zahlung_vor_leistung"], "{r}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let st = i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2027 })).await;
+    assert_eq!(dec(&st["vorjahr"]["betrag"]), b("22000.00"), "{st}");
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-41",
+            "2027-02-01",
+            "erloes_kleinunternehmer",
+            "95000.00",
+            None,
+            "bank",
+        )
+        .await;
+    assert_eq!(codes(&r), ["kleinunternehmer_grenze_nah"], "no vorjahr Rückfrage: {r}");
+    let (_, offen) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-42",
+            "2027-02-10",
+            "erloes_kleinunternehmer",
+            "2000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    i.erfassen(
+        &t,
+        &m,
+        "RE-43",
+        "2027-03-11",
+        "erloes_kleinunternehmer",
+        "10000.00",
+        None,
+        "bank",
+    )
+    .await;
+    let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
+    i.ok(
+        &t,
+        &m,
+        "rueckfrage.beantworten",
+        json!({ "rueckfrage_id": st["rueckfrage"]["rueckfrage_id"], "antwort": "regelbesteuerung" }),
+    )
+    .await;
+    let z = i
+        .ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": offen["buchung_id"] }], "datum": "2027-04-01", "weg": "bank" }),
+        )
+        .await;
+    assert_eq!(codes(&z), ["kleinunternehmer_nachversteuerung"], "{z}");
+    i.ende().await;
+}

@@ -408,6 +408,13 @@ pub(crate) async fn erfassen(
     // Istversteuerung: revenue paid at once is due with its date (Abschnitt 13.6 Abs. 1 UStAE: the
     // receipt decides); the lines whose tax the Unternehmer owes are posted as paid (ADR 0028).
     let sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar));
+    if sofort && !ausgabe && !e.erstattung && d.leistungsdatum.is_some_and(|l| l > belegdatum) {
+        ctx.warn(
+            "zahlung_vor_leistung",
+            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, clear this one with your Steuerberater.",
+            "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, kläre diese mit deinem Steuerberater.",
+        );
+    }
     if status.ist && sofort && !ausgabe {
         for z in &mut zeilen {
             let schuldet = z

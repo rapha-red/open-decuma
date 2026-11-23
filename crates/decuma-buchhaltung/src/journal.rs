@@ -478,6 +478,8 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
         && !st.kleinunternehmer
         && regel.richtung == "ausgang"
         && regel.steuer_schuldet.as_deref() != Some("leistender")
+        // A key with no entry in the Voranmeldung (NSTB_INLAND) has no period to decide.
+        && regel.meldezeitraum != "keine"
     {
         return Err(validation(
             format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
