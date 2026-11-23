@@ -256,16 +256,22 @@ impl App {
 
 /// Routes of `decuma serve`: health, and the REST API generated from the registry.
 pub fn router(app: App) -> Router {
+    routes(app, true)
+}
+
+fn routes(app: App, secure_cookie: bool) -> Router {
     let api = decuma_api::router(Api {
         exec: app.exec.clone(),
         auth: app.auth.clone(),
+        secure_cookie,
     });
     Router::new().route("/health", get(health)).with_state(app).merge(api)
 }
 
-/// Routes of `decuma dev`: the served routes plus the dev-only ones.
+/// Routes of `decuma dev`: the served routes plus the dev-only ones. The session cookie lacks
+/// `Secure` here, because the instance serves plain http on 127.0.0.1.
 pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
-    router(app).merge(Router::new().route("/dev/clock", put(set_clock)).with_state(clock))
+    routes(app, false).merge(Router::new().route("/dev/clock", put(set_clock)).with_state(clock))
 }
 
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
@@ -336,6 +342,7 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             actor,
             session: None,
             address: None,
+            sprache: Default::default(),
             target,
             name: s.command.clone(),
             payload: s.payload,

@@ -32,6 +32,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),
+        entry::<mandant::StammdatenVerlauf>(),
         entry::<mandant::PersonAnlegen>(),
         entry::<mandant::BetriebAnlegen>(),
         entry::<mandant::MandantLoeschen>(),

@@ -140,31 +140,60 @@ pub enum Code {
 }
 
 impl Code {
-    /// The default next step for a refusal with this code.
-    pub fn next_step(self) -> &'static str {
-        match self {
-            Code::Validation => {
-                "Correct the payload as the detail says; the schema is in the OpenAPI document and in --help."
-            }
-            Code::NotAuthenticated => {
-                "Sign in (decuma login, or sitzung.anmelden) or give an API-Schlüssel as bearer token (DECUMA_API_KEY)."
-            }
-            Code::NotAllowed => {
-                "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access."
-            }
-            Code::NeedsHuman => {
-                "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie."
-            }
-            Code::UnknownCommand => {
-                "List what exists with decuma --help, the OpenAPI document at /v1/openapi.json, or the MCP tool list."
-            }
-            Code::IdempotencyConflict => {
-                "Use a new idempotency key for a different payload, or repeat the first payload unchanged."
-            }
-            Code::NotFound => "Check the id and that you have access to it; list what you can see first.",
-            Code::Conflict => "Read the current state, then retry with a change that fits it.",
-            Code::Internal => "Retry later; if it persists, report it to the operator of the installation.",
-        }
+    /// Every code, for tests over all of them.
+    pub const ALL: [Code; 9] = [
+        Code::Validation,
+        Code::NotAuthenticated,
+        Code::NotAllowed,
+        Code::NeedsHuman,
+        Code::UnknownCommand,
+        Code::IdempotencyConflict,
+        Code::NotFound,
+        Code::Conflict,
+        Code::Internal,
+    ];
+
+    /// The default next step for a refusal with this code, in the caller's language.
+    pub fn next_step(self, sprache: Sprache) -> &'static str {
+        let (en, de) = match self {
+            Code::Validation => (
+                "Correct the payload as the detail says; the schema is in the OpenAPI document and in --help.",
+                "Korrigiere die Eingabe, wie das Detail sagt; das Schema steht im OpenAPI-Dokument und in --help.",
+            ),
+            Code::NotAuthenticated => (
+                "Sign in (decuma login, or sitzung.anmelden) or give an API-Schlüssel as bearer token (DECUMA_API_KEY).",
+                "Melde dich an (decuma login oder sitzung.anmelden) oder gib einen API-Schlüssel als Bearer-Token an (DECUMA_API_KEY).",
+            ),
+            Code::NotAllowed => (
+                "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access.",
+                "Das darfst du hier nicht. Bitte den Inhaber des Mandanten, es zu tun oder deinen Zugriff zu erweitern.",
+            ),
+            Code::NeedsHuman => (
+                "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie.",
+                "Nichts wurde ausgeführt. Bitte einen Menschen des Mandanten, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
+            ),
+            Code::UnknownCommand => (
+                "List what exists with decuma --help, the OpenAPI document at /v1/openapi.json, or the MCP tool list.",
+                "Sieh nach, was es gibt: decuma --help, das OpenAPI-Dokument unter /v1/openapi.json oder die Liste der MCP-Tools.",
+            ),
+            Code::IdempotencyConflict => (
+                "Use a new idempotency key for a different payload, or repeat the first payload unchanged.",
+                "Nimm für eine andere Eingabe einen neuen Idempotency-Key oder wiederhole die erste Eingabe unverändert.",
+            ),
+            Code::NotFound => (
+                "Check the id and that you have access to it; list what you can see first.",
+                "Prüfe die Id und deinen Zugriff darauf; lies zuerst die Liste dessen, was du sehen kannst.",
+            ),
+            Code::Conflict => (
+                "Read the current state, then retry with a change that fits it.",
+                "Lies den aktuellen Stand und versuche es dann mit einer Änderung, die dazu passt.",
+            ),
+            Code::Internal => (
+                "Retry later; if it persists, report it to the operator of the installation.",
+                "Versuche es später noch einmal; wenn es bleibt, melde es dem Betreiber der Installation.",
+            ),
+        };
+        sprache.pick(en, de)
     }
 
     pub fn as_str(self) -> &'static str {
@@ -182,14 +211,56 @@ impl Code {
     }
 }
 
+/// The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Sprache {
+    De,
+    #[default]
+    En,
+}
+
+impl Sprache {
+    pub fn pick<'a>(self, en: &'a str, de: &'a str) -> &'a str {
+        match self {
+            Sprache::De => de,
+            Sprache::En => en,
+        }
+    }
+    /// The first of `de` and `en` in an `Accept-Language` header, in the order listed.
+    pub fn from_accept_language(header: &str) -> Option<Sprache> {
+        header
+            .split(',')
+            .find_map(|tag| Self::from_tag(tag.split(';').next().unwrap_or_default()))
+    }
+    /// From a language tag or a locale such as `de_DE.UTF-8` (the environment's `LANG`).
+    pub fn from_tag(tag: &str) -> Option<Sprache> {
+        match tag.trim().get(..2).map(str::to_ascii_lowercase).as_deref() {
+            Some("de") => Some(Sprache::De),
+            Some("en") => Some(Sprache::En),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Sprache::De => "de",
+            Sprache::En => "en",
+        }
+    }
+}
+
+/// A refusal. `message` and `next_step` are English; a refusal a person meets carries the German
+/// text too. A German caller gets English where no German text is given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     pub code: Code,
     /// What is wrong, for a person and an agent.
     pub message: String,
+    pub message_de: Option<String>,
     /// What to do next. When a refusal gives none, the default of its code applies
     /// ([`Code::next_step`]).
     pub next_step: Option<String>,
+    pub next_step_de: Option<String>,
 }
 
 impl Error {
@@ -197,16 +268,39 @@ impl Error {
         Self {
             code,
             message: message.into(),
+            message_de: None,
             next_step: None,
+            next_step_de: None,
         }
+    }
+    /// The German text of the message.
+    pub fn de(mut self, message: impl Into<String>) -> Self {
+        self.message_de = Some(message.into());
+        self
     }
     pub fn next(mut self, step: impl Into<String>) -> Self {
         self.next_step = Some(step.into());
         self
     }
-    /// The given next step, or the default of the code.
-    pub fn next_step(&self) -> &str {
-        self.next_step.as_deref().unwrap_or_else(|| self.code.next_step())
+    /// The German text of the next step.
+    pub fn next_de(mut self, step: impl Into<String>) -> Self {
+        self.next_step_de = Some(step.into());
+        self
+    }
+    /// What is wrong, in the caller's language.
+    pub fn detail(&self, sprache: Sprache) -> &str {
+        match (sprache, &self.message_de) {
+            (Sprache::De, Some(de)) => de,
+            _ => &self.message,
+        }
+    }
+    /// The given next step in the caller's language, or the default of the code.
+    pub fn next_step(&self, sprache: Sprache) -> &str {
+        let given = match sprache {
+            Sprache::De => self.next_step_de.as_ref().or(self.next_step.as_ref()),
+            Sprache::En => self.next_step.as_ref(),
+        };
+        given.map_or_else(|| self.code.next_step(sprache), String::as_str)
     }
 }
 
@@ -438,6 +532,8 @@ pub struct Ctx {
     pub session: Option<Uuid>,
     /// The caller's network address, if known.
     pub address: Option<String>,
+    /// The caller's language: of warnings, texts in results and outgoing mail.
+    pub sprache: Sprache,
     /// False when the chain the entry would go to is deleted by the Command itself.
     pub log: bool,
     events: Vec<(String, Value)>,
@@ -457,14 +553,14 @@ impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
     }
-    /// Emits an Event, written to the outbox with the log entry.
-    /// Adds a warning to the result (`warnungen` on REST, CLI and MCP).
-    pub fn warn(&mut self, code: &str, text: impl Into<String>) {
+    /// Adds a warning to the result (`warnungen` on REST, CLI and MCP), in the caller's language.
+    pub fn warn(&mut self, code: &str, en: &str, de: &str) {
         self.warnungen.push(Warnung {
             code: code.into(),
-            text: text.into(),
+            text: self.sprache.pick(en, de).into(),
         });
     }
+    /// Emits an Event, written to the outbox with the log entry.
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
@@ -596,6 +692,7 @@ pub struct Call {
     pub actor: Actor,
     pub session: Option<Uuid>,
     pub address: Option<String>,
+    pub sprache: Sprache,
     pub target: Target,
     pub name: String,
     pub payload: Value,
@@ -650,7 +747,8 @@ impl Executor {
                 )
             })?;
         if matches!(call.actor, Actor::Anonymous) && !entry.public {
-            return Err(Error::new(Code::NotAuthenticated, "sign in or give an API-Schlüssel"));
+            return Err(Error::new(Code::NotAuthenticated, "sign in or give an API-Schlüssel")
+                .de("Melde dich an oder gib einen API-Schlüssel an."));
         }
         if entry.scope != call.target.scope() {
             return Err(Error::new(
@@ -723,13 +821,15 @@ impl Executor {
             return Err(Error::new(
                 Code::NotAllowed,
                 format!("{} is for the human Inhaber only", entry.name),
-            ));
+            )
+            .de(format!("{} darf nur der Inhaber selbst ausführen.", entry.name)));
         }
         if self.policy.decide(&mut tx, &call.actor, call.target, entry).await? == Decision::AskHuman {
             return Err(Error::new(
                 Code::NeedsHuman,
                 format!("{} needs the confirmation of a human", entry.name),
-            ));
+            )
+            .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name)));
         }
         let mut ctx = Ctx {
             tx,
@@ -742,6 +842,7 @@ impl Executor {
             now,
             session: call.session,
             address: call.address.clone(),
+            sprache: call.sprache,
             log: true,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -825,6 +926,7 @@ impl Executor {
             now: self.clock.now(),
             session: call.session,
             address: call.address,
+            sprache: call.sprache,
             log: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -855,4 +957,45 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
 /// The log stores microseconds; the hash is computed over the stored time.
 fn truncate(t: DateTime<Utc>) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(t.timestamp_micros()).expect("time in range")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every refusal names a next step in German and English: a code's default, or the
+    /// Command's own, which wins; no em dash and no exclamation mark.
+    #[test]
+    fn every_refusal_names_a_next_step_in_both_languages() {
+        for code in Code::ALL {
+            for s in [Sprache::De, Sprache::En] {
+                let step = Error::new(code, "x").next_step(s).to_string();
+                assert!(!step.trim().is_empty(), "{code:?} has no next step in {s:?}");
+                assert!(!step.contains('\u{2014}') && !step.contains('!'), "{code:?}: {step}");
+            }
+            assert_ne!(
+                code.next_step(Sprache::De),
+                code.next_step(Sprache::En),
+                "{code:?} untranslated"
+            );
+        }
+        let own = Error::new(Code::Conflict, "used")
+            .de("benutzt")
+            .next("request a new link");
+        assert_eq!(
+            own.next_step(Sprache::De),
+            "request a new link",
+            "English when no German is given"
+        );
+        let own = own.next_de("neuen Link anfordern");
+        assert_eq!(
+            (own.detail(Sprache::De), own.next_step(Sprache::De)),
+            ("benutzt", "neuen Link anfordern")
+        );
+        assert_eq!(
+            Sprache::from_accept_language("fr-FR, de-DE;q=0.8, en;q=0.5"),
+            Some(Sprache::De)
+        );
+        assert_eq!(Sprache::from_tag("de_DE.UTF-8"), Some(Sprache::De));
+    }
 }

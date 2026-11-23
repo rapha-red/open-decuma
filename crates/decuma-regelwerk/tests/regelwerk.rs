@@ -40,6 +40,7 @@ fn query(name: &str, payload: Value) -> Call {
         actor: Actor::Anonymous,
         session: None,
         address: None,
+        sprache: Default::default(),
         target: Target::Installation,
         name: name.into(),
         payload,

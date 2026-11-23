@@ -1138,6 +1138,29 @@
         ],
         "type": "object"
       },
+      "Verlaufseintrag": {
+        "properties": {
+          "erfasst_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "feld": {
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "wert": true
+        },
+        "required": [
+          "feld",
+          "gueltig_ab",
+          "wert",
+          "erfasst_am"
+        ],
+        "type": "object"
+      },
       "VersionInfo": {
         "description": "A loaded version with its source and Verifikationsstatus.",
         "properties": {
@@ -1240,11 +1263,17 @@
         "description": "A session token or an API-Schlüssel.",
         "scheme": "bearer",
         "type": "http"
+      },
+      "cookie": {
+        "description": "The session of the web app, set by sitzung.anmelden with the header X-Decuma-Client: web; counts only on requests that carry that header.",
+        "in": "cookie",
+        "name": "decuma_sitzung",
+        "type": "apiKey"
       }
     }
   },
   "info": {
-    "description": "Generated from the command registry. Every change of state is a Command; queries read. Errors are problem details with a stable code.",
+    "description": "Generated from the command registry. Every change of state is a Command; queries read. Errors are problem details with a stable code. Accept-Language (de or en) chooses the language of detail, next_step and warnings.",
     "license": {
       "identifier": "Apache-2.0",
       "name": "Apache-2.0"
@@ -1303,6 +1332,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.",
@@ -1368,6 +1400,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Change your password; needs the current one.",
@@ -1434,6 +1469,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Register an Account with e-mail and password.",
@@ -1499,6 +1537,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Switch the second factor on with a code from the authenticator app.",
@@ -1564,6 +1605,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Start the second factor: returns a secret for an authenticator app; confirm it with a code.",
@@ -1640,6 +1684,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.",
@@ -1716,6 +1763,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Revoke an API-Schlüssel; it is refused from now on.",
@@ -1792,6 +1842,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.",
@@ -1868,6 +1921,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only).",
@@ -1943,6 +1999,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Create a Mandant of one Mandantenart; you become its Inhaber.",
@@ -2019,6 +2078,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.",
@@ -2095,6 +2157,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Add the second Person to a natürliche Person (Zusammenveranlagung).",
@@ -2160,6 +2225,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Sign out: end the session this call comes with.",
@@ -2226,6 +2294,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Sign in with e-mail, password and, if on, the second factor; returns a session token.",
@@ -2291,6 +2362,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "End one of your sessions, for example on a lost device.",
@@ -2367,6 +2441,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.",
@@ -2443,6 +2520,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
@@ -2457,6 +2537,66 @@
           "kind": "command",
           "scope": "mandant"
         }
+      }
+    },
+    "/v1/dateien/{ref}": {
+      "get": {
+        "operationId": "dateien.laden",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, streamed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it.",
+        "tags": [
+          "dateien"
+        ]
       }
     },
     "/v1/queries/account.verlauf.pruefen": {
@@ -2508,6 +2648,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Verify the hash chain of the Account's Command-Log and report the first broken link.",
@@ -2587,6 +2730,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the API-Schlüssel of this Mandant (without secrets).",
@@ -2663,6 +2809,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Read a Beleg of this Mandant by its SHA-256, with its content (base64).",
@@ -2742,6 +2891,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the Events of the Mandant that a consumer gave up on after repeated failures.",
@@ -2821,6 +2973,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.",
@@ -2890,6 +3045,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the feature flags of this installation and whether each is on.",
@@ -2966,6 +3124,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Read the Mandant: master data, Personen and Betriebe.",
@@ -3034,6 +3195,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the Mandanten of your Account.",
@@ -3100,6 +3264,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.",
@@ -3169,6 +3336,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the loaded Regelwerk versions with source and Verifikationsstatus.",
@@ -3237,6 +3407,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the open sessions of your Account.",
@@ -3313,9 +3486,94 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.",
+        "tags": [
+          "stammdaten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/stammdaten.verlauf": {
+      "post": {
+        "operationId": "stammdaten.verlauf",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Verlaufseintrag"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field.",
         "tags": [
           "stammdaten"
         ],
@@ -3389,6 +3647,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Verify the hash chain of the Mandant's Command-Log and report the first broken link.",
@@ -3468,6 +3729,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List the Commands and queries you can use on this Mandant (MCP tools follow it).",

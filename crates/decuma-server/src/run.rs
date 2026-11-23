@@ -123,7 +123,13 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             println!("signed out");
         }
         Builtin::Mcp { url } => {
-            let client = Client::new(&url, Client::token_from_env_or_config(), None);
+            let mut client = Client::new(&url, Client::token_from_env_or_config(), None);
+            // An agent reads English unless DECUMA_LANG says otherwise.
+            client.sprache = std::env::var("DECUMA_LANG")
+                .ok()
+                .as_deref()
+                .and_then(decuma_commands::Sprache::from_tag)
+                .or(Some(decuma_commands::Sprache::En));
             let registry = remote_registry(build, &url).await;
             let stdin = tokio::io::BufReader::new(tokio::io::stdin());
             decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;

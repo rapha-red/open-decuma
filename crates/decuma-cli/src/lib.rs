@@ -8,7 +8,7 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, ArgMatches};
-use decuma_commands::{Kind, Registry, Scope};
+use decuma_commands::{Kind, Registry, Scope, Sprache};
 use serde_json::{Map, Value, json};
 
 /// Exit code per problem code; stable, documented in `--help`.
@@ -47,7 +47,14 @@ pub struct Client {
     pub url: String,
     pub token: Option<String>,
     pub mandant: Option<String>,
+    /// Sent as `Accept-Language`: the language of `detail`, `next_step` and warnings.
+    pub sprache: Option<Sprache>,
     http: reqwest::Client,
+}
+
+/// The language of the command line: from `LANG` (`de_DE.UTF-8` is German).
+pub fn sprache_aus_lang() -> Option<Sprache> {
+    std::env::var("LANG").ok().as_deref().and_then(Sprache::from_tag)
 }
 
 impl Client {
@@ -56,6 +63,7 @@ impl Client {
             url: url.trim_end_matches('/').to_string(),
             token,
             mandant,
+            sprache: None,
             http: reqwest::Client::new(),
         }
     }
@@ -92,6 +100,9 @@ impl Client {
         }
         if let Some(m) = &self.mandant {
             req = req.header("decuma-mandant", m);
+        }
+        if let Some(s) = self.sprache {
+            req = req.header("accept-language", s.as_str());
         }
         if let Some(k) = idempotency_key {
             req = req.header("idempotency-key", k);
@@ -300,7 +311,8 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
     } else {
         None
     };
-    let client = Client::new(m.get_one::<String>("url").unwrap(), token, mandant);
+    let mut client = Client::new(m.get_one::<String>("url").unwrap(), token, mandant);
+    client.sprache = sprache_aus_lang();
     let begruendung = m.try_get_one::<String>("begruendung").ok().flatten().cloned();
     let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
     match client.call(entry.kind, name, payload, begruendung, key).await {

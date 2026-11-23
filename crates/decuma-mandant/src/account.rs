@@ -16,15 +16,34 @@ pub const FEHLER_PRO_ADRESSE: i64 = 20;
 pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
 const MIN_PASSWORT: usize = 12;
 
-/// At least 12 characters and at least one that is neither letter nor digit.
-fn passwort_regel(p: &str) -> Result<(), Error> {
-    if p.chars().count() >= MIN_PASSWORT && p.chars().any(|c| !c.is_alphanumeric()) {
-        Ok(())
-    } else {
-        Err(Error::new(Code::Validation, "the password is too weak").next(format!(
+/// At least 12 characters and at least one that is neither letter nor digit; the refusal names
+/// what is missing.
+pub(crate) fn passwort_regel(p: &str) -> Result<(), Error> {
+    let lang = p.chars().count() >= MIN_PASSWORT;
+    let sonder = p.chars().any(|c| !c.is_alphanumeric());
+    let (en, de) = match (lang, sonder) {
+        (true, true) => return Ok(()),
+        (false, true) => (
+            format!("the password has fewer than {MIN_PASSWORT} characters"),
+            format!("Das Passwort hat weniger als {MIN_PASSWORT} Zeichen."),
+        ),
+        (true, false) => (
+            "the password has no special character (neither letter nor digit)".to_string(),
+            "Dem Passwort fehlt ein Sonderzeichen (weder Buchstabe noch Ziffer).".to_string(),
+        ),
+        (false, false) => (
+            format!("the password has fewer than {MIN_PASSWORT} characters and no special character"),
+            format!("Das Passwort hat weniger als {MIN_PASSWORT} Zeichen und kein Sonderzeichen."),
+        ),
+    };
+    Err(Error::new(Code::Validation, en)
+        .de(de)
+        .next(format!(
             "Choose at least {MIN_PASSWORT} characters with at least one special character (neither letter nor digit)."
+        ))
+        .next_de(format!(
+            "Wähle mindestens {MIN_PASSWORT} Zeichen mit mindestens einem Sonderzeichen (weder Buchstabe noch Ziffer)."
         )))
-    }
 }
 
 pub(crate) fn normalise_email(e: &str) -> String {
@@ -32,16 +51,26 @@ pub(crate) fn normalise_email(e: &str) -> String {
 }
 
 fn wrong() -> Error {
-    Error::new(Code::NotAuthenticated, "e-mail, password or code wrong")
+    Error::new(Code::NotAuthenticated, "e-mail or password wrong")
+        .de("E-Mail oder Passwort stimmt nicht.")
+        .next("Check both and try again, or set a new password with account.passwort_vergessen.")
+        .next_de("Prüfe beides und versuche es noch einmal, oder setze über \"Passwort vergessen\" ein neues.")
 }
 
-fn account_of(actor: &Actor) -> Result<AccountId, Error> {
+fn code_wrong() -> Error {
+    Error::new(Code::NotAuthenticated, "the code is wrong or used")
+        .de("Der Code stimmt nicht oder wurde schon benutzt.")
+        .next("Enter the current code of your authenticator app or an unused recovery code.")
+        .next_de("Gib den aktuellen Code deiner Authenticator-App oder einen unbenutzten Wiederherstellungscode ein.")
+}
+
+pub(crate) fn account_of(actor: &Actor) -> Result<AccountId, Error> {
     match actor {
         Actor::Human { account_id } => Ok(*account_id),
-        _ => Err(Error::new(
-            Code::NotAllowed,
-            "only a person signed in to the Account can do this",
-        )),
+        _ => Err(
+            Error::new(Code::NotAllowed, "only a person signed in to the Account can do this")
+                .de("Das kann nur eine Person, die im Account angemeldet ist."),
+        ),
     }
 }
 
@@ -59,7 +88,10 @@ pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &
     if hash.is_some_and(|h| passwort_passt(passwort, &h)) {
         Ok(())
     } else {
-        Err(Error::new(Code::NotAllowed, "re-confirm with your current password"))
+        Err(Error::new(Code::NotAllowed, "the password is wrong")
+            .de("Das Passwort stimmt nicht.")
+            .next("Re-confirm with your current password.")
+            .next_de("Bestätige mit deinem aktuellen Passwort."))
     }
 }
 
@@ -173,8 +205,34 @@ async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>) {
     }
 }
 
+/// A recovery code without separators and case, as it is hashed.
+fn code_norm(code: &str) -> String {
+    code.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Uses up a recovery code of the Account; false if it is unknown or used.
+async fn code_einloesen(ctx: &mut Ctx, account: AccountId, code: &str) -> Result<bool, Error> {
+    let n = sqlx::query(
+        "update wiederherstellungscode set verwendet_am = $3
+         where account_id = $1 and code_hash = $2 and verwendet_am is null",
+    )
+    .bind(account.0)
+    .bind(sha256(code_norm(code).as_bytes()))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
 fn gedrosselt() -> Error {
-    Error::new(Code::NotAllowed, "too many failed sign-ins; try again later")
+    Error::new(Code::NotAllowed, "too many failed sign-ins")
+        .de("Zu viele fehlgeschlagene Anmeldungen.")
+        .next("Wait 15 minutes, then try again.")
+        .next_de("Warte 15 Minuten und versuche es dann noch einmal.")
 }
 
 pub struct Anmelden;
@@ -223,13 +281,23 @@ impl Command for Anmelden {
                 .bind(id.0)
                 .fetch_one(ctx.db())
                 .await?;
-        let faktor_ok = !aktiv
-            || p.code
-                .as_deref()
-                .is_some_and(|c| totp.as_deref().is_some_and(|s| totp_passt(s, c, ctx.now)));
-        if !passwort_passt(&p.passwort, &hash) || !faktor_ok {
+        if !passwort_passt(&p.passwort, &hash) {
             fehler_merken(ctx, Some(id)).await;
             return Err(wrong());
+        }
+        if aktiv {
+            let Some(code) = p.code.as_deref() else {
+                return Err(Error::new(Code::Validation, "the second factor is on: give the code")
+                    .de("Der zweite Faktor ist an: Gib den Code ein.")
+                    .next("Repeat the sign-in with the code of your authenticator app or a recovery code in code.")
+                    .next_de("Gib den Code deiner Authenticator-App oder einen Wiederherstellungscode ein."));
+            };
+            let ok =
+                totp.as_deref().is_some_and(|s| totp_passt(s, code, ctx.now)) || code_einloesen(ctx, id, code).await?;
+            if !ok {
+                fehler_merken(ctx, Some(id)).await;
+                return Err(code_wrong());
+            }
         }
         let sitzung = Uuid::new_v4();
         let secret = random_secret();
@@ -495,7 +563,12 @@ impl Command for AccountLoeschen {
             .fetch_all(ctx.db())
             .await?;
         for m in &mandanten {
-            crate::mandant::loeschen(ctx, MandantId(*m), account).await?;
+            let m = MandantId(*m);
+            if !crate::mandant::export_heute(ctx, m).await? {
+                let name = crate::mandant::anzeigename(ctx, m).await?;
+                crate::mandant::kein_export(ctx, &name);
+            }
+            crate::mandant::loeschen(ctx, m, account).await?;
         }
         let tombstone: Uuid = sqlx::query_scalar("select decuma_delete('account', $1, $2, $3)")
             .bind(account.0)
