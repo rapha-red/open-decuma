@@ -28,3 +28,17 @@ create table wiederherstellungscode (
   primary key (account_id, code_hash)
 );
 select decuma_account_table('wiederherstellungscode');
+
+-- Download references (the export of a Mandant): only the SHA-256 of the reference's secret, the
+-- Actor and session it is bound to, valid until gueltig_bis (instance clock), reusable until then.
+create table datei_ref (
+  mandant_id uuid not null references mandant,
+  id uuid primary key,
+  token_hash bytea not null,
+  inhalt text not null check (inhalt in ('export')),
+  actor jsonb not null,
+  sitzung_id uuid,
+  gueltig_bis timestamptz not null,
+  erstellt_am timestamptz not null
+);
+select decuma_mandant_table('datei_ref');

@@ -34,7 +34,24 @@ async fn seeded() -> DevDatabase {
         true,
     )
     .unwrap();
-    decuma_server::seed(&app, "muster-gmbh").await.unwrap();
+    let vars = decuma_server::seed(&app, "muster-gmbh").await.unwrap();
+    // A download reference, so the isolation suite probes datei_ref with a row.
+    app.exec
+        .execute(decuma_commands::Call {
+            actor: decuma_commands::Actor::Human {
+                account_id: decuma_core::AccountId(vars["account"]),
+            },
+            session: None,
+            address: None,
+            sprache: Default::default(),
+            target: decuma_commands::Target::Mandant(decuma_core::MandantId(vars["mandant"])),
+            name: "mandant.exportieren".into(),
+            payload: serde_json::json!({}),
+            idempotency_key: None,
+            begruendung: None,
+        })
+        .await
+        .unwrap();
     pool.close().await;
     db
 }

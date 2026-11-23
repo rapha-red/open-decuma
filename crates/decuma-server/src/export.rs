@@ -1,13 +1,13 @@
 //! Export of a Mandant and the file route `GET /v1/dateien/{ref}`.
 //!
-//! `mandant.exportieren` is logged and returns a short-lived reference bound to the session or
+//! `mandant.exportieren` is logged and returns a short-lived reference (table `datei_ref`, hash
+//! only) bound to the session or
 //! API-Schlüssel that asked; the ZIP is written while it is downloaded and never stored. It holds
 //! every Mandant table (every table with `mandant_id`, found in the catalogue, so a table added
 //! later is exported without a change here) as CSV and JSON, the Command-Log as JSON lines in the
 //! format of `scripts/verify_chain.py`, the Belege as files, and `manifest.json` with the SHA-256
 //! of every file. `scripts/verify_export.py` checks an export from the files alone.
 
-use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
@@ -29,43 +29,12 @@ use crate::App;
 /// How long a download reference is valid.
 pub const GUELTIG: Duration = Duration::minutes(10);
 
-/// What a reference stands for. Books 1 adds the original file of a Beleg.
-#[derive(Clone, Debug)]
-enum Inhalt {
-    Export,
-}
+/// The kind of file a reference stands for, as stored in `datei_ref.inhalt`. Books 1 adds the
+/// original file of a Beleg.
+const EXPORT: &str = "export";
 
-#[derive(Clone, Debug)]
-struct Datei {
-    mandant: MandantId,
-    actor: Actor,
-    session: Option<Uuid>,
-    gueltig_bis: DateTime<Utc>,
-    inhalt: Inhalt,
-}
-
-/// The download references of the installation.
-/// ponytail: in memory, so a reference works only on the instance that issued it; a table when
-/// more than one instance serves the same installation.
-#[derive(Default)]
-pub struct Dateien(Mutex<HashMap<String, Datei>>);
-
-impl Dateien {
-    fn anlegen(&self, d: Datei, now: DateTime<Utc>) -> String {
-        let r = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-        let mut map = self.0.lock().expect("file references");
-        map.retain(|_, d| d.gueltig_bis > now);
-        map.insert(r.clone(), d);
-        r
-    }
-    fn holen(&self, r: &str, now: DateTime<Utc>) -> Option<Datei> {
-        self.0
-            .lock()
-            .expect("file references")
-            .get(r)
-            .filter(|d| d.gueltig_bis > now)
-            .cloned()
-    }
+fn sha256(b: &[u8]) -> Vec<u8> {
+    Sha256::digest(b).to_vec()
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -89,18 +58,30 @@ impl Command for Exportieren {
     type Payload = Leer;
     type Output = Export;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Export, Error> {
-        let dateien = ctx.services.get::<Dateien>()?;
         let gueltig_bis = ctx.now + GUELTIG;
-        let r = dateien.anlegen(
-            Datei {
-                mandant: MandantId(ctx.target.id()),
-                actor: ctx.actor.clone(),
-                session: ctx.session,
-                gueltig_bis,
-                inhalt: Inhalt::Export,
-            },
-            ctx.now,
-        );
+        let id = Uuid::new_v4();
+        let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        let now = ctx.now;
+        // Expired references of the Mandant go when a new one is made.
+        sqlx::query("delete from datei_ref where gueltig_bis <= $1")
+            .bind(now)
+            .execute(ctx.db())
+            .await?;
+        sqlx::query(
+            "insert into datei_ref (mandant_id, id, token_hash, inhalt, actor, sitzung_id, gueltig_bis, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(sha256(secret.as_bytes()))
+        .bind(EXPORT)
+        .bind(sqlx::types::Json(&ctx.actor))
+        .bind(ctx.session)
+        .bind(gueltig_bis)
+        .bind(now)
+        .execute(ctx.db())
+        .await?;
+        let r = format!("{}.{secret}", id.simple());
         Ok(Export {
             download_url: format!("/v1/dateien/{r}"),
             gueltig_bis,
@@ -126,27 +107,24 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let sprache = decuma_api::accept_language(&headers)
         .or(caller.sprache)
         .unwrap_or_default();
-    let datei = app
-        .exec
-        .services
-        .get::<Dateien>()
-        .ok()
-        .and_then(|d| d.holen(&r, now))
-        .filter(|d| {
-            d.actor == caller.actor && d.session == caller.session && Target::Mandant(d.mandant) == caller.target
-        });
-    let Some(datei) = datei else {
+    let Target::Mandant(mandant) = caller.target else {
         return decuma_api::problem(&unbekannt(), sprache);
     };
+    let gefunden = match datei(&app.exec.pool, mandant, &r, &caller.actor, caller.session, now).await {
+        Ok(g) => g,
+        Err(e) => return decuma_api::problem(&e, sprache),
+    };
+    if !gefunden {
+        return decuma_api::problem(&unbekannt(), sprache);
+    }
     let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
         Ok(a) => a,
         Err(e) => return decuma_api::problem(&e, sprache),
     };
-    let Inhalt::Export = datei.inhalt;
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let pool = app.exec.pool.clone();
     tokio::spawn(async move {
-        if let Err(e) = schreiben(&pool, &ablage, datei.mandant, now, &tx).await {
+        if let Err(e) = schreiben(&pool, &ablage, mandant, now, &tx).await {
             tracing::warn!(error = %e, "export aborted");
             let _ = tx.send(Err(std::io::Error::other(e.to_string()))).await;
         }
@@ -154,7 +132,7 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async {
         rx.recv().await.map(|chunk| (chunk, rx))
     }));
-    let name = format!("decuma-export-{}-{}.zip", datei.mandant, now.format("%Y-%m-%d"));
+    let name = format!("decuma-export-{mandant}-{}.zip", now.format("%Y-%m-%d"));
     (
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),
@@ -163,6 +141,36 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
         body,
     )
         .into_response()
+}
+
+/// Whether `r` is a valid export reference of the Mandant for this Actor and session: the
+/// lookup runs under the Mandant's row-level security, so another Mandant's reference is absent.
+async fn datei(
+    pool: &PgPool,
+    mandant: MandantId,
+    r: &str,
+    actor: &Actor,
+    session: Option<Uuid>,
+    now: DateTime<Utc>,
+) -> Result<bool, Error> {
+    let Some((id, secret)) = r.split_once('.').and_then(|(i, s)| Some((Uuid::parse_str(i).ok()?, s))) else {
+        return Ok(false);
+    };
+    let mut db = decuma_store::begin_mandant(pool, mandant)
+        .await
+        .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from datei_ref where id = $1 and token_hash = $2 and inhalt = $3
+           and actor = $4 and sitzung_id is not distinct from $5 and gueltig_bis > $6)",
+    )
+    .bind(id)
+    .bind(sha256(secret.as_bytes()))
+    .bind(EXPORT)
+    .bind(sqlx::types::Json(actor))
+    .bind(session)
+    .bind(now)
+    .fetch_one(&mut *db)
+    .await?)
 }
 
 /// A writer the ZIP writes into; drained after each file.
@@ -294,14 +302,16 @@ async fn schreiben(
     Ok(())
 }
 
-/// Every Mandant table: every table of the schema with a column `mandant_id`.
+/// Every Mandant table: every table of the schema with a column `mandant_id`, except those
+/// `tables.toml` lists under `not_exported`.
 pub async fn tabellen(db: &mut sqlx::PgConnection) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         "select c.relname::text from pg_class c join pg_attribute a on a.attrelid = c.oid
          where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
-           and a.attname = 'mandant_id' and not a.attisdropped
+           and a.attname = 'mandant_id' and not a.attisdropped and c.relname::text <> all($1)
          order by 1",
     )
+    .bind(decuma_store::not_exported())
     .fetch_all(db)
     .await
 }

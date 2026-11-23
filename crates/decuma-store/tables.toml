@@ -38,3 +38,7 @@ anmeldefehler = "only failed sign-ins write it"
 person = "only a natürliche Person has Personen; the reference seed is a GmbH"
 beleg = "filled by the upload Command of the Eingang ticket"
 wiederherstellungscode = "only an Account with a second factor writes it; the reference seed has none"
+
+# Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
+[not_exported]
+datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"

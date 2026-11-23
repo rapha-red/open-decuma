@@ -564,8 +564,8 @@ pub(crate) async fn anzeigename(ctx: &mut Ctx, mandant: MandantId) -> Result<Str
     )
 }
 
-/// Whether the Mandant has an export from today (instance clock, UTC date).
-/// ponytail: UTC day; the Berlin day when a Frist first needs local dates.
+/// Whether the Mandant has an export from today: the day in Europe/Berlin of the instance clock,
+/// computed by PostgreSQL's time zone data.
 pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bool, Error> {
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
@@ -573,10 +573,10 @@ pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bo
         .await?;
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.exportieren'
-           and (at at time zone 'UTC')::date = $2)",
+           and (at at time zone 'Europe/Berlin')::date = ($2::timestamptz at time zone 'Europe/Berlin')::date)",
     )
     .bind(mandant.0)
-    .bind(ctx.now.date_naive())
+    .bind(ctx.now)
     .fetch_one(ctx.db())
     .await?)
 }

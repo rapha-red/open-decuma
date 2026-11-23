@@ -1535,9 +1535,19 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         .await
         .unwrap();
 
+    // 23:30 UTC is already the next day in Berlin, the day that counts for kein_export below.
+    i.clock.set("2026-03-02T23:30:00Z".parse().unwrap());
     let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "{r}");
-    let url = format!("{}{}", i.url, r["download_url"].as_str().unwrap());
+    // A second instance over the same database serves the reference: nothing is kept in memory.
+    let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", i.ablage_dir.display())).unwrap();
+    let zweite_instanz = App::open(pool, i.clock.clone(), registry(), ablage, true).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let zweite_url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(zweite_instanz);
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let url = format!("{zweite_url}{}", r["download_url"].as_str().unwrap());
     let laden = |token: String| {
         let (url, m, http) = (url.clone(), m.clone(), i.http.clone());
         async move {
@@ -1569,7 +1579,12 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     .await
     .unwrap();
     assert!(katalog.len() >= 10 && katalog.contains(&"probe_spaeter".to_string()));
-    for t in &katalog {
+    let ohne = decuma_store::not_exported();
+    assert!(
+        !namen.iter().any(|n| n.starts_with("tabellen/datei_ref.")),
+        "references are not exported"
+    );
+    for t in katalog.iter().filter(|t| !ohne.contains(t)) {
         for ext in ["csv", "json"] {
             assert!(
                 namen.contains(&format!("tabellen/{t}.{ext}")),
@@ -1614,8 +1629,18 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         .await
         .unwrap();
     assert_eq!(n, 1);
+    let refs: String = sqlx::query_scalar("select string_agg(x::text, '') from datei_ref x")
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    let secret = url.rsplit('.').next().unwrap();
+    assert!(
+        !refs.is_empty() && !refs.contains(secret),
+        "only the hash of a reference is stored"
+    );
 
-    // Deletion: kein_export without an export of today, none with one; the Account stays.
+    // Deletion: kein_export without an export of today (Berlin), none with one; the Account stays.
+    i.clock.set("2026-03-03T09:00:00Z".parse().unwrap());
     let zweite = i.gmbh(&t, "Zweite GmbH").await;
     let (_, r) = i
         .cmd(

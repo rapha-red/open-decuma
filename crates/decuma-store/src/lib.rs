@@ -20,6 +20,15 @@ pub const DELETION_ROLE: &str = "decuma_deletion";
 /// The table classification of the open layer, read by the isolation suite.
 pub const TABLES_TOML: &str = include_str!("../tables.toml");
 
+/// The Mandant tables the export leaves out (section `not_exported` of `tables.toml`).
+pub fn not_exported() -> Vec<String> {
+    let t: toml::Table = TABLES_TOML.parse().expect("tables.toml parses");
+    t.get("not_exported")
+        .and_then(|v| v.as_table())
+        .map(|t| t.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
 
 /// Creates the three roles if absent. Needs a superuser (or CREATEROLE) connection.
