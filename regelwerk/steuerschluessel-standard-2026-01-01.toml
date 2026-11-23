@@ -7,8 +7,12 @@
 # Per entry: bezeichnung, richtung (ausgang, eingang), satz (percent as text; absent: no tax),
 # behandlung, steuer_schuldet (leistender, empfaenger; absent: no tax), konto_steuer (the tax owed),
 # konto_vorsteuer (the Vorsteuer), meldezeitraum (leistung: day of the performance;
-# leistung_und_rechnung: the later of performance and invoice; rechnung_spaetestens_folgemonat: the
-# invoice, at the latest the last day of the month after the performance; keine: no Meldezeitraum),
+# leistung_und_rechnung: the later of performance and possession of the invoice, Abschnitt 15.2
+# Abs. 2 Satz 6 UStAE; rechnung_spaetestens_folgemonat: the invoice, at the latest the last day of
+# the month after the performance; keine: no Meldezeitraum; nicht_belegt: the sources do not settle
+# the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
+# before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
+# Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; the capture refuses such a payment),
 # zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
 # §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
 #
@@ -24,7 +28,7 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
 abgerufen_am = 2026-11-23
 
 [verifikation]
-quelle = false # the Meldezeitraum rules of NSTB_AUSLAND and UST_13B_AUSGANG are not documented yet
+quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period not documented (nicht_belegt); IGE: period of the Vorsteuer not documented
 zweite_ableitung = false
 golden_tests = false
 
@@ -39,6 +43,7 @@ behandlung = "steuerpflichtig zum allgemeinen Satz"
 steuer_schuldet = "leistender"
 konto_steuer = "3806"
 meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
@@ -53,6 +58,7 @@ behandlung = "steuerpflichtig zum ermäßigten Satz"
 steuer_schuldet = "leistender"
 konto_steuer = "3801"
 meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
@@ -119,12 +125,12 @@ schluessel = "NSTB_AUSLAND"
 bezeichnung = "Nicht steuerbarer Umsatz mit Leistungsort im Drittland"
 richtung = "ausgang"
 behandlung = "im Inland nicht steuerbar, Leistungsort nicht im Inland"
-meldezeitraum = "leistung"
+meldezeitraum = "nicht_belegt"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 3a Abs. 2 UStG"
-hinweis = "Regel für den Meldezeitraum im kb nicht belegt [nicht verifiziert]"
+hinweis = "Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 36 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
 abgerufen_am = 2026-11-23
@@ -135,12 +141,12 @@ bezeichnung = "Steuerpflichtiger Umsatz, für den der Leistungsempfänger die St
 richtung = "ausgang"
 behandlung = "steuerpflichtig im Inland, Steuerschuldner ist der Leistungsempfänger"
 steuer_schuldet = "empfaenger"
-meldezeitraum = "leistung"
+meldezeitraum = "nicht_belegt"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 13b Abs. 1, 2 und 5 UStG"
-hinweis = "Regel für den Meldezeitraum im kb nicht belegt [nicht verifiziert]"
+hinweis = "Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 34 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 abgerufen_am = 2026-11-23
@@ -169,11 +175,12 @@ satz = "19"
 behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
 konto_vorsteuer = "1406"
 meldezeitraum = "leistung_und_rechnung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
-hinweis = "Rechnung im Besitz: das Belegdatum wird als Tag des Besitzes genommen"
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
@@ -186,11 +193,12 @@ satz = "7"
 behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
 konto_vorsteuer = "1401"
 meldezeitraum = "leistung_und_rechnung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
-hinweis = "Rechnung im Besitz: das Belegdatum wird als Tag des Besitzes genommen"
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
@@ -223,6 +231,7 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = true
 norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
 abgerufen_am = 2026-11-23
@@ -241,6 +250,7 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = true
 norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
 abgerufen_am = 2026-11-23
@@ -269,6 +279,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true
@@ -287,6 +298,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true
@@ -305,6 +317,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true
@@ -323,6 +336,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true
@@ -341,6 +355,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true
@@ -360,6 +375,7 @@ steuer_schuldet = "empfaenger"
 konto_steuer = "3837"
 konto_vorsteuer = "1407"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = true

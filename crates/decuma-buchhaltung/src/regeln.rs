@@ -122,8 +122,13 @@ pub struct SchluesselRegel {
     /// The Konto of the Vorsteuer.
     #[serde(default)]
     pub konto_vorsteuer: Option<String>,
-    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat or keine.
+    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+    /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
+    /// A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
+    /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
+    #[serde(default)]
+    pub anzahlung_bei_zahlung: bool,
     pub zusammenfassende_meldung: bool,
     /// Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg).
     pub eigenbeleg_zulaessig: bool,
@@ -204,29 +209,85 @@ fn monatsende_danach(tag: NaiveDate) -> NaiveDate {
         .expect("a day before")
 }
 
-/// The day that decides the Meldezeitraum of a line, by the rule of its key, from the Belegdaten:
-/// the Leistungsdatum (Ablauf des Zeitraums der Leistung), the later of Leistung and Rechnung
-/// (Vorsteuer: Leistung ausgeführt and Rechnung im Besitz), or the Rechnung at the latest the end
-/// of the month after the Leistung. The Buchung date never decides. Err names the missing date.
-pub fn meldedatum(
-    regel: &SchluesselRegel,
-    leistung: Option<NaiveDate>,
-    beleg: Option<NaiveDate>,
-) -> Result<Option<NaiveDate>, &'static str> {
+/// The days of a Beleg that can decide the Meldezeitraum of its lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tage {
+    pub leistung: Option<NaiveDate>,
+    /// The Ausstellungsdatum of the invoice; none for an Eigenbeleg, which is no invoice.
+    pub rechnung: Option<NaiveDate>,
+    /// The day the invoice came into the Unternehmer's possession, as the person states it.
+    pub erhalten: Option<NaiveDate>,
+    /// The day the Beleg came into Decuma: in possession at the latest then.
+    pub eingang: Option<NaiveDate>,
+}
+
+fn monat(t: NaiveDate) -> (i32, u32) {
+    (t.year(), t.month())
+}
+
+/// The day that decides the Meldezeitraum of a line, by the rule of its key. The Buchung date
+/// never decides. Err names the missing (or contradictory) date.
+///
+/// - `leistung`: the day of the performance (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1, § 13b Abs. 1,
+///   § 18b Satz 3 UStG).
+/// - `rechnung_spaetestens_folgemonat`: the invoice, at the latest the last day of the month
+///   after the performance (§ 13 Abs. 1 Nr. 6, § 13b Abs. 2, § 18b Satz 2 UStG); without an
+///   invoice (Eigenbeleg) that last day.
+/// - `leistung_und_rechnung` (Vorsteuer): the period in which performance and possession of the
+///   invoice are first both given (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6
+///   UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Possession lies between the invoice date
+///   and the Eingang in Decuma; without the stated day of receipt the rule decides only when both
+///   bounds give the same calendar month (the shortest Voranmeldungszeitraum, § 18 Abs. 2 UStG).
+/// - `keine`, `nicht_belegt`: no day.
+pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>, &'static str> {
     match regel.meldezeitraum.as_str() {
-        "keine" => Ok(None),
-        "leistung" => leistung.map(Some).ok_or("leistungsdatum"),
+        "keine" | "nicht_belegt" => Ok(None),
+        "leistung" => t.leistung.map(Some).ok_or("leistungsdatum"),
         "leistung_und_rechnung" => {
-            let l = leistung.ok_or("leistungsdatum")?;
-            let b = beleg.ok_or("belegdatum")?;
-            Ok(Some(l.max(b)))
+            let l = t.leistung.ok_or("leistungsdatum")?;
+            let r = t.rechnung.ok_or("belegdatum")?;
+            if let Some(e) = t.erhalten {
+                if e < r || t.eingang.is_some_and(|g| e > g) {
+                    return Err("rechnung_erhalten_am");
+                }
+                return Ok(Some(l.max(e)));
+            }
+            match t.eingang {
+                Some(g) if monat(l.max(r)) == monat(l.max(g)) => Ok(Some(l.max(r))),
+                _ => Err("rechnung_erhalten_am"),
+            }
         }
         "rechnung_spaetestens_folgemonat" => {
-            let ende = monatsende_danach(leistung.ok_or("leistungsdatum")?);
-            Ok(Some(beleg.map_or(ende, |b| b.min(ende))))
+            let ende = monatsende_danach(t.leistung.ok_or("leistungsdatum")?);
+            Ok(Some(t.rechnung.map_or(ende, |b| b.min(ende))))
         }
         _ => Err("meldezeitraum"),
     }
+}
+
+/// The Umsatzsteuer status of a Mandant on a day, from its master data.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Status {
+    pub kleinunternehmer: bool,
+    /// Besteuerung nach vereinnahmten Entgelten (§ 20 UStG). Unset counts as Soll: Ist needs the
+    /// Finanzamt's permission (kb umsatzsteuer/soll-und-istversteuerung.md, "Bis zur Klärung
+    /// Sollversteuerung anwenden").
+    pub ist: bool,
+}
+
+pub(crate) async fn status(ctx: &mut Ctx, tag: NaiveDate) -> Result<Status, Error> {
+    let rows: Vec<(String, Value)> = sqlx::query_as(
+        "select distinct on (feld) feld, wert from stammdaten_verlauf
+         where gueltig_ab <= $1 and feld in ('kleinunternehmer', 'besteuerungsart') order by feld, gueltig_ab desc",
+    )
+    .bind(tag)
+    .fetch_all(ctx.db())
+    .await?;
+    let wert = |f: &str| rows.iter().find(|(k, _)| k == f).map(|(_, v)| v.clone());
+    Ok(Status {
+        kleinunternehmer: wert("kleinunternehmer").and_then(|v| v.as_bool()) == Some(true),
+        ist: wert("besteuerungsart").and_then(|v| v.as_str().map(|s| s == "ist")) == Some(true),
+    })
 }
 
 /// A Steuerschlüssel as the queries show it, with its source.
@@ -352,6 +413,7 @@ mod tests {
             konto_steuer: None,
             konto_vorsteuer: None,
             meldezeitraum: meldezeitraum.into(),
+            anzahlung_bei_zahlung: false,
             zusammenfassende_meldung: false,
             eigenbeleg_zulaessig: true,
             erklaerung_auch_kleinunternehmer: false,
@@ -365,26 +427,25 @@ mod tests {
         s.parse().unwrap()
     }
 
+    fn tage(l: Option<&str>, r: Option<&str>, erhalten: Option<&str>, eingang: Option<&str>) -> Tage {
+        Tage {
+            leistung: l.map(d),
+            rechnung: r.map(d),
+            erhalten: erhalten.map(d),
+            eingang: eingang.map(d),
+        }
+    }
+
     /// The deciding day of each rule, and tax to the cent rounded half away from zero.
     #[test]
     fn meldedatum_and_tax_follow_the_rule_of_the_key() {
         let r = regel("rechnung_spaetestens_folgemonat");
-        assert_eq!(meldedatum(&r, Some(d("2026-01-20")), None), Ok(Some(d("2026-02-28"))));
-        assert_eq!(
-            meldedatum(&r, Some(d("2026-12-05")), Some(d("2027-03-01"))),
-            Ok(Some(d("2027-01-31")))
-        );
-        assert_eq!(
-            meldedatum(&r, Some(d("2026-01-20")), Some(d("2026-01-25"))),
-            Ok(Some(d("2026-01-25")))
-        );
-        let r = regel("leistung_und_rechnung");
-        assert_eq!(
-            meldedatum(&r, Some(d("2026-03-31")), Some(d("2026-04-02"))),
-            Ok(Some(d("2026-04-02")))
-        );
-        assert_eq!(meldedatum(&r, None, Some(d("2026-04-02"))), Err("leistungsdatum"));
-        assert_eq!(meldedatum(&regel("keine"), None, None), Ok(None));
+        let t = |l, b| meldedatum(&r, &tage(l, b, None, None));
+        assert_eq!(t(Some("2026-01-20"), None), Ok(Some(d("2026-02-28"))), "no invoice");
+        assert_eq!(t(Some("2026-12-05"), Some("2027-03-01")), Ok(Some(d("2027-01-31"))));
+        assert_eq!(t(Some("2026-01-20"), Some("2026-01-25")), Ok(Some(d("2026-01-25"))));
+        assert_eq!(meldedatum(&regel("keine"), &Tage::default()), Ok(None));
+        assert_eq!(meldedatum(&regel("nicht_belegt"), &Tage::default()), Ok(None));
         let b = |s: &str| s.parse::<Betrag>().unwrap();
         assert_eq!(steuer_aus_netto(b("10.05"), b("19")), b("1.91"), "1.9095 rounds up");
         assert_eq!(
@@ -394,5 +455,46 @@ mod tests {
         );
         assert_eq!(steuer_aus_brutto(b("119.00"), b("19")), b("19.00"));
         assert_eq!(satz_text(Some(b("19.00"))), "19");
+    }
+
+    /// Vorsteuer: the period in which performance and possession of the invoice first meet
+    /// (Abschnitt 15.2 Abs. 2 Satz 6 UStAE). Possession lies between invoice date and Eingang; the
+    /// rule decides alone only when both bounds fall into one month, else it asks for the day.
+    #[test]
+    fn vorsteuer_waits_for_performance_and_possession_of_the_invoice() {
+        let r = regel("leistung_und_rechnung");
+        let t = |l, b, e, g| meldedatum(&r, &tage(l, b, e, g));
+        let (l, b) = (Some("2026-03-09"), Some("2026-03-10"));
+        assert_eq!(
+            t(l, b, None, Some("2026-03-31")),
+            Ok(Some(d("2026-03-10"))),
+            "same month"
+        );
+        assert_eq!(
+            t(l, b, None, Some("2026-04-02")),
+            Err("rechnung_erhalten_am"),
+            "months differ"
+        );
+        assert_eq!(
+            t(l, b, Some("2026-03-28"), Some("2026-04-02")),
+            Ok(Some(d("2026-03-28")))
+        );
+        assert_eq!(
+            t(l, b, Some("2026-03-01"), Some("2026-04-02")),
+            Err("rechnung_erhalten_am"),
+            "before the invoice"
+        );
+        assert_eq!(
+            t(l, b, Some("2026-04-03"), Some("2026-04-02")),
+            Err("rechnung_erhalten_am"),
+            "after the Eingang"
+        );
+        assert_eq!(
+            t(Some("2026-04-01"), b, None, Some("2026-04-02")),
+            Ok(Some(d("2026-04-01"))),
+            "performance last"
+        );
+        assert_eq!(t(None, b, None, None), Err("leistungsdatum"));
+        assert_eq!(t(l, None, None, None), Err("belegdatum"), "no invoice, no Vorsteuer");
     }
 }

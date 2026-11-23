@@ -121,7 +121,7 @@ schluessel = "software_eu"
 satz = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
 richtung = "ausgabe"
 konto = "5923"
-steuerschluessel = { "19" = "RC_EU_19", "7" = "RC_EU_7" }
+steuerschluessel = { "19" = "RC_EU_19" }
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
@@ -132,7 +132,7 @@ schluessel = "software_drittland"
 satz = "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)"
 richtung = "ausgabe"
 konto = "5925"
-steuerschluessel = { "19" = "RC_AUSLAND_19", "7" = "RC_AUSLAND_7" }
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
@@ -172,7 +172,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "erloes_eu_unternehmer"
-satz = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat"
+satz = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
 richtung = "einnahme"
 konto = "4336"
 steuerschluessel = { "0" = "NSTB_EU_B2B" }
@@ -183,7 +183,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "erloes_drittland_unternehmer"
-satz = "Dienstleistung an ein Unternehmen außerhalb der EU"
+satz = "Dienstleistung an ein Unternehmen außerhalb der EU für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
 richtung = "einnahme"
 konto = "4338"
 steuerschluessel = { "0" = "NSTB_AUSLAND" }
@@ -194,7 +194,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "erloes_igl"
-satz = "Lieferung an ein Unternehmen in einem anderen EU-Staat (steuerfrei)"
+satz = "Lieferung an ein Unternehmen mit USt-IdNr. in einem anderen EU-Staat (steuerfrei, mit Zusammenfassender Meldung)"
 richtung = "einnahme"
 konto = "4125"
 steuerschluessel = { "0" = "FREI_IGL" }
@@ -227,7 +227,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "erloes_kunde_schuldet_steuer"
-satz = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an ein Bauunternehmen)"
+satz = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an einen Unternehmer, der selbst Bauleistungen erbringt)"
 richtung = "einnahme"
 konto = "4337"
 steuerschluessel = { "0" = "UST_13B_AUSGANG" }

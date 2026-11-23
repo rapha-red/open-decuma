@@ -17,9 +17,11 @@
 //!
 //! Who files a Voranmeldung at all (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md and
 //! umsatzsteuer/kleinunternehmer-19-ustg.md, section "Erklärungspflichten des Kleinunternehmers"):
-//! - The Unternehmer files (§ 18 Abs. 1 Satz 1 UStG); a Mandant without a Betrieb pursues no
-//!   gewerbliche or berufliche Tätigkeit here and is no Unternehmer (§ 2 Abs. 1 UStG,
-//!   https://www.gesetze-im-internet.de/ustg_1980/__2.html, retrieved 2026-11-23): no Voranmeldung.
+//! - The Unternehmer files (§ 18 Abs. 1 Satz 1 UStG); a Mandant without a Betrieb records no
+//!   gewerbliche or berufliche Tätigkeit here (§ 2 Abs. 1 UStG,
+//!   https://www.gesetze-im-internet.de/ustg_1980/__2.html, retrieved 2026-11-23): no Voranmeldung,
+//!   with the exceptions named in the text (§ 14c Abs. 2, § 18 Abs. 4b UStG; a juristische Person
+//!   under § 18 Abs. 4a UStG, kb table "Pflicht je Art von Mandant").
 //! - A Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG, https://www.gesetze-im-internet.de/ustg_1980/__19.html,
 //!   retrieved 2026-11-23) files none for his own turnover, except for the periods in which he owes
 //!   tax under § 13b Abs. 5 UStG or for an innergemeinschaftlicher Erwerb (§ 18 Abs. 4a UStG). Both
@@ -103,8 +105,8 @@ impl Command for Abfrage {
     type Payload = Leer;
     type Output = Vec<Bereitschaft>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Bereitschaft>, Error> {
-        let (steuernummer, finanzamt): (Option<String>, Option<String>) =
-            sqlx::query_as("select steuernummer, finanzamt from mandant where mandant_id = $1")
+        let (steuernummer, finanzamt, mandantenart): (Option<String>, Option<String>, String) =
+            sqlx::query_as("select steuernummer, finanzamt, mandantenart from mandant where mandant_id = $1")
                 .bind(ctx.target.id())
                 .fetch_one(ctx.db())
                 .await?;
@@ -122,17 +124,27 @@ impl Command for Abfrage {
             .iter()
             .any(|(k, v)| k == "kleinunternehmer" && v.as_bool() == Some(true));
         let mut grund = None;
-        if betriebe == 0 {
+        if betriebe == 0 && mandantenart == "juristische_person" {
             grund = Some(s.pick(
-                "Without a Betrieb you are no Unternehmer under the Umsatzsteuergesetz, so you file no Voranmeldung.",
-                "Ohne Betrieb bist du kein Unternehmer im Sinne des Umsatzsteuergesetzes und gibst keine Voranmeldung ab.",
+                "Without a Betrieb no business activity is recorded here. As a juristische Person you still file a Voranmeldung for the periods in which you owe tax as recipient of a service (§ 13b Abs. 5 UStG) or for an innergemeinschaftlicher Erwerb (§ 18 Abs. 4a UStG); without a Journal Decuma cannot see that.",
+                "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst. Als juristische Person gibst du trotzdem eine Voranmeldung für die Zeiträume ab, in denen du Steuer als Leistungsempfänger (§ 13b Abs. 5 UStG) oder für einen innergemeinschaftlichen Erwerb schuldest (§ 18 Abs. 4a UStG); ohne Journal erkennt Decuma das nicht.",
+            ));
+        } else if betriebe == 0 {
+            grund = Some(s.pick(
+                "Without a Betrieb no business activity is recorded here; who is no Unternehmer (§ 2 Abs. 1 UStG) files no Voranmeldung. Exceptions such as tax stated on an invoice without right (§ 14c Abs. 2 UStG): clear them with your Steuerberater.",
+                "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst; wer kein Unternehmer ist (§ 2 Abs. 1 UStG), gibt keine Voranmeldung ab. Ausnahmen wie ein unberechtigter Steuerausweis (§ 14c Abs. 2 UStG) kläre mit deinem Steuerberater.",
             ));
         } else if klein {
+            // Only lines since the Kleinunternehmer status began count (§ 18 Abs. 4a Satz 2 UStG:
+            // only the periods in which such tax is to be declared).
             let ausnahme: bool = sqlx::query_scalar(
-                "select exists(select 1 from buchungszeile z where z.steuerschluessel in (
+                "select exists(select 1 from buchungszeile z where z.meldedatum >= (
+                   select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer' and gueltig_ab <= $1)
+                 and z.steuerschluessel in (
                    select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
                    where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
             )
+            .bind(ctx.heute())
             .fetch_one(ctx.db())
             .await?;
             if !ausnahme {
