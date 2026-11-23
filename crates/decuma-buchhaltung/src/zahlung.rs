@@ -409,6 +409,24 @@ pub(crate) async fn buchen(
         }
         if p.art == Art::Forderung {
             ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
+            // After the limit was exceeded, an Entgelt received later for a turnover performed
+            // before is taxed too (Abschnitt 19.7 Abs. 1 UStAE, kb kleinunternehmer-19-ustg.md).
+            if t.betrag > Betrag::ZERO && !regeln::status(ctx, datum).await?.kleinunternehmer {
+                let ku: bool = sqlx::query_scalar(
+                    "select exists(select 1 from buchungszeile where buchung_id = $1 and steuerschluessel = $2)",
+                )
+                .bind(p.buchung_id)
+                .bind(journal::KLEINUNTERNEHMER)
+                .fetch_one(ctx.db())
+                .await?;
+                if ku {
+                    ctx.warn(
+                        "kleinunternehmer_nachversteuerung",
+                        &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; clear it with your Steuerberater.", p.nummer),
+                        &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {datum} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater.", p.nummer),
+                    );
+                }
+            }
             if t.betrag > Betrag::ZERO && p.leistungsdatum.is_some_and(|l| datum < l) {
                 ctx.warn(
                     "zahlung_vor_leistung",

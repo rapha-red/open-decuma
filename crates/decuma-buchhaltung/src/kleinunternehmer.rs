@@ -46,17 +46,29 @@ pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
 }
 
 /// The payments received in a year for revenue Buchungen (vereinnahmte Entgelte), without those a
-/// person answered do not count.
+/// person answered do not count. Entgelt is net of the Umsatzsteuer (§ 10 Abs. 1 Satz 2 UStG), so
+/// each payment counts with the share of its Posten that is Bemessungsgrundlage of a revenue key;
+/// a Forderung without revenue lines counts nothing.
 pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
-    Ok(sqlx::query_scalar(
-        "select coalesce(sum(z.betrag), 0) from zahlung z
+    let summe: Betrag = sqlx::query_scalar(
+        "select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
+                                  else z.betrag * e.entgelt / nullif(e.brutto, 0) end), 0)
+         from zahlung z
+         cross join lateral (
+           select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
+                    filter (where l.rolle = 'basis' and l.steuerschluessel in (
+                      select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt,
+                  coalesce(sum(l.betrag) filter (where l.konto = '1200' and l.seite = 'soll'), 0) as brutto
+           from buchungszeile l where l.buchung_id = z.posten_id) e
          where z.art = 'forderung' and extract(year from z.datum) = $1
            and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)
            and not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id)",
     )
     .bind(jahr)
     .fetch_one(ctx.db())
-    .await?)
+    .await?;
+    Ok(summe.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero))
 }
 
 /// The day the business began, as the master data state it.
@@ -242,11 +254,26 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             };
             stammdatum(ctx, "kleinunternehmer", ab, json!(false)).await?;
             stammdatum(ctx, "kleinunternehmer_wechsel", ab, json!(grund)).await?;
-            ctx.warn(
-                "regelbesteuerung_ab",
-                &format!("Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; clear it with your Steuerberater."),
-                &format!("Regelbesteuerung ab {ab}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und mit KLEINUNTERNEHMER gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."),
-            );
+            let (en, de) = if grund == "grenze" {
+                (
+                    format!(
+                        "Regular taxation from {ab}. The turnover whose receipt exceeded the limit is taxable in full (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), and so is every Entgelt received from that day, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE): their Buchungen with KLEINUNTERNEHMER need a Korrektur with the taxed key; clear it with your Steuerberater."
+                    ),
+                    format!(
+                        "Regelbesteuerung ab {ab}. Der Umsatz, mit dessen Vereinnahmung die Grenze überschritten wurde, ist in voller Höhe steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), ebenso jedes ab diesem Tag vereinnahmte Entgelt, auch für einen früher ausgeführten Umsatz (Abschnitt 19.7 Abs. 1 UStAE): ihre Buchungen mit KLEINUNTERNEHMER brauchen eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
+                    ),
+                )
+            } else {
+                (
+                    format!(
+                        "Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; clear it with your Steuerberater."
+                    ),
+                    format!(
+                        "Regelbesteuerung ab {ab}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und mit KLEINUNTERNEHMER gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
+                    ),
+                )
+            };
+            ctx.warn("regelbesteuerung_ab", &en, &de);
         }
         _ => {
             let grund = ctx

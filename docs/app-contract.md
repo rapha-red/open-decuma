@@ -429,7 +429,7 @@ The Besteuerungsart valid on the day that decides the Meldezeitraum of a revenue
 - Vorsteuer is not touched by the Besteuerungsart (2026 and 2027; the rule from 2028 is not built).
 - Refused under Ist (`validation`, `next_step` to clear it with the Steuerberater), because the kb documents no period: tax-free and non-taxable own turnover (keys `richtung: ausgang` without `steuer_schuldet: leistender`), an overpayment of a Forderung, and a returned payment of a Forderung whose payment made tax due.
 - A transmitted period keeps the Besteuerungsart it was transmitted with for the days inside it.
-- Warning `zahlung_vor_leistung` on a payment of a Forderung dated before its Leistungsdatum: "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut." Nothing else.
+- Warning `zahlung_vor_leistung` on a payment of a Forderung dated before its Leistungsdatum: "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut." Nothing else. The same warning on a capture of revenue paid at once (`bank`, `bar`) whose Leistungsdatum lies after its Belegdatum.
 - `Buchungszeile` (section Books 1) gains `bei_zahlung: bool` and `leistung_meldedatum: date | null`.
 - The Freigabe refusal for Istversteuerung and the `freigabe_fehlt` code `books2` are gone.
 
@@ -444,7 +444,7 @@ Master data: `stammdaten.ab_setzen` gains two fields (with `gueltig_ab`), and `s
 |---|---|---|
 | `kleinunternehmer.status` (query) | `{jahr?}` (default the year of today) | `KleinunternehmerStatus` |
 
-`KleinunternehmerStatus` = `{jahr, kleinunternehmer (on today, or the last day of a past jahr), wechsel: {datum, grund: "grenze" \| "verzicht" \| "vorjahr"} \| null, verzicht: {ab_jahr, widerruf_ab_jahr} \| null, gruendungsjahr: bool, taetigkeit_beginn: date \| null, gesamtumsatz: {betrag, grenze, grenze_art: "laufendes_jahr" \| "gruendungsjahr", warnung_ab}, vorjahr: {jahr, betrag, grenze}, grenzen: {gueltig_ab, quelle_url, abgerufen_am}, rueckfrage: Rueckfrage \| null, folgen: [{text, norm}]}`. `gesamtumsatz.betrag`: the payments received in the year for revenue Buchungen (§ 19 Abs. 2 UStG: vereinnahmte Entgelte), less those answered "zählt nicht"; `warnung_ab` = `grenze` x the configured margin. `folgen`: the consequences of the kb document (no Vorsteuer, no Voranmeldung except § 18 Abs. 4a UStG, no Zusammenfassende Meldung, invoice without tax), for the company card and the questionnaire. Without `taetigkeit_beginn` the year counts as not the year of foundation, and `folgen` says that the date is missing.
+`KleinunternehmerStatus` = `{jahr, kleinunternehmer (on today, or the last day of a past jahr), wechsel: {datum, grund: "grenze" \| "verzicht" \| "vorjahr"} \| null, verzicht: {ab_jahr, widerruf_ab_jahr} \| null, gruendungsjahr: bool, taetigkeit_beginn: date \| null, gesamtumsatz: {betrag, grenze, grenze_art: "laufendes_jahr" \| "gruendungsjahr", warnung_ab}, vorjahr: {jahr, betrag, grenze}, grenzen: {gueltig_ab, quelle_url, abgerufen_am}, rueckfrage: Rueckfrage \| null, folgen: [{text, norm}]}`. `gesamtumsatz.betrag`: the payments received in the year for revenue Buchungen (§ 19 Abs. 2 UStG: vereinnahmte Entgelte), each with the share of its Posten that is Bemessungsgrundlage of a revenue key (Entgelt is net of the tax, § 10 Abs. 1 Satz 2 UStG), less those answered "zählt nicht"; `warnung_ab` = `grenze` x the configured margin. `folgen`: the consequences of the kb document (no Vorsteuer, no Voranmeldung except § 18 Abs. 4a UStG, no Zusammenfassende Meldung, invoice without tax), for the company card and the questionnaire. Without `taetigkeit_beginn` the year counts as not the year of foundation, and `folgen` says that the date is missing.
 
 Rule data: the Steuerschlüssel `KLEINUNTERNEHMER` (revenue, tax-free under § 19 Abs. 1 UStG, Kennzahl 48 where a Voranmeldung is filed at all); the limits as a rule set of the new art `grenze` (`regelwerk/grenze-kleinunternehmer-2025-01-01.toml`: `vorjahr` 25,000, `laufendes_jahr` 100,000, `gruendungsjahr` 25,000, each with its source). The margin of the warning is configuration: `DECUMA_KLEINUNTERNEHMER_WARNUNG` (percent of the limit, default 90).
 
@@ -464,7 +464,7 @@ Refusals (`detail` and `next_step` in German and English):
 | `kleinunternehmer_verzicht` not on 1 January; `kleinunternehmer: true` inside the five years of a Verzicht | `validation`; `conflict` | the first possible day |
 | `zaehlt_nicht` or `nicht_ueberschritten` without `begruendung` | `validation` | |
 
-Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kleinunternehmer_grenze_ueberschritten` (names the Rückfrage).
+Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kleinunternehmer_grenze_ueberschritten` (names the Rückfrage). After a change by the limit, a payment of a Posten booked with `KLEINUNTERNEHMER` warns `kleinunternehmer_nachversteuerung`: an Entgelt received after the change is taxable, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE); the Buchung needs a Korrektur by the person.
 
 ### Export and isolation
 
