@@ -2834,6 +2834,21 @@
         ],
         "type": "object"
       },
+      "Hinweis": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
       "Id": {
         "properties": {
           "id": {
@@ -4215,7 +4230,7 @@
           },
           "hinweise": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Hinweis"
             },
             "type": "array"
           },

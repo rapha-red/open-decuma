@@ -76,6 +76,16 @@ async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
 
 impl I {
     async fn post(&self, path: &str, token: &str, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        self.post_in("de", path, token, mandant, payload).await
+    }
+    async fn post_in(
+        &self,
+        lang: &str,
+        path: &str,
+        token: &str,
+        mandant: Option<&str>,
+        payload: Value,
+    ) -> (u16, Value) {
         let mut r = self
             .http
             .post(format!("{}{path}", self.url))
@@ -84,7 +94,7 @@ impl I {
         if let Some(m) = mandant {
             r = r.header("decuma-mandant", m);
         }
-        let r = r.header("accept-language", "de").send().await.unwrap();
+        let r = r.header("accept-language", lang).send().await.unwrap();
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
@@ -97,6 +107,11 @@ impl I {
     }
     async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
         let (s, r) = self.post(&format!("/v1/queries/{name}"), t, Some(m), p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn q_en(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.post_in("en", &format!("/v1/queries/{name}"), t, Some(m), p).await;
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -1153,5 +1168,53 @@ async fn master_data_change_leaves_a_transmitted_meldung_alone() {
         "{liste}"
     );
 
+    i.ende().await;
+}
+
+/// Integration of #114: the texts of the Meldung follow the caller's language (English here, the
+/// harness asks in German elsewhere); the Organkreis "ja" sentence covers Organgesellschaft and
+/// Organträger.
+#[tokio::test]
+async fn the_texts_of_the_meldung_follow_the_language() {
+    let i = start("2026-12-20T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("en@example.com").await;
+    i.rechnung(&t, &m, "AR-1", "2026-11-10", "erloes_inland_19", "1000.00")
+        .await;
+    let mel = json!({ "meldung": "ustva-2026-11" });
+    let l = i.q_en(&t, &m, "meldung.lesen", mel.clone()).await;
+    assert_eq!(l["bezeichnung"], "Voranmeldung November 2026");
+    assert_eq!(l["naechster_schritt"]["code"], "freigeben");
+    assert!(
+        l["naechster_schritt"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ready for the Freigabe"),
+        "{l}"
+    );
+    assert!(
+        l["frist"]["folge"]
+            .as_str()
+            .unwrap()
+            .starts_with("The Frist has passed"),
+        "{l}"
+    );
+    assert_eq!(l["hinweise"][0]["code"], "rundung_nicht_verifiziert");
+    assert!(l["hinweise"][0]["text"].as_str().unwrap().starts_with("The rounding"));
+    let liste = i.q_en(&t, &m, "meldung.liste", json!({})).await;
+    assert!(
+        liste["naechster_schritt"]["text"].as_str().unwrap().contains(": "),
+        "{liste}"
+    );
+    assert!(!liste.to_string().contains("Dezember") && !liste.to_string().contains("Bereit zur Freigabe"));
+
+    let (t2, m2) = i.gmbh("organ-en@example.com").await;
+    i.ok(&t2, &m2, "organkreis.beantworten", json!({ "antwort": "ja" }))
+        .await;
+    let l = i.q_en(&t2, &m2, "meldung.lesen", mel).await;
+    let text = l["naechster_schritt"]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Organgesellschaft") && text.contains("Organträger itself"),
+        "{text}"
+    );
     i.ende().await;
 }

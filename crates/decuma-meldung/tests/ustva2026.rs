@@ -154,6 +154,7 @@ impl Fix {
                 ist: false,
                 berichtigt,
                 sondervorauszahlung: svz.map(b),
+                sprache: decuma_commands::Sprache::De,
             },
         )
     }

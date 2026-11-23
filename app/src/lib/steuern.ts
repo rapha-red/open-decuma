@@ -59,7 +59,7 @@ export type Meldung = {
   frist: Frist | null
   naechster_schritt: Schritt
   ohne_buchungen: boolean
-  hinweise: string[]
+  hinweise: { code: string; text: string }[]
 }
 export type Meldungszeile = { meldung: string; bezeichnung: string; jahr: string; von: string; bis: string; zustand: Zustand; version: number; betrag: string; frist: Frist | null; transferticket: string | null; uebermittelt_am: string | null; aktion: Schritt }
 export type Eingabeblatt = {

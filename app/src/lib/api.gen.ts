@@ -2319,6 +2319,10 @@ export interface components {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
+        Hinweis: {
+            code: string;
+            text: string;
+        };
         Id: {
             /** Format: uuid */
             id: string;
@@ -2790,7 +2794,7 @@ export interface components {
             freigabe?: components["schemas"]["Freigabe"] | null;
             freigabe_fehlt?: components["schemas"]["Schritt2"] | null;
             frist?: components["schemas"]["Frist"] | null;
-            hinweise: string[];
+            hinweise: components["schemas"]["Hinweis"][];
             kennzahlen: components["schemas"]["Kennzahlwert"][];
             kleinunternehmer: boolean;
             meldung: string;

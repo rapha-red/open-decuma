@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_buchhaltung::regeln;
-use decuma_commands::{Code, Ctx, Entry, Error, entry};
+use decuma_commands::{Code, Ctx, Entry, Error, Sprache, entry};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Frist, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
@@ -52,20 +52,34 @@ pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error 
     Error::new(Code::Validation, en).de(de)
 }
 
-/// An amount as a German text: "3.492,00 €".
-pub(crate) fn eur(b: Betrag) -> String {
+/// The text in the caller's language.
+pub(crate) fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
+    match sp {
+        Sprache::De => de.into(),
+        Sprache::En => en.into(),
+    }
+}
+
+/// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
+pub(crate) fn eur(b: Betrag, sp: Sprache) -> String {
     let mut v = b.abs();
     v.rescale(2);
     let s = v.to_string();
     let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
+    let (tausend, komma) = if sp == Sprache::De { ('.', ',') } else { (',', '.') };
     let mut g = String::new();
     for (i, c) in ganz.chars().enumerate() {
         if i > 0 && (ganz.len() - i) % 3 == 0 {
-            g.push('.');
+            g.push(tausend);
         }
         g.push(c);
     }
-    format!("{}{g},{cent} €", if b < Betrag::ZERO { "-" } else { "" })
+    let minus = if b < Betrag::ZERO { "-" } else { "" };
+    tx(
+        sp,
+        format!("{minus}EUR {g}.{cent}"),
+        format!("{minus}{g}{komma}{cent} €"),
+    )
 }
 
 const MONATE: [&str; 12] = [
@@ -117,11 +131,19 @@ pub(crate) fn name(z: &Zeitraum) -> String {
     format!("ustva-{}", z.kennung())
 }
 
-pub(crate) fn bezeichnung(z: &Zeitraum) -> String {
+pub(crate) fn bezeichnung(z: &Zeitraum, sp: Sprache) -> String {
     let k = z.kennung();
     match k.split_once("-Q") {
-        Some((j, q)) => format!("Voranmeldung {q}. Quartal {j}"),
-        None => format!("Voranmeldung {} {}", MONATE[z.von.month0() as usize], z.von.year()),
+        Some((j, q)) => tx(
+            sp,
+            format!("Voranmeldung Q{q} {j}"),
+            format!("Voranmeldung {q}. Quartal {j}"),
+        ),
+        None => tx(
+            sp,
+            format!("Voranmeldung {}", z.von.format("%B %Y")),
+            format!("Voranmeldung {} {}", MONATE[z.von.month0() as usize], z.von.year()),
+        ),
     }
 }
 
@@ -280,6 +302,7 @@ pub(crate) async fn berechnen(
             ist,
             berichtigt: nummer > 1,
             sondervorauszahlung: abzug,
+            sprache: ctx.sprache,
         },
     );
     let werte = formular::werte(&def, &ergebnis);
@@ -487,6 +510,8 @@ pub(crate) struct Stand {
     pub freigabe_zustand: Option<&'static str>,
     pub organkreis: String,
     pub frist: Option<Frist>,
+    /// The caller's language, for the texts of the result.
+    pub sp: Sprache,
 }
 
 impl Stand {
@@ -596,6 +621,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         freigabe_zustand,
         organkreis,
         frist,
+        sp: ctx.sprache,
     })
 }
 
@@ -637,7 +663,11 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
         let aussteller = f["aussteller"]["wert"].as_str().map(str::to_string);
         let zeile = match (aussteller, datum) {
             (Some(a), Some(d)) => format!("{a}, {}", d.format("%d.%m.%Y")),
-            _ => format!("Beleg vom {}", zone.tag(erstellt).format("%d.%m.%Y")),
+            _ => tx(
+                ctx.sprache,
+                format!("Beleg of {}", zone.tag(erstellt).format("%Y-%m-%d")),
+                format!("Beleg vom {}", zone.tag(erstellt).format("%d.%m.%Y")),
+            ),
         };
         let wirkung = wirkung(ctx, &f, tag).await?;
         out.push(OffenerVorgang {

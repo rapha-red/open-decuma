@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::liste::{Liste as ListeT, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{Frist, Lage as FristLage, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::formular::{Definition, Pruefung, Wert};
 use crate::{
     MELDUNGSART, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur, internal, kennzahlwerte,
-    name, offene_vorgaenge, stand, validation, zeitraeume, zeitraum,
+    name, offene_vorgaenge, stand, tx, validation, zeitraeume, zeitraum,
 };
 
 // ---------- shapes ----------
@@ -190,7 +190,7 @@ pub struct Meldung {
     pub frist: Option<Frist>,
     pub naechster_schritt: Schritt,
     pub ohne_buchungen: bool,
-    pub hinweise: Vec<String>,
+    pub hinweise: Vec<Hinweis>,
 }
 
 fn route(meldung: &str) -> String {
@@ -309,27 +309,40 @@ fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
 /// on the screen by the two checkboxes.
 fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
     let r = route(&s.meldung);
+    let sp = s.sp;
     if s.organkreis == "offen" {
         return Some(schritt(
             "organkreis_beantworten",
-            "Beantworte zuerst: Gehört das Unternehmen zu einem Organkreis?",
+            tx(
+                sp,
+                "Answer first: does the business belong to an Organkreis?",
+                "Beantworte zuerst: Gehört das Unternehmen zu einem Organkreis?",
+            ),
             Some(r),
         ));
     }
     if s.organkreis == "ja" {
         return Some(schritt(
             "organkreis_ja",
-            "Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet das Produkt nicht (§ 2 Abs. 2 Nr. 2 UStG).",
+            tx(
+                sp,
+                "As an Organgesellschaft this business files no Voranmeldung; the Organträger files. If it is the Organträger itself, it files the turnover of the whole Organkreis in Mein ELSTER; the product does not compute that (§ 2 Abs. 2 Nr. 2 UStG).",
+                "Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet das Produkt nicht (§ 2 Abs. 2 Nr. 2 UStG).",
+            ),
             Some(r),
         ));
     }
-    if let Some((_, de)) = &s.sperre {
-        return Some(schritt("books2", de.clone(), None));
+    if let Some((en, de)) = &s.sperre {
+        return Some(schritt("books2", tx(sp, en.clone(), de.clone()), None));
     }
     if s.steuernummer.is_none() {
         return Some(schritt(
             "steuernummer_fehlt",
-            "Steuernummer in Konto > Unternehmen eintragen",
+            tx(
+                sp,
+                "Enter the Steuernummer in Konto > Unternehmen",
+                "Steuernummer in Konto > Unternehmen eintragen",
+            ),
             Some("#/konto/unternehmen".into()),
         ));
     }
@@ -339,52 +352,87 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
     if s.bereits_uebermittelt() {
         return Some(schritt(
             "bereits_uebermittelt",
-            "Diese Version ist schon übermittelt.",
+            tx(
+                sp,
+                "This version is already transmitted.",
+                "Diese Version ist schon übermittelt.",
+            ),
             Some(r),
         ));
     }
     if !offen.is_empty() {
+        let n = offen.len();
         return Some(schritt(
             "vorgaenge_bestaetigen",
-            format!(
-                "{} offene Vorgänge: erst klären oder ohne diese Vorgänge bestätigen",
-                offen.len()
+            tx(
+                sp,
+                format!("{n} open Vorgänge: clear them first or confirm without these Vorgänge"),
+                format!("{n} offene Vorgänge: erst klären oder ohne diese Vorgänge bestätigen"),
             ),
             Some(r),
         ));
     }
-    Some(schritt("geprueft", "Bestätige: Ich habe die Werte geprüft.", Some(r)))
+    Some(schritt(
+        "geprueft",
+        tx(
+            sp,
+            "Confirm: I have checked the values.",
+            "Bestätige: Ich habe die Werte geprüft.",
+        ),
+        Some(r),
+    ))
 }
 
-fn zahlen_text(betrag: Betrag, frist: &Option<Frist>) -> Schritt {
+fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     if betrag < Betrag::ZERO {
+        let e = eur(-betrag, sp);
         return schritt(
             "erstattung",
-            format!(
-                "Übermittelt. Das Finanzamt erstattet {} nach seiner Zustimmung (§ 168 AO), ohne gesonderten Antrag.",
-                eur(-betrag)
+            tx(
+                sp,
+                format!(
+                    "Transmitted. The Finanzamt refunds {e} once it agrees (§ 168 AO), without a separate application."
+                ),
+                format!(
+                    "Übermittelt. Das Finanzamt erstattet {e} nach seiner Zustimmung (§ 168 AO), ohne gesonderten Antrag."
+                ),
             ),
             None,
         );
     }
-    let bis = frist
+    let e = eur(betrag, sp);
+    let (bis_en, bis_de) = frist
         .as_ref()
-        .map(|f| format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")))
+        .map(|f| {
+            (
+                format!(" by {}", f.zahlung_bis.format("%Y-%m-%d")),
+                format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")),
+            )
+        })
         .unwrap_or_default();
     schritt(
         "zahlen",
-        format!("Übermittelt. Zahle {}{bis} an das Finanzamt.", eur(betrag)),
+        tx(
+            sp,
+            format!("Transmitted. Pay {e}{bis_en} to the Finanzamt."),
+            format!("Übermittelt. Zahle {e}{bis_de} an das Finanzamt."),
+        ),
         None,
     )
 }
 
 fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     let r = route(&s.meldung);
+    let sp = s.sp;
     let fehlt = freigabe_fehlt(s, offen);
     if s.organkreis == "ja" && s.gesendet.is_empty() {
         return schritt(
             "keiner",
-            "Entfällt für dieses Unternehmen als Organgesellschaft: der Organträger meldet die Umsätze des Organkreises. Ist es selbst der Organträger, gib die Voranmeldung des ganzen Organkreises in Mein ELSTER ab.",
+            tx(
+                sp,
+                "Does not apply to this business as an Organgesellschaft: the Organträger files the turnover of the Organkreis. If it is the Organträger itself, file the Voranmeldung of the whole Organkreis in Mein ELSTER.",
+                "Entfällt für dieses Unternehmen als Organgesellschaft: der Organträger meldet die Umsätze des Organkreises. Ist es selbst der Organträger, gib die Voranmeldung des ganzen Organkreises in Mein ELSTER ab.",
+            ),
             None,
         );
     }
@@ -392,16 +440,24 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
         return fehlt.unwrap();
     }
     if s.bereits_uebermittelt() {
-        return zahlen_text(s.zahllast(), &s.frist);
+        return zahlen_text(s.zahllast(), &s.frist, sp);
     }
     if s.freigabe_zustand == Some("gueltig") {
         return schritt(
             "uebermitteln",
-            "Freigegeben, noch nicht übermittelt: Werte aus dem Eingabeblatt in Mein ELSTER eintragen und das Transferticket hier vermerken.",
+            tx(
+                sp,
+                "Released, not yet transmitted: type the values of the input sheet into Mein ELSTER and record the Transferticket here.",
+                "Freigegeben, noch nicht übermittelt: Werte aus dem Eingabeblatt in Mein ELSTER eintragen und das Transferticket hier vermerken.",
+            ),
             Some(format!("{r}/freigabe")),
         );
     }
-    const UNVERZUEGLICH: &str = "Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1).";
+    let unverzueglich = tx(
+        sp,
+        "A return that states too little tax is to be corrected without delay (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1).",
+        "Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1).",
+    );
     let alt: Option<Betrag> = s
         .gesendet
         .last()
@@ -413,17 +469,22 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
             .filter_map(|v| v.wirkung.as_ref())
             .map(|w| w.zahllast)
             .sum();
+        let (n, e) = (offen.len(), eur(w, sp));
+        let zusatz = if steigt {
+            format!(" {unverzueglich}")
+        } else {
+            String::new()
+        };
         return schritt(
             "vorgaenge_klaeren",
-            format!(
-                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.{}",
-                offen.len(),
-                eur(w),
-                if steigt {
-                    format!(" {UNVERZUEGLICH}")
-                } else {
-                    String::new()
-                }
+            tx(
+                sp,
+                format!(
+                    "{n} open Vorgänge in this period (estimated effect on the amount due {e}): clear them first or release without them.{zusatz}"
+                ),
+                format!(
+                    "{n} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {e}): erst klären oder ohne sie freigeben.{zusatz}"
+                ),
             ),
             Some("#/eingang".into()),
         );
@@ -439,23 +500,52 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     if let Some(alt) = alt {
         let neu = s.zahllast();
         let text = if steigt {
-            format!(
-                "Berichtigung nötig: Die Zahllast steigt um {}. {UNVERZUEGLICH} Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
-                eur(neu - alt)
+            let e = eur(neu - alt, sp);
+            tx(
+                sp,
+                format!(
+                    "Berichtigung needed: the amount due rises by {e}. {unverzueglich} Review and release the Berichtigung; pay the difference at once, then no Säumniszuschlag arises (AEAO zu § 240 Nr. 1)."
+                ),
+                format!(
+                    "Berichtigung nötig: Die Zahllast steigt um {e}. {unverzueglich} Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1)."
+                ),
             )
         } else {
-            format!(
-                "Berichtigung nötig: Die Zahllast sinkt um {}. Berichtigung prüfen und freigeben; sie wirkt erst mit Zustimmung des Finanzamts (§ 168 Satz 2 AO).",
-                eur(alt - neu)
+            let e = eur(alt - neu, sp);
+            tx(
+                sp,
+                format!(
+                    "Berichtigung needed: the amount due falls by {e}. Review and release the Berichtigung; it takes effect only once the Finanzamt agrees (§ 168 Satz 2 AO)."
+                ),
+                format!(
+                    "Berichtigung nötig: Die Zahllast sinkt um {e}. Berichtigung prüfen und freigeben; sie wirkt erst mit Zustimmung des Finanzamts (§ 168 Satz 2 AO)."
+                ),
             )
         };
         return schritt("berichtigen", text, Some(format!("{r}/freigabe")));
     }
     schritt(
         "freigeben",
-        "Bereit zur Freigabe: Werte prüfen und freigeben.",
+        tx(
+            sp,
+            "Ready for the Freigabe: check the values and release.",
+            "Bereit zur Freigabe: Werte prüfen und freigeben.",
+        ),
         Some(format!("{r}/freigabe")),
     )
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Hinweis {
+    pub code: String,
+    pub text: String,
+}
+
+fn hinweis(code: &str, text: String) -> Hinweis {
+    Hinweis {
+        code: code.into(),
+        text,
+    }
 }
 
 async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
@@ -532,12 +622,27 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         .map(|g| abweichungen(def, &g.werte, &s.b.werte))
         .unwrap_or_default();
     let ohne_buchungen = s.b.zeilen.is_empty();
+    let sp = s.sp;
     let mut hinweise = Vec::new();
     if ohne_buchungen {
-        hinweise.push("In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach dem Wortlaut des § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz; eine ausdrückliche Aussage der Verwaltung dazu fehlt [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).".into());
+        hinweise.push(hinweis(
+            "ohne_buchungen",
+            tx(
+                sp,
+                "There is no Buchung in this period; the Meldung reads zero. By the wording of § 18 Abs. 1 Satz 1 UStG the Voranmeldung is due after every Voranmeldungszeitraum, also without turnover; an explicit statement of the administration is missing [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).",
+                "In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach dem Wortlaut des § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz; eine ausdrückliche Aussage der Verwaltung dazu fehlt [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).",
+            ),
+        ));
     }
     if def.parameter.iter().any(|p| !p.verifiziert) {
-        hinweise.push("Die Rundung der Bemessungsgrundlagen und die Basis der berechneten Steuer sind nicht amtlich belegt [nicht verifiziert]; die Werte folgen dem vorläufigen Vorschlag des kb. Exakter und gemeldeter Wert stehen je Kennzahl nebeneinander.".into());
+        hinweise.push(hinweis(
+            "rundung_nicht_verifiziert",
+            tx(
+                sp,
+                "The rounding of the Bemessungsgrundlagen and the base of the computed tax are not officially documented [nicht verifiziert]; the values follow the provisional proposal of the kb. Exact and reported value stand side by side per Kennzahl.",
+                "Die Rundung der Bemessungsgrundlagen und die Basis der berechneten Steuer sind nicht amtlich belegt [nicht verifiziert]; die Werte folgen dem vorläufigen Vorschlag des kb. Exakter und gemeldeter Wert stehen je Kennzahl nebeneinander.",
+            ),
+        ));
     }
     let wege = wege(ctx)
         .into_iter()
@@ -550,7 +655,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     Ok(Meldung {
         meldung: s.meldung.clone(),
         meldungsart: MELDUNGSART.into(),
-        bezeichnung: bezeichnung(&s.z),
+        bezeichnung: bezeichnung(&s.z, s.sp),
         zeitraum: ZeitraumAusgabe {
             von: s.z.von,
             bis: s.z.bis,
@@ -695,7 +800,7 @@ impl Command for Liste {
                 _ => s.zahllast(),
             };
             zeilen.push(Meldungszeile {
-                bezeichnung: bezeichnung(&s.z),
+                bezeichnung: bezeichnung(&s.z, s.sp),
                 jahr: s.z.von.year().to_string(),
                 von: s.z.von,
                 bis: s.z.bis,
@@ -721,7 +826,17 @@ impl Command for Liste {
                 s.href = s.href.or_else(|| Some(route(&z.meldung)));
                 s
             })
-            .unwrap_or_else(|| schritt("keiner", "Alle Meldungen sind übermittelt.", None));
+            .unwrap_or_else(|| {
+                schritt(
+                    "keiner",
+                    tx(
+                        ctx.sprache,
+                        "Every Meldung is transmitted.",
+                        "Alle Meldungen sind übermittelt.",
+                    ),
+                    None,
+                )
+            });
         Ok(MeldungsListe {
             liste: p.anwenden(zeilen, &MELDUNGEN)?,
             naechster_schritt,
@@ -788,7 +903,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
         hash: hex::encode(&f.hash),
         freigabe_id: f.id,
         steuernummer: f.stand["steuernummer"].as_str().map(str::to_string),
-        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "bezeichnung": bezeichnung(&s.z) }),
+        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "bezeichnung": bezeichnung(&s.z, s.sp) }),
         berichtigte_anmeldung: f.version > 1,
         veraltet,
         zeilen,
@@ -1133,7 +1248,7 @@ impl Command for Freigeben {
                     })
                     .collect();
             let liste = if geaendert.is_empty() {
-                "Steuernummer oder Version".to_string()
+                tx(ctx.sprache, "Steuernummer or version", "Steuernummer oder Version")
             } else {
                 geaendert.join(", ")
             };
