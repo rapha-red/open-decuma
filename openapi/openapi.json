@@ -47,6 +47,22 @@
               "null"
             ]
           },
+          "kleinunternehmer_verzicht": {
+            "default": null,
+            "description": "The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first\nyear, binding five calendar years; sets `kleinunternehmer: false` from that day.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "taetigkeit_beginn": {
+            "default": null,
+            "description": "The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1\nAbs. 3 UStAE).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "voranmeldungszeitraum": {
             "anyOf": [
               {
@@ -94,6 +110,76 @@
           "hash",
           "groesse",
           "medientyp"
+        ],
+        "type": "object"
+      },
+      "Abgleich": {
+        "properties": {
+          "bankkonto": {
+            "$ref": "#/components/schemas/KontoKurz"
+          },
+          "kandidaten": {
+            "items": {
+              "$ref": "#/components/schemas/Kandidat"
+            },
+            "type": "array"
+          },
+          "offen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "passt": {
+            "type": "boolean"
+          },
+          "rueckfrage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rueckfrage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "umsatz": {
+            "$ref": "#/components/schemas/Bankumsatz"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zugeordnet": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zuordnungen": {
+            "items": {
+              "$ref": "#/components/schemas/Zuordnung"
+            },
+            "type": "array"
+          },
+          "zustand": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz",
+          "bankkonto",
+          "zustand",
+          "zugeordnet",
+          "offen",
+          "passt",
+          "kandidaten",
+          "zuordnungen"
         ],
         "type": "object"
       },
@@ -217,6 +303,31 @@
         ],
         "type": "object"
       },
+      "Altersklasse": {
+        "properties": {
+          "anzahl": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "klasse": {
+            "type": "string"
+          },
+          "summe": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "klasse",
+          "anzahl",
+          "summe"
+        ],
+        "type": "object"
+      },
       "Angelegt": {
         "properties": {
           "betrieb_id": {
@@ -329,6 +440,14 @@
         ],
         "type": "object"
       },
+      "Antwort": {
+        "enum": [
+          "beleg_folgt",
+          "kein_beleg",
+          "privat"
+        ],
+        "type": "string"
+      },
       "AntwortPayload": {
         "additionalProperties": false,
         "properties": {
@@ -349,11 +468,19 @@
       },
       "Art": {
         "enum": [
+          "forderung",
+          "verbindlichkeit"
+        ],
+        "type": "string"
+      },
+      "Art2": {
+        "enum": [
           "kontenrahmen",
           "steuerschluessel",
           "kategorie",
           "formulardefinition",
-          "frist"
+          "frist",
+          "grenze"
         ],
         "type": "string"
       },
@@ -1627,6 +1754,10 @@
       },
       "Buchungszeile": {
         "properties": {
+          "bei_zahlung": {
+            "description": "Posted at payment under Istversteuerung (Books 2).",
+            "type": "boolean"
+          },
           "betrag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -1638,6 +1769,14 @@
             "type": "string"
           },
           "konto_bezeichnung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistung_meldedatum": {
+            "description": "For a line posted at payment: the deciding day of the Rechnung under Soll.",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -1686,7 +1825,8 @@
           "pos",
           "konto",
           "seite",
-          "betrag"
+          "betrag",
+          "bei_zahlung"
         ],
         "type": "object"
       },
@@ -1848,6 +1988,13 @@
           "error"
         ],
         "type": "object"
+      },
+      "Differenz": {
+        "enum": [
+          "rest_offen",
+          "bankgebuehr"
+        ],
+        "type": "string"
       },
       "Dubletten": {
         "enum": [
@@ -2212,7 +2359,7 @@
           "grund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Grund"
+                "$ref": "#/components/schemas/Grund2"
               },
               {
                 "type": "null"
@@ -2590,6 +2737,21 @@
           "name",
           "description",
           "on"
+        ],
+        "type": "object"
+      },
+      "Folge": {
+        "properties": {
+          "norm": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "norm"
         ],
         "type": "object"
       },
@@ -3009,6 +3171,37 @@
         ],
         "type": "object"
       },
+      "Geklaert": {
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "rueckfrage_id"
+        ],
+        "type": "object"
+      },
       "Geloescht": {
         "properties": {
           "mandanten": {
@@ -3029,6 +3222,34 @@
         ],
         "type": "object"
       },
+      "Geloest": {
+        "properties": {
+          "posten": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "storno_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "storno_ids",
+          "posten"
+        ],
+        "type": "object"
+      },
       "Gesetzt": {
         "properties": {
           "regeln": {
@@ -3042,7 +3263,44 @@
         ],
         "type": "object"
       },
+      "GrenzenQuelle": {
+        "properties": {
+          "abgerufen_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gueltig_ab",
+          "quelle_url",
+          "abgerufen_am"
+        ],
+        "type": "object"
+      },
       "Grund": {
+        "properties": {
+          "code": {
+            "description": "betrag, rechnungsnummer, name, iban, datum.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Grund2": {
         "enum": [
           "kein_geschaeftsvorfall",
           "privat",
@@ -3092,7 +3350,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art"
+            "$ref": "#/components/schemas/Art2"
           },
           "datum": {
             "format": "date",
@@ -3117,7 +3375,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art"
+            "$ref": "#/components/schemas/Art2"
           },
           "geladen_am": {
             "format": "date-time",
@@ -3305,6 +3563,20 @@
           "erstellt_am",
           "status"
         ],
+        "type": "object"
+      },
+      "JahrPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "default": null,
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Journal": {
@@ -3515,6 +3787,67 @@
         ],
         "type": "string"
       },
+      "Kandidat": {
+        "properties": {
+          "art": {
+            "description": "posten, zahlung, umbuchung, rueckbuchung.",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "gruende": {
+            "items": {
+              "$ref": "#/components/schemas/Grund"
+            },
+            "type": "array"
+          },
+          "passt": {
+            "type": "boolean"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "art",
+          "datum",
+          "text",
+          "betrag",
+          "gruende",
+          "passt"
+        ],
+        "type": "object"
+      },
       "Kategorie": {
         "description": "A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate.",
         "properties": {
@@ -3614,6 +3947,14 @@
             },
             "type": "array"
           },
+          "datum": {
+            "description": "Kennzahl 70: the day of the change.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "differenz": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -3681,6 +4022,50 @@
         ],
         "type": "object"
       },
+      "KlaerenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "antwort": {
+            "$ref": "#/components/schemas/Antwort"
+          },
+          "eigenbeleg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EigenbelegEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kategorie": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "antwort"
+        ],
+        "type": "object"
+      },
       "Klasse": {
         "properties": {
           "bezeichnung": {
@@ -3711,6 +4096,82 @@
           "bezeichnung",
           "saldo",
           "konten"
+        ],
+        "type": "object"
+      },
+      "KleinunternehmerStatus": {
+        "properties": {
+          "folgen": {
+            "items": {
+              "$ref": "#/components/schemas/Folge"
+            },
+            "type": "array"
+          },
+          "gesamtumsatz": {
+            "$ref": "#/components/schemas/Umsatz"
+          },
+          "grenzen": {
+            "$ref": "#/components/schemas/GrenzenQuelle"
+          },
+          "gruendungsjahr": {
+            "type": "boolean"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kleinunternehmer": {
+            "type": "boolean"
+          },
+          "rueckfrage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rueckfrage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taetigkeit_beginn": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verzicht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verzicht"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vorjahr": {
+            "$ref": "#/components/schemas/Vorjahr"
+          },
+          "wechsel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wechsel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "kleinunternehmer",
+          "gruendungsjahr",
+          "gesamtumsatz",
+          "vorjahr",
+          "grenzen",
+          "folgen"
         ],
         "type": "object"
       },
@@ -3838,6 +4299,26 @@
           "art",
           "eigenes",
           "nummer_geprueft"
+        ],
+        "type": "object"
+      },
+      "KontoKurz": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankkonto_id",
+          "name",
+          "konto"
         ],
         "type": "object"
       },
@@ -4154,7 +4635,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Bankumsatz"
+              "$ref": "#/components/schemas/Belegzeile"
             },
             "type": "array"
           }
@@ -4202,7 +4683,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Belegzeile"
+              "$ref": "#/components/schemas/Vorgangszeile"
             },
             "type": "array"
           }
@@ -4250,54 +4731,6 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Vorgangszeile"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "zeilen",
-          "gesamt",
-          "alle",
-          "seite",
-          "pro_seite"
-        ],
-        "type": "object"
-      },
-      "Liste5": {
-        "description": "One page of a list.",
-        "properties": {
-          "alle": {
-            "description": "Rows before the filters.",
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "csv": {
-            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "gesamt": {
-            "description": "Rows after the filters.",
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "pro_seite": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "seite": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "zeilen": {
-            "items": {
               "$ref": "#/components/schemas/MandantKurz"
             },
             "type": "array"
@@ -4312,7 +4745,7 @@
         ],
         "type": "object"
       },
-      "Liste6": {
+      "Liste5": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -5004,6 +5437,119 @@
         ],
         "type": "object"
       },
+      "OffenerPosten": {
+        "properties": {
+          "alter_tage": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "altersklasse": {
+            "description": "bis_30, 31_60, 61_90, ueber_90 (a classification of the product).",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "beleg_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Buchung"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "gezahlt": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "leistungsdatum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "posten_id": {
+            "description": "The buchung_id of the Buchung that created it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "rechnungsnummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rest": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "zahlungen": {
+            "items": {
+              "$ref": "#/components/schemas/Zahlung"
+            },
+            "type": "array"
+          },
+          "zustand": {
+            "description": "offen, ausgeglichen, guthaben.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "art",
+          "buchung_id",
+          "nummer",
+          "datum",
+          "text",
+          "beleg_ids",
+          "betrag",
+          "gezahlt",
+          "rest",
+          "zustand",
+          "alter_tage",
+          "altersklasse",
+          "zahlungen"
+        ],
+        "type": "object"
+      },
       "OffenerVorgang": {
         "description": "Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day\nthey arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist.",
         "properties": {
@@ -5083,6 +5629,40 @@
         ],
         "type": "object"
       },
+      "Passende": {
+        "properties": {
+          "anzahl": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zugeordnet": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzBuchung"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "anzahl",
+          "zugeordnet"
+        ],
+        "type": "object"
+      },
+      "PassendePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "bankkonto_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "PasswortAendernPayload": {
         "additionalProperties": false,
         "properties": {
@@ -5132,6 +5712,141 @@
         "required": [
           "vorname",
           "nachname"
+        ],
+        "type": "object"
+      },
+      "PostenBetrag": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "default": null,
+            "description": "Defaults to the remainder.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id"
+        ],
+        "type": "object"
+      },
+      "PostenId": {
+        "additionalProperties": false,
+        "properties": {
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id"
+        ],
+        "type": "object"
+      },
+      "PostenListe": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "altersklassen": {
+            "items": {
+              "$ref": "#/components/schemas/Altersklasse"
+            },
+            "type": "array"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "summe_forderungen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_verbindlichkeiten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/OffenerPosten"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite",
+          "summe_forderungen",
+          "summe_verbindlichkeiten",
+          "altersklassen"
+        ],
+        "type": "object"
+      },
+      "PostenStand": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rest": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "posten_id",
+          "betrag",
+          "rest"
         ],
         "type": "object"
       },
@@ -5812,6 +6527,18 @@
               "null"
             ]
           },
+          "kleinunternehmer_verzicht": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "taetigkeit_beginn": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "voranmeldungszeitraum": {
             "anyOf": [
               {
@@ -6240,6 +6967,59 @@
         ],
         "type": "object"
       },
+      "Umsatz": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "grenze": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "grenze_art": {
+            "description": "laufendes_jahr or gruendungsjahr.",
+            "type": "string"
+          },
+          "warnung_ab": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "betrag",
+          "grenze",
+          "grenze_art",
+          "warnung_ab"
+        ],
+        "type": "object"
+      },
+      "UmsatzBuchung": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "buchung_id"
+        ],
+        "type": "object"
+      },
       "UmsatzEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -6295,6 +7075,193 @@
         "required": [
           "buchungstag",
           "betrag"
+        ],
+        "type": "object"
+      },
+      "UmsatzId": {
+        "additionalProperties": false,
+        "properties": {
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id"
+        ],
+        "type": "object"
+      },
+      "Umsatzliste": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "summe_ausgang": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_eingang": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_offen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Umsatzzeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite",
+          "summe_eingang",
+          "summe_ausgang",
+          "summe_offen"
+        ],
+        "type": "object"
+      },
+      "Umsatzzeile": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bankreferenz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "Credit positive, debit negative.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "einlieferung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "iban": {
+            "description": "Of the other side.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Of the other side.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passt": {
+            "type": "boolean"
+          },
+          "position": {
+            "description": "The line's place in its file.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "valuta": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verwendungszweck": {
+            "type": "string"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zugeordnet": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zustand": {
+            "description": "offen, zugeordnet, rueckfrage.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "bankkonto_id",
+          "einlieferung_id",
+          "beleg_id",
+          "position",
+          "buchungstag",
+          "betrag",
+          "verwendungszweck",
+          "zustand",
+          "zugeordnet",
+          "passt"
         ],
         "type": "object"
       },
@@ -6512,7 +7479,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art"
+            "$ref": "#/components/schemas/Art2"
           },
           "geladen_am": {
             "format": "date-time",
@@ -6557,7 +7524,7 @@
           "art": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Art"
+                "$ref": "#/components/schemas/Art2"
               },
               {
                 "type": "null"
@@ -6573,6 +7540,23 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Verzicht": {
+        "properties": {
+          "ab_jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "widerruf_ab_jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ab_jahr",
+          "widerruf_ab_jahr"
+        ],
         "type": "object"
       },
       "Voranmeldungszeitraum": {
@@ -6742,6 +7726,34 @@
         ],
         "type": "object"
       },
+      "Vorjahr": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "grenze": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "betrag",
+          "grenze"
+        ],
+        "type": "object"
+      },
       "Vorschlag": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
@@ -6804,6 +7816,23 @@
           }
         ]
       },
+      "Wechsel": {
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "grund": {
+            "description": "grenze, verzicht or vorjahr.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum",
+          "grund"
+        ],
+        "type": "object"
+      },
       "Weg": {
         "properties": {
           "code": {
@@ -6834,6 +7863,14 @@
           "bezeichnung"
         ],
         "type": "object"
+      },
+      "Weg3": {
+        "enum": [
+          "bank",
+          "bar",
+          "privat_ausgelegt"
+        ],
+        "type": "string"
       },
       "Wirkung": {
         "properties": {
@@ -6866,6 +7903,132 @@
         "required": [
           "offen",
           "rueckfragen"
+        ],
+        "type": "object"
+      },
+      "Zahlung": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrag": {
+            "description": "Negative for a returned payment.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "description": "The payment Buchung.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "storniert": {
+            "description": "Its Buchung was reversed; it no longer counts.",
+            "type": "boolean"
+          },
+          "umsatz_ids": {
+            "description": "The Bankumsätze linked to the payment Buchung.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "weg": {
+            "type": "string"
+          },
+          "zahlung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zahlung_id",
+          "buchung_id",
+          "nummer",
+          "datum",
+          "betrag",
+          "weg",
+          "umsatz_ids",
+          "storniert"
+        ],
+        "type": "object"
+      },
+      "ZahlungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "bankkonto_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "description": "The day the money moved (for a receipt the day of the credit).",
+            "format": "date",
+            "type": "string"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/PostenBetrag"
+            },
+            "type": "array"
+          },
+          "text": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weg": {
+            "$ref": "#/components/schemas/Weg3"
+          }
+        },
+        "required": [
+          "posten",
+          "datum",
+          "weg"
+        ],
+        "type": "object"
+      },
+      "ZahlungErfasst": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/PostenStand"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "nummer",
+          "posten"
         ],
         "type": "object"
       },
@@ -7084,6 +8247,30 @@
       },
       "Zugeordnet": {
         "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/PostenStand"
+            },
+            "type": "array"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "buchung_id",
+          "posten"
+        ],
+        "type": "object"
+      },
+      "Zugeordnet2": {
+        "properties": {
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -7102,6 +8289,68 @@
       "ZuordnenPayload": {
         "additionalProperties": false,
         "properties": {
+          "differenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Differenz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "erfassung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erfassung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "posten": {
+            "default": null,
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "umbuchung_umsatz_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zahlung_buchung_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "umsatz_id"
+        ],
+        "type": "object"
+      },
+      "ZuordnenPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -7114,6 +8363,67 @@
         "required": [
           "beleg_id",
           "buchung_id"
+        ],
+        "type": "object"
+      },
+      "Zuordnung": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eigene_buchung": {
+            "type": "boolean"
+          },
+          "geloest_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "posten": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "storno_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zuordnung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zuordnung_id",
+          "buchung_id",
+          "nummer",
+          "betrag",
+          "eigene_buchung",
+          "angelegt_am",
+          "posten"
         ],
         "type": "object"
       },
@@ -8858,6 +10168,358 @@
         }
       }
     },
+    "/v1/commands/bankumsaetze.passende_zuordnen": {
+      "post": {
+        "operationId": "bankumsaetze.passende_zuordnen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PassendePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passende"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.",
+        "tags": [
+          "bankumsaetze"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankumsatz.klaeren": {
+      "post": {
+        "operationId": "bankumsatz.klaeren",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KlaerenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geklaert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankumsatz.loesen": {
+      "post": {
+        "operationId": "bankumsatz.loesen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UmsatzId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geloest"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankumsatz.zuordnen": {
+      "post": {
+        "operationId": "bankumsatz.zuordnen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuordnenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/commands/beleg.einliefern": {
       "post": {
         "operationId": "beleg.einliefern",
@@ -8972,7 +10634,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ZuordnenPayload"
+                    "$ref": "#/components/schemas/ZuordnenPayload2"
                   }
                 },
                 "type": "object"
@@ -8986,7 +10648,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Zugeordnet"
+                  "$ref": "#/components/schemas/Zugeordnet2"
                 }
               }
             },
@@ -11475,6 +13137,94 @@
         }
       }
     },
+    "/v1/commands/zahlung.erfassen": {
+      "post": {
+        "operationId": "zahlung.erfassen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZahlungEingabe"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZahlungErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.",
+        "tags": [
+          "zahlung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/dateien/{ref}": {
       "get": {
         "operationId": "dateien.laden",
@@ -11911,6 +13661,85 @@
         }
       }
     },
+    "/v1/queries/bankumsatz.lesen": {
+      "post": {
+        "operationId": "bankumsatz.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UmsatzId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Abgleich"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/bankumsatz.liste": {
       "post": {
         "operationId": "bankumsatz.liste",
@@ -11951,7 +13780,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste2"
+                  "$ref": "#/components/schemas/Umsatzliste"
                 }
               }
             },
@@ -11976,7 +13805,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.",
+        "summary": "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.",
         "tags": [
           "bankumsatz"
         ],
@@ -12109,7 +13938,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste3"
+                  "$ref": "#/components/schemas/Liste2"
                 }
               }
             },
@@ -12425,7 +14254,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste4"
+                  "$ref": "#/components/schemas/Liste3"
                 }
               }
             },
@@ -13144,6 +14973,85 @@
         }
       }
     },
+    "/v1/queries/kleinunternehmer.status": {
+      "post": {
+        "operationId": "kleinunternehmer.status",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KleinunternehmerStatus"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.",
+        "tags": [
+          "kleinunternehmer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/kontenplan.lesen": {
       "post": {
         "operationId": "kontenplan.lesen",
@@ -13492,7 +15400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste5"
+                  "$ref": "#/components/schemas/Liste4"
                 }
               }
             },
@@ -13768,6 +15676,164 @@
         }
       }
     },
+    "/v1/queries/offene_posten.liste": {
+      "post": {
+        "operationId": "offene_posten.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostenListe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.",
+        "tags": [
+          "offene_posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/offener_posten.lesen": {
+      "post": {
+        "operationId": "offener_posten.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PostenId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffenerPosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One Offener Posten with its Buchung, Belege and payments.",
+        "tags": [
+          "offener_posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/regelwerk.gueltig": {
       "post": {
         "operationId": "regelwerk.gueltig",
@@ -13938,7 +16004,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste6"
+                  "$ref": "#/components/schemas/Liste5"
                 }
               }
             },

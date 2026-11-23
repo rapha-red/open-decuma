@@ -378,6 +378,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankumsaetze.passende_zuordnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step. */
+        post: operations["bankumsaetze.passende_zuordnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsatz.klaeren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking). */
+        post: operations["bankumsatz.klaeren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsatz.loesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen. */
+        post: operations["bankumsatz.loesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsatz.zuordnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way). */
+        post: operations["bankumsatz.zuordnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/beleg.einliefern": {
         parameters: {
             query?: never;
@@ -939,6 +1007,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/zahlung.erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed. */
+        post: operations["zahlung.erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dateien/{ref}": {
         parameters: {
             query?: never;
@@ -1041,6 +1126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bankumsatz.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage. */
+        post: operations["bankumsatz.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bankumsatz.liste": {
         parameters: {
             query?: never;
@@ -1050,7 +1152,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first. */
+        /** The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums. */
         post: operations["bankumsatz.liste"];
         delete?: never;
         options?: never;
@@ -1313,6 +1415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/kleinunternehmer.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base. */
+        post: operations["kleinunternehmer.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/kontenplan.lesen": {
         parameters: {
             query?: never;
@@ -1443,6 +1562,40 @@ export interface paths {
         put?: never;
         /** Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step. */
         post: operations["meldung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/offene_posten.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows. */
+        post: operations["offene_posten.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/offener_posten.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Offener Posten with its Buchung, Belege and payments. */
+        post: operations["offener_posten.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1644,6 +1797,18 @@ export interface components {
             gueltig_ab: string;
             /** @default null */
             kleinunternehmer?: boolean | null;
+            /**
+             * @description The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first
+             *     year, binding five calendar years; sets `kleinunternehmer: false` from that day.
+             * @default null
+             */
+            kleinunternehmer_verzicht?: boolean | null;
+            /**
+             * @description The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
+             *     Abs. 3 UStAE).
+             * @default null
+             */
+            taetigkeit_beginn?: boolean | null;
             /** @default null */
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /**
@@ -1659,6 +1824,19 @@ export interface components {
             /** @description SHA-256 of the content, hex: the page reference of `beleg.einliefern`. */
             hash: string;
             medientyp: string;
+        };
+        Abgleich: {
+            bankkonto: components["schemas"]["KontoKurz"];
+            kandidaten: components["schemas"]["Kandidat"][];
+            offen: string | number;
+            passt: boolean;
+            rueckfrage?: components["schemas"]["Rueckfrage"] | null;
+            umsatz: components["schemas"]["Bankumsatz"];
+            /** Format: uuid */
+            vorgang_id?: string | null;
+            zugeordnet: string | number;
+            zuordnungen: components["schemas"]["Zuordnung"][];
+            zustand: string;
         };
         Abweichung: {
             berechnet?: string | null;
@@ -1694,6 +1872,12 @@ export interface components {
             meldung: string;
             /** Format: int32 */
             version: number;
+        };
+        Altersklasse: {
+            /** Format: uint */
+            anzahl: number;
+            klasse: string;
+            summe: string | number;
         };
         Angelegt: {
             /** Format: uuid */
@@ -1736,6 +1920,8 @@ export interface components {
             email: string;
             passwort: string;
         };
+        /** @enum {string} */
+        Antwort: "beleg_folgt" | "kein_beleg" | "privat";
         AntwortPayload: {
             /** @description One of the Rückfrage's answer codes. */
             antwort: string;
@@ -1743,7 +1929,9 @@ export interface components {
             rueckfrage_id: string;
         };
         /** @enum {string} */
-        Art: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist";
+        Art: "forderung" | "verbindlichkeit";
+        /** @enum {string} */
+        Art2: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze";
         Bankkonten: {
             bankkonten: components["schemas"]["Bankkonto"][];
             /** @description The ways bank data arrives in this build; nothing else is offered. */
@@ -2147,9 +2335,16 @@ export interface components {
             storno_id?: string | null;
         };
         Buchungszeile: {
+            /** @description Posted at payment under Istversteuerung (Books 2). */
+            bei_zahlung: boolean;
             betrag: string | number;
             konto: string;
             konto_bezeichnung?: string | null;
+            /**
+             * Format: date
+             * @description For a line posted at payment: the deciding day of the Rechnung under Soll.
+             */
+            leistung_meldedatum?: string | null;
             /**
              * Format: date
              * @description The day that decides the Meldezeitraum.
@@ -2215,6 +2410,8 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
+        /** @enum {string} */
+        Differenz: "rest_offen" | "bankgebuehr";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
         EigenbelegEingabe: {
@@ -2334,7 +2531,7 @@ export interface components {
              * @description Why it is closed without a Buchung; required.
              * @default null
              */
-            grund?: components["schemas"]["Grund"] | null;
+            grund?: components["schemas"]["Grund2"] | null;
             /**
              * @description Required with grund sonstiges.
              * @default null
@@ -2425,6 +2622,10 @@ export interface components {
             description: string;
             name: string;
             on: boolean;
+        };
+        Folge: {
+            norm: string;
+            text: string;
         };
         /** @enum {string} */
         Format: "json" | "csv";
@@ -2559,17 +2760,45 @@ export interface components {
             /** Format: int64 */
             nummer: number;
         };
+        Geklaert: {
+            /** Format: uuid */
+            beleg_id?: string | null;
+            /** Format: uuid */
+            buchung_id?: string | null;
+            /** Format: uuid */
+            rueckfrage_id: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         Geloescht: {
             mandanten: string[];
             /** Format: uuid */
             tombstone: string;
         };
+        Geloest: {
+            posten: string[];
+            storno_ids: string[];
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         Gesetzt: {
             /** Format: uint */
             regeln: number;
         };
+        GrenzenQuelle: {
+            /** Format: date */
+            abgerufen_am: string;
+            /** Format: date */
+            gueltig_ab: string;
+            quelle_url: string;
+        };
+        Grund: {
+            /** @description betrag, rechnungsnummer, name, iban, datum. */
+            code: string;
+            text: string;
+        };
         /** @enum {string} */
-        Grund: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        Grund2: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -2579,7 +2808,7 @@ export interface components {
             version: components["schemas"]["Version"];
         };
         GueltigPayload: {
-            art: components["schemas"]["Art"];
+            art: components["schemas"]["Art2"];
             /** Format: date */
             datum: string;
             kennung: string;
@@ -2588,7 +2817,7 @@ export interface components {
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art"];
+            art: components["schemas"]["Art2"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -2650,6 +2879,13 @@ export interface components {
             status: string;
             /** Format: date-time */
             widerrufen_am?: string | null;
+        };
+        JahrPayload: {
+            /**
+             * Format: int32
+             * @default null
+             */
+            jahr?: number | null;
         };
         /** @description One page of a list. */
         Journal: {
@@ -2713,6 +2949,22 @@ export interface components {
         };
         /** @enum {string} */
         Kanal: "app" | "api";
+        Kandidat: {
+            /** @description posten, zahlung, umbuchung, rueckbuchung. */
+            art: string;
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id?: string | null;
+            /** Format: date */
+            datum: string;
+            gruende: components["schemas"]["Grund"][];
+            passt: boolean;
+            /** Format: uuid */
+            posten_id?: string | null;
+            text: string;
+            /** Format: uuid */
+            umsatz_id?: string | null;
+        };
         /** @description A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate. */
         Kategorie: {
             /** Format: date */
@@ -2745,6 +2997,11 @@ export interface components {
             betriebe: components["schemas"]["BetriebAnteil"][];
             bezeichnung: string;
             buchungen: components["schemas"]["Beitrag"][];
+            /**
+             * Format: date
+             * @description Kennzahl 70: the day of the change.
+             */
+            datum?: string | null;
             differenz: string | number;
             einheit: string;
             exakt: string | number;
@@ -2757,12 +3014,38 @@ export interface components {
             /** Format: uint32 */
             zeile: number;
         };
+        KlaerenPayload: {
+            antwort: components["schemas"]["Antwort"];
+            /** @default null */
+            eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
+            /** @default null */
+            kategorie?: string | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         Klasse: {
             bezeichnung: string;
             /** Format: uint8 */
             klasse: number;
             konten: components["schemas"]["Konto"][];
             saldo: string | number;
+        };
+        KleinunternehmerStatus: {
+            folgen: components["schemas"]["Folge"][];
+            gesamtumsatz: components["schemas"]["Umsatz"];
+            grenzen: components["schemas"]["GrenzenQuelle"];
+            gruendungsjahr: boolean;
+            /** Format: int32 */
+            jahr: number;
+            kleinunternehmer: boolean;
+            rueckfrage?: components["schemas"]["Rueckfrage"] | null;
+            /** Format: date */
+            taetigkeit_beginn?: string | null;
+            verzicht?: components["schemas"]["Verzicht"] | null;
+            vorjahr: components["schemas"]["Vorjahr"];
+            wechsel?: components["schemas"]["Wechsel"] | null;
         };
         /** @enum {string} */
         Kodierung: "utf-8" | "iso-8859-1";
@@ -2804,6 +3087,12 @@ export interface components {
             saldo?: string | number | null;
             /** @description Default Steuerschlüssel. */
             steuerschluessel?: string | null;
+        };
+        KontoKurz: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            konto: string;
+            name: string;
         };
         KontoNeu: {
             /** @description aktiv, passiv, eigenkapital, ertrag, aufwand or steuer. */
@@ -2915,7 +3204,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Bankumsatz"][];
+            zeilen: components["schemas"]["Belegzeile"][];
         };
         /** @description One page of a list. */
         Liste3: {
@@ -2935,7 +3224,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Belegzeile"][];
+            zeilen: components["schemas"]["Vorgangszeile"][];
         };
         /** @description One page of a list. */
         Liste4: {
@@ -2955,30 +3244,10 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Vorgangszeile"][];
-        };
-        /** @description One page of a list. */
-        Liste5: {
-            /**
-             * Format: uint
-             * @description Rows before the filters.
-             */
-            alle: number;
-            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
-            csv?: string | null;
-            /**
-             * Format: uint
-             * @description Rows after the filters.
-             */
-            gesamt: number;
-            /** Format: uint32 */
-            pro_seite: number;
-            /** Format: uint32 */
-            seite: number;
             zeilen: components["schemas"]["MandantKurz"][];
         };
         /** @description One page of a list. */
-        Liste6: {
+        Liste5: {
             /**
              * Format: uint
              * @description Rows before the filters.
@@ -3208,6 +3477,36 @@ export interface components {
         NurPasswort: {
             passwort: string;
         };
+        OffenerPosten: {
+            /** Format: int64 */
+            alter_tage: number;
+            /** @description bis_30, 31_60, 61_90, ueber_90 (a classification of the product). */
+            altersklasse: string;
+            art: components["schemas"]["Art"];
+            beleg_ids: string[];
+            betrag: string | number;
+            buchung?: components["schemas"]["Buchung"] | null;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            gezahlt: string | number;
+            /** Format: date */
+            leistungsdatum?: string | null;
+            /** Format: int64 */
+            nummer: number;
+            /**
+             * Format: uuid
+             * @description The buchung_id of the Buchung that created it.
+             */
+            posten_id: string;
+            rechnungsnummer?: string | null;
+            rest: string | number;
+            text: string;
+            zahlungen: components["schemas"]["Zahlung"][];
+            /** @description offen, ausgeglichen, guthaben. */
+            zustand: string;
+        };
         /**
          * @description Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day
          *     they arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist.
@@ -3234,6 +3533,18 @@ export interface components {
             /** @description ja or nein. */
             antwort: string;
         };
+        Passende: {
+            /** Format: uint */
+            anzahl: number;
+            zugeordnet: components["schemas"]["UmsatzBuchung"][];
+        };
+        PassendePayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            bankkonto_id?: string | null;
+        };
         PasswortAendernPayload: {
             neues_passwort: string;
             passwort: string;
@@ -3247,6 +3558,48 @@ export interface components {
         PersonNeu: {
             nachname: string;
             vorname: string;
+        };
+        PostenBetrag: {
+            /**
+             * @description Defaults to the remainder.
+             * @default null
+             */
+            betrag?: string | number | null;
+            /** Format: uuid */
+            posten_id: string;
+        };
+        PostenId: {
+            /** Format: uuid */
+            posten_id: string;
+        };
+        /** @description One page of a list. */
+        PostenListe: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            altersklassen: components["schemas"]["Altersklasse"][];
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            summe_forderungen: string | number;
+            summe_verbindlichkeiten: string | number;
+            zeilen: components["schemas"]["OffenerPosten"][];
+        };
+        PostenStand: {
+            betrag: string | number;
+            /** Format: uuid */
+            posten_id: string;
+            rest: string | number;
         };
         Problem: {
             /** @enum {string} */
@@ -3456,6 +3809,8 @@ export interface components {
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
             kleinunternehmer?: boolean | null;
+            kleinunternehmer_verzicht?: boolean | null;
+            taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
             wirtschaftsjahr_beginn_monat?: number | null;
@@ -3602,6 +3957,19 @@ export interface components {
             /** @description begonnen, angenommen or abgelehnt. */
             zustand: string;
         };
+        Umsatz: {
+            betrag: string | number;
+            grenze: string | number;
+            /** @description laufendes_jahr or gruendungsjahr. */
+            grenze_art: string;
+            warnung_ab: string | number;
+        };
+        UmsatzBuchung: {
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         UmsatzEingabe: {
             /** @default null */
             bankreferenz?: string | null;
@@ -3620,6 +3988,66 @@ export interface components {
             valuta?: string | null;
             /** @default null */
             verwendungszweck?: string | null;
+        };
+        UmsatzId: {
+            /** Format: uuid */
+            umsatz_id: string;
+        };
+        /** @description One page of a list. */
+        Umsatzliste: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            summe_ausgang: string | number;
+            summe_eingang: string | number;
+            summe_offen: string | number;
+            zeilen: components["schemas"]["Umsatzzeile"][];
+        };
+        Umsatzzeile: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            bankreferenz?: string | null;
+            /** Format: uuid */
+            beleg_id: string;
+            /** @description Credit positive, debit negative. */
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            /** Format: uuid */
+            einlieferung_id: string;
+            /** @description Of the other side. */
+            iban?: string | null;
+            /** @description Of the other side. */
+            name?: string | null;
+            passt: boolean;
+            /**
+             * Format: int32
+             * @description The line's place in its file.
+             */
+            position: number;
+            /** Format: uuid */
+            umsatz_id: string;
+            /** Format: date */
+            valuta?: string | null;
+            verwendungszweck: string;
+            /** Format: uuid */
+            vorgang_id?: string | null;
+            zugeordnet: string | number;
+            /** @description offen, zugeordnet, rueckfrage. */
+            zustand: string;
         };
         Verification: {
             /** Format: int64 */
@@ -3694,7 +4122,7 @@ export interface components {
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art"];
+            art: components["schemas"]["Art2"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -3710,9 +4138,15 @@ export interface components {
         };
         VersionenPayload: {
             /** @default null */
-            art?: components["schemas"]["Art"] | null;
+            art?: components["schemas"]["Art2"] | null;
             /** @default null */
             kennung?: string | null;
+        };
+        Verzicht: {
+            /** Format: int32 */
+            ab_jahr: number;
+            /** Format: int32 */
+            widerruf_ab_jahr: number;
         };
         /**
          * @description Kalendermonat or Kalendervierteljahr, or befreit by the Finanzamt, § 18 Abs. 2 UStG
@@ -3762,6 +4196,12 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        Vorjahr: {
+            betrag: string | number;
+            grenze: string | number;
+            /** Format: int32 */
+            jahr: number;
+        };
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         Vorschlag: {
             erfassung: components["schemas"]["Erfassung"];
@@ -3778,6 +4218,12 @@ export interface components {
             /** Format: uint */
             spalte: number;
         };
+        Wechsel: {
+            /** Format: date */
+            datum: string;
+            /** @description grenze, verzicht or vorjahr. */
+            grund: string;
+        };
         Weg: {
             /** @description datei_import or api. */
             code: string;
@@ -3787,6 +4233,8 @@ export interface components {
             bezeichnung: string;
             weg: string;
         };
+        /** @enum {string} */
+        Weg3: "bank" | "bar" | "privat_ausgelegt";
         Wirkung: {
             zahllast: string | number;
         };
@@ -3801,6 +4249,51 @@ export interface components {
              * @description Of those, the ones with an open Rückfrage.
              */
             rueckfragen: number;
+        };
+        Zahlung: {
+            /** Format: uuid */
+            bankkonto_id?: string | null;
+            /** @description Negative for a returned payment. */
+            betrag: string | number;
+            /**
+             * Format: uuid
+             * @description The payment Buchung.
+             */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /** Format: int64 */
+            nummer: number;
+            /** @description Its Buchung was reversed; it no longer counts. */
+            storniert: boolean;
+            /** @description The Bankumsätze linked to the payment Buchung. */
+            umsatz_ids: string[];
+            weg: string;
+            /** Format: uuid */
+            zahlung_id: string;
+        };
+        ZahlungEingabe: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            bankkonto_id?: string | null;
+            /**
+             * Format: date
+             * @description The day the money moved (for a receipt the day of the credit).
+             */
+            datum: string;
+            posten: components["schemas"]["PostenBetrag"][];
+            /** @default null */
+            text?: string | null;
+            weg: components["schemas"]["Weg3"];
+        };
+        ZahlungErfasst: {
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: int64 */
+            nummer: number;
+            posten: components["schemas"]["PostenStand"][];
         };
         ZeileEingabe: {
             betrag: string | number;
@@ -3874,15 +4367,59 @@ export interface components {
         };
         Zugeordnet: {
             /** Format: uuid */
+            buchung_id: string;
+            posten: components["schemas"]["PostenStand"][];
+            /** Format: uuid */
+            umsatz_id: string;
+        };
+        Zugeordnet2: {
+            /** Format: uuid */
             beleg_id: string;
             /** Format: uuid */
             buchung_id: string;
         };
         ZuordnenPayload: {
+            /** @default null */
+            differenz?: components["schemas"]["Differenz"] | null;
+            /** @default null */
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /** @default null */
+            posten?: string[] | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            umbuchung_umsatz_id?: string | null;
+            /** Format: uuid */
+            umsatz_id: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            zahlung_buchung_id?: string | null;
+        };
+        ZuordnenPayload2: {
             /** Format: uuid */
             beleg_id: string;
             /** Format: uuid */
             buchung_id: string;
+        };
+        Zuordnung: {
+            /** Format: date-time */
+            angelegt_am: string;
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            eigene_buchung: boolean;
+            /** Format: date-time */
+            geloest_am?: string | null;
+            /** Format: int64 */
+            nummer: number;
+            posten: string[];
+            /** Format: uuid */
+            storno_id?: string | null;
+            /** Format: uuid */
+            zuordnung_id: string;
         };
         Zurueckgezogen: {
             /** Format: uuid */
@@ -4767,6 +5304,174 @@ export interface operations {
             };
         };
     };
+    "bankumsaetze.passende_zuordnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PassendePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passende"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsatz.klaeren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KlaerenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geklaert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsatz.loesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UmsatzId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geloest"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsatz.zuordnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuordnenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "beleg.einliefern": {
         parameters: {
             query?: never;
@@ -4824,7 +5529,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ZuordnenPayload"];
+                    payload?: components["schemas"]["ZuordnenPayload2"];
                 };
             };
         };
@@ -4835,7 +5540,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Zugeordnet"];
+                    "application/json": components["schemas"]["Zugeordnet2"];
                 };
             };
             /** @description Problem */
@@ -6087,6 +6792,48 @@ export interface operations {
             };
         };
     };
+    "zahlung.erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZahlungEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZahlungErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "dateien.laden": {
         parameters: {
             query?: never;
@@ -6315,6 +7062,46 @@ export interface operations {
             };
         };
     };
+    "bankumsatz.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UmsatzId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Abgleich"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankumsatz.liste": {
         parameters: {
             query?: never;
@@ -6341,7 +7128,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste2"];
+                    "application/json": components["schemas"]["Umsatzliste"];
                 };
             };
             /** @description Problem */
@@ -6421,7 +7208,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste3"];
+                    "application/json": components["schemas"]["Liste2"];
                 };
             };
             /** @description Problem */
@@ -6581,7 +7368,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste4"];
+                    "application/json": components["schemas"]["Liste3"];
                 };
             };
             /** @description Problem */
@@ -6943,6 +7730,46 @@ export interface operations {
             };
         };
     };
+    "kleinunternehmer.status": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KleinunternehmerStatus"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "kontenplan.lesen": {
         parameters: {
             query?: never;
@@ -7126,7 +7953,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste5"];
+                    "application/json": components["schemas"]["Liste4"];
                 };
             };
             /** @description Problem */
@@ -7260,6 +8087,86 @@ export interface operations {
             };
         };
     };
+    "offene_posten.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostenListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "offener_posten.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PostenId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffenerPosten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "regelwerk.gueltig": {
         parameters: {
             query?: never;
@@ -7357,7 +8264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste6"];
+                    "application/json": components["schemas"]["Liste5"];
                 };
             };
             /** @description Problem */

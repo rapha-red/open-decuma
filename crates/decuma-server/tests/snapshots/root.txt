@@ -71,8 +71,18 @@ Commands:
           The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
   bankumsaetze.einliefern
           Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.
+  bankumsaetze.passende_zuordnen
+          Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
+  bankumsatz.klaeren
+          Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).
+  bankumsatz.lesen
+          The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
   bankumsatz.liste
-          The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.
+          The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
+  bankumsatz.loesen
+          Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
+  bankumsatz.zuordnen
+          Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
   beispiel.buchen
           Sample ledger write.
   beispiel.lesen
@@ -135,6 +145,8 @@ Commands:
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kategorie.liste
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
+  kleinunternehmer.status
+          The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.
   kontenplan.lesen
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
   konto.anlegen
@@ -167,6 +179,10 @@ Commands:
           Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step.
   meldung.uebermitteln
           Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.
+  offene_posten.liste
+          The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
+  offener_posten.lesen
+          One Offener Posten with its Buchung, Belege and payments.
   organkreis.beantworten
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.
   person.anlegen
@@ -209,6 +225,8 @@ Commands:
           Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen
           Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
+  zahlung.erfassen
+          Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
   help
