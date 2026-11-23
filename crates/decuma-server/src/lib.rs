@@ -228,7 +228,7 @@ impl App {
             pool: db,
             clock,
             policy,
-            services: Arc::new(services.with(export::Dateien::default())),
+            services: Arc::new(services),
         };
         Self { exec, auth }
     }
