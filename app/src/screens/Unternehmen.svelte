@@ -1,7 +1,7 @@
 <script lang="ts">
   // Konto > Unternehmen: the company card with what is still missing, the questionnaire as
   // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
-  import { pending, query } from '../lib/api'
+  import { query } from '../lib/api'
   import { app, flag } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
   import { bereitschaft, gruppe, heute, themaVon, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
@@ -100,7 +100,7 @@
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
                 <li class:attn={!b.bereit}>
-                  {b.bereit ? t('bereit.ja', { meldung: b.meldung }) : t('bereit.fehlt', { meldung: b.meldung, was: b.fehlend.map((f) => f.text).join('; ') })}
+                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => f.text).join('; ') })}
                 </li>
               {/each}
             </ul>
@@ -108,8 +108,8 @@
         </article>
         {#if erstes}
           <Naechster text={erstes.naechster_schritt ?? erstes.fehlend[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.fehlend[0].feld, g)}`} attn />
-        {:else if bereit.length}
-          <Naechster text={t('naechster.alles')} />
+        {:else if bereit[0]?.naechster_schritt}
+          <Naechster text={bereit[0].naechster_schritt} />
         {/if}
       </div>
       <div>

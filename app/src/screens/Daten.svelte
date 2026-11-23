@@ -5,7 +5,8 @@
 
 <script lang="ts">
   // Daten: the export of the Mandant at any time, then deleting the Mandant or the Account.
-  import { command, pending, type Warnung } from '../lib/api'
+  import { command, datei, pending, type Warnung } from '../lib/api'
+  import { speichern } from '../lib/liste'
   import { app, laden, abgemeldet } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { heute, type MandantInfo } from '../lib/mandant'
@@ -37,13 +38,23 @@
     }
   }
 
-  const zeigeWarnungen = (w?: Warnung[]) => w?.length && toast(w.map((x) => x.text).join(' '))
+  async function herunterladen() {
+    busy = true
+    error = null
+    try {
+      speichern(await datei(link!.download_url), `decuma-export-${heute()}.zip`)
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
 
   async function mandantLoeschen(passwort: string) {
     const r: { warnungen?: Warnung[] } = await command('mandant.loeschen', { passwort })
     await laden()
-    toast(t('daten.mandant.geloescht', { name: info.anzeigename }))
-    zeigeWarnungen(r.warnungen)
+    // The warnings of the Command (kein_export) come with the confirmation, as they arrived.
+    toast([t('daten.mandant.geloescht', { name: info.anzeigename }), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
     go(app.mandanten.length ? '/konto/unternehmen' : '/start')
   }
 
@@ -59,7 +70,7 @@
     <h3 id="export-h">{t('daten.export.titel')}</h3>
     <p class="quiet">{t('daten.export.text')}</p>
     {#if link}
-      <p><a class="btn primary" href={link.download_url} download>{t('daten.export.herunterladen')}</a></p>
+      <p><button type="button" class="btn primary" disabled={busy} onclick={herunterladen}>{t('daten.export.herunterladen')}</button></p>
       <p class="quiet">{t('daten.export.gueltig', { zeit: datum(link.gueltig_bis, true) })}</p>
     {:else}
       <button type="button" class="btn primary" disabled={busy} onclick={exportieren}>{t('daten.export.aktion')}</button>

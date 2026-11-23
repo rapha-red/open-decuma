@@ -1,10 +1,9 @@
 <script lang="ts">
   // Konto > Automatisierung > Schnittstellen > API-Schlüssel: list, create (secret shown once),
   // revoke behind the confirmation dialog. A technical list: no export menu.
-  import { command, query, type Schemas } from '../lib/api'
+  import { command, type Schemas } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { lokal } from '../lib/liste'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
@@ -16,27 +15,19 @@
   import Empty from '../lib/Empty.svelte'
   import Term from '../lib/Term.svelte'
 
-  type K = Schemas['Info']
+  type K = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
   const KLASSEN: Schemas['Freigabeklasse'][] = ['ledger_write', 'money', 'external_communication', 'filing']
-  const status = (k: K) => (k.widerrufen_am ? 'widerrufen' : k.gueltig_bis && new Date(k.gueltig_bis) < new Date() ? 'abgelaufen' : 'aktiv')
   const cols: Col<K>[] = [
     { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => k.bezeichnung },
     { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.freigabeklassen.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
     { key: 'erstellt_am', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.erstellt_am) },
-    { key: 'gueltig_bis', label: t('schluessel.gueltig_bis'), value: (k) => (k.gueltig_bis ? datum(k.gueltig_bis) : t('schluessel.unbegrenzt')) },
-    { key: 'status', label: t('schluessel.status'), options: ['aktiv', 'widerrufen', 'abgelaufen'].map((s) => [s, t(`schluessel.status.${s}` as Key)]), raw: status, value: (k) => t(`schluessel.status.${status(k)}` as Key) },
+    { key: 'gueltig_bis', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.gueltig_bis ? datum(k.gueltig_bis) : t('schluessel.unbegrenzt')) },
+    { key: 'status', label: t('schluessel.status'), options: ['aktiv', 'widerrufen', 'abgelaufen'].map((s) => [s, t(`schluessel.status.${s}` as Key)]), value: (k) => t(`schluessel.status.${k.status}` as Key) },
   ]
 
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
-  async function load(p: Parameters<typeof lokal<K>>[1]) {
-    const rows = await query('api_schluessel.liste', {})
-    anzahl = rows.length
-    // The time range filters on the creation date.
-    const imZeitraum = rows.filter((k) => (!p.von || k.erstellt_am.slice(0, 10) >= p.von) && (!p.bis || k.erstellt_am.slice(0, 10) <= p.bis))
-    return { ...lokal(imZeitraum, p, cols), gesamt: rows.length }
-  }
 
   let name = $state('')
   let klassen = $state<Schemas['Freigabeklasse'][]>([])
@@ -78,9 +69,9 @@
   <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></Empty>
 {/if}
 <div class:hidden={anzahl === 0}>
-  <Table label={t('schluessel.titel')} columns={cols} {load} {reload}>
+  <Table label={t('schluessel.titel')} columns={cols} liste="api_schluessel.liste" {reload} onpage={(p) => (anzahl = p.gesamt)}>
     {#snippet actions(k)}
-      {#if status(k) === 'aktiv'}
+      {#if k.status === 'aktiv'}
         <button type="button" class="btn" onclick={() => ((widerruf = k), (frage = true))}>{t('schluessel.widerrufen')}<span class="sr"> {k.bezeichnung}</span></button>
       {/if}
     {/snippet}

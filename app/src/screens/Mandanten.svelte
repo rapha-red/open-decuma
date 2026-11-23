@@ -1,9 +1,8 @@
 <script lang="ts">
   // The Mandanten of the Account as a sheet, with "Weiteren Mandanten anlegen" (short form).
-  import { command, query, type Schemas } from '../lib/api'
+  import { command, type Schemas } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
-  import { lokal } from '../lib/liste'
+  import { t, datum } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -11,14 +10,15 @@
   import Refusal from '../lib/Refusal.svelte'
 
   let { neu }: { neu: boolean } = $props()
-  type M = Schemas['MandantKurz']
+  type M = Schemas['MandantKurz'] & { erstellt_am?: string }
   const zurueck = '#/konto/unternehmen'
   const trail: [string, string][] = [[t('konto.titel'), zurueck]]
   const arten: Schemas['Mandantenart'][] = ['juristische_person', 'personengesellschaft', 'natuerliche_person']
   const artLabel = (a: string) => t(`art.${a}` as Key)
   const cols: Col<M>[] = [
     { key: 'anzeigename', label: t('feld.anzeigename'), sort: true, value: (m) => m.anzeigename },
-    { key: 'mandantenart', label: t('feld.mandantenart'), tip: t('feld.mandantenart.tip'), sort: true, options: arten.map((a) => [a, artLabel(a)]), raw: (m) => m.mandantenart, value: (m) => artLabel(m.mandantenart) },
+    { key: 'mandantenart', label: t('feld.mandantenart'), tip: t('feld.mandantenart.tip'), sort: true, options: arten.map((a) => [a, artLabel(a)]), value: (m) => artLabel(m.mandantenart) },
+    { key: 'erstellt_am', label: t('mandanten.angelegt'), sort: true, date: true, value: (m) => datum(m.erstellt_am) },
   ]
 
   let name = $state('')
@@ -72,7 +72,7 @@
   </Sheet>
 {:else}
   <Sheet title={t('mandanten.titel')} close={zurueck} {trail}>
-    <Table label={t('mandanten.titel')} columns={cols} load={async (p) => lokal(await query('mandant.liste', {}), p, cols)}>
+    <Table label={t('mandanten.titel')} columns={cols} liste="mandant.liste" csv="mandanten.csv">
       {#snippet actions(m)}
         {#if m.mandant_id === app.mandant?.mandant_id}<span class="quiet">{t('mandanten.aktiv')}</span>
         {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.anzeigename}</span></button>{/if}

@@ -1,10 +1,10 @@
 <script lang="ts">
   // One topic of the questionnaire as a sheet with its own route. Nothing is stored before
   // "Speichern". Values that change from a date ask "Gilt ab" and show the earlier value below.
-  import { command, query, type Warnung } from '../lib/api'
+  import { command, pending, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
-  import { heute, vortag, type Gruppe, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
+  import { heute, type Gruppe, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -44,13 +44,13 @@
   let art = $state(a.art)
   let wjMonat = $state(a.wj)
   let giltAb = $state(heute())
-  let frueher = $state<Stand | null>(null)
-  $effect(() => {
-    if ((thema === 'ust' || thema === 'wirtschaftsjahr') && /^\d{4}-\d{2}-\d{2}$/.test(giltAb))
-      query('stammdaten.gueltig', { datum: vortag(giltAb) }).then((r) => (frueher = r), () => (frueher = null))
-  })
-  let gespeichertAb = $state<string | null>(null)
-  let neu = $state<Stand | null>(null)
+  // The values of the fields of this sheet by date, newest first: what stays for earlier dates.
+  type Eintrag = { feld: string; gueltig_ab: string; wert: unknown; erfasst_am: string }
+  const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
+  let verlauf = $state<Eintrag[]>([])
+  const ladeVerlauf = () =>
+    AB[thema] && pending('queries', 'stammdaten.verlauf').then((r: Eintrag[]) => (verlauf = r.filter((e) => AB[thema].includes(e.feld))))
+  ladeVerlauf()
 
   // master data changed in place
   let f = $state(a.f)
@@ -86,11 +86,9 @@
         if (Object.keys(p).length === 1) return go(zurueck)
         const r = await command('stammdaten.ab_setzen', p)
         warnungen = r.warnungen
-        gespeichertAb = giltAb
-        neu = await query('stammdaten.gueltig', { datum: giltAb })
+        ladeVerlauf()
         geaendert()
         toast(t('toast.gespeichert'))
-        if (!r.warnungen?.length && giltAb <= heute()) go(zurueck)
       } else if (thema === 'betriebe') {
         await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person })
         betrieb = ''
@@ -119,10 +117,13 @@
     }
   }
 
-  const vazText = (v: Stand['voranmeldungszeitraum'] | undefined) => (v ? t(`wert.vaz.${v}` as Key) : t('wert.offen'))
-  const artText = (v: Stand['besteuerungsart'] | undefined) => (v ? t(`wert.besteuerung.${v}` as Key) : t('wert.offen'))
-  const wjText = (m: number | null | undefined) => (m == null ? t('wert.offen') : m === 1 ? t('wert.kalenderjahr') : t('wert.wj_ab', { monat: monat(m) }))
-  const ustText = (st: Stand | null) => (st?.kleinunternehmer ? t('wert.kleinunternehmer') : [artText(st?.besteuerungsart), vazText(st?.voranmeldungszeitraum)].join(', '))
+  function wertText(e: Eintrag): string {
+    if (e.feld === 'kleinunternehmer') return e.wert ? t('wert.kleinunternehmer') : t('wert.regelbesteuerung')
+    if (e.feld === 'voranmeldungszeitraum') return t(`wert.vaz.${e.wert}` as Key)
+    if (e.feld === 'besteuerungsart') return t(`wert.besteuerung.${e.wert}` as Key)
+    const m = Number(e.wert)
+    return m === 1 ? t('wert.kalenderjahr') : t('wert.wj_ab', { monat: monat(m) })
+  }
 </script>
 
 <Sheet title={t(`thema.${thema}` as Key)} sub={t(`thema.${thema}.sub` as Key)} close={zurueck} {trail}>
@@ -207,12 +208,9 @@
       <section class="verlauf" aria-labelledby="verlauf-h">
         <h3 id="verlauf-h">{t('verlauf.titel')}</h3>
         <ul class="plain">
-          {#if gespeichertAb && neu}
-            <li>{t('verlauf.ab', { datum: datum(gespeichertAb) })}: {thema === 'ust' ? ustText(neu) : wjText(neu.wirtschaftsjahr_beginn_monat)}</li>
-          {/if}
-          {#if frueher}
-            <li>{t('verlauf.bis', { datum: datum(vortag(gespeichertAb ?? giltAb)) })}: {thema === 'ust' ? ustText(frueher) : wjText(frueher.wirtschaftsjahr_beginn_monat)}</li>
-          {/if}
+          {#each verlauf as e (e.feld + e.gueltig_ab)}
+            <li><span class="quiet">{t('verlauf.ab', { datum: datum(e.gueltig_ab) })}</span> {t(`fakt.${e.feld === 'kleinunternehmer' ? 'kleinunternehmer' : e.feld === 'voranmeldungszeitraum' ? 'vaz' : e.feld === 'besteuerungsart' ? 'besteuerungsart' : 'wirtschaftsjahr'}` as Key)}: {wertText(e)}</li>
+          {:else}<li class="quiet">{t('verlauf.leer')}</li>{/each}
         </ul>
       </section>
     {/if}

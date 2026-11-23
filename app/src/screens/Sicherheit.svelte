@@ -2,7 +2,8 @@
   // Konto > Du > Sicherheit: Passwort, Zweiter Faktor with Wiederherstellungscodes, Aktive
   // Sitzungen. Each part rests as one line; one flow is open at a time, inside the sheet.
   import qrcode from 'qrcode-generator'
-  import { command, pending, query, type Schemas } from '../lib/api'
+  import { command, pending, type Schemas } from '../lib/api'
+  import { liste } from '../lib/liste'
   import { app, abgemeldet } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
@@ -28,7 +29,7 @@
   let ueberall = $state(false)
   const aktiv = $derived(!!app.account?.zweiter_faktor_aktiv)
 
-  const ladeSitzungen = () => query('sitzung.liste', {}).then((r) => (sitzungen = r))
+  const ladeSitzungen = () => liste<Schemas['SitzungInfo']>('sitzung.liste', { pro: 500 }).then((r) => (sitzungen = r.rows))
   ladeSitzungen()
 
   function oeffnen(f: Flow) {

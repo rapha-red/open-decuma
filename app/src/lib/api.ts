@@ -36,35 +36,48 @@ export const mandantHeader = { id: '' as string }
 /** Called when a request finds no valid session, so the shell can lead to the sign-in. */
 export const onSessionEnded = { fn: () => {} }
 
-async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string } = {}) {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+function headers(): Record<string, string> {
+  const h: Record<string, string> = {
     'Accept-Language': lang(),
-    // The custom header marks a request of the app; the instance refuses state changes from the
-    // browser without it, so a foreign page cannot trigger a Command with the cookie.
+    // The custom header marks a request of the app; the instance accepts the session cookie only
+    // together with it, so a foreign page cannot trigger a Command.
     'X-Decuma-Client': 'web',
   }
-  if (mandantHeader.id) headers['Decuma-Mandant'] = mandantHeader.id
+  if (mandantHeader.id) h['Decuma-Mandant'] = mandantHeader.id
   // TEMPORARY until the session cookie exists on the instance: the token of sitzung.anmelden.
   const tmp = sessionStorage.getItem('decuma.tmp')
-  if (tmp) headers['Authorization'] = `Bearer ${tmp}`
-  if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey
+  if (tmp) h['Authorization'] = `Bearer ${tmp}`
+  return h
+}
+
+async function problem(res: Response, name: string) {
+  const text = await res.text()
+  const p = new Problem({ status: res.status, ...(text ? JSON.parse(text) : { code: 'internal' }) })
+  if (p.code === 'not_authenticated' && name !== 'sitzung.anmelden') onSessionEnded.fn()
+  return p
+}
+
+/** A file reference of the instance (an export), fetched with the same credentials. */
+export async function datei(url: string): Promise<Blob> {
+  const res = await fetch(url, { headers: headers(), credentials: 'same-origin' })
+  if (!res.ok) throw await problem(res, url)
+  return res.blob()
+}
+
+async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string } = {}) {
+  const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
+  if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey
   const body: Record<string, unknown> = { payload: payload ?? {} }
   if (opts.begruendung) body.begruendung = opts.begruendung
   let res: Response
   try {
-    res = await fetch(`/v1/${kind}/${name}`, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' })
+    res = await fetch(`/v1/${kind}/${name}`, { method: 'POST', headers: h, body: JSON.stringify(body), credentials: 'same-origin' })
   } catch {
     throw new Problem({ code: 'offline' })
   }
+  if (!res.ok) throw await problem(res, name)
   const text = await res.text()
-  const json = text ? JSON.parse(text) : null
-  if (!res.ok) {
-    const p = new Problem({ status: res.status, ...(json ?? { code: 'internal' }) })
-    if (p.code === 'not_authenticated' && name !== 'sitzung.anmelden') onSessionEnded.fn()
-    throw p
-  }
-  return json
+  return text ? JSON.parse(text) : null
 }
 
 export function command<N extends CommandName>(

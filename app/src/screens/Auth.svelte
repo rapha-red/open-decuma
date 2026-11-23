@@ -63,8 +63,9 @@
         const r = await command('sitzung.anmelden', { email, passwort })
         await angemeldet(r)
       } catch (p) {
-        // The instance asks for the second factor: the code step follows, password kept in memory.
-        if (p instanceof Problem && p.code === 'needs_human' && /code/i.test(p.detail)) {
+        // `validation` on sign-in means the second factor is on and the code is missing: the code
+        // step follows, with the password kept in memory.
+        if (p instanceof Problem && p.code === 'validation') {
           merk.email = email
           merk.passwort = passwort
           return go('/anmelden/code', { zurueck: route.query.zurueck })

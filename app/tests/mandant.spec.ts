@@ -1,0 +1,192 @@
+// Mandant: Privat with two Personen, questionnaire and readiness, switcher, table, flags, deletion.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { test, expect, a11y, api, konto, keinQuerscrollen, PASSWORT } from './hilfe'
+import { starte } from './instanz'
+import { ROUTES } from '../src/lib/routes'
+import { S } from '../src/lib/strings'
+
+test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Einkommensteuer kommt bald, kein Chat', async ({ page }) => {
+  await konto(page)
+  await page.goto('/#/start')
+  await page.getByRole('button', { name: 'Privatperson Allein oder zu zweit' }).click()
+  await page.getByLabel('Vorname', { exact: true }).fill('Erika')
+  await page.getByLabel('Nachname', { exact: true }).fill('Muster')
+  await page.getByLabel('Wir geben die Erklärung zu zweit ab').check()
+  await page.getByLabel('Vorname der zweiten Person').fill('Max')
+  await page.getByLabel('Nachname der zweiten Person').fill('Muster')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await a11y(page)
+  await page.getByRole('button', { name: 'Mandant anlegen' }).click()
+  await page.getByRole('link', { name: 'In die App' }).click()
+
+  const m = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen[0]
+  expect(m.mandantenart).toBe('natuerliche_person')
+  const info = (await api(page.request, 'queries', 'mandant.lesen', {}, { 'Decuma-Mandant': m.mandant_id })).body
+  expect(info.personen).toHaveLength(2)
+  expect(info.betriebe).toHaveLength(0)
+
+  const bald = page.locator('[data-bald="einkommensteuer"]')
+  await expect(bald).toContainText('Einkommensteuererklärung')
+  await expect(bald).toContainText('kommt bald')
+  await expect(bald.locator('a, button, input, select')).toHaveCount(0)
+  await expect(page.getByText(/chat/i)).toHaveCount(0)
+  await a11y(page)
+  // No route and no Command for the chat.
+  expect(ROUTES.filter((r) => /chat/i.test(r))).toEqual([])
+  const openapi = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../openapi/openapi.json'), 'utf8'))
+  expect(Object.keys(openapi.paths).filter((p) => /chat/i.test(p))).toEqual([])
+})
+
+test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
+  await page.goto('/#/konto/unternehmen/ust')
+  await a11y(page)
+  await page.getByRole('radio', { name: /Jedes Quartal/ }).check()
+  await page.getByRole('radio', { name: /Soll-Versteuerung/ }).check()
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('.verlauf li').first()).toContainText('Jedes Quartal')
+  await page.getByRole('button', { name: 'Schließen' }).click()
+  await expect(page.locator('.bereit')).not.toContainText(': ja.')
+
+  await page.goto('/#/konto/unternehmen/firma')
+  await page.getByLabel('Finanzamt').fill('Finanzamt Musterstadt')
+  await page.getByLabel('Steuernummer').fill('12/345/67890') // leakguard: allow
+  await a11y(page)
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page).toHaveURL(/#\/konto\/unternehmen$/)
+  await expect(page.locator('.bereit')).toContainText('Bereit für die Umsatzsteuer-Voranmeldung: ja.')
+  await a11y(page)
+
+  // Monthly from the first of next year on: the quarterly value stays below.
+  const jahr = new Date().getFullYear() + 1
+  await page.goto('/#/konto/unternehmen/ust')
+  await page.getByRole('radio', { name: /Jeden Monat/ }).check()
+  await page.getByLabel('Gilt ab').fill(`${jahr}-01-01`)
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  const verlauf = page.locator('.verlauf li')
+  await expect(verlauf.filter({ hasText: 'Jeden Monat' })).toHaveCount(1)
+  await expect(verlauf.filter({ hasText: 'Jedes Quartal' })).toHaveCount(1)
+  expect(mandant).toBeTruthy()
+})
+
+test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt danach die andere Id', async ({ page, isMobile }) => {
+  const { mandant: erster } = await konto(page, { mandant: 'Erste Muster GmbH' })
+  await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person' })
+  await page.goto('/#/konto/unternehmen')
+  await expect(page.locator('.card-name')).toHaveText('Erste Muster GmbH')
+  const nachher: string[] = []
+  let gewechselt = false
+  page.on('request', (r) => gewechselt && nachher.push(r.headers()['decuma-mandant'] ?? ''))
+  if (isMobile) {
+    await page.goto('/#/mehr')
+    gewechselt = true
+    await page.getByRole('button', { name: 'Zweite Muster UG' }).click()
+    await page.goto('/#/konto/unternehmen')
+  } else {
+    gewechselt = true
+    await page.getByLabel('Mandant', { exact: true }).selectOption({ label: 'Zweite Muster UG' })
+  }
+  await expect(page.locator('.card-name')).toHaveText('Zweite Muster UG')
+  await a11y(page)
+  expect(nachher.length).toBeGreaterThan(0)
+  expect(nachher.filter((h) => h === erster)).toEqual([])
+
+  await page.goto('/#/konto/unternehmen/mandanten')
+  await expect(page.getByRole('table', { name: 'Mandanten' })).toContainText('Erste Muster GmbH')
+  await a11y(page)
+})
+
+test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilterten Zeilen, Liste am Telefon', async ({ page, isMobile }) => {
+  await konto(page, { mandant: 'Alpha Muster GmbH' })
+  for (const n of ['Beta Muster UG', 'Gamma Muster GmbH']) await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: n, mandantenart: 'juristische_person' })
+  await page.goto('/#/konto/unternehmen/mandanten?sort=-anzeigename&q=GmbH')
+  const tabelle = page.getByRole('table', { name: 'Mandanten' })
+  await expect(tabelle.locator('tbody tr')).toHaveCount(2)
+  await expect(tabelle.locator('tbody tr').first()).toContainText('Gamma')
+  await page.reload()
+  await expect(tabelle.locator('tbody tr')).toHaveCount(2)
+  await expect(tabelle.locator('tbody tr').first()).toContainText('Gamma')
+  await expect(page.getByText('2 von 3')).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+
+  await page.getByRole('button', { name: 'Exportieren' }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()])
+  const csv = readFileSync((await download.path())!, 'utf8')
+  expect(csv).toContain('Alpha Muster GmbH')
+  expect(csv).toContain('Gamma Muster GmbH')
+  expect(csv).not.toContain('Beta Muster UG')
+
+  if (isMobile) {
+    // A list of two-line rows: the head is hidden and no row is wider than the screen.
+    await expect(tabelle.locator('thead')).toBeHidden()
+    await keinQuerscrollen(page)
+  }
+
+  // The list of API-Schlüssel uses the same table, without export menu.
+  for (const n of ['Shop', 'Zeiterfassung']) await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: n, freigabeklassen: [] }, { 'Decuma-Mandant': (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Alpha Muster GmbH').mandant_id })
+  await page.goto('/#/konto/automatisierung/schnittstellen/schluessel?q=Shop')
+  await page.reload()
+  const schluessel = page.getByRole('table', { name: 'API-Schlüssel' })
+  await expect(schluessel.locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Exportieren' })).toHaveCount(0)
+  await a11y(page)
+  await keinQuerscrollen(page)
+})
+
+test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', async ({ page }) => {
+  const zeile = S['flag.eric.wert'].de
+  await konto(page, { mandant: 'Muster GmbH' })
+  await page.goto('/#/konto/unternehmen')
+  await expect(page.locator('.card-name')).toBeVisible()
+  expect(await page.locator('body').innerText()).not.toContain(zeile)
+  await expect(page.locator('[data-flag="eric"]')).toHaveCount(0)
+
+  const mit = await starte(['--flags', 'eric'])
+  try {
+    await page.request.post(`${mit.url}/v1/commands/account.registrieren`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email: 'flag@example.com', passwort: PASSWORT } } })
+    const post = await (await page.request.get(`${mit.url}/dev/post`)).json()
+    const token = new URL(post[post.length - 1].link.replace('/#/', '/')).searchParams.get('token')
+    const h = { 'X-Decuma-Client': 'web' }
+    await page.request.post(`${mit.url}/v1/commands/account.email_bestaetigen`, { headers: h, data: { payload: { token } } })
+    await page.request.post(`${mit.url}/v1/commands/sitzung.anmelden`, { headers: h, data: { payload: { email: 'flag@example.com', passwort: PASSWORT } } })
+    await page.request.post(`${mit.url}/v1/commands/mandant.anlegen`, { headers: h, data: { payload: { anzeigename: 'Muster GmbH', mandantenart: 'juristische_person' } } })
+    await page.goto(`${mit.url}/#/konto/unternehmen`)
+    await expect(page.locator('[data-flag="eric"]')).toContainText(zeile)
+    await a11y(page)
+  } finally {
+    await mit.stop()
+  }
+})
+
+test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, danach fehlt er im Umschalter', async ({ page, isMobile }) => {
+  await konto(page, { mandant: 'Bleibt Muster GmbH' })
+  const zweiter = (await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Weg Muster UG', mandantenart: 'juristische_person' })).body.mandant_id
+  await page.goto('/#/konto/unternehmen')
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), zweiter)
+  await page.goto('/#/konto/unternehmen/daten')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Daten' })).toBeVisible()
+  await a11y(page)
+  await page.getByRole('button', { name: 'Mandant löschen' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Weg Muster UG löschen?' })
+  await expect(dialog).toContainText('Weg Muster UG')
+  await expect(dialog).toContainText('Erstell vorher einen Export')
+  await a11y(page)
+  await dialog.getByLabel('Passwort', { exact: true }).fill('falsches-Passwort-1')
+  await dialog.getByRole('button', { name: 'Mandant löschen' }).click()
+  await expect(dialog.locator('.refusal[data-code="not_allowed"]')).toBeVisible()
+  await dialog.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await dialog.getByRole('button', { name: 'Mandant löschen' }).click()
+  // Deleted without an export of today: the warning arrives as it is.
+  await expect(page.getByRole('status').filter({ hasText: 'Weg Muster UG' }).first()).toBeVisible()
+  await expect(page).toHaveURL(/#\/konto\/unternehmen$/)
+  await expect(page.locator('.card-name')).toHaveText('Bleibt Muster GmbH')
+  if (isMobile) {
+    await page.goto('/#/mehr')
+    await expect(page.locator('.rows button', { hasText: 'Weg Muster UG' })).toHaveCount(0)
+  } else await expect(page.locator('#mandant-side option', { hasText: 'Weg Muster UG' })).toHaveCount(0)
+  const liste = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen
+  expect(liste.map((m: { anzeigename: string }) => m.anzeigename)).toEqual(['Bleibt Muster GmbH'])
+})

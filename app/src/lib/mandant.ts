@@ -38,12 +38,6 @@ export function themaVon(feld: string, g: Gruppe): Thema {
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const heute = () => iso(new Date())
-export const vortag = (tag: string) => {
-  const d = new Date(tag + 'T12:00:00')
-  d.setDate(d.getDate() - 1)
-  return iso(d)
-}
-
 /** Per filing what is missing in the master data, and the one next step. */
 // TEMPORARY catch until mandant.bereitschaft exists on the instance.
 export const bereitschaft = (): Promise<Bereitschaft[]> => pending('queries', 'mandant.bereitschaft').catch(() => [])

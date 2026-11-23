@@ -55,3 +55,43 @@ jobs:
       - name: Check the Regelwerk
         run: cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
       - run: cargo test --workspace
+  app:
+    # The web app: generated client and strings checked, built, embedded in the binary, and the
+    # browser tests run against `decuma dev` at 390 and 1280 px.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      DECUMA_DEV_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Generated client up to date, strings in both languages, types
+        run: npm run check
+      - run: npm run build
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the binary with the app embedded
+        run: cargo build -p decuma-server --bin decuma
+        env:
+          DECUMA_REQUIRE_APP: "1"
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: app/test-results/
+          retention-days: 7

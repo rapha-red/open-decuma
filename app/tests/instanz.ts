@@ -1,0 +1,32 @@
+// Starts a throwaway local instance (`decuma dev --seed muster-gmbh`) for the browser tests and
+// stops it afterwards. The binary serves the built app at its root.
+import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
+
+export const BIN = process.env.DECUMA_BIN ?? resolve(import.meta.dirname, '../../target/debug/decuma')
+
+export function starte(args: string[] = []): Promise<{ url: string; stop: () => Promise<void> }> {
+  const child = spawn(BIN, ['dev', '--seed', 'muster-gmbh', ...args], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const stop = () =>
+    new Promise<void>((done) => {
+      if (child.exitCode !== null) return done()
+      child.once('exit', () => done())
+      child.kill('SIGINT')
+    })
+  return new Promise((ok, fail) => {
+    let out = ''
+    child.stdout.on('data', (d: Buffer) => {
+      out += d.toString()
+      const m = out.match(/address (http:\/\/\S+)/)
+      if (m) ok({ url: m[1], stop })
+    })
+    child.once('exit', (code) => fail(new Error(`decuma dev exited with ${code}: ${out}`)))
+  })
+}
+
+export default async function () {
+  if (process.env.DECUMA_TEST_URL) return
+  const { url, stop } = await starte()
+  process.env.DECUMA_TEST_URL = url
+  return stop
+}

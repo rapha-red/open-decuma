@@ -1,6 +1,7 @@
 // What the shell knows about the signed-in person: the Account, its Mandanten, the active one,
 // and what the installation offers (feature flags, legal links).
 import { query, pending, mandantHeader, Problem, type Schemas } from './api'
+import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
 import { go, route } from './router.svelte'
 
@@ -46,7 +47,7 @@ export async function laden() {
     (pending('queries', 'account.lesen') as Promise<Account>).catch((e) =>
       e.code === 'unknown_command' ? { account_id: '', email: '', anzeigename: null, sprache: null, email_bestaetigt: true, zweiter_faktor_aktiv: false } : Promise.reject(e),
     ),
-    query('mandant.liste', {}),
+    liste<MandantKurz>('mandant.liste', { pro: 500 }).then((l) => l.rows),
   ])
   app.account = account
   if (account.sprache) setLang(account.sprache)

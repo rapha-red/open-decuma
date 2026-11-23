@@ -6,8 +6,6 @@
     sort?: boolean
     /** One select per categorical filter: value and label. */
     options?: [string, string][]
-    /** The value the categorical filter compares (default: the shown value). */
-    raw?: (row: T) => string
     /** The column holds the date the time range filters on. */
     date?: boolean
     value: (row: T) => string
@@ -33,23 +31,28 @@
   import { route, setQuery } from './router.svelte'
   import { tip } from './tip'
   import Refusal from './Refusal.svelte'
+  import { liste as laden, csv as exportieren, type ListName } from './liste'
 
   let {
     label,
     columns,
-    load,
-    exportCsv,
+    liste,
+    csv,
     actions,
     cell,
     reload = 0,
+    onpage,
   }: {
     label: string
     columns: Col<T>[]
-    load: (p: ListParams) => Promise<Page<T>>
-    exportCsv?: (p: ListParams) => Promise<void>
+    /** The list query the rows come from, with the URL filters as its parameters. */
+    liste: ListName
+    /** File name of the CSV export; a technical list has none and no export menu. */
+    csv?: string
     actions?: Snippet<[T]>
     cell?: Snippet<[T, Col<T>]>
     reload?: number
+    onpage?: (p: Page<T>) => void
   } = $props()
 
   const q = $derived(route.query)
@@ -82,8 +85,8 @@
   $effect(() => {
     const p = params
     void reload
-    load(p).then(
-      (r) => ((page = r), (error = null)),
+    laden<T>(liste, p).then(
+      (r) => ((page = r), (error = null), onpage?.(r)),
       (e) => (error = e),
     )
   })
@@ -137,10 +140,10 @@
       <button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>
       <span class="quiet count">{t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt })}</span>
     {/if}
-    {#if exportCsv}
+    {#if csv}
       <details class="menu">
         <summary class="btn">{t('tabelle.export')}</summary>
-        <div class="menu-items"><button type="button" onclick={() => exportCsv(params)}>CSV</button></div>
+        <div class="menu-items"><button type="button" onclick={() => exportieren(liste, params, csv!).catch((e) => (error = e))}>CSV</button></div>
       </details>
     {/if}
   </div>
