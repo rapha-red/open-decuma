@@ -1,5 +1,5 @@
 //! Regelwerk loader: versioned rule data (Kontenrahmen, Steuerschlüssel, Kategorien,
-//! Formulardefinitionen, Fristen) from TOML files, one file per rule-set version, each with its primary source.
+//! Formulardefinitionen, Fristen, Grenzen) from TOML files, one file per rule-set version, each with its primary source.
 //! The files of the build (`regelwerk/` at the repository root) are embedded in the binary and
 //! loaded into the global table `regelwerk_version` at start-up. A loaded version never changes;
 //! a correction is a new version. Format and choices: `regelwerk/README.md`, ADR 0019.
@@ -25,6 +25,7 @@ pub enum Art {
     Kategorie,
     Formulardefinition,
     Frist,
+    Grenze,
 }
 
 impl Art {
@@ -35,6 +36,7 @@ impl Art {
             Art::Kategorie => "kategorie",
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
+            Art::Grenze => "grenze",
         }
     }
 }

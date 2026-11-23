@@ -1,0 +1,433 @@
+//! Books 2 (issue #115, ADR 0028): the Kleinunternehmer status as the knowledge base documents it
+//! (kb umsatzsteuer/kleinunternehmer-19-ustg.md): the Gesamtumsatz from the payments received
+//! (§ 19 Abs. 2 UStG: vereinnahmte Entgelte), the limits as rule data (art `grenze`), the warning
+//! near a limit, and the Rückfragen when a limit is exceeded. A payment never switches the status
+//! by itself: a person answers.
+
+use chrono::{Datelike, NaiveDate};
+use decuma_commands::{Code, Command, Ctx, Error, Kind};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::eingang::Rueckfrage;
+use crate::{betrieb, internal, regeln, validation};
+
+/// The limits valid in a year.
+pub struct Grenzen {
+    pub vorjahr: Betrag,
+    pub laufendes_jahr: Betrag,
+    pub gruendungsjahr: Betrag,
+    pub version: regeln::Version,
+}
+
+#[derive(Deserialize)]
+struct Eintrag {
+    schluessel: String,
+    betrag: Betrag,
+}
+
+pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
+    let tag = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
+    let v = regeln::version(ctx, "grenze", "kleinunternehmer", tag).await?;
+    let e: Vec<Eintrag> = v.eintraege()?;
+    let get = |k: &str| {
+        e.iter()
+            .find(|x| x.schluessel == k)
+            .map(|x| x.betrag)
+            .ok_or_else(|| internal(format!("grenze kleinunternehmer has no {k}")))
+    };
+    Ok(Grenzen {
+        vorjahr: get("vorjahr")?,
+        laufendes_jahr: get("laufendes_jahr")?,
+        gruendungsjahr: get("gruendungsjahr")?,
+        version: v,
+    })
+}
+
+/// The payments received in a year for revenue Buchungen (vereinnahmte Entgelte), without those a
+/// person answered do not count.
+pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+    Ok(sqlx::query_scalar(
+        "select coalesce(sum(z.betrag), 0) from zahlung z
+         where z.art = 'forderung' and extract(year from z.datum) = $1
+           and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)
+           and not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id)",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// The day the business began, as the master data state it.
+async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
+    Ok(sqlx::query_scalar(
+        "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
+    )
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// The limit of the running year: the lower one in the year of foundation (Abschnitt 19.1 Abs. 3 UStAE).
+async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
+    let g = grenzen(ctx, jahr).await?;
+    let gruendung = taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
+    Ok(if gruendung {
+        (g.gruendungsjahr, "gruendungsjahr", g)
+    } else {
+        (g.laufendes_jahr, "laufendes_jahr", g)
+    })
+}
+
+fn warnung_prozent(ctx: &Ctx) -> Betrag {
+    ctx.services
+        .get::<crate::Grenzen>()
+        .map(|g| g.ku_warnung_prozent)
+        .unwrap_or_else(|_| Betrag::from(90))
+}
+
+/// The open Rückfrage of the threshold watch, if any: (rueckfrage_id, vorgang_id).
+pub(crate) async fn offene(ctx: &mut Ctx) -> Result<Option<(Uuid, Uuid)>, Error> {
+    Ok(sqlx::query_as(
+        "select id, vorgang_id from rueckfrage where art like 'kleinunternehmer_%' and zustand = 'offen' order by erstellt_am limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+async fn rueckfrage(ctx: &mut Ctx, art: &str, antworten: &[&str], bezug: Value) -> Result<Uuid, Error> {
+    let b = betrieb(ctx, None).await?;
+    let v = crate::eingang::vorgang_anlegen(ctx, b).await?;
+    crate::eingang::rueckfrage_anlegen(ctx, v, art, antworten, bezug).await
+}
+
+/// At the first revenue Buchung or payment of a year: the previous year above the `vorjahr` limit
+/// raises the Rückfrage that regular taxation applies from 1 January (§ 19 Abs. 1 Satz 1 UStG,
+/// Abschnitt 19.1 Abs. 2 Satz 2 UStAE), once per year.
+pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+    if !regeln::status(ctx, tag).await?.kleinunternehmer {
+        return Ok(());
+    }
+    let jahr = tag.year();
+    let schon: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where art = 'kleinunternehmer_vorjahr' and (bezug->>'jahr')::int = $1)",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?;
+    if schon {
+        return Ok(());
+    }
+    let Ok(g) = grenzen(ctx, jahr).await else { return Ok(()) };
+    let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
+    if vorjahr <= g.vorjahr {
+        return Ok(());
+    }
+    rueckfrage(
+        ctx,
+        "kleinunternehmer_vorjahr",
+        &["regelbesteuerung", "nicht_ueberschritten"],
+        json!({
+            "jahr": jahr,
+            "betrag": vorjahr.to_string(),
+            "grenze": g.vorjahr.to_string(),
+            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.vorjahr),
+            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
+            "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
+        }),
+    )
+    .await?;
+    ctx.warn(
+        "kleinunternehmer_vorjahr",
+        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.vorjahr),
+        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.vorjahr),
+    );
+    Ok(())
+}
+
+/// The threshold watch after a payment received (its Buchung, its day).
+pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -> Result<(), Error> {
+    if !regeln::status(ctx, tag).await?.kleinunternehmer {
+        return Ok(());
+    }
+    vorjahr_pruefen(ctx, tag).await?;
+    let jahr = tag.year();
+    let Ok((grenze, _, _)) = grenze_des_jahres(ctx, jahr).await else {
+        return Ok(());
+    };
+    let summe = gesamtumsatz(ctx, jahr).await?;
+    if summe > grenze {
+        if offene(ctx).await?.is_none() {
+            rueckfrage(
+                ctx,
+                "kleinunternehmer_grenze",
+                &["regelbesteuerung", "zaehlt_nicht"],
+                json!({
+                    "jahr": jahr,
+                    "buchung_id": buchung,
+                    "datum": tag,
+                    "betrag": summe.to_string(),
+                    "grenze": grenze.to_string(),
+                    "zeile": format!("Gesamtumsatz {jahr} über {grenze}"),
+                    "frage_de": format!("Mit dem Zahlungseingang vom {tag} liegt der Gesamtumsatz {jahr} bei {summe}, über der Grenze von {grenze}. Schon dieser Umsatz ist dann steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
+                    "frage_en": format!("With the payment of {tag} the Gesamtumsatz of {jahr} is {summe}, above the limit of {grenze}. This turnover is then taxable already (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
+                }),
+            )
+            .await?;
+        }
+        ctx.warn(
+            "kleinunternehmer_grenze_ueberschritten",
+            &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
+            &format!("Gesamtumsatz {jahr}: {summe}, über der Grenze von {grenze}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
+        );
+    } else if summe * Betrag::ONE_HUNDRED >= grenze * warnung_prozent(ctx) {
+        ctx.warn(
+            "kleinunternehmer_grenze_nah",
+            &format!("Gesamtumsatz {jahr}: {summe} of the limit of {grenze} (§ 19 Abs. 1 UStG)."),
+            &format!("Gesamtumsatz {jahr}: {summe} von der Grenze {grenze} (§ 19 Abs. 1 UStG)."),
+        );
+    }
+    Ok(())
+}
+
+/// Refuses revenue with KLEINUNTERNEHMER while a Rückfrage of the threshold watch is open.
+pub(crate) async fn sperre(ctx: &mut Ctx) -> Result<(), Error> {
+    if let Some((r, v)) = offene(ctx).await? {
+        return Err(Error::new(
+            Code::Conflict,
+            "a Rückfrage about the Kleinunternehmer limit is open; revenue with KLEINUNTERNEHMER waits for its answer",
+        )
+        .de("Eine Rückfrage zur Kleinunternehmergrenze ist offen; Einnahmen mit KLEINUNTERNEHMER warten auf ihre Antwort.")
+        .next(format!("Answer the Rückfrage {r} first (#/eingang/{v})."))
+        .next_de(format!("Beantworte zuerst die Rückfrage {r} (#/eingang/{v}).")));
+    }
+    Ok(())
+}
+
+async fn stammdatum(ctx: &mut Ctx, feld: &str, ab: NaiveDate, wert: Value) -> Result<(), Error> {
+    sqlx::query(
+        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)
+         on conflict do nothing",
+    )
+    .bind(ctx.target.id())
+    .bind(feld)
+    .bind(ab)
+    .bind(wert)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// An answer to a Rückfrage of the threshold watch (called by `rueckfrage.beantworten`).
+pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &str) -> Result<(), Error> {
+    let bezug: Value = sqlx::query_scalar("select bezug from rueckfrage where id = $1")
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
+    let jahr = bezug["jahr"].as_i64().unwrap_or_default() as i32;
+    match antwort {
+        "regelbesteuerung" => {
+            let (ab, grund) = if art == "kleinunternehmer_grenze" {
+                let d = bezug["datum"].as_str().and_then(|d| d.parse().ok()).ok_or_else(|| internal("datum"))?;
+                (d, "grenze")
+            } else {
+                (NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?, "vorjahr")
+            };
+            stammdatum(ctx, "kleinunternehmer", ab, json!(false)).await?;
+            stammdatum(ctx, "kleinunternehmer_wechsel", ab, json!(grund)).await?;
+            ctx.warn(
+                "regelbesteuerung_ab",
+                &format!("Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; clear it with your Steuerberater."),
+                &format!("Regelbesteuerung ab {ab}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und mit KLEINUNTERNEHMER gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."),
+            );
+        }
+        _ => {
+            let grund = ctx.begruendung().map(str::trim).filter(|s| !s.is_empty()).map(String::from).ok_or_else(|| {
+                validation(
+                    "say why in the begruendung of the Command",
+                    "Sag in der Begründung des Commands, warum.",
+                )
+                .next("Send the answer again with a begruendung.")
+                .next_de("Schick die Antwort noch einmal mit Begründung.")
+            })?;
+            let buchung: Option<Uuid> = bezug["buchung_id"].as_str().and_then(|s| s.parse().ok());
+            sqlx::query(
+                "insert into umsatz_ausnahme (mandant_id, id, buchung_id, jahr, grund, rueckfrage_id, actor, erfasst_am)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(buchung)
+            .bind(if buchung.is_none() { Some(jahr) } else { None })
+            .bind(grund)
+            .bind(id)
+            .bind(crate::actor_json(ctx)?)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+// ---------- the status query ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Wechsel {
+    pub datum: NaiveDate,
+    /// grenze, verzicht or vorjahr.
+    pub grund: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Verzicht {
+    pub ab_jahr: i32,
+    pub widerruf_ab_jahr: i32,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Umsatz {
+    pub betrag: Betrag,
+    pub grenze: Betrag,
+    /// laufendes_jahr or gruendungsjahr.
+    pub grenze_art: String,
+    pub warnung_ab: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorjahr {
+    pub jahr: i32,
+    pub betrag: Betrag,
+    pub grenze: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GrenzenQuelle {
+    pub gueltig_ab: NaiveDate,
+    pub quelle_url: String,
+    pub abgerufen_am: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Folge {
+    pub text: String,
+    pub norm: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KleinunternehmerStatus {
+    pub jahr: i32,
+    pub kleinunternehmer: bool,
+    pub wechsel: Option<Wechsel>,
+    pub verzicht: Option<Verzicht>,
+    pub gruendungsjahr: bool,
+    pub taetigkeit_beginn: Option<NaiveDate>,
+    pub gesamtumsatz: Umsatz,
+    pub vorjahr: Vorjahr,
+    pub grenzen: GrenzenQuelle,
+    pub rueckfrage: Option<Rueckfrage>,
+    pub folgen: Vec<Folge>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JahrPayload {
+    #[serde(default)]
+    pub jahr: Option<i32>,
+}
+
+pub struct Status;
+
+impl Command for Status {
+    const NAME: &'static str = "kleinunternehmer.status";
+    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.";
+    const KIND: Kind = Kind::Query;
+    type Payload = JahrPayload;
+    type Output = KleinunternehmerStatus;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<KleinunternehmerStatus, Error> {
+        let heute = ctx.heute();
+        let jahr = p.jahr.unwrap_or(heute.year());
+        let tag = if jahr < heute.year() {
+            NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?
+        } else {
+            heute
+        };
+        let st = regeln::status(ctx, tag).await?;
+        let wechsel: Option<(NaiveDate, Value)> = sqlx::query_as(
+            "select gueltig_ab, wert from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+               and extract(year from gueltig_ab) = $1 order by gueltig_ab desc limit 1",
+        )
+        .bind(jahr)
+        .fetch_optional(ctx.db())
+        .await?;
+        let verzicht: Option<NaiveDate> = sqlx::query_scalar(
+            "select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
+        )
+        .fetch_one(ctx.db())
+        .await?;
+        let beginn = taetigkeit_beginn(ctx).await?;
+        let (grenze, art, g) = grenze_des_jahres(ctx, jahr).await?;
+        let summe = gesamtumsatz(ctx, jahr).await?;
+        let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
+        let rueckfrage = match offene(ctx).await? {
+            Some((_, v)) => crate::eingang::vorgang(ctx, v)
+                .await?
+                .rueckfragen
+                .into_iter()
+                .find(|r| r.zustand == "offen"),
+            None => None,
+        };
+        let s = ctx.sprache;
+        let f = |en: &str, de: &str, norm: &str| Folge {
+            text: s.pick(en, de).into(),
+            norm: norm.into(),
+        };
+        let mut folgen = vec![
+            f("Your turnover is tax-free; an invoice states no tax and says that the exemption for Kleinunternehmer applies.", "Deine Umsätze sind steuerfrei; eine Rechnung weist keine Steuer aus und nennt die Steuerbefreiung für Kleinunternehmer.", "§ 19 Abs. 1 Satz 1 UStG; § 34a UStDV"),
+            f("No Vorsteuerabzug: the gross amount of an expense is the cost.", "Kein Vorsteuerabzug: bei Ausgaben ist der Bruttobetrag der Aufwand.", "§ 15 Abs. 2 Satz 1 Nr. 1 UStG"),
+            f("No Voranmeldung and no yearly return for your own turnover, except for periods with tax you owe as recipient of a service (§ 13b) or for an innergemeinschaftlicher Erwerb.", "Keine Voranmeldung und keine Jahreserklärung für deine eigenen Umsätze, außer für Zeiträume mit Steuer, die du als Leistungsempfänger (§ 13b) oder für einen innergemeinschaftlichen Erwerb schuldest.", "§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG"),
+            f("No Zusammenfassende Meldung.", "Keine Zusammenfassende Meldung.", "§ 18a Abs. 4 UStG"),
+            f("An invoice that states tax makes you owe it.", "Weist eine Rechnung Steuer aus, schuldest du sie.", "§ 14c Abs. 1 UStG"),
+        ];
+        if beginn.is_none() {
+            folgen.push(f(
+                "The day the business began is missing in the master data; the year is checked against the limit of a year that is not the year of foundation.",
+                "Der Beginn der Tätigkeit fehlt in den Stammdaten; geprüft wird gegen die Grenze eines Jahres, das nicht das Gründungsjahr ist.",
+                "Abschnitt 19.1 Abs. 3 UStAE",
+            ));
+        }
+        Ok(KleinunternehmerStatus {
+            jahr,
+            kleinunternehmer: st.kleinunternehmer,
+            wechsel: wechsel.map(|(datum, w)| Wechsel {
+                datum,
+                grund: w.as_str().unwrap_or_default().into(),
+            }),
+            verzicht: verzicht.map(|d| Verzicht {
+                ab_jahr: d.year(),
+                widerruf_ab_jahr: d.year() + 5,
+            }),
+            gruendungsjahr: art == "gruendungsjahr",
+            taetigkeit_beginn: beginn,
+            gesamtumsatz: Umsatz {
+                betrag: summe,
+                grenze,
+                grenze_art: art.into(),
+                warnung_ab: (grenze * warnung_prozent(ctx) / Betrag::ONE_HUNDRED).round_dp(2),
+            },
+            vorjahr: Vorjahr {
+                jahr: jahr - 1,
+                betrag: vorjahr,
+                grenze: g.vorjahr,
+            },
+            grenzen: GrenzenQuelle {
+                gueltig_ab: g.version.gueltig_ab,
+                quelle_url: g.version.quelle_url.clone(),
+                abgerufen_am: g.version.abgerufen_am,
+            },
+            rueckfrage,
+            folgen,
+        })
+    }
+}

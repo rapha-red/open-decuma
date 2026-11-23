@@ -192,6 +192,19 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+# Konto 4100 is the tax-free turnover without Vorsteuerabzug of this subset of SKR04; whether the
+# publisher's list has a Konto of its own for § 19 UStG is not checked [nicht verifiziert].
+schluessel = "erloes_kleinunternehmer"
+satz = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)"
+richtung = "einnahme"
+konto = "4100"
+steuerschluessel = { "0" = "KLEINUNTERNEHMER" }
+kb = "umsatzsteuer/kleinunternehmer-19-ustg.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-22
+
+[[eintrag]]
 schluessel = "erloes_inland_7"
 satz = "Leistung an Kunden in Deutschland, 7 Prozent"
 richtung = "einnahme"

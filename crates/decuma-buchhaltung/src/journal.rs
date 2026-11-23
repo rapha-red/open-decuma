@@ -73,6 +73,11 @@ pub struct Zeile {
     pub steuerschluessel_ab: Option<NaiveDate>,
     pub rolle: Option<Rolle>,
     pub meldedatum: Option<NaiveDate>,
+    /// Posted at payment (Istversteuerung): the share that became due on `meldedatum`.
+    pub bei_zahlung: bool,
+    /// For a line posted at payment: the deciding day of the Rechnung under Soll; the
+    /// Besteuerungsart valid on it decides whether the line counts.
+    pub leistung_meldedatum: Option<NaiveDate>,
 }
 
 /// A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.
@@ -272,6 +277,8 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
         steuerschluessel_ab: Some(plan.schluessel_ab),
         rolle: Some(rolle),
         meldedatum,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
     };
     let mut zeilen = vec![zeile(&b.konto, b.seite, netto, Rolle::Basis)];
     if steuer > Betrag::ZERO {
@@ -414,47 +421,58 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
     Err(validation(en, de).next(next_en).next_de(next_de))
 }
 
+pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
+
 /// Which keys the Umsatzsteuer status of the Mandant allows, and whether Vorsteuer is deductible.
-/// A Kleinunternehmer may use only keys without Vorsteuer and the reverse-charge and Erwerb keys,
-/// whose tax he owes without deduction (§ 19 Abs. 1 Satz 1 and 2, § 15 Abs. 2 Satz 1 Nr. 1 UStG;
-/// kb umsatzsteuer/steuerschluessel-und-kennzahlen.md and kleinunternehmer-19-ustg.md). Under
-/// Istversteuerung the tax on own turnover arises with the payment (§ 13 Abs. 1 Nr. 1 Buchst. b,
-/// § 20 UStG), whose day this version does not record: refused rather than assigned to the
-/// performance.
-pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status) -> Result<bool, Error> {
+/// A Kleinunternehmer books revenue only with KLEINUNTERNEHMER (§ 19 Abs. 1 Satz 1 UStG), expenses
+/// only with keys without Vorsteuer, and the reverse-charge and Erwerb keys without the Vorsteuer
+/// side, whose tax he owes without deduction (§ 15 Abs. 2 Satz 1 Nr. 1 UStG; kb
+/// umsatzsteuer/steuerschluessel-und-kennzahlen.md and kleinunternehmer-19-ustg.md, "Folgen für die
+/// Software" 5). KLEINUNTERNEHMER is refused for anyone else. Under Istversteuerung own turnover
+/// with tax arises at payment (Books 2 posts it then); tax-free and non-taxable own turnover has no
+/// documented period under Ist (the kb names none), so it is refused rather than guessed.
+pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
-    let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger");
-    if st.kleinunternehmer && !(regel.richtung == "eingang" && (empfaenger || !regel.vorsteuer())) {
+    let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
+        alle.iter().filter(|r| f(r)).map(|r| r.schluessel.as_str()).collect::<Vec<_>>().join(", ")
+    };
+    let erlaubt_ku = |r: &SchluesselRegel| {
+        r.schluessel == KLEINUNTERNEHMER
+            || (r.richtung == "eingang" && (r.steuer_schuldet.as_deref() == Some("empfaenger") || !r.vorsteuer()))
+    };
+    if st.kleinunternehmer && !erlaubt_ku(regel) {
         let (en, de) = if regel.richtung == "eingang" {
             (
-                format!(
-                    "as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"
-                ),
-                format!(
-                    "Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."
-                ),
+                format!("as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"),
+                format!("Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."),
             )
         } else {
             (
-                format!(
-                    "your turnover as a Kleinunternehmer is tax-free under § 19 Abs. 1 UStG; {key} does not fit, and this version has no key for it"
-                ),
-                format!(
-                    "Deine Umsätze als Kleinunternehmer sind nach § 19 Abs. 1 UStG steuerfrei; {key} passt nicht, und einen Schlüssel dafür hat diese Version nicht."
-                ),
+                format!("your turnover as a Kleinunternehmer is tax-free under § 19 Abs. 1 UStG; {key} does not fit"),
+                format!("Deine Umsätze als Kleinunternehmer sind nach § 19 Abs. 1 UStG steuerfrei; {key} passt nicht."),
             )
         };
+        let ok = liste(&erlaubt_ku);
         return Err(validation(en, de)
-            .next("Expenses: use VST_KEINE (reverse-charge keys book the tax without deduction). Revenue: book it by hand without a Steuerschlüssel (buchung.buchen). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater.")
-            .next_de("Ausgaben: nimm VST_KEINE (bei § 13b wird die Steuer ohne Abzug gebucht). Einnahmen: buche sie von Hand ohne Steuerschlüssel (buchung.buchen). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater."));
+            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater."))
+            .next_de(format!("Nimm einen von: {ok} (für Einnahmen die Kategorie erloes_kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater.")));
     }
-    if st.ist && regel.richtung == "ausgang" && regel.steuer_schuldet.as_deref() == Some("leistender") {
+    if !st.kleinunternehmer && key == KLEINUNTERNEHMER {
+        let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
         return Err(validation(
-            format!("under Istversteuerung the tax of {key} arises in the period of the payment (§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG); this version does not record the day of the payment"),
-            format!("Bei Istversteuerung entsteht die Steuer für {key} im Zeitraum der Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG); den Tag der Zahlung erfasst diese Version noch nicht."),
+            format!("{key} is only for a Kleinunternehmer (§ 19 Abs. 1 UStG); the master data say this Mandant is none on that day"),
+            format!("{key} gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
         )
-        .next("Revenue with tax under Istversteuerung comes with the matching of payments; until then clear the Buchung with your Steuerberater.")
-        .next_de("Einnahmen mit Steuer bei Istversteuerung kommen mit dem Zahlungsabgleich; kläre die Buchung bis dahin mit deinem Steuerberater."));
+        .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
+        .next_de(format!("Nimm einen Umsatzschlüssel: {ok}; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen.")));
+    }
+    if st.ist && !st.kleinunternehmer && regel.richtung == "ausgang" && regel.steuer_schuldet.as_deref() != Some("leistender") {
+        return Err(validation(
+            format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
+            format!("Bei Istversteuerung legt die Wissensbasis keinen Zeitraum für {key} fest (steuerfreier oder nicht steuerbarer eigener Umsatz); geraten wird er nicht."),
+        )
+        .next("Clear the period of this turnover with your Steuerberater and enter it in Mein ELSTER directly.")
+        .next_de("Kläre den Zeitraum dieses Umsatzes mit deinem Steuerberater und gib ihn direkt in Mein ELSTER an."));
     }
     Ok(!st.kleinunternehmer)
 }
@@ -558,6 +576,10 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
         );
     }
+    if neu.storno_von.is_none() && neu.zeilen.iter().any(|z| z.steuerschluessel.as_deref() == Some(KLEINUNTERNEHMER)) {
+        crate::kleinunternehmer::sperre(ctx).await?;
+        crate::kleinunternehmer::vorjahr_pruefen(ctx, neu.datum).await?;
+    }
     let nummer: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) + 1 from buchung where betrieb_id = $1")
         .bind(neu.betrieb)
         .fetch_one(ctx.db())
@@ -586,7 +608,8 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
     for (pos, z) in neu.zeilen.iter().enumerate() {
         sqlx::query(
             "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
-               steuerschluessel_ab, rolle, meldedatum) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+               steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(mandant)
         .bind(id)
@@ -598,6 +621,8 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .bind(z.steuerschluessel_ab)
         .bind(z.rolle.map(Rolle::as_str))
         .bind(z.meldedatum)
+        .bind(z.bei_zahlung)
+        .bind(z.leistung_meldedatum)
         .execute(ctx.db())
         .await?;
     }
@@ -880,9 +905,11 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 steuerschluessel_ab: None,
                 rolle: None,
                 meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
             })),
             Some(k) => {
-                let abziehbar = zulassen(plan.regel(k)?, status)?;
+                let abziehbar = zulassen(plan.regel(k)?, status, &plan.schluessel)?;
                 let a = ableiten(
                     &plan,
                     &Basis {
@@ -992,6 +1019,8 @@ type ZeileRow = (
     Option<NaiveDate>,
     Option<String>,
     Option<NaiveDate>,
+    bool,
+    Option<NaiveDate>,
 );
 
 /// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
@@ -1028,7 +1057,8 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
         .next_de(format!("Nichts zu tun; sieh dir Buchung {s} an oder buche neu.")));
     }
     let zeilen: Vec<ZeileRow> = sqlx::query_as(
-        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum
+        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum, bei_zahlung,
+                leistung_meldedatum
          from buchungszeile where buchung_id = $1 order by pos",
     )
     .bind(id)
@@ -1045,7 +1075,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
     // the original in the original's Meldezeitraum.
     let zeilen = zeilen
         .into_iter()
-        .map(|(konto, seite, betrag, s, ab, rolle, md)| Zeile {
+        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
             konto,
             seite: Seite::parse(&seite).gegen(),
             betrag,
@@ -1053,6 +1083,8 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
             steuerschluessel_ab: ab,
             rolle: rolle.as_deref().and_then(Rolle::parse),
             meldedatum: md,
+            bei_zahlung: bz,
+            leistung_meldedatum: lmd,
         })
         .collect();
     let (storno_id, snummer) = buchen(
@@ -1140,7 +1172,7 @@ impl Command for Korrigieren {
         let s = stornieren(ctx, p.buchung_id).await?;
         let buchung_id = match p.neu {
             Ersatz::Buchung(m) => manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id,
-            Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None)
+            Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None, None)
                 .await?
                 .buchung_id
                 .ok_or_else(|| {
@@ -1171,6 +1203,10 @@ pub struct Buchungszeile {
     pub rolle: Option<Rolle>,
     /// The day that decides the Meldezeitraum.
     pub meldedatum: Option<NaiveDate>,
+    /// Posted at payment under Istversteuerung (Books 2).
+    pub bei_zahlung: bool,
+    /// For a line posted at payment: the deciding day of the Rechnung under Soll.
+    pub leistung_meldedatum: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -1226,6 +1262,8 @@ type ZeileVoll = (
     Option<NaiveDate>,
     Option<String>,
     Option<NaiveDate>,
+    bool,
+    Option<NaiveDate>,
 );
 
 /// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
@@ -1238,7 +1276,8 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
     .fetch_all(ctx.db())
     .await?;
     let zeilen: Vec<ZeileVoll> = sqlx::query_as(
-        "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum
+        "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum,
+                bei_zahlung, leistung_meldedatum
              from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
     )
     .bind(nur)
@@ -1288,7 +1327,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
         let z: Vec<Buchungszeile> = zeilen
             .iter()
             .filter(|z| z.0 == id)
-            .map(|(_, pos, konto, seite, betrag, s, ab, rolle, md)| Buchungszeile {
+            .map(|(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Buchungszeile {
                 pos: *pos,
                 konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
                 konto: konto.clone(),
@@ -1298,6 +1337,8 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
                 steuerschluessel_version: *ab,
                 rolle: rolle.as_deref().and_then(Rolle::parse),
                 meldedatum: *md,
+                bei_zahlung: *bz,
+                leistung_meldedatum: *lmd,
             })
             .collect();
         let soll = z.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();

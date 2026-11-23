@@ -1,0 +1,713 @@
+//! Books 2 (issue #115, ADR 0028): Offene Posten derived from the Journal, the payment Buchung
+//! that settles them (by hand or through the Abgleich), and under Istversteuerung the share of
+//! Bemessungsgrundlage and tax that a payment makes due (kb banking/zahlungsabgleich-und-offene-posten.md,
+//! umsatzsteuer/soll-und-istversteuerung.md).
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::{Betrag, Uuid};
+use rust_decimal::RoundingStrategy;
+use serde::{Deserialize, Serialize};
+
+use crate::journal::{self, Buchung, Neu, Rolle, Seite, Zeile};
+use crate::regeln;
+use crate::{betrieb, not_found, validation};
+
+pub const FORDERUNGEN: &str = "1200";
+pub const VERBINDLICHKEITEN: &str = "3300";
+
+fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Conflict, en).de(de)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Art {
+    Forderung,
+    Verbindlichkeit,
+}
+
+impl Art {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Art::Forderung => "forderung",
+            Art::Verbindlichkeit => "verbindlichkeit",
+        }
+    }
+    fn konto(self) -> &'static str {
+        match self {
+            Art::Forderung => FORDERUNGEN,
+            Art::Verbindlichkeit => VERBINDLICHKEITEN,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Weg {
+    Bank,
+    Bar,
+    PrivatAusgelegt,
+}
+
+impl Weg {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Weg::Bank => "bank",
+            Weg::Bar => "bar",
+            Weg::PrivatAusgelegt => "privat_ausgelegt",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zahlung {
+    pub zahlung_id: Uuid,
+    /// The payment Buchung.
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    /// Negative for a returned payment.
+    pub betrag: Betrag,
+    pub weg: String,
+    pub bankkonto_id: Option<Uuid>,
+    /// The Bankumsätze linked to the payment Buchung.
+    pub umsatz_ids: Vec<Uuid>,
+    /// Its Buchung was reversed; it no longer counts.
+    pub storniert: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct OffenerPosten {
+    /// The buchung_id of the Buchung that created it.
+    pub posten_id: Uuid,
+    pub art: Art,
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub rechnungsnummer: Option<String>,
+    pub leistungsdatum: Option<NaiveDate>,
+    pub beleg_ids: Vec<Uuid>,
+    pub betrag: Betrag,
+    pub gezahlt: Betrag,
+    pub rest: Betrag,
+    /// offen, ausgeglichen, guthaben.
+    pub zustand: String,
+    pub alter_tage: i64,
+    /// bis_30, 31_60, 61_90, ueber_90 (a classification of the product).
+    pub altersklasse: String,
+    pub zahlungen: Vec<Zahlung>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buchung: Option<Buchung>,
+    /// The issuer of its Beleg, for matching by name.
+    #[serde(skip)]
+    pub aussteller: Option<String>,
+    #[serde(skip)]
+    pub vorgang: Option<Uuid>,
+}
+
+type PostenRow = (Uuid, i64, NaiveDate, String, Option<Uuid>, String, Betrag, Vec<Uuid>, Option<serde_json::Value>);
+type ZahlungRow = (Uuid, Uuid, Uuid, i64, NaiveDate, Betrag, String, Option<Uuid>, bool, Vec<Uuid>);
+
+fn altersklasse(tage: i64) -> &'static str {
+    match tage {
+        ..=30 => "bis_30",
+        31..=60 => "31_60",
+        61..=90 => "61_90",
+        _ => "ueber_90",
+    }
+}
+
+/// Every Offener Posten with its payments as of `stichtag` (payments dated later do not count).
+/// A Posten is a Buchung, neither a Storno nor reversed nor a payment Buchung, with lines on
+/// Forderungen (Soll) or Verbindlichkeiten (Haben).
+pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) -> Result<Vec<OffenerPosten>, Error> {
+    let rows: Vec<PostenRow> = sqlx::query_as(
+        "select b.id, b.nummer, b.datum, b.text, b.vorgang_id, l.konto, sum(l.betrag),
+           coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
+           (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
+             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1)
+         from buchung b join buchungszeile l on l.buchung_id = b.id
+         where ($1::uuid is null or b.id = $1) and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and not exists (select 1 from zahlung z where z.buchung_id = b.id)
+           and ((l.konto = '1200' and l.seite = 'soll') or (l.konto = '3300' and l.seite = 'haben'))
+         group by b.id, l.konto order by b.datum, b.nummer",
+    )
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let zahlungen: Vec<ZahlungRow> = sqlx::query_as(
+        "select z.id, z.posten_id, z.buchung_id, b.nummer, z.datum, z.betrag, z.weg, z.bankkonto_id,
+           exists(select 1 from buchung s where s.storno_von = b.id),
+           coalesce((select array_agg(o.umsatz_id) from zuordnung o where o.buchung_id = b.id
+             and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)), '{}')
+         from zahlung z join buchung b on b.id = z.buchung_id
+         where z.posten_id <> z.buchung_id order by z.datum, b.nummer",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let bezug = if stichtag == NaiveDate::MAX { ctx.heute() } else { stichtag };
+    let mut out = Vec::new();
+    for (id, nummer, datum, text, vorgang, konto, betrag, beleg_ids, felder) in rows {
+        let art = if konto == FORDERUNGEN { Art::Forderung } else { Art::Verbindlichkeit };
+        let zs: Vec<Zahlung> = zahlungen
+            .iter()
+            .filter(|z| z.1 == id && z.4 <= stichtag)
+            .map(|z| Zahlung {
+                zahlung_id: z.0,
+                buchung_id: z.2,
+                nummer: z.3,
+                datum: z.4,
+                betrag: z.5,
+                weg: z.6.clone(),
+                bankkonto_id: z.7,
+                storniert: z.8,
+                umsatz_ids: z.9.clone(),
+            })
+            .collect();
+        let gezahlt: Betrag = zs.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum();
+        let rest = betrag - gezahlt;
+        let f = felder.unwrap_or_default();
+        let wert = |k: &str| f[k]["wert"].as_str().map(str::to_string);
+        let tage = (bezug - datum).num_days();
+        out.push(OffenerPosten {
+            posten_id: id,
+            art,
+            buchung_id: id,
+            nummer,
+            datum,
+            text,
+            rechnungsnummer: wert("rechnungsnummer"),
+            leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
+            beleg_ids,
+            betrag,
+            gezahlt,
+            rest,
+            zustand: if rest > Betrag::ZERO {
+                "offen"
+            } else if rest.is_zero() {
+                "ausgeglichen"
+            } else {
+                "guthaben"
+            }
+            .into(),
+            alter_tage: tage,
+            altersklasse: altersklasse(tage).into(),
+            zahlungen: zs,
+            buchung: None,
+            aussteller: wert("aussteller"),
+            vorgang,
+        });
+    }
+    Ok(out)
+}
+
+pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Error> {
+    alle(ctx, NaiveDate::MAX, Some(id))
+        .await?
+        .pop()
+        .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
+}
+
+/// The Konto of "privat ausgelegt", as the capture of Books 1 books it.
+pub(crate) async fn privat_konto(ctx: &mut Ctx) -> Result<&'static str, Error> {
+    let art: String = sqlx::query_scalar("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok(if art == "juristische_person" { "3640" } else { "2180" })
+}
+
+/// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,
+/// to the cent half away from zero; the payment that settles the Posten takes the rest
+/// (kb banking/zahlungsabgleich-und-offene-posten.md; no official rounding rule [nicht verifiziert]).
+fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
+    if bezahlt >= brutto {
+        betrag
+    } else {
+        (betrag * bezahlt / brutto).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+    }
+}
+
+/// What a payment Buchung pays: a Posten and the amount (negative returns a payment).
+pub(crate) struct Teil<'a> {
+    pub posten: &'a OffenerPosten,
+    pub betrag: Betrag,
+}
+
+pub(crate) struct Gezahlt {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+}
+
+type OpZeile = (String, String, Betrag, String, Option<NaiveDate>, String, Option<NaiveDate>);
+
+/// The lines a payment of a Forderung makes due under Istversteuerung: per line of the Rechnung
+/// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
+/// on the same Konto (the key on one side), dated the payment day.
+async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
+    let zeilen: Vec<OpZeile> = sqlx::query_as(
+        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
+         where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer') and not bei_zahlung
+         order by pos",
+    )
+    .bind(p.buchung_id)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = Vec::new();
+    let vorher = p.zahlungen.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum::<Betrag>();
+    for (konto, seite, b, key, ab, rolle, md) in zeilen {
+        let (Some(ab), Some(md)) = (ab, md) else { continue };
+        let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
+        let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else { continue };
+        if !(r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender")) {
+            continue;
+        }
+        if !regeln::status(ctx, md).await?.ist {
+            continue;
+        }
+        if betrag < Betrag::ZERO {
+            return Err(validation(
+                "under Istversteuerung a returned payment of a Forderung changes the tax that became due; the knowledge base does not settle in which period, so it is not booked",
+                "Bei Istversteuerung ändert eine zurückgegebene Zahlung einer Forderung die schon entstandene Steuer; in welchem Zeitraum, legt die Wissensbasis nicht fest, deshalb wird sie nicht gebucht.",
+            )
+            .next("Clear it with your Steuerberater; the Bankumsatz stays open.")
+            .next_de("Kläre das mit deinem Steuerberater; der Bankumsatz bleibt offen."));
+        }
+        if vorher + betrag > p.betrag {
+            return Err(validation(
+                format!("under Istversteuerung the excess over {} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), but how its tax is shown is a StB-Frage in the knowledge base; not booked", p.betrag),
+                format!("Bei Istversteuerung ist auch der Mehrbetrag über {} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), wie seine Steuer auszuweisen ist, ist laut Wissensbasis eine StB-Frage; nicht gebucht.", p.betrag),
+            )
+            .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
+            .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));
+        }
+        let anteil = faellig(b, vorher + betrag, p.betrag) - faellig(b, vorher, p.betrag);
+        if anteil <= Betrag::ZERO {
+            continue;
+        }
+        let seite = if seite == "haben" { Seite::Haben } else { Seite::Soll };
+        out.push(Zeile {
+            konto: konto.clone(),
+            seite: seite.gegen(),
+            betrag: anteil,
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        });
+        out.push(Zeile {
+            konto,
+            seite,
+            betrag: anteil,
+            steuerschluessel: Some(key),
+            steuerschluessel_ab: Some(ab),
+            rolle: if rolle == "basis" { Some(Rolle::Basis) } else { Some(Rolle::Steuer) },
+            meldedatum: Some(datum),
+            bei_zahlung: true,
+            leistung_meldedatum: Some(md),
+        });
+    }
+    Ok(out)
+}
+
+/// Posts the payment Buchung of one or several Posten: the money Konto against Forderungen or
+/// Verbindlichkeiten, one line per Posten, plus `extra` (a Bankgebühr) and under Ist the due
+/// shares; it cites the Belege of what it pays and `belege`. Records a `zahlung` per Posten.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn buchen(
+    ctx: &mut Ctx,
+    teile: &[Teil<'_>],
+    datum: NaiveDate,
+    weg: Weg,
+    konto: &str,
+    bankkonto: Option<Uuid>,
+    extra: Vec<Zeile>,
+    belege: Vec<Uuid>,
+    text: String,
+) -> Result<Gezahlt, Error> {
+    let betrieb = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, betrieb, datum, true).await?;
+    let mut zeilen = Vec::new();
+    let mut alle_belege = belege;
+    let mut ist = Vec::new();
+    for t in teile {
+        let p = t.posten;
+        let seite = match (p.art, t.betrag > Betrag::ZERO) {
+            (Art::Forderung, true) | (Art::Verbindlichkeit, false) => Seite::Haben,
+            _ => Seite::Soll,
+        };
+        zeilen.push(Zeile {
+            konto: p.art.konto().into(),
+            seite,
+            betrag: t.betrag.abs(),
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        });
+        for b in &p.beleg_ids {
+            if !alle_belege.contains(b) {
+                alle_belege.push(*b);
+            }
+        }
+        if p.art == Art::Forderung {
+            ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
+            if t.betrag > Betrag::ZERO && p.leistungsdatum.is_some_and(|l| datum < l) {
+                ctx.warn(
+                    "zahlung_vor_leistung",
+                    "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, clear this one with your Steuerberater.",
+                    "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, kläre diese mit deinem Steuerberater.",
+                );
+            }
+        }
+    }
+    zeilen.extend(extra);
+    let s = journal::saldo(&zeilen);
+    if !s.is_zero() {
+        zeilen.push(Zeile {
+            konto: konto.into(),
+            seite: if s > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
+            betrag: s.abs(),
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        });
+    }
+    zeilen.extend(ist);
+    let (buchung_id, nummer) = journal::buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb,
+            datum,
+            text,
+            zeilen,
+            belege: alle_belege,
+            vorgang: None,
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: None,
+        },
+    )
+    .await?;
+    for t in teile {
+        zahlung_eintragen(ctx, buchung_id, t.posten.posten_id, t.posten.art, t.betrag, datum, weg, konto, bankkonto)
+            .await?;
+    }
+    if teile.iter().any(|t| t.posten.art == Art::Forderung && t.betrag > Betrag::ZERO) {
+        crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, datum).await?;
+    }
+    Ok(Gezahlt { buchung_id, nummer })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn zahlung_eintragen(
+    ctx: &mut Ctx,
+    buchung: Uuid,
+    posten: Uuid,
+    art: Art,
+    betrag: Betrag,
+    datum: NaiveDate,
+    weg: Weg,
+    konto: &str,
+    bankkonto: Option<Uuid>,
+) -> Result<(), Error> {
+    sqlx::query(
+        "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(buchung)
+    .bind(posten)
+    .bind(art.as_str())
+    .bind(betrag)
+    .bind(datum)
+    .bind(weg.as_str())
+    .bind(konto)
+    .bind(bankkonto)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// The Konto of a Bankkonto: the one given, the only open one, or 1800 when there is none.
+pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Option<Uuid>), Error> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "select id, konto from bankkonto where ($1::uuid is null or id = $1) and ($1::uuid is not null or geschlossen_am is null)",
+    )
+    .bind(id)
+    .fetch_all(ctx.db())
+    .await?;
+    match (id, rows.as_slice()) {
+        (Some(_), [(i, k)]) => Ok((k.clone(), Some(*i))),
+        (Some(_), _) => Err(not_found("Bankkonto", "Dieses Bankkonto")),
+        (None, []) => Ok(("1800".into(), None)),
+        (None, [(i, k)]) => Ok((k.clone(), Some(*i))),
+        (None, _) => Err(validation(
+            "this Mandant has several Bankkonten; give bankkonto_id",
+            "Dieser Mandant hat mehrere Bankkonten; gib bankkonto_id an.",
+        )),
+    }
+}
+
+// ---------- Commands ----------
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PostenBetrag {
+    pub posten_id: Uuid,
+    /// Defaults to the remainder.
+    #[serde(default)]
+    pub betrag: Option<Betrag>,
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZahlungEingabe {
+    pub posten: Vec<PostenBetrag>,
+    /// The day the money moved (for a receipt the day of the credit).
+    pub datum: NaiveDate,
+    pub weg: Weg,
+    #[serde(default)]
+    pub bankkonto_id: Option<Uuid>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PostenStand {
+    pub posten_id: Uuid,
+    pub betrag: Betrag,
+    pub rest: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ZahlungErfasst {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub posten: Vec<PostenStand>,
+}
+
+pub(crate) fn schon_ausgeglichen(p: &OffenerPosten) -> Error {
+    konflikt(
+        format!("Offener Posten {} ({}) is settled already (remainder {})", p.nummer, p.text, p.rest),
+        format!("Der Offene Posten {} ({}) ist schon ausgeglichen (Rest {}).", p.nummer, p.text, p.rest),
+    )
+    .next("Look at the Offene Posten (offene_posten.liste).")
+    .next_de("Offene Posten ansehen")
+}
+
+pub(crate) async fn staende(ctx: &mut Ctx, ids: &[Uuid]) -> Result<Vec<PostenStand>, Error> {
+    let mut out = Vec::new();
+    for id in ids {
+        let p = einer(ctx, *id).await?;
+        out.push(PostenStand {
+            posten_id: *id,
+            betrag: p.betrag,
+            rest: p.rest,
+        });
+    }
+    Ok(out)
+}
+
+pub struct ZahlungErfassen;
+
+impl Command for ZahlungErfassen {
+    const NAME: &'static str = "zahlung.erfassen";
+    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = ZahlungEingabe;
+    type Output = ZahlungErfasst;
+    async fn handle(p: ZahlungEingabe, ctx: &mut Ctx) -> Result<ZahlungErfasst, Error> {
+        betrieb(ctx, None).await?;
+        if p.posten.is_empty() {
+            return Err(validation("name at least one Offener Posten", "Nenne mindestens einen Offenen Posten."));
+        }
+        let mut posten = Vec::new();
+        for pb in &p.posten {
+            let op = einer(ctx, pb.posten_id).await?;
+            if op.rest <= Betrag::ZERO {
+                return Err(schon_ausgeglichen(&op));
+            }
+            let b = pb.betrag.unwrap_or(op.rest);
+            if b <= Betrag::ZERO || b > op.rest || b.round_dp(2) != b {
+                return Err(validation(
+                    format!("{b} is no payment of Offener Posten {}: positive, at most the remainder {}", op.nummer, op.rest),
+                    format!("{b} ist keine Zahlung auf den Offenen Posten {}: positiv, höchstens der Rest {}.", op.nummer, op.rest),
+                ));
+            }
+            posten.push((op, b));
+        }
+        let art = posten[0].0.art;
+        if posten.iter().any(|(o, _)| o.art != art) {
+            return Err(validation(
+                "one payment pays either Forderungen or Verbindlichkeiten",
+                "Eine Zahlung begleicht entweder Forderungen oder Verbindlichkeiten.",
+            ));
+        }
+        let (konto, bankkonto) = match p.weg {
+            Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
+            Weg::Bar => ("1600".to_string(), None),
+            Weg::PrivatAusgelegt if art == Art::Forderung => {
+                return Err(validation(
+                    "revenue is not paid out privately; choose bank or bar",
+                    "Eine Einnahme wird nicht privat ausgelegt; wähle Bank oder bar.",
+                ));
+            }
+            Weg::PrivatAusgelegt => (privat_konto(ctx).await?.to_string(), None),
+        };
+        let teile: Vec<Teil> = posten.iter().map(|(o, b)| Teil { posten: o, betrag: *b }).collect();
+        let text = p.text.clone().unwrap_or_else(|| {
+            let t: Vec<_> = posten.iter().map(|(o, _)| o.text.clone()).collect();
+            format!("Zahlung {}", t.join(", "))
+        });
+        let g = buchen(ctx, &teile, p.datum, p.weg, &konto, bankkonto, vec![], vec![], text).await?;
+        let ids: Vec<Uuid> = posten.iter().map(|(o, _)| o.posten_id).collect();
+        let mut st = staende(ctx, &ids).await?;
+        for (s, (_, b)) in st.iter_mut().zip(&posten) {
+            s.betrag = *b;
+        }
+        Ok(ZahlungErfasst {
+            buchung_id: g.buchung_id,
+            nummer: g.nummer,
+            posten: st,
+        })
+    }
+}
+
+const POSTEN: Spalten = Spalten {
+    text: &["text", "rechnungsnummer"],
+    datum: Some("datum"),
+    kategorien: &["art", "zustand", "altersklasse"],
+    sortierbar: &["datum", "rest", "alter_tage"],
+    csv: Some(&[
+        "nummer",
+        "datum",
+        "art",
+        "text",
+        "rechnungsnummer",
+        "betrag",
+        "gezahlt",
+        "rest",
+        "zustand",
+        "alter_tage",
+        "altersklasse",
+    ]),
+};
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Altersklasse {
+    pub klasse: String,
+    pub anzahl: usize,
+    pub summe: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PostenListe {
+    #[serde(flatten)]
+    pub liste: Liste<OffenerPosten>,
+    pub summe_forderungen: Betrag,
+    pub summe_verbindlichkeiten: Betrag,
+    pub altersklassen: Vec<Altersklasse>,
+}
+
+pub struct OffenePostenListe;
+
+impl Command for OffenePostenListe {
+    const NAME: &'static str = "offene_posten.liste";
+    const DESCRIPTION: &'static str = "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = PostenListe;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<PostenListe, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let stichtag = q.bis.unwrap_or_else(|| ctx.heute());
+        let zeilen = alle(ctx, stichtag, None).await?;
+        let (_, idx) = q.auswahl(&zeilen, &POSTEN)?;
+        let (mut f, mut v) = (Betrag::ZERO, Betrag::ZERO);
+        let mut klassen: BTreeMap<String, (usize, Betrag)> = BTreeMap::new();
+        for i in idx {
+            let p = &zeilen[i];
+            if p.rest.is_zero() {
+                continue;
+            }
+            match p.art {
+                Art::Forderung => f += p.rest,
+                Art::Verbindlichkeit => v += p.rest,
+            }
+            let k = klassen.entry(p.altersklasse.clone()).or_default();
+            k.0 += 1;
+            k.1 += p.rest;
+        }
+        Ok(PostenListe {
+            liste: q.anwenden(zeilen, &POSTEN)?,
+            summe_forderungen: f,
+            summe_verbindlichkeiten: v,
+            altersklassen: ["bis_30", "31_60", "61_90", "ueber_90"]
+                .into_iter()
+                .map(|k| {
+                    let (anzahl, summe) = klassen.get(k).copied().unwrap_or_default();
+                    Altersklasse {
+                        klasse: k.into(),
+                        anzahl,
+                        summe,
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PostenId {
+    pub posten_id: Uuid,
+}
+
+pub struct OffenerPostenLesen;
+
+impl Command for OffenerPostenLesen {
+    const NAME: &'static str = "offener_posten.lesen";
+    const DESCRIPTION: &'static str = "One Offener Posten with its Buchung, Belege and payments.";
+    const KIND: Kind = Kind::Query;
+    type Payload = PostenId;
+    type Output = OffenerPosten;
+    async fn handle(p: PostenId, ctx: &mut Ctx) -> Result<OffenerPosten, Error> {
+        betrieb(ctx, None).await?;
+        let mut op = einer(ctx, p.posten_id).await?;
+        op.buchung = journal::buchungen(ctx, Some(op.buchung_id)).await?.pop();
+        Ok(op)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn faellig_wie_im_kb() {
+        // kb banking/zahlungsabgleich-und-offene-posten.md: RE 2,380.00 gross (2,000.00 + 380.00), paid 1,000.00 then 1,380.00.
+        let b = |s: &str| s.parse::<Betrag>().unwrap();
+        assert_eq!(faellig(b("380.00"), b("1000.00"), b("2380.00")), b("159.66"));
+        assert_eq!(faellig(b("2000.00"), b("1000.00"), b("2380.00")), b("840.34"));
+        assert_eq!(faellig(b("380.00"), b("2380.00"), b("2380.00")) - b("159.66"), b("220.34"));
+    }
+}

@@ -18,12 +18,14 @@ use crate::{actor_json, betrieb, hat_betrieb, internal, json, not_found, sha256,
 // ---------- files ----------
 
 /// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`,
-/// `DECUMA_BELEG_MAX_SEITEN`).
+/// `DECUMA_BELEG_MAX_SEITEN`), and the margin of the Kleinunternehmer warning in percent of the
+/// limit (`DECUMA_KLEINUNTERNEHMER_WARNUNG`, default 90).
 #[derive(Clone, Debug)]
 pub struct Grenzen {
     pub typen: Vec<String>,
     pub max_bytes: usize,
     pub max_seiten: usize,
+    pub ku_warnung_prozent: Betrag,
 }
 
 impl Default for Grenzen {
@@ -34,6 +36,7 @@ impl Default for Grenzen {
                 .to_vec(),
             max_bytes: 25 * 1024 * 1024,
             max_seiten: 20,
+            ku_warnung_prozent: Betrag::from(90),
         }
     }
 }
@@ -63,6 +66,13 @@ impl Grenzen {
             g.max_seiten = n
                 .parse()
                 .map_err(|_| format!("DECUMA_BELEG_MAX_SEITEN: {n:?} is no number"))?;
+        }
+        if let Some(p) = var("DECUMA_KLEINUNTERNEHMER_WARNUNG") {
+            g.ku_warnung_prozent = p
+                .parse::<Betrag>()
+                .ok()
+                .filter(|p| *p > Betrag::ZERO && *p <= Betrag::ONE_HUNDRED)
+                .ok_or_else(|| format!("DECUMA_KLEINUNTERNEHMER_WARNUNG: {p:?} is no percent from 1 to 100"))?;
         }
         Ok(g)
     }
@@ -356,6 +366,33 @@ pub(crate) async fn inhaltsdublette(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> R
     .bind(b.wert)
     .fetch_optional(ctx.db())
     .await?)
+}
+
+/// Opens a Rückfrage of Books 2 on a Vorgang; `bezug` carries its question (`frage_de`,
+/// `frage_en`), the line for the Eingang (`zeile`, `betrag`) and what it is about.
+pub(crate) async fn rueckfrage_anlegen(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    art: &str,
+    antworten: &[&str],
+    bezug: Value,
+) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         values ($1, $2, $3, $4, $5, 'offen', $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(vorgang)
+    .bind(art)
+    .bind(json!(antworten))
+    .bind(ctx.now)
+    .bind(bezug)
+    .execute(ctx.db())
+    .await?;
+    zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    Ok(id)
 }
 
 /// Opens the Rückfrage "Ist das derselbe Beleg?" on a Vorgang.
@@ -823,6 +860,7 @@ type VorgangRow = (
     Option<Value>,
     Option<DateTime<Utc>>,
     bool,
+    Option<Value>,
 );
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
@@ -832,7 +870,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
              order by d.erfasst_am desc, d.id desc limit 1),
            (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
-           exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen')
+           exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
+           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1)
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -842,12 +881,14 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     Ok(rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen)| {
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug)| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
+                let bz = bezug.unwrap_or(Value::Null);
                 let zeile = match (&f.aussteller, &f.belegdatum) {
                     (Some(a), Some(d)) => format!("{}, {}", a.wert, d.wert),
                     (Some(a), None) => a.wert.clone(),
+                    _ if bz["zeile"].is_string() => bz["zeile"].as_str().unwrap_or_default().to_string(),
                     _ => s
                         .pick(&format!("Beleg of {tag}"), &format!("Beleg vom {tag}"))
                         .to_string(),
@@ -857,7 +898,10 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     naechster_schritt: naechster_schritt(&zustand, s),
                     zustand,
                     zeile,
-                    betrag: f.brutto.map(|b| b.wert),
+                    betrag: f
+                        .brutto
+                        .map(|b| b.wert)
+                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
                     erstellt_am,
                     rueckfrage_offen: offen,
                     beleg_ids: belege.unwrap_or_default(),
@@ -1031,6 +1075,23 @@ fn antwort_text(code: &str, s: Sprache) -> String {
     match code {
         "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
+        "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
+        "kein_beleg" => s.pick("No Beleg (Eigenbeleg with a reason)", "Kein Beleg (Eigenbeleg mit Begründung)"),
+        "privat" => s.pick("Private money", "Privates Geld"),
+        "wird_erstattet" => s.pick("The excess is paid back", "Der Mehrbetrag wird erstattet"),
+        "wird_verrechnet" => s.pick("The excess is set off", "Der Mehrbetrag wird verrechnet"),
+        "regelbesteuerung" => s.pick(
+            "Limit exceeded: regular taxation applies from this turnover",
+            "Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung",
+        ),
+        "zaehlt_nicht" => s.pick(
+            "This payment does not count toward the Gesamtumsatz",
+            "Dieser Zahlungseingang zählt nicht zum Gesamtumsatz",
+        ),
+        "nicht_ueberschritten" => s.pick(
+            "The previous year did not exceed the limit",
+            "Der Vorjahresumsatz lag nicht über der Grenze",
+        ),
         other => other,
     }
     .into()
@@ -1072,6 +1133,10 @@ pub struct VorgangId {
     pub vorgang_id: Uuid,
 }
 
+pub(crate) async fn vorgang(ctx: &mut Ctx, id: Uuid) -> Result<Vorgang, Error> {
+    <VorgangLesen as Command>::handle(VorgangId { vorgang_id: id }, ctx).await
+}
+
 type VorgangVoll = (
     String,
     DateTime<Utc>,
@@ -1083,7 +1148,7 @@ type VorgangVoll = (
     Option<String>,
 );
 
-type RueckfrageRow = (Uuid, String, Value, String, Option<String>, Option<Uuid>);
+type RueckfrageRow = (Uuid, String, Value, String, Option<String>, Option<Uuid>, Option<Value>);
 
 pub struct VorgangLesen;
 
@@ -1121,7 +1186,7 @@ impl Command for VorgangLesen {
         }
         belege.sort_by_key(|b| b.nummer);
         let rf: Vec<RueckfrageRow> = sqlx::query_as(
-            "select id, art, antworten, zustand, antwort, andere_beleg_id from rueckfrage where vorgang_id = $1 order by erstellt_am",
+            "select id, art, antworten, zustand, antwort, andere_beleg_id, bezug from rueckfrage where vorgang_id = $1 order by erstellt_am",
         )
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
@@ -1129,13 +1194,16 @@ impl Command for VorgangLesen {
         let s = ctx.sprache;
         let rueckfragen = rf
             .into_iter()
-            .map(|(id, art, antworten, zustand, antwort, andere)| Rueckfrage {
+            .map(|(id, art, antworten, zustand, antwort, andere, bezug)| Rueckfrage {
                 rueckfrage_id: id,
                 frage: match art.as_str() {
-                    "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?"),
-                    _ => "",
-                }
-                .into(),
+                    "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?").into(),
+                    _ => bezug
+                        .as_ref()
+                        .and_then(|b| b[s.pick("frage_en", "frage_de")].as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                },
                 art,
                 antworten: antworten
                     .as_array()
@@ -1641,6 +1709,14 @@ impl Command for RueckfrageBeantworten {
     type Output = Beantwortet;
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        if art == "bankumsatz_ohne_beleg" {
+            return Err(validation(
+                "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",
+                "Diese Rückfrage beantwortest du mit bankumsatz.klaeren, das die Angaben zur Antwort nimmt.",
+            )
+            .next("Send bankumsatz.klaeren with umsatz_id and antwort.")
+            .next_de("Schick bankumsatz.klaeren mit umsatz_id und antwort."));
+        }
         let codes: Vec<&str> = antworten
             .as_array()
             .into_iter()
@@ -1668,7 +1744,12 @@ impl Command for RueckfrageBeantworten {
             .execute(ctx.db())
             .await?;
         let mut buchung_id = None;
-        if art == "dublette_inhalt" && p.antwort == "derselbe" {
+        if art.starts_with("kleinunternehmer_") {
+            crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == "ueberzahlung" {
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             erledigen(ctx, vorgang, "doppelt", None).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
@@ -1680,7 +1761,7 @@ impl Command for RueckfrageBeantworten {
             if let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) {
                 let mut e = v.erfassung;
                 e.vorgang_id = Some(vorgang);
-                buchung_id = crate::erfassung::erfassen(ctx, e, None, None).await?.buchung_id;
+                buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id;
             }
         }
         let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")

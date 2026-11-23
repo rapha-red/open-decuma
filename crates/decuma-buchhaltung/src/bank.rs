@@ -6,7 +6,7 @@
 use base64::Engine;
 use chrono::NaiveDate;
 use decuma_belege::Ablage;
-use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
+use decuma_commands::liste::Spalten;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,7 @@ type KontoRow = (
 const KONTO_SQL: &str =
     "select id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am from bankkonto";
 
-async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Error> {
+pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Error> {
     let r: Option<KontoRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{KONTO_SQL} where id = $1")))
         .bind(id)
         .fetch_optional(ctx.db())
@@ -745,6 +745,7 @@ async fn einspielen(
         .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bankumsatz.liste)."))
         .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
     }
+    crate::abgleich::nach_import(ctx, &neu).await?;
     let bekannt_n = a.zeilen.len() - neu.len();
     if bekannt_n > 0 {
         ctx.warn(
@@ -916,7 +917,7 @@ impl Command for BankumsaetzeEinliefern {
 
 // ---------- reading ----------
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Bankumsatz {
     pub umsatz_id: Uuid,
     pub bankkonto_id: Uuid,
@@ -936,10 +937,10 @@ pub struct Bankumsatz {
     pub bankreferenz: Option<String>,
 }
 
-const UMSAETZE: Spalten = Spalten {
+pub(crate) const UMSAETZE: Spalten = Spalten {
     text: &["name", "verwendungszweck", "iban"],
     datum: Some("buchungstag"),
-    kategorien: &["bankkonto_id"],
+    kategorien: &["bankkonto_id", "zustand"],
     sortierbar: &["buchungstag", "betrag", "position"],
     csv: Some(&[
         "buchungstag",
@@ -968,17 +969,8 @@ type UmsatzRow = (
     Option<String>,
 );
 
-pub struct BankumsatzListe;
-
-impl Command for BankumsatzListe {
-    const NAME: &'static str = "bankumsatz.liste";
-    const DESCRIPTION: &'static str =
-        "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.";
-    const KIND: Kind = Kind::Query;
-    type Payload = Listenabfrage;
-    type Output = Liste<Bankumsatz>;
-    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Bankumsatz>, Error> {
-        mit_betrieb(ctx).await?;
+/// Every Bankumsatz of the Mandant, oldest first.
+pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
         let rows: Vec<UmsatzRow> = sqlx::query_as(
             "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
                u.name, u.iban, u.verwendungszweck, u.bankreferenz
@@ -987,7 +979,7 @@ impl Command for BankumsatzListe {
         )
         .fetch_all(ctx.db())
         .await?;
-        let z = rows
+        Ok(rows
             .into_iter()
             .map(
                 |(
@@ -1018,7 +1010,5 @@ impl Command for BankumsatzListe {
                     bankreferenz,
                 },
             )
-            .collect();
-        q.anwenden(z, &UMSAETZE)
-    }
+            .collect())
 }

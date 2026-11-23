@@ -17,7 +17,7 @@
 # §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
 #
 # Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
-# tax computed by hand), KLEINUNTERNEHMER (Books 2), EUST (needs the customs document and an
+# tax computed by hand), EUST (needs the customs document and an
 # explicit tax amount; the publisher's SKR04 list for 2026 has its Konto, 1433, not in this
 # subset).
 art = "steuerschluessel"
@@ -106,6 +106,23 @@ norm = "§ 4 Nr. 8 bis 29, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "KLEINUNTERNEHMER"
+bezeichnung = "Umsatz eines Kleinunternehmers"
+richtung = "ausgang"
+behandlung = "steuerfrei nach § 19 Abs. 1 Satz 1 UStG, Vorsteuerabzug ausgeschlossen; Kennzahl 48 nur, wenn überhaupt eine Voranmeldung abzugeben ist"
+# The kb names no Meldezeitraum for this key (its tax is nil, § 19 Abs. 1 Satz 2 UStG takes the
+# Erklärungspflichten away); like FREI_OHNE_VST the day of the performance [nicht verifiziert].
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 19 Abs. 1 UStG; § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+hinweis = "Nur solange der Status Kleinunternehmer gilt. Meldezeitraum für Kennzahl 48 vom kb nicht festgelegt [nicht verifiziert]; vorläufig der Tag der Leistung wie bei FREI_OHNE_VST."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-22
 
 [[eintrag]]
 schluessel = "NSTB_EU_B2B"

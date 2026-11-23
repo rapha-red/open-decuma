@@ -11,7 +11,10 @@ pub mod bankformat;
 pub mod eingang;
 pub mod erfassung;
 pub mod journal;
+pub mod kleinunternehmer;
 pub mod regeln;
+pub mod abgleich;
+pub mod zahlung;
 
 pub use eingang::Grenzen;
 
@@ -52,7 +55,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank::BankprofilAendern>(),
         entry::<bank::BankdateiImportieren>(),
         entry::<bank::BankumsaetzeEinliefern>(),
-        entry::<bank::BankumsatzListe>(),
+        entry::<abgleich::BankumsatzListe>(),
+        entry::<abgleich::BankumsatzLesen>(),
+        entry::<abgleich::Zuordnen>(),
+        entry::<abgleich::PassendeZuordnen>(),
+        entry::<abgleich::Loesen>(),
+        entry::<abgleich::Klaeren>(),
+        entry::<zahlung::ZahlungErfassen>(),
+        entry::<zahlung::OffenePostenListe>(),
+        entry::<zahlung::OffenerPostenLesen>(),
+        entry::<kleinunternehmer::Status>(),
     ]
 }
 

@@ -1,0 +1,43 @@
+# Limits of the Kleinunternehmer status (§ 19 Abs. 1 UStG in the version in force since
+# 1 January 2025), read by the threshold watch of Books 2 (crate decuma-buchhaltung, ADR 0028).
+# kb umsatzsteuer/kleinunternehmer-19-ustg.md. Per entry: betrag in euro (the Gesamtumsatz of
+# § 19 Abs. 2 UStG, vereinnahmte Entgelte), norm, hinweis.
+# - vorjahr: the Gesamtumsatz of the previous calendar year must not have exceeded it; above it,
+#   regular taxation for the whole year (Abschnitt 19.1 Abs. 2 Satz 2 UStAE).
+# - laufendes_jahr: the Gesamtumsatz of the running year must not exceed it; the payment that
+#   exceeds it is already taxable (Abschnitt 19.1 Abs. 2 Satz 3 and 4 UStAE).
+# - gruendungsjahr: in the year the activity begins the running year is held against this limit
+#   instead (Abschnitt 19.1 Abs. 3 UStAE).
+art = "grenze"
+kennung = "kleinunternehmer"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-22
+
+[verifikation]
+quelle = true # amounts read from § 19 Abs. 1 Satz 1 UStG and Abschnitt 19.1 Abs. 3 UStAE through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "vorjahr"
+betrag = "25000"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+hinweis = "Gesamtumsatz im vorangegangenen Kalenderjahr nicht über 25.000 Euro."
+
+[[eintrag]]
+schluessel = "laufendes_jahr"
+betrag = "100000"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 3 und 4 UStAE"
+hinweis = "Gesamtumsatz im laufenden Kalenderjahr nicht über 100.000 Euro; schon der Umsatz, mit dem die Grenze überschritten wird, ist steuerpflichtig."
+
+[[eintrag]]
+schluessel = "gruendungsjahr"
+betrag = "25000"
+norm = "Abschnitt 19.1 Abs. 3 UStAE"
+hinweis = "Im Jahr der Aufnahme der Tätigkeit zählt allein der tatsächliche Gesamtumsatz dieses Jahres, mit der Grenze 25.000 Euro."
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile"
+abgerufen_am = 2026-11-22

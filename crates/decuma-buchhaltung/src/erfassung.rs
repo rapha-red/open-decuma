@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::eingang::{self, Belegart, Feld, Felder, Vorschlag, ZeileFelder, Zustand};
 use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Teil, Zeile};
 use crate::regeln::{self, Tage, satz_text};
+use crate::zahlung::{self, Art, Weg};
 use crate::{betrieb, internal, json, not_found, validation};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -149,6 +150,7 @@ pub(crate) async fn erfassen(
     mut e: Erfassung,
     korrektur_von: Option<Uuid>,
     belegdaten_id: Option<Uuid>,
+    bank: Option<(String, Option<Uuid>)>,
 ) -> Result<Erfasst, Error> {
     let betrieb = betrieb(ctx, e.betrieb_id).await?;
     match (&e.beleg_id, &e.eigenbeleg) {
@@ -266,7 +268,7 @@ pub(crate) async fn erfassen(
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
         }
-        let abziehbar = journal::zulassen(&regel, status)?;
+        let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?;
         if e.erstattung && regel.meldezeitraum != "keine" {
             return Err(validation(
                 format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
@@ -381,7 +383,7 @@ pub(crate) async fn erfassen(
                 "1200"
             }
         }
-        Some(Bezahlt::Bank) => "1800",
+        Some(Bezahlt::Bank) => bank.as_ref().map_or("1800", |(k, _)| k.as_str()),
         Some(Bezahlt::Bar) => "1600",
         Some(Bezahlt::PrivatAusgelegt) => {
             if !ausgabe {
@@ -403,6 +405,23 @@ pub(crate) async fn erfassen(
             "„Wie bezahlt?“ fehlt; gebucht als noch offen (Verbindlichkeiten oder Forderungen).",
         );
     }
+    // Istversteuerung: revenue paid at once is due with its date (Abschnitt 13.6 Abs. 1 UStAE: the
+    // receipt decides); the lines whose tax the Unternehmer owes are posted as paid (ADR 0028).
+    let sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar));
+    if status.ist && sofort && !ausgabe {
+        for z in &mut zeilen {
+            let schuldet = z
+                .steuerschluessel
+                .as_deref()
+                .and_then(|k| plan.regel(k).ok())
+                .is_some_and(|r| r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender"));
+            if schuldet {
+                z.bei_zahlung = true;
+                z.leistung_meldedatum = z.meldedatum;
+                z.meldedatum = Some(belegdatum);
+            }
+        }
+    }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
         (Seite::Haben, s)
@@ -417,6 +436,8 @@ pub(crate) async fn erfassen(
         steuerschluessel_ab: None,
         rolle: None,
         meldedatum: None,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
     });
 
     // The Vorgang and the Beleg.
@@ -535,6 +556,22 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    // A capture paid at once is its own payment: for the Abgleich and the Gesamtumsatz.
+    let weg = match e.bezahlt {
+        Some(Bezahlt::Bank) => Some(Weg::Bank),
+        Some(Bezahlt::Bar) => Some(Weg::Bar),
+        Some(Bezahlt::PrivatAusgelegt) => Some(Weg::PrivatAusgelegt),
+        _ => None,
+    };
+    if let Some(weg) = weg {
+        let art = if ausgabe { Art::Verbindlichkeit } else { Art::Forderung };
+        let b = if e.erstattung { -betrag } else { betrag };
+        let bankkonto = bank.as_ref().and_then(|(_, b)| *b);
+        zahlung::zahlung_eintragen(ctx, buchung_id, buchung_id, art, b, belegdatum, weg, gegenkonto, bankkonto).await?;
+        if !ausgabe && !e.erstattung {
+            crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
+        }
+    }
     Ok(Erfasst {
         buchung_id: Some(buchung_id),
         nummer: Some(nummer),
@@ -612,7 +649,7 @@ impl Command for Erfassen {
     type Payload = Erfassung;
     type Output = Erfasst;
     async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
-        erfassen(ctx, p, None, None).await
+        erfassen(ctx, p, None, None, None).await
     }
 }
 
@@ -695,7 +732,7 @@ impl Command for BelegdatenKorrigieren {
         e.belegdaten = p.belegdaten;
         e.vorgang_id = vorgang;
         let s = journal::stornieren(ctx, alt).await?;
-        let neu = erfassen(ctx, e, Some(alt), Some(belegdaten_id)).await?;
+        let neu = erfassen(ctx, e, Some(alt), Some(belegdaten_id), None).await?;
         Ok(Korrigiert {
             belegdaten_id,
             storno_id: Some(s.storno_id),

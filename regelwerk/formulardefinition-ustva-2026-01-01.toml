@@ -74,6 +74,22 @@ quelle_wert = "berichtigte_anmeldung"
 fundstelle = "Vordruck USt 1 A 2026, Zeile 10; kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md"
 
 [[eintrag]]
+schluessel = "70"
+typ = "feld"
+kennzahl = "70"
+zeile = 12
+art = "angabe"
+einheit = "datum"
+label = "ustva.kz70"
+bezeichnung = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung"
+quelle_wert = "datum_wechsel"
+fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12 (das Datum des Umsatzes, mit dem die Grenze überschritten wurde; bei Verzicht der 1. Januar; kein Datum, wenn schon der Vorjahresumsatz die Grenze überschritt)"
+hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; ob auch spätere Meldungen des Jahres ihn tragen, sagt das kb nicht [nicht verifiziert]."
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-11-22
+
+[[eintrag]]
 schluessel = "81"
 typ = "feld"
 kennzahl = "81"
@@ -154,8 +170,8 @@ art = "bemessungsgrundlage"
 einheit = "euro"
 label = "ustva.kz48"
 bezeichnung = "Steuerfreie Umsätze ohne Vorsteuerabzug (z. B. Umsätze nach § 4 Nummer 8 bis 29 oder § 19 Absatz 1 UStG)"
-auswahl = [{ schluessel = ["FREI_OHNE_VST"], rolle = "basis", plus = "haben" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 23"
+auswahl = [{ schluessel = ["FREI_OHNE_VST", "KLEINUNTERNEHMER"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 23; Anleitung USt 1 E 2026 zu Zeile 22 (Kleinunternehmer in Zeile 23)"
 
 [[eintrag]]
 schluessel = "91"
@@ -454,7 +470,7 @@ fundstelle = "Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen (kb u
 kennzahlen = [
   { kennzahl = "10", zeilen = "10" },
   { kennzahl = "22", zeilen = "11", grund = "Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten" },
-  { kennzahl = "70", zeilen = "12", grund = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung: Kleinunternehmer erst mit Books 2 (kb umsatzsteuer/kleinunternehmer-19-ustg.md)" },
+  { kennzahl = "70", zeilen = "12" },
   { kennzahl = "81", zeilen = "13" },
   { kennzahl = "86", zeilen = "14" },
   { kennzahl = "87", zeilen = "15", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk" },

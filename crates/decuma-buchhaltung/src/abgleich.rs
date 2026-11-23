@@ -1,0 +1,1183 @@
+//! Books 2 (issue #115, ADR 0028): the Abgleich, the link between a Bankumsatz and what it pays.
+//! Candidates come from plain, deterministic rules (amount, invoice number in the reference text,
+//! name or IBAN of the other side; no model) and only propose: a person or an API caller links.
+//! A link posts the payment Buchung, or links a payment recorded before without booking twice.
+//! "Zuordnung lösen" ends a link; a Buchung the link posted is reversed by a Storno.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use decuma_commands::liste::{Liste, Listenabfrage};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::bank::{self, Bankumsatz, UMSAETZE};
+use crate::eingang::{self, Rueckfrage};
+use crate::erfassung::{self, BelegdatenEingabe, Bezahlt, Erfassung, ZeileErfassung};
+use crate::journal::{self, Basis, EigenbelegEingabe, ManuelleBuchung, Neu, Seite, ZeileEingabe};
+use crate::regeln::{self, Tage};
+use crate::zahlung::{self, Art, OffenerPosten, PostenStand, Teil, Weg};
+use crate::{betrieb, not_found, validation};
+
+/// Days a payment recorded before, or the other side of a transfer, may lie from a Bankumsatz.
+const TAGE: i64 = 5;
+
+fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Conflict, en).de(de)
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Grund {
+    /// betrag, rechnungsnummer, name, iban, datum.
+    pub code: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Kandidat {
+    /// posten, zahlung, umbuchung, rueckbuchung.
+    pub art: String,
+    pub posten_id: Option<Uuid>,
+    pub buchung_id: Option<Uuid>,
+    pub umsatz_id: Option<Uuid>,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub betrag: Betrag,
+    pub gruende: Vec<Grund>,
+    pub passt: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zuordnung {
+    pub zuordnung_id: Uuid,
+    #[serde(skip)]
+    pub umsatz_id: Uuid,
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub betrag: Betrag,
+    pub eigene_buchung: bool,
+    pub angelegt_am: DateTime<Utc>,
+    pub geloest_am: Option<DateTime<Utc>>,
+    pub storno_id: Option<Uuid>,
+    pub posten: Vec<Uuid>,
+    #[serde(skip)]
+    pub lebt: bool,
+}
+
+/// A payment recorded before that a Bankumsatz may be: its Buchung and the signed amount on the
+/// money Konto (credit positive).
+struct Frei {
+    buchung_id: Uuid,
+    nummer: i64,
+    datum: NaiveDate,
+    konto: String,
+    betrag: Betrag,
+    text: String,
+}
+
+/// Everything the rules need, read once.
+pub(crate) struct Lage {
+    pub umsaetze: Vec<Bankumsatz>,
+    pub posten: Vec<OffenerPosten>,
+    pub links: Vec<Zuordnung>,
+    konten: Vec<(Uuid, String, String, bool)>,
+    frei: Vec<Frei>,
+    /// (umsatz, vorgang, open Rückfrage).
+    vorgaenge: Vec<(Uuid, Uuid, bool)>,
+}
+
+type LinkRow = (Uuid, Uuid, Uuid, i64, Betrag, bool, DateTime<Utc>, Option<DateTime<Utc>>, Option<Uuid>, bool, Vec<Uuid>);
+
+pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
+    let umsaetze = bank::umsaetze(ctx).await?;
+    let posten = zahlung::alle(ctx, NaiveDate::MAX, None).await?;
+    let rows: Vec<LinkRow> = sqlx::query_as(
+        "select o.id, o.umsatz_id, o.buchung_id, b.nummer, o.betrag, o.eigene_buchung, o.angelegt_am, l.geloest_am, l.storno_id,
+           exists(select 1 from buchung s where s.storno_von = b.id),
+           coalesce((select array_agg(distinct z.posten_id) from zahlung z where z.buchung_id = b.id and z.posten_id <> b.id), '{}')
+         from zuordnung o join buchung b on b.id = o.buchung_id left join zuordnung_loesung l on l.zuordnung_id = o.id
+         order by o.angelegt_am",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let links = rows
+        .into_iter()
+        .map(|r| Zuordnung {
+            zuordnung_id: r.0,
+            umsatz_id: r.1,
+            buchung_id: r.2,
+            nummer: r.3,
+            betrag: r.4,
+            eigene_buchung: r.5,
+            angelegt_am: r.6,
+            geloest_am: r.7,
+            storno_id: r.8,
+            lebt: r.7.is_none() && !r.9,
+            posten: r.10,
+        })
+        .collect::<Vec<_>>();
+    let konten: Vec<(Uuid, String, String, bool)> =
+        sqlx::query_as("select id, konto, iban, geschlossen_am is null from bankkonto")
+            .fetch_all(ctx.db())
+            .await?;
+    let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String)> = sqlx::query_as(
+        "select z.buchung_id, b.nummer, min(z.datum), z.konto,
+           sum(case when z.art = 'forderung' then z.betrag else -z.betrag end), b.text
+         from zahlung z join buchung b on b.id = z.buchung_id
+         where z.weg = 'bank' and not exists (select 1 from buchung s where s.storno_von = b.id)
+         group by z.buchung_id, b.nummer, z.konto, b.text",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let frei = frei_rows
+        .into_iter()
+        .filter(|r| !links.iter().any(|l| l.lebt && l.buchung_id == r.0))
+        .map(|r| Frei {
+            buchung_id: r.0,
+            nummer: r.1,
+            datum: r.2,
+            konto: r.3,
+            betrag: r.4,
+            text: r.5,
+        })
+        .collect();
+    let vorgaenge: Vec<(Uuid, Uuid, bool)> = sqlx::query_as(
+        "select bv.umsatz_id, bv.vorgang_id,
+           exists(select 1 from rueckfrage r where r.vorgang_id = bv.vorgang_id and r.zustand = 'offen')
+         from bankumsatz_vorgang bv",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(Lage {
+        umsaetze,
+        posten,
+        links,
+        konten,
+        frei,
+        vorgaenge,
+    })
+}
+
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect()
+}
+
+impl Lage {
+    pub fn zugeordnet(&self, u: Uuid) -> Betrag {
+        self.links.iter().filter(|l| l.lebt && l.umsatz_id == u).map(|l| l.betrag).sum()
+    }
+
+    fn umsatz(&self, id: Uuid) -> Result<&Bankumsatz, Error> {
+        self.umsaetze
+            .iter()
+            .find(|u| u.umsatz_id == id)
+            .ok_or_else(|| not_found("Bankumsatz", "Diesen Bankumsatz"))
+    }
+
+    fn konto(&self, bankkonto: Uuid) -> (String, String) {
+        self.konten
+            .iter()
+            .find(|k| k.0 == bankkonto)
+            .map(|k| (k.1.clone(), k.2.clone()))
+            .unwrap_or_default()
+    }
+
+    fn offen(&self, u: &Bankumsatz) -> bool {
+        self.zugeordnet(u.umsatz_id) != u.betrag
+    }
+
+    /// The candidates of a Bankumsatz by the rules of the contract.
+    pub fn kandidaten(&self, u: &Bankumsatz) -> Vec<Kandidat> {
+        let mut out = Vec::new();
+        let betrag = u.betrag.abs();
+        let vwz = norm(&u.verwendungszweck);
+        let name = u.name.as_deref().map(norm).filter(|n| !n.is_empty());
+        let (konto, eigene_iban) = self.konto(u.bankkonto_id);
+        let gruende = |p: &OffenerPosten, soll: Betrag| {
+            let mut g = Vec::new();
+            if soll == betrag {
+                g.push(Grund {
+                    code: "betrag".into(),
+                    text: format!("Betrag {betrag} wie offen"),
+                });
+            }
+            if let Some(rn) = p.rechnungsnummer.as_deref().map(norm).filter(|r| !r.is_empty())
+                && vwz.contains(&rn)
+            {
+                g.push(Grund {
+                    code: "rechnungsnummer".into(),
+                    text: format!("Rechnungsnummer {} im Verwendungszweck", p.rechnungsnummer.clone().unwrap_or_default()),
+                });
+            }
+            if let Some(n) = &name
+                && (norm(&p.text).contains(n.as_str()) || p.aussteller.as_deref().map(norm).is_some_and(|a| a.contains(n.as_str()) || n.contains(&a)))
+            {
+                g.push(Grund {
+                    code: "name".into(),
+                    text: format!("Name {} passt", u.name.clone().unwrap_or_default()),
+                });
+            }
+            if let Some(iban) = &u.iban
+                && self.links.iter().filter(|l| l.lebt && l.umsatz_id != u.umsatz_id).any(|l| {
+                    self.umsaetze.iter().any(|x| x.umsatz_id == l.umsatz_id && x.iban.as_ref() == Some(iban))
+                        && l.posten.iter().any(|pid| self.posten.iter().any(|q| q.posten_id == *pid && q.text == p.text))
+                })
+            {
+                g.push(Grund {
+                    code: "iban".into(),
+                    text: format!("IBAN {iban} schon früher zu diesem Posten"),
+                });
+            }
+            g
+        };
+        let art = if u.betrag > Betrag::ZERO { Art::Forderung } else { Art::Verbindlichkeit };
+        for p in self.posten.iter().filter(|p| p.art == art && p.rest > Betrag::ZERO) {
+            let g = gruende(p, p.rest);
+            if !g.is_empty() {
+                out.push(Kandidat {
+                    art: "posten".into(),
+                    posten_id: Some(p.posten_id),
+                    buchung_id: Some(p.buchung_id),
+                    umsatz_id: None,
+                    datum: p.datum,
+                    text: p.text.clone(),
+                    betrag: p.rest,
+                    gruende: g,
+                    passt: p.rest == betrag,
+                });
+            }
+        }
+        // A returned payment: opposite to the Posten, the amount of a payment of it.
+        for p in self.posten.iter().filter(|p| p.art != art) {
+            if p.zahlungen.iter().any(|z| !z.storniert && z.betrag == betrag) {
+                let mut g = gruende(p, betrag);
+                g.retain(|x| x.code != "betrag");
+                g.insert(
+                    0,
+                    Grund {
+                        code: "betrag".into(),
+                        text: format!("Betrag {betrag} wie eine Zahlung dieses Postens"),
+                    },
+                );
+                if g.len() > 1 {
+                    out.push(Kandidat {
+                        art: "rueckbuchung".into(),
+                        posten_id: Some(p.posten_id),
+                        buchung_id: Some(p.buchung_id),
+                        umsatz_id: None,
+                        datum: p.datum,
+                        text: p.text.clone(),
+                        betrag,
+                        gruende: g,
+                        passt: true,
+                    });
+                }
+            }
+        }
+        for f in self.frei.iter().filter(|f| f.konto == konto && f.betrag == u.betrag) {
+            if (f.datum - u.buchungstag).num_days().abs() <= TAGE {
+                out.push(Kandidat {
+                    art: "zahlung".into(),
+                    posten_id: None,
+                    buchung_id: Some(f.buchung_id),
+                    umsatz_id: None,
+                    datum: f.datum,
+                    text: format!("Buchung {}: {}", f.nummer, f.text),
+                    betrag,
+                    gruende: vec![
+                        Grund {
+                            code: "betrag".into(),
+                            text: format!("Betrag {betrag} wie die erfasste Zahlung"),
+                        },
+                        Grund {
+                            code: "datum".into(),
+                            text: format!("Datum {} höchstens {TAGE} Tage entfernt", f.datum),
+                        },
+                    ],
+                    passt: true,
+                });
+            }
+        }
+        for v in &self.umsaetze {
+            if v.bankkonto_id == u.bankkonto_id || v.betrag != -u.betrag || !self.offen(v) {
+                continue;
+            }
+            let (_, andere_iban) = self.konto(v.bankkonto_id);
+            let iban = u.iban.as_deref() == Some(andere_iban.as_str()) || v.iban.as_deref() == Some(eigene_iban.as_str());
+            if iban && (v.buchungstag - u.buchungstag).num_days().abs() <= TAGE {
+                out.push(Kandidat {
+                    art: "umbuchung".into(),
+                    posten_id: None,
+                    buchung_id: None,
+                    umsatz_id: Some(v.umsatz_id),
+                    datum: v.buchungstag,
+                    text: format!("Umbuchung {}", v.verwendungszweck),
+                    betrag,
+                    gruende: vec![Grund {
+                        code: "iban".into(),
+                        text: "Gegenbuchung auf einem eigenen Bankkonto".into(),
+                    }],
+                    passt: true,
+                });
+            }
+        }
+        if out.len() != 1 {
+            for k in &mut out {
+                k.passt = false;
+            }
+        }
+        out
+    }
+
+    fn zustand(&self, u: &Bankumsatz) -> &'static str {
+        if !self.offen(u) {
+            "zugeordnet"
+        } else if self.vorgaenge.iter().any(|v| v.0 == u.umsatz_id && v.2) {
+            "rueckfrage"
+        } else {
+            "offen"
+        }
+    }
+}
+
+/// After an import: a new line without any candidate becomes a Vorgang with the Rückfrage
+/// `bankumsatz_ohne_beleg` in the Eingang.
+pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error> {
+    if neu.is_empty() {
+        return Ok(());
+    }
+    let l = lage(ctx).await?;
+    let art: String = sqlx::query_scalar("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    for id in neu {
+        let u = l.umsatz(*id)?;
+        if !l.kandidaten(u).is_empty() {
+            continue;
+        }
+        let mut antworten = vec!["beleg_folgt", "kein_beleg"];
+        if art == "natuerliche_person" && u.betrag > Betrag::ZERO {
+            antworten.push("privat");
+        }
+        let wer = u.name.clone().unwrap_or_else(|| u.verwendungszweck.clone());
+        let b = betrieb(ctx, None).await?;
+        let v = eingang::vorgang_anlegen(ctx, b).await?;
+        eingang::rueckfrage_anlegen(
+            ctx,
+            v,
+            "bankumsatz_ohne_beleg",
+            &antworten,
+            json!({
+                "umsatz_id": u.umsatz_id,
+                "betrag": u.betrag.to_string(),
+                "zeile": format!("{wer}, {} vom {}", u.betrag, u.buchungstag),
+                "frage_de": format!("Zu diesem Bankumsatz ({wer}, {} vom {}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?", u.betrag, u.buchungstag),
+                "frage_en": format!("This Bankumsatz ({wer}, {} of {}) has no Beleg and no Offener Posten. What is it?", u.betrag, u.buchungstag),
+            }),
+        )
+        .await?;
+        sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(u.umsatz_id)
+            .bind(v)
+            .execute(ctx.db())
+            .await?;
+    }
+    Ok(())
+}
+
+// ---------- list and read ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Umsatzzeile {
+    #[serde(flatten)]
+    pub umsatz: Bankumsatz,
+    /// offen, zugeordnet, rueckfrage.
+    pub zustand: String,
+    pub zugeordnet: Betrag,
+    pub passt: bool,
+    pub vorgang_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Umsatzliste {
+    #[serde(flatten)]
+    pub liste: Liste<Umsatzzeile>,
+    pub summe_eingang: Betrag,
+    pub summe_ausgang: Betrag,
+    pub summe_offen: Betrag,
+}
+
+pub struct BankumsatzListe;
+
+impl Command for BankumsatzListe {
+    const NAME: &'static str = "bankumsatz.liste";
+    const DESCRIPTION: &'static str = "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = Umsatzliste;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Umsatzliste, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let l = lage(ctx).await?;
+        let zeilen: Vec<Umsatzzeile> = l
+            .umsaetze
+            .iter()
+            .map(|u| {
+                let zustand = l.zustand(u);
+                Umsatzzeile {
+                    zugeordnet: l.zugeordnet(u.umsatz_id),
+                    passt: zustand != "zugeordnet" && l.kandidaten(u).iter().any(|k| k.passt),
+                    vorgang_id: l.vorgaenge.iter().find(|v| v.0 == u.umsatz_id).map(|v| v.1),
+                    zustand: zustand.into(),
+                    umsatz: u.clone(),
+                }
+            })
+            .collect();
+        let (_, idx) = q.auswahl(&zeilen, &UMSAETZE)?;
+        let (mut ein, mut aus, mut offen) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
+        for i in idx {
+            let z = &zeilen[i];
+            if z.umsatz.betrag > Betrag::ZERO {
+                ein += z.umsatz.betrag;
+            } else {
+                aus += z.umsatz.betrag;
+            }
+            offen += z.umsatz.betrag - z.zugeordnet;
+        }
+        Ok(Umsatzliste {
+            liste: q.anwenden(zeilen, &UMSAETZE)?,
+            summe_eingang: ein,
+            summe_ausgang: aus,
+            summe_offen: offen,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KontoKurz {
+    pub bankkonto_id: Uuid,
+    pub name: String,
+    pub konto: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Abgleich {
+    pub umsatz: Bankumsatz,
+    pub bankkonto: KontoKurz,
+    pub zustand: String,
+    pub zugeordnet: Betrag,
+    pub offen: Betrag,
+    pub passt: bool,
+    pub kandidaten: Vec<Kandidat>,
+    pub zuordnungen: Vec<Zuordnung>,
+    pub rueckfrage: Option<Rueckfrage>,
+    pub vorgang_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UmsatzId {
+    pub umsatz_id: Uuid,
+}
+
+pub struct BankumsatzLesen;
+
+impl Command for BankumsatzLesen {
+    const NAME: &'static str = "bankumsatz.lesen";
+    const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.";
+    const KIND: Kind = Kind::Query;
+    type Payload = UmsatzId;
+    type Output = Abgleich;
+    async fn handle(p: UmsatzId, ctx: &mut Ctx) -> Result<Abgleich, Error> {
+        betrieb(ctx, None).await?;
+        let l = lage(ctx).await?;
+        let u = l.umsatz(p.umsatz_id)?.clone();
+        let (name, konto): (String, String) = sqlx::query_as("select name, konto from bankkonto where id = $1")
+            .bind(u.bankkonto_id)
+            .fetch_one(ctx.db())
+            .await?;
+        let zustand = l.zustand(&u);
+        let kandidaten = if zustand == "zugeordnet" { vec![] } else { l.kandidaten(&u) };
+        let vorgang_id = l.vorgaenge.iter().rev().find(|v| v.0 == u.umsatz_id).map(|v| v.1);
+        let rueckfrage = match vorgang_id {
+            Some(v) => eingang::vorgang(ctx, v).await?.rueckfragen.into_iter().rev().find(|r| r.zustand == "offen"),
+            None => None,
+        };
+        let zugeordnet = l.zugeordnet(u.umsatz_id);
+        Ok(Abgleich {
+            bankkonto: KontoKurz {
+                bankkonto_id: u.bankkonto_id,
+                name,
+                konto,
+            },
+            zustand: zustand.into(),
+            zugeordnet,
+            offen: u.betrag - zugeordnet,
+            passt: kandidaten.iter().any(|k| k.passt),
+            kandidaten,
+            zuordnungen: l.links.iter().filter(|z| z.umsatz_id == u.umsatz_id).cloned().collect(),
+            rueckfrage,
+            vorgang_id,
+            umsatz: u,
+        })
+    }
+}
+
+// ---------- linking ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Differenz {
+    RestOffen,
+    Bankgebuehr,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZuordnenPayload {
+    pub umsatz_id: Uuid,
+    #[serde(default)]
+    pub posten: Option<Vec<Uuid>>,
+    #[serde(default)]
+    pub zahlung_buchung_id: Option<Uuid>,
+    #[serde(default)]
+    pub umbuchung_umsatz_id: Option<Uuid>,
+    #[serde(default)]
+    pub erfassung: Option<Erfassung>,
+    #[serde(default)]
+    pub differenz: Option<Differenz>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zugeordnet {
+    pub umsatz_id: Uuid,
+    pub buchung_id: Uuid,
+    pub posten: Vec<PostenStand>,
+}
+
+async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
+    sqlx::query(
+        "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(u.umsatz_id)
+    .bind(buchung)
+    .bind(u.betrag)
+    .bind(eigene)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    // Its Vorgang (a Bankumsatz without candidate) is settled by the link.
+    let vorgaenge: Vec<(Uuid, String)> = sqlx::query_as(
+        "select v.id, v.zustand from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
+         join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg' where bv.umsatz_id = $1",
+    )
+    .bind(u.umsatz_id)
+    .fetch_all(ctx.db())
+    .await?;
+    for (v, z) in vorgaenge {
+        if z != "gebucht" && z != "erledigt_ohne_buchung" {
+            eingang::erledigen(ctx, v, "zugeordnet", None).await?;
+        }
+    }
+    Ok(())
+}
+
+fn voll_zugeordnet() -> Error {
+    konflikt(
+        "this Bankumsatz is linked in full already",
+        "Dieser Bankumsatz ist schon vollständig zugeordnet.",
+    )
+    .next("Undo the link first (bankumsatz.loesen).")
+    .next_de("Zuordnung lösen")
+}
+
+/// Links a Bankumsatz to Offene Posten: posts the payment Buchung (or, opposite to the Posten,
+/// the return of a payment).
+async fn an_posten(ctx: &mut Ctx, l: &Lage, u: &Bankumsatz, ids: &[Uuid], differenz: Option<Differenz>) -> Result<Zugeordnet, Error> {
+    if ids.is_empty() {
+        return Err(validation("name at least one Offener Posten", "Nenne mindestens einen Offenen Posten."));
+    }
+    let mut posten = Vec::new();
+    for id in ids {
+        posten.push(zahlung::einer(ctx, *id).await?);
+    }
+    let art = posten[0].art;
+    if posten.iter().any(|p| p.art != art) {
+        return Err(validation(
+            "one Bankumsatz pays either Forderungen or Verbindlichkeiten",
+            "Ein Bankumsatz begleicht entweder Forderungen oder Verbindlichkeiten.",
+        ));
+    }
+    let betrag = u.betrag.abs();
+    let passend = (art == Art::Forderung) == (u.betrag > Betrag::ZERO);
+    let (konto, _) = l.konto(u.bankkonto_id);
+    let mut extra = vec![];
+    let teile: Vec<(OffenerPosten, Betrag)> = if !passend {
+        let [p] = posten.as_slice() else {
+            return Err(validation("a returned payment returns one payment of one Posten", "Eine Rückbuchung betrifft eine Zahlung eines Postens."));
+        };
+        if !p.zahlungen.iter().any(|z| !z.storniert && z.betrag >= betrag) {
+            return Err(validation(
+                format!("a {} for a {} needs a payment of it to return; Posten {} has none of {betrag}", if u.betrag > Betrag::ZERO { "credit" } else { "debit" }, art.as_str(), p.nummer),
+                format!("Ein{} für eine {} setzt eine Zahlung voraus, die zurückgeht; der Posten {} hat keine über {betrag}.", if u.betrag > Betrag::ZERO { "e Gutschrift" } else { "e Belastung" }, if art == Art::Forderung { "Forderung" } else { "Verbindlichkeit" }, p.nummer),
+            ));
+        }
+        vec![(p.clone(), -betrag)]
+    } else {
+        if let Some(p) = posten.iter().find(|p| p.rest <= Betrag::ZERO) {
+            return Err(zahlung::schon_ausgeglichen(p));
+        }
+        let gesamt: Betrag = posten.iter().map(|p| p.rest).sum();
+        let mut rest = betrag;
+        let n = posten.len();
+        let mut t = Vec::new();
+        for (i, p) in posten.iter().enumerate() {
+            let x = if i + 1 == n {
+                if differenz == Some(Differenz::Bankgebuehr) && rest < p.rest { p.rest } else { rest }
+            } else {
+                p.rest.min(rest)
+            };
+            rest -= x.min(rest);
+            t.push((p.clone(), x));
+        }
+        let diff = gesamt - betrag;
+        match differenz {
+            Some(Differenz::Bankgebuehr) => {
+                if u.betrag < Betrag::ZERO || diff <= Betrag::ZERO {
+                    return Err(validation(
+                        "bankgebuehr applies only to a credit shortened by a fee of the bank",
+                        "Bankgebühr gilt nur für eine Gutschrift, die um ein Entgelt der Bank gekürzt ist.",
+                    ));
+                }
+                let b = betrieb(ctx, None).await?;
+                let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
+                let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
+                let k = kats.iter().find(|k| k.schluessel == "bankgebuehren").ok_or_else(|| not_found("Kategorie", "Die Kategorie bankgebuehren"))?;
+                let key = k.steuerschluessel.values().next().cloned().unwrap_or_default();
+                let a = journal::ableiten(
+                    &plan,
+                    &Basis {
+                        konto: k.konto.clone(),
+                        seite: Seite::Soll,
+                        betrag: diff,
+                        ist_brutto: true,
+                        steuer: None,
+                        schluessel: key,
+                        vorsteuer_abziehbar: false,
+                    },
+                    &Tage {
+                        leistung: Some(u.buchungstag),
+                        ..Default::default()
+                    },
+                )?;
+                extra = a.zeilen;
+            }
+            _ if !diff.is_zero() => {
+                let (en, de) = if diff > Betrag::ZERO {
+                    (format!("The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee."), format!("Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt."))
+                } else {
+                    (format!("The Bankumsatz is {} more than the remainder; the excess stays as a credit on the Posten with a Rückfrage.", -diff), format!("Der Bankumsatz ist {} größer als der Rest; der Mehrbetrag bleibt als Guthaben am Posten, mit einer Rückfrage.", -diff))
+                };
+                ctx.warn("betrag_weicht_ab", &en, &de);
+            }
+            _ => {}
+        }
+        t
+    };
+    let teil: Vec<Teil> = teile.iter().map(|(p, b)| Teil { posten: p, betrag: *b }).collect();
+    let text = format!("{} {}", u.name.clone().unwrap_or_default(), u.verwendungszweck).trim().to_string();
+    let g = zahlung::buchen(ctx, &teil, u.buchungstag, Weg::Bank, &konto, Some(u.bankkonto_id), extra, vec![u.beleg_id], text).await?;
+    verknuepfen(ctx, u, g.buchung_id, true).await?;
+    let ueber = passend && teile.last().is_some_and(|(p, b)| *b > p.rest);
+    if ueber {
+        let b = betrieb(ctx, None).await?;
+        let v = eingang::vorgang_anlegen(ctx, b).await?;
+        let mehr = teile.iter().map(|(p, b)| *b - p.rest).filter(|d| *d > Betrag::ZERO).sum::<Betrag>();
+        eingang::rueckfrage_anlegen(
+            ctx,
+            v,
+            "ueberzahlung",
+            &["wird_erstattet", "wird_verrechnet"],
+            json!({
+                "umsatz_id": u.umsatz_id,
+                "betrag": mehr.to_string(),
+                "zeile": format!("Überzahlung {mehr} vom {}", u.buchungstag),
+                "frage_de": format!("{mehr} mehr als offen: Wird der Mehrbetrag erstattet oder verrechnet?"),
+                "frage_en": format!("{mehr} more than open: is the excess paid back or set off?"),
+            }),
+        )
+        .await?;
+        sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(u.umsatz_id)
+            .bind(v)
+            .execute(ctx.db())
+            .await?;
+    }
+    let ids: Vec<Uuid> = teile.iter().map(|(p, _)| p.posten_id).collect();
+    let mut st = zahlung::staende(ctx, &ids).await?;
+    for (s, (_, b)) in st.iter_mut().zip(&teile) {
+        s.betrag = *b;
+    }
+    Ok(Zugeordnet {
+        umsatz_id: u.umsatz_id,
+        buchung_id: g.buchung_id,
+        posten: st,
+    })
+}
+
+pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeordnet, Error> {
+    betrieb(ctx, None).await?;
+    let l = lage(ctx).await?;
+    let u = l.umsatz(p.umsatz_id)?.clone();
+    if !l.offen(&u) {
+        return Err(voll_zugeordnet());
+    }
+    if !l.zugeordnet(u.umsatz_id).is_zero() {
+        return Err(validation("this Bankumsatz is linked in part; undo that link first", "Dieser Bankumsatz ist teilweise zugeordnet; löse diese Zuordnung zuerst."));
+    }
+    let n = [p.posten.is_some(), p.zahlung_buchung_id.is_some(), p.umbuchung_umsatz_id.is_some(), p.erfassung.is_some()]
+        .iter()
+        .filter(|x| **x)
+        .count();
+    if n != 1 {
+        return Err(validation(
+            "give exactly one of posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung",
+            "Gib genau eines an: posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung.",
+        ));
+    }
+    let (konto, _) = l.konto(u.bankkonto_id);
+    if let Some(ids) = &p.posten {
+        return an_posten(ctx, &l, &u, ids, p.differenz).await;
+    }
+    if let Some(b) = p.zahlung_buchung_id {
+        let f = l.frei.iter().find(|f| f.buchung_id == b).ok_or_else(|| {
+            validation(
+                "this Buchung is no payment by bank that a Bankumsatz could be (or one is linked to it already)",
+                "Diese Buchung ist keine Bankzahlung, die zu einem Bankumsatz passt (oder ihr ist schon einer zugeordnet).",
+            )
+        })?;
+        if f.betrag != u.betrag || f.konto != konto {
+            return Err(validation(
+                format!("the payment {} on Konto {} is not the Bankumsatz {} on Konto {konto}", f.betrag, f.konto, u.betrag),
+                format!("Die Zahlung {} auf Konto {} ist nicht der Bankumsatz {} auf Konto {konto}.", f.betrag, f.konto, u.betrag),
+            ));
+        }
+        verknuepfen(ctx, &u, b, false).await?;
+        ctx.warn(
+            "zahlung_bereits_erfasst",
+            &format!("The payment was recorded before (Buchung {}); the Bankumsatz is linked to it, nothing is booked again.", f.nummer),
+            &format!("Die Zahlung war schon erfasst (Buchung {}); der Bankumsatz ist ihr zugeordnet, nichts wird doppelt gebucht.", f.nummer),
+        );
+        let posten: Vec<Uuid> = sqlx::query_scalar("select posten_id from zahlung where buchung_id = $1 and posten_id <> buchung_id")
+            .bind(b)
+            .fetch_all(ctx.db())
+            .await?;
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: b,
+            posten: zahlung::staende(ctx, &posten).await?,
+        });
+    }
+    if let Some(v) = p.umbuchung_umsatz_id {
+        let w = l.umsatz(v)?.clone();
+        if !l.kandidaten(&u).iter().any(|k| k.umsatz_id == Some(v)) {
+            return Err(validation(
+                "the other Bankumsatz is no transfer to this one: an open line on another own Bankkonto with the opposite amount, at most 5 days apart, naming one of the two accounts",
+                "Der andere Bankumsatz ist keine Umbuchung zu diesem: ein offener Umsatz auf einem anderen eigenen Bankkonto mit dem Gegenbetrag, höchstens 5 Tage entfernt, der eines der beiden Konten nennt.",
+            ));
+        }
+        let (konto_w, _) = l.konto(w.bankkonto_id);
+        let b = betrieb(ctx, None).await?;
+        let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
+        let (soll, haben) = if u.betrag > Betrag::ZERO { (konto.clone(), konto_w) } else { (konto_w, konto.clone()) };
+        let z = |k: String, s: Seite| journal::Zeile {
+            konto: k,
+            seite: s,
+            betrag: u.betrag.abs(),
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        };
+        let (id, _) = journal::buchen(
+            ctx,
+            &plan,
+            Neu {
+                betrieb: b,
+                datum: u.buchungstag.min(w.buchungstag),
+                text: "Umbuchung zwischen eigenen Bankkonten".into(),
+                zeilen: vec![z(soll, Seite::Soll), z(haben, Seite::Haben)],
+                belege: vec![u.beleg_id, w.beleg_id],
+                vorgang: None,
+                storno_von: None,
+                korrektur_von: None,
+                erfassung: None,
+            },
+        )
+        .await?;
+        verknuepfen(ctx, &u, id, true).await?;
+        verknuepfen(ctx, &w, id, true).await?;
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: id,
+            posten: vec![],
+        });
+    }
+    let mut e = p.erfassung.expect("counted above");
+    e.bezahlt = Some(Bezahlt::Bank);
+    let id = mit_erfassung(ctx, &u, e, konto).await?;
+    Ok(Zugeordnet {
+        umsatz_id: u.umsatz_id,
+        buchung_id: id,
+        posten: vec![],
+    })
+}
+
+/// Captures a Beleg (or an Eigenbeleg) with the Konto of the Bankkonto as the way and links it.
+async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: String) -> Result<Uuid, Error> {
+    let r = erfassung::erfassen(ctx, e, None, None, Some((konto.clone(), Some(u.bankkonto_id)))).await?;
+    let id = r.buchung_id.ok_or_else(|| {
+        validation(
+            "the capture became a Rückfrage (a duplicate?), not a Buchung; answer it first",
+            "Die Erfassung wurde zur Rückfrage (eine Dublette?), nicht zur Buchung; beantworte sie zuerst.",
+        )
+    })?;
+    let bank: Betrag = sqlx::query_scalar(
+        "select coalesce(sum(case when seite = 'soll' then betrag else -betrag end), 0) from buchungszeile where buchung_id = $1 and konto = $2",
+    )
+    .bind(id)
+    .bind(&konto)
+    .fetch_one(ctx.db())
+    .await?;
+    if bank != u.betrag {
+        return Err(validation(
+            format!("the capture moves {bank} on the bank Konto, the Bankumsatz {}", u.betrag),
+            format!("Die Erfassung bewegt {bank} auf dem Bankkonto, der Bankumsatz {}.", u.betrag),
+        )
+        .next("The gross amount of the Beleg must equal the Bankumsatz; correct the amounts or link the Beleg by hand later.")
+        .next_de("Der Bruttobetrag des Belegs muss dem Bankumsatz entsprechen; korrigiere die Beträge."));
+    }
+    verknuepfen(ctx, u, id, true).await?;
+    Ok(id)
+}
+
+pub struct Zuordnen;
+
+impl Command for Zuordnen {
+    const NAME: &'static str = "bankumsatz.zuordnen";
+    const DESCRIPTION: &'static str = "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = ZuordnenPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        zuordnen(ctx, p).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PassendePayload {
+    #[serde(default)]
+    pub bankkonto_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct UmsatzBuchung {
+    pub umsatz_id: Uuid,
+    pub buchung_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Passende {
+    pub anzahl: usize,
+    pub zugeordnet: Vec<UmsatzBuchung>,
+}
+
+pub struct PassendeZuordnen;
+
+impl Command for PassendeZuordnen {
+    const NAME: &'static str = "bankumsaetze.passende_zuordnen";
+    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = PassendePayload;
+    type Output = Passende;
+    async fn handle(p: PassendePayload, ctx: &mut Ctx) -> Result<Passende, Error> {
+        betrieb(ctx, None).await?;
+        let l = lage(ctx).await?;
+        let mut auftraege = Vec::new();
+        for u in l.umsaetze.iter().filter(|u| p.bankkonto_id.is_none_or(|b| b == u.bankkonto_id) && l.offen(u)) {
+            let k = l.kandidaten(u);
+            if let [k] = k.as_slice()
+                && k.passt
+            {
+                auftraege.push(ZuordnenPayload {
+                    umsatz_id: u.umsatz_id,
+                    posten: k.posten_id.filter(|_| k.art == "posten" || k.art == "rueckbuchung").map(|x| vec![x]),
+                    zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
+                    umbuchung_umsatz_id: k.umsatz_id,
+                    erfassung: None,
+                    differenz: None,
+                });
+            }
+        }
+        let mut out = Vec::new();
+        for a in auftraege {
+            // The other side of a transfer was linked by its partner already.
+            if a.umbuchung_umsatz_id.is_some() {
+                let l2 = lage(ctx).await?;
+                if !l2.offen(l2.umsatz(a.umsatz_id)?) {
+                    continue;
+                }
+            }
+            let z = zuordnen(ctx, a).await?;
+            out.push(UmsatzBuchung {
+                umsatz_id: z.umsatz_id,
+                buchung_id: z.buchung_id,
+            });
+        }
+        Ok(Passende {
+            anzahl: out.len(),
+            zugeordnet: out,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Geloest {
+    pub umsatz_id: Uuid,
+    pub storno_ids: Vec<Uuid>,
+    pub posten: Vec<Uuid>,
+}
+
+pub struct Loesen;
+
+impl Command for Loesen {
+    const NAME: &'static str = "bankumsatz.loesen";
+    const DESCRIPTION: &'static str = "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = UmsatzId;
+    type Output = Geloest;
+    async fn handle(p: UmsatzId, ctx: &mut Ctx) -> Result<Geloest, Error> {
+        betrieb(ctx, None).await?;
+        let l = lage(ctx).await?;
+        l.umsatz(p.umsatz_id)?;
+        let lebend: Vec<&Zuordnung> = l.links.iter().filter(|z| z.lebt && z.umsatz_id == p.umsatz_id).collect();
+        if lebend.is_empty() {
+            return Err(konflikt("this Bankumsatz is linked to nothing", "Dieser Bankumsatz ist nichts zugeordnet.")
+                .next("Link it first (bankumsatz.zuordnen).")
+                .next_de("Ordne ihn zuerst zu."));
+        }
+        let mut storno_ids = Vec::new();
+        let mut posten = Vec::new();
+        for z in lebend {
+            let storno = if z.eigene_buchung {
+                let s = journal::stornieren(ctx, z.buchung_id).await?.storno_id;
+                storno_ids.push(s);
+                Some(s)
+            } else {
+                None
+            };
+            sqlx::query(
+                "insert into zuordnung_loesung (mandant_id, zuordnung_id, storno_id, geloest_am) values ($1, $2, $3, $4)",
+            )
+            .bind(ctx.target.id())
+            .bind(z.zuordnung_id)
+            .bind(storno)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+            posten.extend(z.posten.iter().copied());
+        }
+        Ok(Geloest {
+            umsatz_id: p.umsatz_id,
+            storno_ids,
+            posten,
+        })
+    }
+}
+
+// ---------- the Rückfrage of a Bankumsatz without candidate ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Antwort {
+    BelegFolgt,
+    KeinBeleg,
+    Privat,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KlaerenPayload {
+    pub umsatz_id: Uuid,
+    pub antwort: Antwort,
+    #[serde(default)]
+    pub kategorie: Option<String>,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    #[serde(default)]
+    pub eigenbeleg: Option<EigenbelegEingabe>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Geklaert {
+    pub umsatz_id: Uuid,
+    pub rueckfrage_id: Uuid,
+    pub buchung_id: Option<Uuid>,
+    pub beleg_id: Option<Uuid>,
+}
+
+pub struct Klaeren;
+
+impl Command for Klaeren {
+    const NAME: &'static str = "bankumsatz.klaeren";
+    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = KlaerenPayload;
+    type Output = Geklaert;
+    async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {
+        betrieb(ctx, None).await?;
+        let l = lage(ctx).await?;
+        let u = l.umsatz(p.umsatz_id)?.clone();
+        let r: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "select r.id, r.vorgang_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+             where bv.umsatz_id = $1 and r.art = 'bankumsatz_ohne_beleg' and r.zustand = 'offen'",
+        )
+        .bind(u.umsatz_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let (rid, vorgang) = r.ok_or_else(|| {
+            konflikt("this Bankumsatz has no open Rückfrage", "Dieser Bankumsatz hat keine offene Rückfrage.")
+                .next("Link it with bankumsatz.zuordnen.")
+                .next_de("Ordne ihn mit bankumsatz.zuordnen zu.")
+        })?;
+        if !l.offen(&u) {
+            return Err(voll_zugeordnet());
+        }
+        let code = match p.antwort {
+            Antwort::BelegFolgt => "beleg_folgt",
+            Antwort::KeinBeleg => "kein_beleg",
+            Antwort::Privat => "privat",
+        };
+        sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
+            .bind(rid)
+            .bind(code)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let (konto, _) = l.konto(u.bankkonto_id);
+        let eb = || {
+            p.eigenbeleg.clone().ok_or_else(|| {
+                validation("an Eigenbeleg needs begruendung, empfaenger and zweck", "Ein Eigenbeleg braucht begruendung, empfaenger und zweck.")
+                    .next("Send eigenbeleg with all three fields.")
+                    .next_de("Schick eigenbeleg mit allen drei Feldern.")
+            })
+        };
+        let buchung_id = match p.antwort {
+            Antwort::BelegFolgt => {
+                eingang::zustand_setzen(ctx, vorgang, "neu").await?;
+                None
+            }
+            Antwort::KeinBeleg => {
+                let kategorie = p.kategorie.clone().ok_or_else(|| {
+                    validation("kein_beleg needs a kategorie", "Kein Beleg braucht eine Kategorie.")
+                        .next("Choose a Kategorie from kategorie.liste.")
+                        .next_de("Wähle eine Kategorie aus kategorie.liste.")
+                })?;
+                let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
+                let k = kats.iter().find(|k| k.schluessel == kategorie);
+                if k.is_some_and(|k| (k.richtung == "ausgabe") != (u.betrag < Betrag::ZERO)) {
+                    return Err(validation(
+                        format!("Kategorie {kategorie} does not fit a {} of the bank", if u.betrag < Betrag::ZERO { "debit" } else { "credit" }),
+                        format!("Die Kategorie {kategorie} passt nicht zu einer {} der Bank.", if u.betrag < Betrag::ZERO { "Belastung" } else { "Gutschrift" }),
+                    ));
+                }
+                let e = Erfassung {
+                    beleg_id: None,
+                    eigenbeleg: Some(eb()?),
+                    vorgang_id: Some(vorgang),
+                    betrieb_id: None,
+                    belegdaten: BelegdatenEingabe {
+                        belegdatum: Some(u.buchungstag),
+                        leistungsdatum: Some(u.buchungstag),
+                        zeilen: vec![ZeileErfassung {
+                            kategorie: Some(kategorie),
+                            brutto: Some(u.betrag.abs()),
+                            steuersatz: p.steuersatz,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    erstattung: false,
+                    bezahlt: Some(Bezahlt::Bank),
+                    text: None,
+                };
+                Some(mit_erfassung(ctx, &u, e, konto).await?)
+            }
+            Antwort::Privat => {
+                let art: String = sqlx::query_scalar("select mandantenart from mandant").fetch_one(ctx.db()).await?;
+                if art != "natuerliche_person" || u.betrag < Betrag::ZERO {
+                    return Err(validation(
+                        "the knowledge base documents a booking for private money only as a Privateinlage of a natürliche Person; for a company private money in its account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung (StB-Frage), and a Privatentnahme has no Konto in the rule data yet",
+                        "Die Wissensbasis belegt eine Buchung privaten Geldes nur als Privateinlage einer natürlichen Person; bei einer Gesellschaft ist privates Geld auf ihrem Konto eine Forderung gegen den Gesellschafter oder eine verdeckte Gewinnausschüttung (StB-Frage), und für eine Privatentnahme fehlt das Konto im Regelwerk.",
+                    )
+                    .next("Clear it with your Steuerberater; until then the Bankumsatz stays open.")
+                    .next_de("Kläre das mit deinem Steuerberater; bis dahin bleibt der Bankumsatz offen."));
+                }
+                let z = |k: &str, s| ZeileEingabe {
+                    konto: k.into(),
+                    seite: s,
+                    betrag: u.betrag,
+                    steuerschluessel: None,
+                    betrag_ist: Default::default(),
+                    steuer: None,
+                    vorsteuer_abziehbar: None,
+                };
+                let g = journal::manuell(
+                    ctx,
+                    ManuelleBuchung {
+                        betrieb_id: None,
+                        datum: u.buchungstag,
+                        text: "Privateinlage".into(),
+                        zeilen: vec![z(&konto, Seite::Soll), z("2180", Seite::Haben)],
+                        belege: vec![],
+                        eigenbeleg: Some(eb()?),
+                        leistungsdatum: None,
+                        rechnung_erhalten_am: None,
+                        vorgang_id: Some(vorgang),
+                    },
+                    None,
+                )
+                .await?;
+                verknuepfen(ctx, &u, g.buchung_id, true).await?;
+                Some(g.buchung_id)
+            }
+        };
+        let beleg_id = match buchung_id {
+            Some(b) => sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1 limit 1")
+                .bind(b)
+                .fetch_optional(ctx.db())
+                .await?,
+            None => None,
+        };
+        Ok(Geklaert {
+            umsatz_id: u.umsatz_id,
+            rueckfrage_id: rid,
+            buchung_id,
+            beleg_id,
+        })
+    }
+}
