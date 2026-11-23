@@ -12,6 +12,8 @@
     combo?: boolean
     /** A filter only, without a column of its own. */
     hidden?: boolean
+    /** The naming cell of the row (first line on the phone); default the first column. */
+    main?: boolean
     value: (row: T) => string
   }
   /** The one parameter schema of list queries: text, time range, categorical filters, sorting, paging. */
@@ -196,7 +198,7 @@
         {#each page.rows as row, i (i)}
           <tr>
             {#each shown as c, j (c.key)}
-              <td data-label={c.label} class:first={j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+              <td data-label={c.label} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>

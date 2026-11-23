@@ -29,7 +29,7 @@
   const cols = $derived<Col<Bu>[]>([
     { key: 'nummer', label: t('journal.nr'), sort: true, value: (b) => String(b.nummer) },
     { key: 'datum', label: t('journal.datum'), sort: true, date: true, value: (b) => datum(b.datum) },
-    { key: 'text', label: t('journal.text'), value: (b) => b.text },
+    { key: 'text', label: t('journal.text'), main: true, value: (b) => b.text },
     { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.nummer, `${k.nummer} ${k.bezeichnung}`] as [string, string]), value: () => '' },
     { key: 'art', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.art === 'storno' ? t('journal.art.storno') : '') },
     { key: 'soll', label: t('journal.soll'), value: (b) => geld(b.soll) },

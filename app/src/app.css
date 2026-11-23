@@ -1202,6 +1202,43 @@ td.act {
   color: var(--attn);
   font-weight: var(--fw-semibold);
 }
+.vorgang > *,
+.satz > *,
+.feldzeile > * {
+  min-width: 0;
+}
+.satz input,
+.satz select,
+.feldzeile input,
+.feldzeile select {
+  width: 100%;
+}
+.summen {
+  display: grid;
+  gap: var(--s1);
+  margin: 0 0 var(--s4);
+}
+.summen > div {
+  display: flex;
+  justify-content: space-between;
+}
+.summen dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.buchungszeilen li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+fieldset.zeile {
+  border: 0;
+  border-top: var(--hairline);
+  padding: var(--s3) 0 0;
+  margin: 0 0 var(--s3);
+}
 .vorgang {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -1223,6 +1260,7 @@ td.act {
   font-variant-numeric: tabular-nums;
 }
 .betrag {
+  display: block;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1488,6 +1526,7 @@ td.act {
     font-size: var(--fs-sm);
   }
   .table td.first {
+    order: -1;
     flex-basis: 100%;
     color: var(--ink);
     font-size: var(--fs-md);

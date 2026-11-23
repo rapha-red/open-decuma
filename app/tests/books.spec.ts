@@ -378,3 +378,37 @@ test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansich
   await expect(page.getByRole('link', { name: 'Scannen', exact: true })).toHaveAttribute('aria-current', 'page')
   await a11y(page)
 })
+
+test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit einem Tipp, keine Buchung', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Frage Muster GmbH' })
+  const [a, sa] = await zweiSaetze(page)
+  const felder = {
+    aussteller: { wert: 'Werkstatt Muster', zustand: 'gelesen' },
+    rechnungsnummer: { wert: 'RE-100', zustand: 'gelesen' },
+    belegdatum: { wert: heute(), zustand: 'gelesen' },
+    leistungsdatum: { wert: heute(), zustand: 'gelesen' },
+    brutto: { wert: '119.00', zustand: 'gelesen' },
+    zeilen: [{ kategorie: { wert: a.schluessel, zustand: 'gelesen' }, steuersatz: { wert: sa, zustand: 'gelesen' }, brutto: { wert: '119.00', zustand: 'gelesen' } }],
+  }
+  const [foto, scan] = [png(), png()]
+  await lesung(page.request, foto, felder)
+  await lesung(page.request, scan, felder)
+  await einliefern(page.request, mandant!, [foto])
+  const zweite = await einliefern(page.request, mandant!, [scan])
+  expect(zweite.zustand).toBe('rueckfrage')
+
+  await page.goto('/#/startseite/erledigen')
+  const frage = page.locator('.queue .karte', { hasText: 'derselbe' })
+  await expect(frage.getByRole('button')).not.toHaveCount(0)
+  await a11y(page)
+  await frage.getByRole('link').first().click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('figure', { name: 'Dokument' })).toHaveCount(2)
+  await a11y(page)
+  await sheet.getByRole('button', { name: 'Schließen' }).click()
+  await expect(page).toHaveURL(/#\/startseite\/erledigen$/)
+  // The answers arrive in the language of the app, as the instance wrote them.
+  await page.locator('.queue .karte', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
+  await expect(page.locator('.toast')).toContainText('Beantwortet.')
+  expect((await journal(page, mandant!)).zeilen).toHaveLength(0)
+})
