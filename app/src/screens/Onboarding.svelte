@@ -116,7 +116,9 @@
     {#if angelegt}
       <h1 tabindex="-1" bind:this={heading}>{t('ob.fertig.titel')}</h1>
       <p>{t('ob.fertig.text')}</p>
-      <a class="btn primary big" href="#/startseite">{t('ob.in_die_app')}</a>
+      <h2>{t('ob.beleg.titel')}</h2>
+      <p>{t('ob.beleg.text')}</p>
+      <p class="actions left"><a class="btn primary big" href="#/startseite/scannen">{t('ob.beleg.aktion')}</a><a class="btn big" href="#/startseite">{t('ob.in_die_app')}</a></p>
     {:else}
       <h1 tabindex="-1" bind:this={heading}>{t(`ob.${schritt}.frage` as Key)}</h1>
       {#if schritt === 'art'}

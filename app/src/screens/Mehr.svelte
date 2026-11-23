@@ -1,6 +1,6 @@
 <script lang="ts">
   // Phone: what the bottom bar does not reach, as one grouped list. The switcher sits at the top.
-  import { app, wechseln } from '../lib/app.svelte'
+  import { app, wechseln, privat, setProfi } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import Icon from '../lib/Icon.svelte'
 </script>
@@ -19,6 +19,18 @@
     {/each}
     <li><a class="row" href="#/konto/unternehmen/mandanten/neu"><span class="row-label"><Icon name="plus" size={16} /> {t('mandant.anlegen')}</span></a></li>
   </ul>
+  <h2 class="list-head">{t('mehr.buecher')}</h2>
+  <ul class="rows">
+    {#if !privat()}<li><a class="row" href="#/eingang"><span class="row-label"><Icon name="eingang" size={16} /> {t('nav.eingang')}</span><Icon name="right" size={16} /></a></li>{/if}
+    <li><a class="row" href="#/belege"><span class="row-label"><Icon name="belege" size={16} /> {t('nav.belege')}</span><Icon name="right" size={16} /></a></li>
+    {#if !privat()}<li><a class="row" href="#/auswertungen"><span class="row-label"><Icon name="auswertungen" size={16} /> {t('nav.auswertungen')}</span><Icon name="right" size={16} /></a></li>{/if}
+  </ul>
+  {#if !privat()}
+    <h2 class="list-head">{t('mehr.ansicht')}</h2>
+    <ul class="rows">
+      <li><label class="row switch"><span class="row-label">{t('profi.label')}</span><input type="checkbox" role="switch" checked={app.profi} onchange={(e) => setProfi(e.currentTarget.checked)} /></label></li>
+    </ul>
+  {/if}
   <h2 class="list-head">{t('nav.konto')}</h2>
   <ul class="rows">
     <li><a class="row" href="#/konto/unternehmen"><span class="row-label">{app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen')}</span><Icon name="right" size={16} /></a></li>

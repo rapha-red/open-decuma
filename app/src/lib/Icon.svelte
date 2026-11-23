@@ -13,6 +13,13 @@
     check: 'M5 12l5 5 9-10',
     ring: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
     plus: 'M12 5v14M5 12h14',
+    eingang: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+    belege: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    auswertungen: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+    kamera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+    hochladen: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+    erledigen: 'M4 7l2 2 3-3M12 8h8M4 15l2 2 3-3M12 16h8',
+    links: 'M15 6l-6 6 6 6',
   }
   export type IconName = keyof typeof P
 </script>

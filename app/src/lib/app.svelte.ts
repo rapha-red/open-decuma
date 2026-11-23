@@ -14,7 +14,23 @@ export const app = $state({
   mandant: null as MandantKurz | null,
   flags: {} as Record<string, boolean>,
   links: {} as { agb?: string | null; datenschutz?: string | null; impressum?: string | null },
+  /** The active Mandant in full (kind, Betriebe), loaded on every switch. */
+  info: null as Schemas['MandantInfo'] | null,
+  /** Profi-Ansicht: account numbers and Steuerschlüssel, remembered per Account. */
+  profi: false,
 })
+
+/** A Mandant "Privat" (no Betrieb) collects Belege and has no Journal. */
+export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person' && !app.info.betriebe.length
+
+export function setProfi(on: boolean) {
+  app.profi = on
+  try {
+    localStorage.setItem(`decuma.profi.${app.account?.account_id}`, on ? '1' : '0')
+  } catch {
+    /* remembered for this page only */
+  }
+}
 
 /** The one helper that decides whether a capability behind a feature flag is shown. */
 export const flag = (name: string) => app.flags[name] === true
@@ -41,6 +57,11 @@ export async function laden() {
   ])
   app.account = account
   if (account.sprache) setLang(account.sprache)
+  try {
+    app.profi = localStorage.getItem(`decuma.profi.${account.account_id}`) === '1'
+  } catch {
+    /* off */
+  }
   app.mandanten = mandanten
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)
@@ -49,6 +70,8 @@ export async function laden() {
 export function waehlen(m: MandantKurz | null) {
   app.mandant = m
   mandantHeader.id = m?.mandant_id ?? ''
+  app.info = null
+  if (m) query('mandant.lesen', {}).then((i) => app.mandant?.mandant_id === i.mandant_id && (app.info = i), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)
   } catch {
@@ -74,3 +97,10 @@ export function abgemeldet() {
 }
 
 export const istProblem = (e: unknown): e is Problem => e instanceof Problem
+
+/** Open Vorgänge of the Eingang (amber while a Rückfrage waits). */
+export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false })
+
+export async function zaehlen() {
+  // filled in once the Eingang query exists
+}

@@ -5,9 +5,9 @@
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
-  import { app, installation, laden, abgemeldet, istProblem } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known } from './lib/routes'
-  import Icon from './lib/Icon.svelte'
+  import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
@@ -15,6 +15,9 @@
   import Konto from './screens/Konto.svelte'
   import Mehr from './screens/Mehr.svelte'
   import Mandantwahl from './screens/Mandantwahl.svelte'
+  import Eingang from './screens/Eingang.svelte'
+  import Belege from './screens/Belege.svelte'
+  import Auswertungen from './screens/Auswertungen.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]))
@@ -55,6 +58,21 @@
   })
 
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
+  const nav = $derived(
+    (privat()
+      ? [['/startseite', 'start', t('nav.startseite'), t('nav.startseite')], ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')]]
+      : [
+          ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
+          ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
+          ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
+          ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
+        ]) as [string, IconName, string, string][],
+  )
+  // The count of open Vorgänge, renewed on every route change (a Command may have changed it).
+  $effect(() => {
+    void route.path
+    if (bereit && app.mandant && app.info && !privat()) zaehlen()
+  })
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
   let peek = $state(false)
@@ -99,13 +117,19 @@
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
       <ul>
-        <li>
-          <a href="#/startseite" aria-current={isActive('/startseite') ? 'page' : undefined} aria-label={rail ? t('nav.startseite') : undefined} use:tip={rail ? t('nav.startseite') : undefined}>
-            <Icon name="start" /><span class="lbl">{t('nav.startseite')}</span>
-          </a>
-        </li>
+        {#each nav as [h, icon, label, hint] (h)}
+          <li>
+            <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? label : undefined} use:tip={rail ? label : hint}>
+              <Icon name={icon} /><span class="lbl">{label}</span>
+              {#if h === '/eingang' && zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage} aria-label={t('nav.eingang.offen', { n: zaehler.eingang })}>{zaehler.eingang}</span>{/if}
+            </a>
+          </li>
+        {/each}
       </ul>
       <div class="bottom">
+        {#if !privat()}
+          <label class="switch" use:tip={t('profi.tip')}><input type="checkbox" role="switch" checked={app.profi} onchange={(e) => setProfi(e.currentTarget.checked)} /><span class="lbl">{t('profi.label')}</span></label>
+        {/if}
         <a href="#/konto" aria-current={isActive('/konto') ? 'page' : undefined} aria-label={rail ? t('nav.konto') : undefined} use:tip={t('nav.konto.tip')}>
           <Icon name="konto" /><span class="lbl">{t('nav.konto')}</span>
         </a>
@@ -126,6 +150,9 @@
             <p><a class="btn primary" href="#/startseite">{t('notfound.aktion')}</a></p>
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
+        {:else if s[0] === 'eingang'}<Eingang />
+        {:else if s[0] === 'belege'}<Belege />
+        {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
         {/if}
@@ -133,8 +160,14 @@
     </main>
 
     <nav class="mbar" aria-label={t('nav.label')}>
-      <a href="#/startseite" aria-current={isActive('/startseite') ? 'page' : undefined}><Icon name="start" /><span>{t('nav.startseite')}</span></a>
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      <a href="#/startseite" aria-current={isActive('/startseite') && !isActive('/startseite/scannen') ? 'page' : undefined}><Icon name="start" /><span>{t('nav.startseite')}</span></a>
+      {#if privat()}
+        <a href="#/belege" aria-current={isActive('/belege') ? 'page' : undefined}><Icon name="belege" /><span>{t('nav.belege')}</span></a>
+      {:else}
+        <a href="#/eingang" aria-current={isActive('/eingang') ? 'page' : undefined}><span class="badge-wrap"><Icon name="eingang" />{#if zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}</span>{/if}</span><span>{t('nav.eingang')}</span></a>
+      {/if}
+      <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {/if}
