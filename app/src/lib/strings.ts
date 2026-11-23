@@ -897,6 +897,8 @@ export const S = {
   'hand.steuernummer': { de: 'Steuernummer', en: 'Steuernummer (tax number)' },
   'hand.zeitraum': { de: 'Zeitraum', en: 'Period' },
   'hand.berichtigt': { de: 'Berichtigte Anmeldung: 1', en: 'Berichtigte Anmeldung (corrected return): 1' },
+  'hand.kontrollwert': { de: 'Kontrollwert', en: 'Kontrollwert (check value)' },
+  'hand.kontrollwert.tip': { de: 'Feld ohne Kennzahl. Ob Mein ELSTER diesen Wert selbst berechnet oder ob du ihn einträgst, ist nicht belegt [nicht verifiziert]. Vergleiche ihn mit dem Wert im Formular.', en: 'Field without a Kennzahl. Whether Mein ELSTER computes this value itself or you type it is not documented [nicht verifiziert]. Compare it with the value in the form.' },
   'hand.kopieren': { de: 'Kopieren', en: 'Copy' },
   'hand.kopieren.wert': { de: '{wert} kopieren', en: 'Copy {wert}' },
   'hand.druck': { de: 'Druckansicht', en: 'Print view' },

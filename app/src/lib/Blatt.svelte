@@ -1,7 +1,10 @@
 <script lang="ts">
   // The input sheet: the values of a released Meldungsstand in the line order of the official form,
-  // as the form expects them, each with "Kopieren". On the phone every row reads in two lines.
+  // as the form expects them, each with "Kopieren". On the phone every row reads in two lines. A field
+  // without a Kennzahl (the tax of line 13, lines 37, 45, 48) is marked "Kontrollwert": whether Mein
+  // ELSTER computes it or the person types it, no kb document says (open point of #114).
   import { t } from './i18n.svelte'
+  import { tip } from './tip'
   import { toast } from './toast.svelte'
   import { labelVon, type Eingabeblatt } from './steuern'
 
@@ -26,7 +29,7 @@
   {#each blatt.zeilen as z (z.zeile + ':' + (z.kennzahl ?? z.label))}
     <li>
       <span class="mono kz">{z.kennzahl ? 'Kz ' + z.kennzahl : t('meldung.zeile', { n: z.zeile })}</span>
-      <span class="lbl">{labelVon(z)}</span>
+      <span class="lbl">{labelVon(z)}{#if !z.kennzahl}{' '}<button type="button" class="mark term" use:tip={t('hand.kontrollwert.tip')}>{t('hand.kontrollwert')}</button>{/if}</span>
       <span class="num wert">{z.wert}</span>
       {#if !druck}<button type="button" class="btn kopieren" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: (z.kennzahl ? 'Kz ' + z.kennzahl : labelVon(z)) })}>{t('hand.kopieren')}</button>{/if}
     </li>

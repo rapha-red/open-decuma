@@ -129,6 +129,7 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   expect(kz.filter((x) => x.startsWith('Kz'))).toEqual(['Kz 81', 'Kz 66', 'Kz 83'])
   await expect(blatt.getByRole('button', { name: 'Kz 81 kopieren' })).toBeVisible()
   await expect(blatt.getByRole('listitem').filter({ hasText: 'Kz 81' })).toContainText('1000')
+  await expect(blatt.getByRole('listitem').filter({ hasText: 'Zeile 48' })).toContainText('Kontrollwert')
   if (isMobile) await keinQuerscrollen(page)
   await expect(page.getByText(/Noch nicht übermittelt/)).toBeVisible()
   await a11y(page)
