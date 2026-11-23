@@ -26,7 +26,10 @@ pub fn declared_flags() -> Vec<Flag> {
 
 /// Every Command and query of the open build.
 pub fn entries() -> Vec<Entry> {
-    decuma_commands::commands()
+    let mut entries = decuma_commands::commands();
+    entries.extend(decuma_belege::commands());
+    entries.extend(decuma_regelwerk::commands());
+    entries
 }
 
 /// The registry of this build with the flags of the installation (`DECUMA_FLAGS`).
@@ -60,6 +63,9 @@ pub enum Builtin {
         /// Feature flags that are on, comma-separated.
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
+        /// Belegablage: file:/absolute/path or s3://bucket (S3 settings from the AWS_* variables).
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
     },
     /// Apply the migrations, as the owner role.
     Migrate {
@@ -85,15 +91,20 @@ pub enum Builtin {
         /// Feature flags that are on, comma-separated.
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
+        /// Belegablage (default: a folder in the temporary directory, removed with the database).
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: Option<String>,
     },
     /// MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY.
     Mcp {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
+    RegelwerkPruefen { dir: std::path::PathBuf },
 }
 
-pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp"];
+pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "regelwerk-pruefen"];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
 pub fn cli(registry: &Registry) -> clap::Command {

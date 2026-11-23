@@ -1,0 +1,21 @@
+# Deliberately broken synthetic rule file for the test of the Regelwerk check: the entry
+# "ohne_quelle" has no source, because the file has none and the entry gives none of its own.
+art = "frist"
+kennung = "ohne-quelle"
+gueltig_ab = 2026-01-01
+
+[verifikation]
+quelle = false
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "mit_quelle"
+tage_nach_ende = 10
+[eintrag.quelle]
+url = "https://example.org/regelwerk/mit-quelle"
+abgerufen_am = 2026-01-05
+
+[[eintrag]]
+schluessel = "ohne_quelle"
+tage_nach_ende = 10

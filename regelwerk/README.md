@@ -1,0 +1,39 @@
+# Regelwerk
+
+Rule data of the build: Kontenrahmen, Steuerschlüssel, Formulardefinitionen and Fristen. Every `*.toml` file in this folder is one version of one rule set. The files are embedded in the `decuma` binary and loaded into the table `regelwerk_version` when `decuma serve` or `decuma dev` starts (crate `decuma-regelwerk`, ADR 0019).
+
+This folder holds no rule content yet. Every real entry needs its documented primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) and arrives with the ticket that delivers the content (Kontenrahmen, Steuerschlüssel, Meldung). A synthetic example lives in `tests/fixtures/regelwerk/beispiel/`.
+
+## Format
+
+```toml
+art = "frist"                  # kontenrahmen | steuerschluessel | formulardefinition | frist
+kennung = "beispiel"           # identifies the rule set within its art
+gueltig_ab = 2026-01-01        # required
+gueltig_bis = 2026-12-31       # optional, inclusive; absent means open-ended
+
+[quelle]                       # primary source of the whole file
+url = "https://example.org/..."
+abgerufen_am = 2026-01-05      # retrieval date
+
+[verifikation]                 # Verifikationsstatus
+quelle = true                  # the source was checked against the content
+zweite_ableitung = false       # a second, independent derivation agrees
+golden_tests = false           # golden tests cover the content
+
+[[eintrag]]
+schluessel = "..."             # required: the Konto, Kennzahl or item this entry describes
+# content: the schema per art is defined by the ticket that delivers it
+
+[[eintrag]]
+schluessel = "..."
+[eintrag.quelle]               # optional: replaces the file's source for this entry (url and abgerufen_am)
+url = "https://example.org/..."
+abgerufen_am = 2026-01-05
+```
+
+## Rules
+
+- `decuma regelwerk-pruefen <DIR>` checks a folder and exits 1 with the findings: a file or entry without source URL or retrieval date, a file without `gueltig_ab`, overlapping ranges of the same `art` and `kennung`. CI runs it on this folder.
+- A loaded version (`art`, `kennung`, `gueltig_ab`) never changes. If a file changes a version that an installation has already loaded (content, `gueltig_bis`, source or Verifikationsstatus), the start fails. A correction is a new version with its own `gueltig_ab`.
+- Name files `<art>-<kennung>-<gueltig_ab>.toml`.

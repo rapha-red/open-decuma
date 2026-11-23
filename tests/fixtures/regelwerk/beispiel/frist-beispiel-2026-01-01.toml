@@ -1,0 +1,17 @@
+# Synthetic sample rule set for the tests of the Regelwerk loader. Not a real deadline.
+art = "frist"
+kennung = "beispiel"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://example.org/regelwerk/beispiel-2026"
+abgerufen_am = 2026-01-05
+
+[verifikation]
+quelle = true
+zweite_ableitung = true
+golden_tests = false
+
+[[eintrag]]
+schluessel = "abgabe"
+tage_nach_ende = 12

@@ -11,10 +11,12 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.9", features = ["derive", "env"] }
 decuma-api = { version = "0.1.0", path = "../decuma-api" }
+decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-mcp = { version = "0.1.0", path = "../decuma-mcp" }
+decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

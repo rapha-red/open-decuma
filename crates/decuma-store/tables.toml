@@ -6,6 +6,7 @@
 _sqlx_migrations = "migration bookkeeping"
 pending_event = "ids of Mandanten and Accounts with Events to deliver, no content"
 tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no content"
+regelwerk_version = "rule data with its primary source, the same for every Mandant"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -18,6 +19,8 @@ event = "Events"
 account_event = "Events of an Account"
 dead_letter = "Events a consumer gave up on"
 account_dead_letter = "Events of an Account a consumer gave up on"
+beleg = "a stored Beleg never changes; readings are separate records"
+regelwerk_version = "a loaded rule-set version never changes; a correction is a new version"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -31,3 +34,4 @@ consumer_cursor = "written only by Commands; the seed becomes a script of Comman
 account_consumer_cursor = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
 dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
 account_dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+beleg = "filled by the upload Command of the Eingang ticket"

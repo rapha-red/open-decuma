@@ -7,12 +7,16 @@ Commands:
   migrate                  Apply the migrations, as the owner role
   dev                      Start a throwaway local instance: own database, migrated, on a free port
   mcp                      MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  regelwerk-pruefen        Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
   account.verlauf.pruefen  Verify the hash chain of the Account's Command-Log and report the first broken link.
   beispiel.buchen          Sample ledger write.
   beispiel.lesen           Sample query.
   beispiel.markiert        Sample Command behind the flag beispiel.
+  beleg.lesen              Read a Beleg of this Mandant by its SHA-256, with its content (base64).
   events.unzustellbar      List the Events of the Mandant that a consumer gave up on after repeated failures.
   installation.flags       List the feature flags of this installation and whether each is on.
+  regelwerk.gueltig        The version of a rule set valid on a date, with its content, source and Verifikationsstatus.
+  regelwerk.versionen      List the loaded Regelwerk versions with source and Verifikationsstatus.
   verlauf.pruefen          Verify the hash chain of the Mandant's Command-Log and report the first broken link.
   zugang.befehle           List the Commands and queries you can use on this Mandant (MCP tools follow it).
   help                     Print this message or the help of the given subcommand(s)

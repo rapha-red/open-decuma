@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use clap::FromArgMatches;
+use decuma_belege::Ablage;
 use decuma_cli::Client;
+use decuma_commands::Services;
 use decuma_core::{Clock, SettableClock};
 use decuma_server::{App, BUILTINS, Builtin, Cli, SystemClock};
 
@@ -46,13 +48,17 @@ async fn run() -> Result<u8> {
             database_url,
             listen,
             flags,
+            ablage,
         } => {
-            let app = App::new(
-                decuma_store::connect(&database_url).await?,
+            let pool = decuma_store::connect(&database_url).await?;
+            decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await?;
+            let mut app = App::new(
+                pool,
                 Arc::new(SystemClock),
                 decuma_server::registry(&flags)?,
                 Arc::new(decuma_api::Nobody),
             );
+            app.exec.services = Arc::new(Services::default().with(Ablage::new(&ablage)?));
             let router = decuma_server::router(app.clone());
             decuma_server::serve(app, router, listen, |a| tracing::info!("listening on http://{a}")).await?;
         }
@@ -68,16 +74,21 @@ async fn run() -> Result<u8> {
             clock,
             listen,
             flags,
+            ablage,
         } => {
             let registry = decuma_server::registry(&flags)?;
             let db = decuma_store::DevDatabase::create(&postgres_url).await?;
+            let ablage_dir = std::env::temp_dir().join(&db.name);
+            let ablage = ablage.unwrap_or_else(|| format!("file:{}", ablage_dir.display()));
             let result = async {
                 let pool = decuma_store::connect_with(db.app.clone()).await?;
                 if let Some(name) = &seed {
                     decuma_server::seed(&pool, name).await?;
                 }
                 let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
-                let app = App::new(pool.clone(), clock.clone(), registry, Arc::new(decuma_api::Nobody));
+                decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now()).await?;
+                let mut app = App::new(pool.clone(), clock.clone(), registry, Arc::new(decuma_api::Nobody));
+                app.exec.services = Arc::new(Services::default().with(Ablage::new(&ablage)?));
                 let name = db.name.clone();
                 let router = decuma_server::dev_router(app.clone(), clock);
                 decuma_server::serve(app, router, listen, |a| {
@@ -90,9 +101,10 @@ async fn run() -> Result<u8> {
             }
             .await;
             if keep {
-                eprintln!("kept database {}", db.name);
+                eprintln!("kept database {} and Belegablage {ablage}", db.name);
             } else {
                 db.drop().await?;
+                let _ = std::fs::remove_dir_all(&ablage_dir);
             }
             result?;
         }
@@ -101,6 +113,16 @@ async fn run() -> Result<u8> {
             let registry = remote_registry(&url).await;
             let stdin = tokio::io::BufReader::new(tokio::io::stdin());
             decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;
+        }
+        Builtin::RegelwerkPruefen { dir } => {
+            let findings = decuma_regelwerk::pruefen(&decuma_regelwerk::verzeichnis(&dir)?);
+            for f in &findings {
+                println!("{f}");
+            }
+            if !findings.is_empty() {
+                return Ok(1);
+            }
+            println!("{}: no findings", dir.display());
         }
     }
     Ok(0)

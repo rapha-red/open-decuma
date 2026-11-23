@@ -1,0 +1,191 @@
+//! Belegablage: every file is stored unchanged under the SHA-256 of its content, once per
+//! Mandant (object key `<mandant id>/<hex of hash>`), with an insert-only metadata row. The
+//! back end is the local file system or S3-compatible object storage, chosen by configuration
+//! (ADR 0019). Retrieval verifies the hash and never serves an object that does not match.
+
+use std::sync::Arc;
+
+use anyhow::{Context, bail};
+use base64::Engine;
+use chrono::{DateTime, Utc};
+use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, Target, entry};
+use decuma_core::MandantId;
+use futures::{StreamExt, TryStreamExt};
+use object_store::path::Path;
+use object_store::{ObjectStore, ObjectStoreExt};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+
+/// SHA-256 of a Beleg's content.
+pub type Hash = [u8; 32];
+
+/// The object storage of the installation.
+pub struct Ablage {
+    store: Arc<dyn ObjectStore>,
+}
+
+/// The metadata row of a stored Beleg.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema, sqlx::FromRow)]
+pub struct Beleg {
+    /// SHA-256 of the content, hex.
+    pub hash: String,
+    /// Size in bytes.
+    pub groesse: i64,
+    pub medientyp: String,
+    pub eingang_am: DateTime<Utc>,
+}
+
+fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+fn key(mandant: MandantId, hash: &Hash) -> Path {
+    Path::from(format!("{mandant}/{}", hex::encode(hash)))
+}
+
+impl Ablage {
+    /// From the configuration `DECUMA_ABLAGE`: `file:/absolute/path` or `s3://bucket`; the S3
+    /// settings come from the standard `AWS_*` variables (`AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, ...).
+    pub fn new(config: &str) -> anyhow::Result<Self> {
+        let store: Arc<dyn ObjectStore> = if let Some(dir) = config.strip_prefix("file:") {
+            if !std::path::Path::new(dir).is_absolute() {
+                bail!("DECUMA_ABLAGE: {dir:?} is not an absolute path");
+            }
+            std::fs::create_dir_all(dir).with_context(|| format!("DECUMA_ABLAGE: cannot create {dir}"))?;
+            Arc::new(object_store::local::LocalFileSystem::new_with_prefix(dir)?)
+        } else if let Some(bucket) = config.strip_prefix("s3://") {
+            Arc::new(
+                object_store::aws::AmazonS3Builder::from_env()
+                    .with_bucket_name(bucket)
+                    .build()?,
+            )
+        } else {
+            bail!("DECUMA_ABLAGE must be file:/absolute/path or s3://bucket, not {config:?}");
+        };
+        Ok(Self { store })
+    }
+
+    /// Stores a Beleg for the Mandant of the Command, inside its transaction: the metadata row
+    /// if absent, the object if absent. Returns the hash.
+    pub async fn ablegen(&self, ctx: &mut Ctx, bytes: Vec<u8>, medientyp: &str) -> Result<Hash, Error> {
+        let Target::Mandant(mandant) = ctx.target else {
+            return Err(internal("a Beleg is stored for a Mandant"));
+        };
+        let hash: Hash = Sha256::digest(&bytes).into();
+        let groesse = i64::try_from(bytes.len()).map_err(internal)?;
+        let now = ctx.now;
+        sqlx::query(
+            "insert into beleg (mandant_id, hash, groesse, medientyp, eingang_am) values ($1, $2, $3, $4, $5)
+             on conflict do nothing",
+        )
+        .bind(mandant.0)
+        .bind(&hash[..])
+        .bind(groesse)
+        .bind(medientyp)
+        .bind(now)
+        .execute(ctx.db())
+        .await?;
+        let key = key(mandant, &hash);
+        match self.store.head(&key).await {
+            Ok(_) => {}
+            Err(object_store::Error::NotFound { .. }) => {
+                self.store.put(&key, bytes.into()).await.map_err(internal)?;
+            }
+            Err(e) => return Err(internal(e)),
+        }
+        Ok(hash)
+    }
+
+    /// Reads a Beleg of the Mandant. The metadata is read through row-level security (`db` acts
+    /// for the Mandant), so another Mandant's Beleg is `not_found`. The content is verified
+    /// against its hash; a mismatch is an error and the bytes are not returned.
+    pub async fn lesen(
+        &self,
+        db: &mut PgConnection,
+        mandant: MandantId,
+        hash: &Hash,
+    ) -> Result<(Beleg, Vec<u8>), Error> {
+        let beleg: Beleg = sqlx::query_as(
+            "select encode(hash, 'hex') as hash, groesse, medientyp, eingang_am from beleg where mandant_id = $1 and hash = $2",
+        )
+        .bind(mandant.0)
+        .bind(&hash[..])
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::new(Code::NotFound, "no such Beleg"))?;
+        let bytes = self
+            .store
+            .get(&key(mandant, hash))
+            .await
+            .map_err(internal)?
+            .bytes()
+            .await
+            .map_err(internal)?;
+        if Sha256::digest(&bytes)[..] != hash[..] {
+            return Err(internal(format!(
+                "the stored object of Beleg {} does not match its hash; it is not served",
+                hex::encode(hash)
+            )));
+        }
+        Ok((beleg, bytes.to_vec()))
+    }
+
+    /// Deletes every object of the Mandant (called when the Mandant is deleted).
+    pub async fn mandant_loeschen(&self, mandant: MandantId) -> Result<(), Error> {
+        let prefix = Path::from(mandant.to_string());
+        let keys = self.store.list(Some(&prefix)).map_ok(|m| m.location).boxed();
+        self.store
+            .delete_stream(keys)
+            .try_collect::<Vec<_>>()
+            .await
+            .map_err(internal)?;
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HashPayload {
+    /// SHA-256 of the content, hex.
+    pub hash: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BelegMitInhalt {
+    #[serde(flatten)]
+    pub beleg: Beleg,
+    /// The content, base64.
+    pub inhalt: String,
+}
+
+/// Query: a Beleg of the Mandant by its hash, with its content.
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "beleg.lesen";
+    const DESCRIPTION: &'static str = "Read a Beleg of this Mandant by its SHA-256, with its content (base64).";
+    const KIND: Kind = Kind::Query;
+    type Payload = HashPayload;
+    type Output = BelegMitInhalt;
+    async fn handle(p: HashPayload, ctx: &mut Ctx) -> Result<BelegMitInhalt, Error> {
+        let hash: Hash = hex::decode(&p.hash)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .ok_or_else(|| Error::new(Code::Validation, "hash must be 64 hex digits"))?;
+        let Target::Mandant(mandant) = ctx.target else {
+            return Err(internal("beleg.lesen acts on a Mandant"));
+        };
+        let ablage = ctx.services.get::<Ablage>()?;
+        let (beleg, bytes) = ablage.lesen(ctx.db(), mandant, &hash).await?;
+        Ok(BelegMitInhalt {
+            beleg,
+            inhalt: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    }
+}
+
+/// The Commands and queries of the Belegablage.
+pub fn commands() -> Vec<Entry> {
+    vec![entry::<Lesen>()]
+}

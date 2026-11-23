@@ -1,6 +1,48 @@
 {
   "components": {
     "schemas": {
+      "Art": {
+        "enum": [
+          "kontenrahmen",
+          "steuerschluessel",
+          "formulardefinition",
+          "frist"
+        ],
+        "type": "string"
+      },
+      "BelegMitInhalt": {
+        "description": "The metadata row of a stored Beleg.",
+        "properties": {
+          "eingang_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groesse": {
+            "description": "Size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hash": {
+            "description": "SHA-256 of the content, hex.",
+            "type": "string"
+          },
+          "inhalt": {
+            "description": "The content, base64.",
+            "type": "string"
+          },
+          "medientyp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hash",
+          "groesse",
+          "medientyp",
+          "eingang_am",
+          "inhalt"
+        ],
+        "type": "object"
+      },
       "DeadLetter": {
         "properties": {
           "at": {
@@ -84,6 +126,91 @@
         ],
         "type": "object"
       },
+      "GueltigPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "kennung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "kennung",
+          "datum"
+        ],
+        "type": "object"
+      },
+      "GueltigeVersion": {
+        "description": "A loaded version with its source and Verifikationsstatus.",
+        "properties": {
+          "abgerufen_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "geladen_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "description": "Inclusive; none means open-ended.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inhalt": {
+            "description": "The entries, each with its `schluessel`."
+          },
+          "kennung": {
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
+          },
+          "verifikation": {
+            "$ref": "#/components/schemas/Verifikation"
+          }
+        },
+        "required": [
+          "art",
+          "kennung",
+          "gueltig_ab",
+          "quelle_url",
+          "abgerufen_am",
+          "verifikation",
+          "geladen_am",
+          "inhalt"
+        ],
+        "type": "object"
+      },
+      "HashPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "description": "SHA-256 of the content, hex.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hash"
+        ],
+        "type": "object"
+      },
       "Leer": {
         "additionalProperties": false,
         "type": "object"
@@ -146,6 +273,101 @@
         "required": [
           "entries"
         ],
+        "type": "object"
+      },
+      "Verifikation": {
+        "additionalProperties": false,
+        "description": "Verifikationsstatus of a version.",
+        "properties": {
+          "golden_tests": {
+            "description": "Golden tests cover the content.",
+            "type": "boolean"
+          },
+          "quelle": {
+            "description": "The primary source was checked against the content.",
+            "type": "boolean"
+          },
+          "zweite_ableitung": {
+            "description": "A second, independent derivation agrees.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "quelle",
+          "zweite_ableitung",
+          "golden_tests"
+        ],
+        "type": "object"
+      },
+      "VersionInfo": {
+        "description": "A loaded version with its source and Verifikationsstatus.",
+        "properties": {
+          "abgerufen_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "geladen_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "description": "Inclusive; none means open-ended.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kennung": {
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
+          },
+          "verifikation": {
+            "$ref": "#/components/schemas/Verifikation"
+          }
+        },
+        "required": [
+          "art",
+          "kennung",
+          "gueltig_ab",
+          "quelle_url",
+          "abgerufen_am",
+          "verifikation",
+          "geladen_am"
+        ],
+        "type": "object"
+      },
+      "VersionenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Art"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kennung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       }
     },
@@ -230,6 +452,82 @@
           "idempotent": false,
           "kind": "query",
           "scope": "account"
+        }
+      }
+    },
+    "/v1/queries/beleg.lesen": {
+      "post": {
+        "operationId": "beleg.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/HashPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BelegMitInhalt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a Beleg of this Mandant by its SHA-256, with its content (base64).",
+        "tags": [
+          "beleg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
         }
       }
     },
@@ -370,6 +668,141 @@
         "summary": "List the feature flags of this installation and whether each is on.",
         "tags": [
           "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation"
+        }
+      }
+    },
+    "/v1/queries/regelwerk.gueltig": {
+      "post": {
+        "operationId": "regelwerk.gueltig",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GueltigPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GueltigeVersion"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.",
+        "tags": [
+          "regelwerk"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation"
+        }
+      }
+    },
+    "/v1/queries/regelwerk.versionen": {
+      "post": {
+        "operationId": "regelwerk.versionen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VersionenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VersionInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the loaded Regelwerk versions with source and Verifikationsstatus.",
+        "tags": [
+          "regelwerk"
         ],
         "x-decuma": {
           "flag": null,
