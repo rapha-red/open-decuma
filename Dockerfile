@@ -1,0 +1,24 @@
+# The decuma binary with the web app embedded. Build: docker build -t decuma .
+FROM node:22-trixie-slim AS app
+WORKDIR /src/app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci
+COPY openapi /src/openapi
+COPY app ./
+RUN npm run build
+
+FROM rust:1.100-trixie AS build
+WORKDIR /src
+COPY . .
+COPY --from=app /src/app/dist app/dist
+RUN DECUMA_REQUIRE_APP=1 cargo build --release --locked -p decuma-server
+
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 decuma && mkdir -p /var/lib/decuma/ablage && chown decuma /var/lib/decuma/ablage
+COPY --from=build /src/target/release/decuma /usr/local/bin/decuma
+USER decuma
+ENV DECUMA_LISTEN=0.0.0.0:8080 DECUMA_ABLAGE=file:/var/lib/decuma/ablage
+EXPOSE 8080
+ENTRYPOINT ["decuma"]
+CMD ["serve"]
