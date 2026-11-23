@@ -837,9 +837,10 @@ impl Executor {
         }
         (entry.validate)(&call.payload)?;
         if entry.human_inhaber_only && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber) {
-            // An API-Schlüssel, a Regel or the Agent: a human must do it, whatever the policy says.
-            let (code, en, de) = if matches!(call.actor, Actor::Human { .. }) {
-                (Code::NotAllowed, "is for the Inhaber only", "darf nur der Inhaber selbst ausführen")
+            // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do
+            // it, whatever the policy says (needs_human). Other human-only Commands stay not_allowed.
+            let (code, en, de) = if matches!(call.actor, Actor::Human { .. }) || entry.freigabeklasse != Some(Freigabeklasse::Filing) {
+                (Code::NotAllowed, "is for the human Inhaber only", "darf nur der Inhaber selbst ausführen")
             } else {
                 (Code::NeedsHuman, "needs the human Inhaber in person", "braucht den Inhaber selbst")
             };

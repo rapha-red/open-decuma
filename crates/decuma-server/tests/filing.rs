@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use decuma_cli::Client;
 use decuma_commands::{Actor, Call, Code, Target};
-use decuma_core::{AccountId, MandantId, SettableClock, Uuid};
+use decuma_core::{MandantId, SettableClock, Uuid};
 use decuma_ports::{BoxFuture, Sendung, Uebermittlungsweg};
 use decuma_server::App;
 use decuma_store::DevDatabase;
@@ -389,11 +389,24 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     assert_eq!(r["next_step"], "Meldung neu ansehen und erneut freigeben");
     let detail = r["detail"].as_str().unwrap();
     assert!(detail.contains("Kennzahl 81") && detail.contains("Kennzahl 83") && !detail.contains("Kennzahl 66"), "{detail}");
-    // The hash conflict over CLI and MCP: a key is refused before, so the check runs for a human
-    // only; its refusal is the same problem on every surface (the REST one above).
-    let human = Actor::Human { account_id: AccountId(t.split('.').nth(1).unwrap().parse().unwrap()) };
-    let e = i.app.exec.execute(call(human.clone(), &m, "meldung.freigeben", payload.clone())).await.unwrap_err();
-    assert_eq!(e.code, Code::Conflict);
+    // The same hash conflict over the CLI and MCP with the person's own session.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["meldung.freigeben", "--payload", &payload.to_string(), "--output", "text"])
+        .env("DECUMA_URL", &i.url)
+        .env("DECUMA_API_KEY", &t)
+        .env("DECUMA_MANDANT", &m)
+        .env("LANG", "de_DE.UTF-8")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr).to_string();
+    assert_eq!(out.status.code(), Some(10), "{text}");
+    assert!(text.contains("next: Meldung neu ansehen und erneut freigeben"), "{text}");
+    let person = Client::new(&i.url, Some(t.clone()), Some(m.clone()));
+    let res = decuma_mcp::handle(&registry, &person, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": "meldung_freigeben", "arguments": { "payload": payload } } }))
+        .await
+        .unwrap();
+    assert_eq!(res["result"]["structuredContent"]["code"], "conflict", "{res}");
 
     // An open Vorgang of the period.
     let (_, d) = i.post("/v1/queries/mandant.lesen", &t, Some(&m), json!({})).await;
