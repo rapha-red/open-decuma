@@ -90,6 +90,32 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
   await a11y(page)
 })
 
+test('Vorsteuer mit Rechnung aus dem Vormonat: die Ablehnung fragt "Rechnung erhalten am", mit dem Tag wird gebucht', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Eingang Muster GmbH' })
+  const [a, sa] = await zweiSaetze(page)
+  const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
+  const d = new Date()
+  const vormonat = new Date(d.getFullYear(), d.getMonth() - 1, 15).toLocaleDateString('sv-SE')
+  await page.goto(`/#/eingang/neu?beleg=${e.beleg_id}&vorgang=${e.vorgang_id}`)
+  const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
+  await form.getByLabel('Belegdatum').fill(vormonat)
+  await form.getByLabel('Leistungsdatum').fill(vormonat)
+  await form.getByLabel('Kategorie').selectOption({ label: a.satz })
+  if (Object.keys(a.steuerschluessel).length > 1) await form.getByLabel(/^Steuersatz/).selectOption(sa)
+  await form.getByLabel('Netto').fill('100,00')
+  await expect(form.getByLabel('Rechnung erhalten am')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Passt, buchen' }).click()
+  // The refusal as the instance sent it, and the field it names.
+  await expect(form.locator('.refusal[data-code="validation"]')).toContainText('rechnung_erhalten_am')
+  await form.getByLabel('Rechnung erhalten am').fill(heute())
+  await a11y(page)
+  await form.getByRole('button', { name: 'Passt, buchen' }).click()
+  await expect(page.locator('.toast')).toContainText('Gebucht.')
+  const b = (await journal(page, mandant!)).zeilen[0]
+  const vst = b.zeilen.find((z: { rolle: string }) => z.rolle === 'vorsteuer')
+  expect(vst.meldedatum).toBe(heute())
+})
+
 test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buchen" erst nach "Stimmt", ein abweichender Betrag warnt vorher', async ({ page, isMobile }) => {
   const { mandant } = await konto(page, { mandant: 'Lese Muster GmbH' })
   const [a, sa] = await zweiSaetze(page)

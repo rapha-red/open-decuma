@@ -8,7 +8,8 @@
   import { t } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { kategorien, cent, geld, eingabe, dezimal, BEZAHLT, type Bezahlt, type Feld, type Kategorie } from '../lib/buch'
+  import { tip } from '../lib/tip'
+  import { kategorien, cent, geld, eingabe, dezimal, fragtErhalten, BEZAHLT, type Bezahlt, type Feld, type Kategorie } from '../lib/buch'
   import type { Karte } from '../lib/belege.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
@@ -34,6 +35,8 @@
   let bezahlt = $state<Bezahlt>('noch_offen')
   // Not one of the four card fields, but it decides the Meldezeitraum of most keys: asked here.
   let leistungsdatum = $state('')
+  // Asked only when the refusal names it.
+  let erhalten = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
   let nach = $state<{ warnungen?: { code: string; text: string }[] } | null>(null)
@@ -65,7 +68,7 @@
       const r = await command('buchung.erfassen', {
         beleg_id: e!.beleg_id,
         vorgang_id: e!.vorgang_id ?? undefined,
-        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
+        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
         bezahlt,
       })
       nach = r
@@ -147,6 +150,7 @@
         {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.zustand === 'bitte_pruefen'}
           <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>
         {/if}
+        {#if erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={erhalten} required /></label>{/if}
         <label class="field">
           <span>{t('bezahlt.frage')}</span>
           <select bind:value={bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>

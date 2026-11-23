@@ -9,20 +9,21 @@
   import { go, route } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { heute } from '../lib/mandant'
-  import { kategorien, cent, dezimal, zurueck, BEZAHLT, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { tip } from '../lib/tip'
+  import { kategorien, fragtErhalten, zurueck, BEZAHLT, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { leereZeile, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', rechnungsnummer: '', erstattung: false, bezahlt: 'noch_offen' as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: 'noch_offen' as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -39,7 +40,6 @@
     error = null
     warnungen = []
     try {
-      const betrag = (v: string) => (cent(v) === null ? undefined : dezimal(cent(v)!))
       const r = await command('buchung.erfassen', {
         beleg_id: belegId,
         vorgang_id: vorgangId,
@@ -49,7 +49,8 @@
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,
           rechnungsnummer: f.rechnungsnummer.trim() || undefined,
-          zeilen: zeilen.map((z) => ({ kategorie: z.kategorie, netto: betrag(z.netto), steuersatz: z.satz || undefined, steuer: betrag(z.steuer), brutto: betrag(z.brutto) })),
+          rechnung_erhalten_am: f.erhalten || undefined,
+          zeilen: zeilen.map(zeileEingabe),
         },
         erstattung: f.erstattung,
         bezahlt: f.bezahlt,
@@ -92,6 +93,7 @@
         <label class="field"><span>{t('beleg.feld.belegdatum')}</span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
+      {#if f.erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
       <label class="field"><span>{t('beleg.feld.rechnungsnummer')}</span><input bind:value={f.rechnungsnummer} autocomplete="off" /></label>
       <Zeilen bind:zeilen {liste} id="erf" />
       <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>

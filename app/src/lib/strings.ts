@@ -476,6 +476,8 @@ export const S = {
   'beleg.feld.aussteller': { de: "Aussteller", en: "Aussteller (issuer)" },
   'beleg.feld.belegdatum': { de: "Belegdatum", en: "Belegdatum (document date)" },
   'beleg.feld.leistungsdatum': { de: "Leistungsdatum", en: "Leistungsdatum (date of service)" },
+  'beleg.feld.rechnung_erhalten_am': { de: "Rechnung erhalten am", en: "Invoice received on" },
+  'beleg.feld.rechnung_erhalten_am.tip': { de: "Der Tag, an dem die Rechnung bei dir eingegangen ist.", en: "The day the invoice reached you." },
   'beleg.feld.rechnungsnummer': { de: "Rechnungsnummer", en: "Invoice number" },
   'beleg.feld.netto': { de: "Netto", en: "Net" },
   'beleg.feld.steuersatz': { de: "Steuersatz", en: "Tax rate" },

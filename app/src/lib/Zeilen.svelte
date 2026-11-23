@@ -1,7 +1,15 @@
 <script lang="ts" module>
+  import { cent, dezimal } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
-  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string }
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; auto?: Partial<Record<Betrag, boolean>> }
+  type Betrag = 'netto' | 'steuer' | 'brutto'
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
+  /** A line for the API: what was typed or read; an amount the form only derived is left out, so
+   *  the instance computes the tax per invoice and rate. */
+  export function zeileEingabe(z: Zeile) {
+    const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
+    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto') }
+  }
 </script>
 
 <script lang="ts">
@@ -9,7 +17,7 @@
   // typing; the sums stand below. Konto and Steuerschlüssel only in the Profi-Ansicht.
   import { t } from './i18n.svelte'
   import { app } from './app.svelte'
-  import { cent, eingabe, geld, steuerVon, nettoVon, type Kategorie } from './buch'
+  import { eingabe, geld, steuerVon, nettoVon, type Kategorie } from './buch'
   import Icon from './Icon.svelte'
 
   let { zeilen = $bindable(), liste, id }: { zeilen: Zeile[]; liste: Kategorie[]; id: string } = $props()
@@ -26,6 +34,7 @@
     const st = steuerVon(n, z.satz)
     z.steuer = eingabe(st)
     z.brutto = eingabe(n + st)
+    z.auto = { steuer: true, brutto: true }
   }
   function vonBrutto(z: Zeile) {
     const b = cent(z.brutto)
@@ -33,11 +42,13 @@
     const n = nettoVon(b, z.satz)
     z.netto = eingabe(n)
     z.steuer = eingabe(b - n)
+    z.auto = { netto: true, steuer: true }
   }
   function vonSteuer(z: Zeile) {
     const n = cent(z.netto)
     const st = cent(z.steuer)
     if (n !== null && st !== null) z.brutto = eingabe(n + st)
+    z.auto = { brutto: true }
   }
   const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
   const kat = (k: string) => liste.find((x) => x.schluessel === k)

@@ -1,6 +1,6 @@
 // What the Books screens share: amounts as decimal strings, the Kategorien of the day, files of
 // a Beleg, and the return path of a sheet (closing goes back to where it was opened from).
-import { datei, query, type Schemas } from './api'
+import { datei, query, Problem, type Schemas } from './api'
 import { lang } from './i18n.svelte'
 import { speichern } from './liste'
 import { route, href } from './router.svelte'
@@ -14,6 +14,10 @@ export type Buchung = Schemas['Buchung']
 export type Kategorie = Schemas['Kategorie']
 export type Bezahlt = 'noch_offen' | 'bank' | 'bar' | 'privat_ausgelegt'
 export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgelegt']
+
+/** The refusal asks for the day the invoice was received: the instance names the field
+ *  `rechnung_erhalten_am` in its text; the app then shows that field and nothing of its own. */
+export const fragtErhalten = (e: unknown) => e instanceof Problem && `${e.detail} ${e.next_step ?? ''}`.includes('rechnung_erhalten_am')
 
 /** Cents of a decimal string ("119.00", "119,00", "1.234,56"); null when it is no amount. */
 export function cent(v: string | null | undefined): number | null {

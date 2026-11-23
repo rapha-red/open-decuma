@@ -8,7 +8,8 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { kategorien, cent, dezimal, eingabe, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { tip } from '../lib/tip'
+  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { wer } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -18,7 +19,7 @@
   import NichtRelevant from '../lib/NichtRelevant.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
 
@@ -49,7 +50,7 @@
   laden()
 
   // The form of the Belegdaten: the current record, as fields.
-  const f = $state({ aussteller: '', belegdatum: '', leistungsdatum: '', rechnungsnummer: '', bezahlt: 'noch_offen' as Bezahlt, begruendung: '' })
+  const f = $state({ aussteller: '', belegdatum: '', leistungsdatum: '', erhalten: '', rechnungsnummer: '', bezahlt: 'noch_offen' as Bezahlt, begruendung: '' })
   let zeilen = $state<Zeile[]>([])
   const bestaetigt = $state<Record<string, boolean>>({})
   let korrigieren = $state(false)
@@ -63,6 +64,7 @@
     f.belegdatum = text(fd?.belegdatum)
     f.leistungsdatum = text(fd?.leistungsdatum)
     f.rechnungsnummer = text(fd?.rechnungsnummer)
+    f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
     zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))) }))
     if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
@@ -87,13 +89,13 @@
   const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []) ? vorher.felder.zeilen ?? [] : null)
 
   function eingabeDaten() {
-    const betrag = (s: string) => (cent(s) === null ? undefined : dezimal(cent(s)!))
     return {
       aussteller: f.aussteller.trim() || undefined,
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
       rechnungsnummer: f.rechnungsnummer.trim() || undefined,
-      zeilen: zeilen.map((z) => ({ kategorie: z.kategorie || undefined, netto: betrag(z.netto), steuersatz: z.satz || undefined, steuer: betrag(z.steuer), brutto: betrag(z.brutto) })),
+      rechnung_erhalten_am: f.erhalten || undefined,
+      zeilen: zeilen.map(zeileEingabe),
     }
   }
 
@@ -228,6 +230,7 @@
               {#if alt !== null}<p class="quiet">{t('mark.vorher', { wert: alt })}</p>{/if}
             </div>
           {/each}
+          {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
             <Zeilen bind:zeilen {liste} id="vg" />
             {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}
