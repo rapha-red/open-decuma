@@ -8,10 +8,10 @@
   let { id }: { id: string } = $props()
 </script>
 
-<label class="mandant" for={id}>
-  <span class="sr">{t('mandant.label')}</span>
+<div class="mandant">
   <select
     {id}
+    aria-label={t('mandant.label')}
     value={app.mandant?.mandant_id ?? ''}
     use:tip={t('mandant.tip')}
     onchange={(e) => {
@@ -24,4 +24,4 @@
     {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
     <option value="neu">{t('mandant.anlegen')}</option>
   </select>
-</label>
+</div>

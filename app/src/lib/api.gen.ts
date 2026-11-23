@@ -506,7 +506,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the API-Schlüssel of this Mandant (without secrets). */
+        /** List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export. */
         post: operations["api_schluessel.liste"];
         delete?: never;
         options?: never;
@@ -642,7 +642,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the Mandanten of your Account. */
+        /** List the Mandanten of your Account: filter, sort, page, or export as CSV. */
         post: operations["mandant.liste"];
         delete?: never;
         options?: never;
@@ -693,7 +693,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the open sessions of your Account. */
+        /** List the open sessions of your Account: filter, sort, page; no CSV export. */
         post: operations["sitzung.liste"];
         delete?: never;
         options?: never;
@@ -954,6 +954,8 @@ export interface components {
             name: string;
             on: boolean;
         };
+        /** @enum {string} */
+        Format: "json" | "csv";
         /**
          * @description How much consent a Command needs.
          * @enum {string}
@@ -1015,6 +1017,8 @@ export interface components {
             gueltig_bis?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description aktiv, widerrufen or abgelaufen. */
+            status: string;
             /** Format: date-time */
             widerrufen_am?: string | null;
         };
@@ -1023,7 +1027,6 @@ export interface components {
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
-        Leer6: Record<string, never>;
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Links: {
             agb?: string | null;
@@ -1031,6 +1034,112 @@ export interface components {
             impressum?: string | null;
         };
         LinksPayload: Record<string, never>;
+        /** @description One page of a list. */
+        Liste: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Info"][];
+        };
+        /** @description One page of a list. */
+        Liste2: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["MandantKurz"][];
+        };
+        /** @description One page of a list. */
+        Liste3: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["SitzungInfo"][];
+        };
+        /** @description The parameters of a list query; every field is optional. */
+        Listenabfrage: {
+            /**
+             * Format: date
+             * @description Up to this day (inclusive).
+             * @default null
+             */
+            bis?: string | null;
+            /**
+             * @description Categorical filters: column -> the values to keep.
+             * @default {}
+             */
+            filter?: {
+                [key: string]: string[];
+            };
+            /** @description json, or csv for every filtered row as CSV in `csv`. */
+            format?: components["schemas"]["Format"];
+            /**
+             * Format: uint32
+             * @description Rows per page, 1 to 500 (default 50).
+             * @default null
+             */
+            pro_seite?: number | null;
+            /**
+             * Format: uint32
+             * @description The page, from 1.
+             * @default null
+             */
+            seite?: number | null;
+            /**
+             * @description A sortable column, ascending, or with a leading `-` descending.
+             * @default null
+             */
+            sortierung?: string | null;
+            /**
+             * @description Rows whose text columns contain this, ignoring case.
+             * @default null
+             */
+            text?: string | null;
+            /**
+             * Format: date
+             * @description From this day on (inclusive), over the list's date column.
+             * @default null
+             */
+            von?: string | null;
+        };
         MandantGeloescht: {
             /** Format: uuid */
             mandant_id: string;
@@ -1052,6 +1161,8 @@ export interface components {
         };
         MandantKurz: {
             anzeigename: string;
+            /** Format: date-time */
+            erstellt_am: string;
             /** Format: uuid */
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];
@@ -2370,7 +2481,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Listenabfrage"];
                 };
             };
         };
@@ -2381,7 +2492,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Info"][];
+                    "application/json": components["schemas"]["Liste"];
                 };
             };
             /** @description Problem */
@@ -2490,7 +2601,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer4"];
                 };
             };
         };
@@ -2604,7 +2715,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -2644,7 +2755,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -2681,7 +2792,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Listenabfrage"];
                 };
             };
         };
@@ -2692,7 +2803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MandantKurz"][];
+                    "application/json": components["schemas"]["Liste2"];
                 };
             };
             /** @description Problem */
@@ -2792,7 +2903,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer2"];
+                    payload?: components["schemas"]["Listenabfrage"];
                 };
             };
         };
@@ -2803,7 +2914,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SitzungInfo"][];
+                    "application/json": components["schemas"]["Liste3"];
                 };
             };
             /** @description Problem */
@@ -2872,7 +2983,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };

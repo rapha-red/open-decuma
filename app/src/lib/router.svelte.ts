@@ -16,8 +16,9 @@ export const href = (path: string, query: Record<string, string | undefined> = {
   return '#' + path + (q ? '?' + q : '')
 }
 
+/** Navigates to a route; a leading `#` (an href) is accepted too. */
 export function go(path: string, query: Record<string, string | undefined> = {}) {
-  location.hash = href(path, query)
+  location.hash = href(path.replace(/^#/, ''), query)
 }
 
 /** Changes the query of the current route in place (filters, sorting, page). */

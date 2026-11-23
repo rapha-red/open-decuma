@@ -1,12 +1,12 @@
 // The list queries share one parameter schema (Listenabfrage) and one answer (Liste), so the
 // table and an API caller get the same rows; the CSV export is the same query with a format.
-import { pending } from './api'
+import { query, type Schemas } from './api'
 import type { ListParams, Page } from './Table.svelte'
 
 export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste'
 type Liste<T> = { zeilen: T[]; gesamt: number; alle: number; seite: number; pro_seite: number; csv: string | null }
 
-export function abfrage(p: Partial<ListParams>, format?: 'csv') {
+export function abfrage(p: Partial<ListParams>, format?: 'csv'): Schemas['Listenabfrage'] {
   return {
     text: p.q,
     von: p.von,
@@ -20,16 +20,13 @@ export function abfrage(p: Partial<ListParams>, format?: 'csv') {
 }
 
 export async function liste<T>(name: ListName, p: Partial<ListParams>): Promise<Page<T>> {
-  // TEMPORARY until the list queries take the shared parameters: the plain array, unfiltered.
-  const alt = await pending('queries', name, {}).catch(() => null)
-  if (Array.isArray(alt)) return { rows: alt, gesamt: alt.length, gefiltert: alt.length }
-  const r: Liste<T> = await pending('queries', name, abfrage(p))
+  const r = (await query(name, abfrage(p))) as unknown as Liste<T>
   return { rows: r.zeilen, gesamt: r.alle, gefiltert: r.gesamt }
 }
 
 /** Every row of the list as the instance builds the CSV, saved as a file. */
 export async function csv(name: ListName, p: ListParams, datei: string) {
-  const r: Liste<unknown> = await pending('queries', name, abfrage({ ...p, seite: undefined, pro: undefined }, 'csv'))
+  const r = (await query(name, abfrage({ ...p, seite: undefined, pro: undefined }, 'csv'))) as unknown as Liste<unknown>
   speichern(new Blob([r.csv ?? ''], { type: 'text/csv' }), datei)
 }
 

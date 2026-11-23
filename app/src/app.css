@@ -553,8 +553,8 @@ dialog::backdrop {
   text-decoration: none;
   color: var(--ink);
 }
-.rail .lbl,
-.rail .beta {
+.rail .side .lbl,
+.rail .side .beta {
   display: none;
 }
 .rail .brand {
@@ -766,9 +766,6 @@ dialog::backdrop {
 }
 .menu {
   position: relative;
-}
-.menu summary {
-  list-style: none;
 }
 .menu-items {
   position: absolute;

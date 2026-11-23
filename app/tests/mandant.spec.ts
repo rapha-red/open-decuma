@@ -45,7 +45,7 @@ test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den frühe
   await page.getByRole('radio', { name: /Jedes Quartal/ }).check()
   await page.getByRole('radio', { name: /Soll-Versteuerung/ }).check()
   await page.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.locator('.verlauf li').first()).toContainText('Jedes Quartal')
+  await expect(page.locator('.verlauf li', { hasText: 'Jedes Quartal' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Schließen' }).click()
   await expect(page.locator('.bereit')).not.toContainText(': ja.')
 
@@ -74,6 +74,8 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   const { mandant: erster } = await konto(page, { mandant: 'Erste Muster GmbH' })
   await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person' })
   await page.goto('/#/konto/unternehmen')
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id!), erster)
+  await page.reload()
   await expect(page.locator('.card-name')).toHaveText('Erste Muster GmbH')
   const nachher: string[] = []
   let gewechselt = false
@@ -85,7 +87,7 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
     await page.goto('/#/konto/unternehmen')
   } else {
     gewechselt = true
-    await page.getByLabel('Mandant', { exact: true }).selectOption({ label: 'Zweite Muster UG' })
+    await page.getByRole('combobox', { name: 'Mandant' }).selectOption({ label: 'Zweite Muster UG' })
   }
   await expect(page.locator('.card-name')).toHaveText('Zweite Muster UG')
   await a11y(page)
@@ -167,7 +169,7 @@ test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, 
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), zweiter)
   await page.goto('/#/konto/unternehmen/daten')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Daten' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Daten', exact: true })).toBeVisible()
   await a11y(page)
   await page.getByRole('button', { name: 'Mandant löschen' }).click()
   const dialog = page.getByRole('dialog', { name: 'Weg Muster UG löschen?' })

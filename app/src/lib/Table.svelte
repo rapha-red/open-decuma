@@ -100,6 +100,7 @@
   const reset = () => setQuery(Object.fromEntries(Object.keys(q).filter((k) => k === 'q' || k === 'zeit' || k === 'von' || k === 'bis' || k.startsWith('f.') || k === 'seite').map((k) => [k, undefined])))
   const ariaSort = (key: string) => (params.sort === key ? 'ascending' : params.sort === '-' + key ? 'descending' : undefined)
   let filterSheet: HTMLDialogElement
+  let menu = $state(false)
   const pages = $derived(page ? Math.max(1, Math.ceil(page.gefiltert / params.pro)) : 1)
 </script>
 
@@ -141,10 +142,14 @@
       <span class="quiet count">{t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt })}</span>
     {/if}
     {#if csv}
-      <details class="menu">
-        <summary class="btn">{t('tabelle.export')}</summary>
-        <div class="menu-items"><button type="button" onclick={() => exportieren(liste, params, csv!).catch((e) => (error = e))}>CSV</button></div>
-      </details>
+      <div class="menu">
+        <button type="button" class="btn" aria-expanded={menu} onclick={() => (menu = !menu)}>{t('tabelle.export')}</button>
+        {#if menu}
+          <div class="menu-items">
+            <button type="button" onclick={() => ((menu = false), exportieren(liste, params, csv!).catch((e) => (error = e)))}>CSV</button>
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 

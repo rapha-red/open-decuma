@@ -11,7 +11,7 @@
   import Sicherheit from './Sicherheit.svelte'
 
   const basis = '#/konto/du'
-  const trail: [string, string][] = [[t('konto.titel'), basis], [t('konto.tab.du'), basis]]
+  const trail: [string, string][] = [[t('konto.titel'), '#/konto'], [t('konto.tab.du'), basis]]
   const s = $derived(seg())
   let anzeigename = $state(app.account?.anzeigename ?? '')
   let sprache = $state<Lang>(lang())
