@@ -212,6 +212,19 @@ fn secret_of(token: &str) -> &str {
 #[tokio::test]
 async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() {
     let i = start().await;
+    // Password rule: at least 12 characters and one special character; the refusal says what to do.
+    for weak in ["kurz-1", "langesPasswortOhne1"] {
+        let (s, r) = i
+            .cmd(
+                "account.registrieren",
+                None,
+                None,
+                json!({ "email": "inhaber@example.com", "passwort": weak }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
+        assert!(r["next_step"].as_str().unwrap().contains("12 characters"), "{r}");
+    }
     let (_, session) = i.account("inhaber@example.com").await;
     let m = i.gmbh(&session, "Muster GmbH").await;
     let (s, r) = i

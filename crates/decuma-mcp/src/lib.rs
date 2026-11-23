@@ -85,7 +85,7 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
             "structuredContent": { "result": v },
             "isError": false
         }),
-        Err(p) => tool_error(json!({ "code": p.code, "detail": p.detail })),
+        Err(p) => tool_error(json!({ "code": p.code, "detail": p.detail, "next_step": p.body["next_step"] })),
     }
 }
 

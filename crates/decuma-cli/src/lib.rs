@@ -320,6 +320,9 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
                 );
             } else {
                 eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                if let Some(next) = p.body["next_step"].as_str() {
+                    eprintln!("next: {next}");
+                }
             }
             exit_code(&p.code)
         }

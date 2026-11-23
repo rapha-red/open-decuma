@@ -696,6 +696,11 @@
             "type": "string"
           },
           "detail": {
+            "description": "What is wrong.",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "What to do next.",
             "type": "string"
           },
           "status": {

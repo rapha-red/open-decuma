@@ -14,7 +14,18 @@ pub const SITZUNG_DAUER: Duration = Duration::days(14);
 pub const FEHLER_PRO_ACCOUNT: i64 = 5;
 pub const FEHLER_PRO_ADRESSE: i64 = 20;
 pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
-const MIN_PASSWORT: usize = 10;
+const MIN_PASSWORT: usize = 12;
+
+/// At least 12 characters and at least one that is neither letter nor digit.
+fn passwort_regel(p: &str) -> Result<(), Error> {
+    if p.chars().count() >= MIN_PASSWORT && p.chars().any(|c| !c.is_alphanumeric()) {
+        Ok(())
+    } else {
+        Err(Error::new(Code::Validation, "the password is too weak").next(format!(
+            "Choose at least {MIN_PASSWORT} characters with at least one special character (neither letter nor digit)."
+        )))
+    }
+}
 
 pub(crate) fn normalise_email(e: &str) -> String {
     e.trim().to_lowercase()
@@ -83,12 +94,7 @@ impl Command for Registrieren {
         if !email.contains('@') {
             return Err(Error::new(Code::Validation, "e-mail address without @"));
         }
-        if p.passwort.chars().count() < MIN_PASSWORT {
-            return Err(Error::new(
-                Code::Validation,
-                format!("the password needs at least {MIN_PASSWORT} characters"),
-            ));
-        }
+        passwort_regel(&p.passwort)?;
         let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
             .bind(&email)
             .fetch_one(ctx.db())
@@ -374,12 +380,7 @@ impl Command for PasswortAendern {
     async fn handle(p: PasswortAendernPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let account = account_of(&ctx.actor)?;
         passwort_bestaetigen(ctx, account, &p.passwort).await?;
-        if p.neues_passwort.chars().count() < MIN_PASSWORT {
-            return Err(Error::new(
-                Code::Validation,
-                format!("the password needs at least {MIN_PASSWORT} characters"),
-            ));
-        }
+        passwort_regel(&p.neues_passwort)?;
         sqlx::query("update account set passwort_hash = $2 where account_id = $1")
             .bind(account.0)
             .bind(passwort_hash(&p.neues_passwort)?)

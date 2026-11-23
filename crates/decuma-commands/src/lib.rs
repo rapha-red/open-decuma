@@ -134,6 +134,33 @@ pub enum Code {
 }
 
 impl Code {
+    /// The default next step for a refusal with this code.
+    pub fn next_step(self) -> &'static str {
+        match self {
+            Code::Validation => {
+                "Correct the payload as the detail says; the schema is in the OpenAPI document and in --help."
+            }
+            Code::NotAuthenticated => {
+                "Sign in (decuma login, or sitzung.anmelden) or give an API-Schlüssel as bearer token (DECUMA_API_KEY)."
+            }
+            Code::NotAllowed => {
+                "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access."
+            }
+            Code::NeedsHuman => {
+                "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie."
+            }
+            Code::UnknownCommand => {
+                "List what exists with decuma --help, the OpenAPI document at /v1/openapi.json, or the MCP tool list."
+            }
+            Code::IdempotencyConflict => {
+                "Use a new idempotency key for a different payload, or repeat the first payload unchanged."
+            }
+            Code::NotFound => "Check the id and that you have access to it; list what you can see first.",
+            Code::Conflict => "Read the current state, then retry with a change that fits it.",
+            Code::Internal => "Retry later; if it persists, report it to the operator of the installation.",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Code::Validation => "validation",
@@ -152,7 +179,11 @@ impl Code {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     pub code: Code,
+    /// What is wrong, for a person and an agent.
     pub message: String,
+    /// What to do next. When a refusal gives none, the default of its code applies
+    /// ([`Code::next_step`]).
+    pub next_step: Option<String>,
 }
 
 impl Error {
@@ -160,7 +191,16 @@ impl Error {
         Self {
             code,
             message: message.into(),
+            next_step: None,
         }
+    }
+    pub fn next(mut self, step: impl Into<String>) -> Self {
+        self.next_step = Some(step.into());
+        self
+    }
+    /// The given next step, or the default of the code.
+    pub fn next_step(&self) -> &str {
+        self.next_step.as_deref().unwrap_or_else(|| self.code.next_step())
     }
 }
 
@@ -174,6 +214,12 @@ impl std::error::Error for Error {}
 
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
+        // A unique constraint is a conflict; say which kind of value, never whose it is.
+        if let sqlx::Error::Database(d) = &e
+            && d.code().as_deref() == Some("23505")
+        {
+            return Error::new(Code::Conflict, "a value that must be unique is already in use");
+        }
         Error::new(Code::Internal, e.to_string())
     }
 }

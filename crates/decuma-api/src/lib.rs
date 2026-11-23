@@ -90,6 +90,7 @@ pub fn problem(e: &Error) -> Response {
         "status": s.as_u16(),
         "code": e.code.as_str(),
         "detail": e.message,
+        "next_step": e.next_step(),
     });
     (
         s,
@@ -232,7 +233,8 @@ pub fn openapi(registry: &Registry) -> Value {
             "properties": {
                 "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
                 "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
-                "detail": { "type": "string" }
+                "detail": { "type": "string", "description": "What is wrong." },
+                "next_step": { "type": "string", "description": "What to do next." }
             }
         }),
     );
