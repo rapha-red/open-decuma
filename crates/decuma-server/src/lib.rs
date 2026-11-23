@@ -15,7 +15,7 @@ use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Serv
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
-use decuma_ports::{Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp};
+use decuma_ports::{Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp, Uebermittlungsweg, Uebermittlungswege, VonHand};
 use sqlx::PgPool;
 
 mod dateien;
@@ -41,6 +41,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_belege::commands());
     entries.extend(decuma_regelwerk::commands());
     entries.extend(decuma_buchhaltung::commands());
+    entries.extend(decuma_meldung::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
     entries
@@ -286,7 +287,9 @@ impl App {
             );
             Arc::new(Protokoll)
         };
-        let services = services.with(Postausgang(post));
+        let services = services
+            .with(Postausgang(post))
+            .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -320,6 +323,19 @@ impl App {
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
+    }
+
+    /// The installation with one more way of transmission (the scripted way of the tests).
+    pub fn mit_weg(mut self, weg: Arc<dyn Uebermittlungsweg>) -> Self {
+        let mut wege = self
+            .exec
+            .services
+            .get::<Uebermittlungswege>()
+            .map(|w| w.0.clone())
+            .unwrap_or_default();
+        wege.push(weg);
+        self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
+        self
     }
 
     /// The address the links in mail point to, unless `DECUMA_PUBLIC_URL` set one.

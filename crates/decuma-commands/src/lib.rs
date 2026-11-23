@@ -837,11 +837,19 @@ impl Executor {
         }
         (entry.validate)(&call.payload)?;
         if entry.human_inhaber_only && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber) {
-            return Err(Error::new(
-                Code::NotAllowed,
-                format!("{} is for the human Inhaber only", entry.name),
-            )
-            .de(format!("{} darf nur der Inhaber selbst ausführen.", entry.name)));
+            // An API-Schlüssel, a Regel or the Agent: a human must do it, whatever the policy says.
+            let (code, en, de) = if matches!(call.actor, Actor::Human { .. }) {
+                (Code::NotAllowed, "is for the Inhaber only", "darf nur der Inhaber selbst ausführen")
+            } else {
+                (Code::NeedsHuman, "needs the human Inhaber in person", "braucht den Inhaber selbst")
+            };
+            let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
+            if let Some(m) = call.payload.get("meldung").and_then(Value::as_str) {
+                e = e
+                    .next(format!("The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{m}/freigabe"))
+                    .next_de(format!("Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"));
+            }
+            return Err(e);
         }
         if self.policy.decide(&mut tx, &call.actor, call.target, entry).await? == Decision::AskHuman {
             return Err(Error::new(

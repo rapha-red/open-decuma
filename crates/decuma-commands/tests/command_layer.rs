@@ -277,7 +277,7 @@ async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_a
             .execute(call(actor, Target::Mandant(A), "beispiel.vertraulich", json!({})))
             .await
             .unwrap_err();
-        assert_eq!(e.code, Code::NotAllowed);
+        assert_eq!(e.code, Code::NeedsHuman);
     }
     h.exec
         .execute(call(human(), Target::Mandant(A), "beispiel.vertraulich", json!({})))
