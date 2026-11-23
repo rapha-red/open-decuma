@@ -86,6 +86,7 @@
     {#if schritt && schritt.code !== 'keiner' && m.organkreis !== 'offen'}
       <Naechster text={schritt.text} action={aktion(schritt) || undefined} href={ziel(schritt.href)} attn={['vorgaenge_klaeren', 'pruefung_fehlgeschlagen', 'steuernummer_fehlt', 'uebermitteln', 'berichtigen'].includes(schritt.code)} />
     {/if}
+    {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
     {#each m.hinweise as h}<p class="note">{h}</p>{/each}
 
     {#if letzte}
