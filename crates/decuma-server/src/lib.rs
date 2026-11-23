@@ -5,8 +5,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use decuma_api::{Api, Authenticate};
@@ -14,9 +15,10 @@ use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Serv
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
-use decuma_ports::{Post, Postausgang, Protokoll, Sammler, Smtp};
+use decuma_ports::{Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp};
 use sqlx::PgPool;
 
+mod dateien;
 pub mod export;
 mod run;
 mod web;
@@ -38,7 +40,9 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_mandant::commands());
     entries.extend(decuma_belege::commands());
     entries.extend(decuma_regelwerk::commands());
+    entries.extend(decuma_buchhaltung::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
+    entries.push(decuma_commands::entry::<export::BelegeZip>());
     entries
 }
 
@@ -263,8 +267,10 @@ impl App {
             aus_umgebung
         };
         let zeitzone = decuma_commands::zeitzone::Zeitzone::from_env().map_err(anyhow::Error::msg)?;
+        let grenzen = decuma_buchhaltung::Grenzen::from_env().map_err(anyhow::Error::msg)?;
         let mut services = Services::default()
             .with(zeitzone)
+            .with(grenzen)
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);
@@ -281,6 +287,19 @@ impl App {
             Arc::new(Protokoll)
         };
         let services = services.with(Postausgang(post));
+        // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
+        // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
+        let services = match (lesung.as_str(), dev) {
+            ("", _) => services,
+            ("fake", true) => {
+                let fake = Arc::new(LesungFake::default());
+                services.with(Lesung(fake.clone())).with_arc(fake)
+            }
+            (other, _) => bail!(
+                "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
+            ),
+        };
         Ok(Self::with(
             db,
             clock,
@@ -289,6 +308,18 @@ impl App {
             Arc::new(decuma_mandant::Richtlinie),
             services,
         ))
+    }
+
+    /// The installation with the OCR fake as its reading port (tests; `decuma dev` with
+    /// DECUMA_LESUNG=fake).
+    pub fn mit_lesung_fake(mut self) -> (Self, Arc<LesungFake>) {
+        let fake = Arc::new(LesungFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(Lesung(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
     }
 
     /// The address the links in mail point to, unless `DECUMA_PUBLIC_URL` set one.
@@ -305,6 +336,14 @@ pub fn router(app: App) -> Router {
 }
 
 fn routes(app: App, secure_cookie: bool) -> Router {
+    // The body limit of the upload route lies 1 MB above the file limit, so that the Command
+    // refuses an oversized file with its own `detail`; a far larger body is cut off by axum.
+    let upload_limit = app
+        .exec
+        .services
+        .get::<decuma_buchhaltung::Grenzen>()
+        .map_or(25 * 1024 * 1024, |g| g.max_bytes)
+        + 1024 * 1024;
     let api = decuma_api::router(Api {
         exec: app.exec.clone(),
         auth: app.auth.clone(),
@@ -312,6 +351,10 @@ fn routes(app: App, secure_cookie: bool) -> Router {
     });
     Router::new()
         .route("/health", get(health))
+        .route(
+            "/v1/dateien",
+            post(dateien::hochladen).layer(DefaultBodyLimit::max(upload_limit)),
+        )
         .route("/v1/dateien/{ref}", get(export::laden))
         .with_state(app)
         .merge(api)
@@ -324,6 +367,14 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     let mut dev = Router::new().route("/dev/clock", put(set_clock)).with_state(clock);
     if let Ok(sammler) = app.exec.services.get::<Sammler>() {
         dev = dev.merge(Router::new().route("/dev/post", get(post_liste)).with_state(sammler));
+    }
+    if let Ok(fake) = app.exec.services.get::<LesungFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/lesung", get(dateien::lesung_liste))
+                .route("/dev/lesung/{hash}", put(dateien::lesung_setzen))
+                .with_state(fake),
+        );
     }
     routes(app, false).merge(dev)
 }
@@ -357,6 +408,9 @@ struct Seed {
 struct Schritt {
     command: String,
     payload: serde_json::Value,
+    /// The instance time from this step on.
+    #[serde(default)]
+    zeit: Option<DateTime<Utc>>,
     /// Variable holding the Account the step acts as; none means anonymous, `system` the
     /// installation itself.
     #[serde(default)]
@@ -367,41 +421,66 @@ struct Schritt {
     /// Variable holding the Account a step of the installation acts on.
     #[serde(default)]
     konto: Option<String>,
-    /// Result fields to keep as variables: name -> field.
+    /// Result fields to keep as variables: name -> field. A string `"$name"` anywhere in a later
+    /// payload is replaced by the variable.
     #[serde(default)]
     merke: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    begruendung: Option<String>,
 }
 
-/// Replays a named seed as Commands at its fixed clock, so that the Command-Log of the seeded
-/// Mandant is complete. Returns the variables it kept (account, mandant).
-pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, Uuid>> {
+fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String, String>) -> Result<()> {
+    match v {
+        serde_json::Value::String(s) if s.starts_with('$') => {
+            *s = vars
+                .get(&s[1..])
+                .cloned()
+                .with_context(|| format!("seed variable {s} not set"))?;
+        }
+        serde_json::Value::Array(a) => a.iter_mut().try_for_each(|x| einsetzen(x, vars))?,
+        serde_json::Value::Object(o) => o.values_mut().try_for_each(|x| einsetzen(x, vars))?,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Replays a named seed as Commands at its fixed clock (moved by steps that name a `zeit`), so
+/// that the Command-Log of the seeded Mandant is complete. Returns the variables it kept.
+pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
     let text = match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         other => bail!("unknown seed {other}; known: muster-gmbh"),
     };
     let seed: Seed = serde_json::from_str(text)?;
+    // The seed books against the rule data of this build; loading is idempotent.
+    decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
     let mut exec = app.exec.clone();
-    exec.clock = Arc::new(SettableClock::new(seed.zeit));
+    let clock = Arc::new(SettableClock::new(seed.zeit));
+    exec.clock = clock.clone();
     let mut vars = std::collections::BTreeMap::new();
-    let var = |vars: &std::collections::BTreeMap<String, Uuid>, n: &String| {
+    let id = |vars: &std::collections::BTreeMap<String, String>, n: &String| -> Result<Uuid> {
         vars.get(n)
-            .copied()
+            .and_then(|v| v.parse().ok())
             .with_context(|| format!("seed variable {n} not set"))
     };
-    for s in seed.schritte {
+    for mut s in seed.schritte {
+        if let Some(z) = s.zeit {
+            clock.set(z);
+        }
         let actor = match s.als.as_deref() {
             Some("system") => Actor::System { name: "seed".into() },
             Some(n) => Actor::Human {
-                account_id: AccountId(var(&vars, &n.to_string())?),
+                account_id: AccountId(id(&vars, &n.to_string())?),
             },
             None => Actor::Anonymous,
         };
         let target = match (&s.auf, &s.konto, &actor) {
-            (Some(n), _, _) => Target::Mandant(MandantId(var(&vars, n)?)),
-            (None, Some(n), _) => Target::Account(AccountId(var(&vars, n)?)),
+            (Some(n), _, _) => Target::Mandant(MandantId(id(&vars, n)?)),
+            (None, Some(n), _) => Target::Account(AccountId(id(&vars, n)?)),
             (None, None, Actor::Human { account_id }) => Target::Account(*account_id),
             (None, None, _) => Target::Account(AccountId(Uuid::nil())),
         };
+        einsetzen(&mut s.payload, &vars)?;
         let call = Call {
             actor,
             session: None,
@@ -411,18 +490,22 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             name: s.command.clone(),
             payload: s.payload,
             idempotency_key: None,
-            begruendung: Some(format!("Seed {name}")),
+            begruendung: Some(s.begruendung.unwrap_or_else(|| format!("Seed {name}"))),
         };
         let out = exec
             .execute(call)
             .await
             .with_context(|| format!("seed step {}", s.command))?;
         for (var_name, field) in s.merke {
-            let id = out[&field]
-                .as_str()
-                .and_then(|v| v.parse().ok())
-                .with_context(|| format!("seed: no {field}"))?;
-            vars.insert(var_name, id);
+            let v = out
+                .pointer(&format!("/{}", field.replace('.', "/")))
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                })
+                .with_context(|| format!("seed: no {field} in the result of {}", s.command))?;
+            vars.insert(var_name, v);
         }
     }
     Ok(vars)

@@ -1,0 +1,237 @@
+# Kategorien for a service company: the sentence a user sees, standing for a Konto of the
+# Kontenrahmen and one Steuerschlüssel per rate ("0" where no tax is shown). Konto and
+# Steuerschlüssel are shown only in the Profi-Ansicht. Every Kategorie names the knowledge base
+# document its tax treatment rests on (kb, a path in the knowledge base of the project) and the
+# primary source. First list, written fresh for the owner's approval in the pull request.
+#
+# Per entry: satz, richtung (ausgabe, einnahme), konto, steuerschluessel (rate -> key), kb.
+art = "kategorie"
+kennung = "dienstleistung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # the list awaits the owner's approval
+zweite_ableitung = false
+golden_tests = false
+
+# ---------- Ausgaben ----------
+
+[[eintrag]]
+schluessel = "miete_ohne_ust"
+satz = "Miete ohne Umsatzsteuer (Büro, Lager)"
+richtung = "ausgabe"
+konto = "6310"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "miete_mit_ust"
+satz = "Miete mit ausgewiesener Umsatzsteuer"
+richtung = "ausgabe"
+konto = "6310"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "versicherung"
+satz = "Versicherung für den Betrieb"
+richtung = "ausgabe"
+konto = "6400"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "bankgebuehren"
+satz = "Kontoführung und Bankgebühren"
+richtung = "ausgabe"
+konto = "6855"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "telefon_internet"
+satz = "Telefon, Mobilfunk und Internet"
+richtung = "ausgabe"
+konto = "6805"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "buerobedarf"
+satz = "Bürobedarf und Verbrauchsmaterial"
+richtung = "ausgabe"
+konto = "6815"
+steuerschluessel = { "19" = "VST_19", "7" = "VST_7" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "fachliteratur"
+satz = "Fachbücher und Fachzeitschriften"
+richtung = "ausgabe"
+konto = "6820"
+steuerschluessel = { "7" = "VST_7", "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "beratung"
+satz = "Rechts- und Steuerberatung"
+richtung = "ausgabe"
+konto = "6825"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "jahresabschluss"
+satz = "Kosten des Jahresabschlusses"
+richtung = "ausgabe"
+konto = "6827"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "werbung"
+satz = "Werbung und Anzeigen"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "fremdleistung_inland"
+satz = "Leistung eines Subunternehmers aus Deutschland"
+richtung = "ausgabe"
+konto = "5900"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "software_inland"
+satz = "Software und Cloud-Dienste eines Anbieters aus Deutschland"
+richtung = "ausgabe"
+konto = "6837"
+steuerschluessel = { "19" = "VST_19" }
+kb = "accounting/umsatzsteuer-faelle.md"
+
+[[eintrag]]
+schluessel = "software_eu"
+satz = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5923"
+steuerschluessel = { "19" = "RC_EU_19", "7" = "RC_EU_7" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "software_drittland"
+satz = "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5925"
+steuerschluessel = { "19" = "RC_AUSLAND_19", "7" = "RC_AUSLAND_7" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "ohne_steuerausweis"
+satz = "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)"
+richtung = "ausgabe"
+konto = "6300"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+# ---------- Einnahmen ----------
+
+[[eintrag]]
+schluessel = "erloes_inland_19"
+satz = "Leistung an Kunden in Deutschland, 19 Prozent"
+richtung = "einnahme"
+konto = "4400"
+steuerschluessel = { "19" = "UST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_inland_7"
+satz = "Leistung an Kunden in Deutschland, 7 Prozent"
+richtung = "einnahme"
+konto = "4300"
+steuerschluessel = { "7" = "UST_7" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_eu_unternehmer"
+satz = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat"
+richtung = "einnahme"
+konto = "4336"
+steuerschluessel = { "0" = "NSTB_EU_B2B" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_drittland_unternehmer"
+satz = "Dienstleistung an ein Unternehmen außerhalb der EU"
+richtung = "einnahme"
+konto = "4338"
+steuerschluessel = { "0" = "NSTB_AUSLAND" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_igl"
+satz = "Lieferung an ein Unternehmen in einem anderen EU-Staat (steuerfrei)"
+richtung = "einnahme"
+konto = "4125"
+steuerschluessel = { "0" = "FREI_IGL" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__6a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_ausfuhr"
+satz = "Ausfuhr in ein Land außerhalb der EU (steuerfrei)"
+richtung = "einnahme"
+konto = "4120"
+steuerschluessel = { "0" = "FREI_MIT_VST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_steuerfrei"
+satz = "Steuerfreie Leistung ohne Vorsteuerabzug (z. B. Vermietung einer Wohnung)"
+richtung = "einnahme"
+konto = "4100"
+steuerschluessel = { "0" = "FREI_OHNE_VST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_kunde_schuldet_steuer"
+satz = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an ein Bauunternehmen)"
+richtung = "einnahme"
+konto = "4337"
+steuerschluessel = { "0" = "UST_13B_AUSGANG" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23

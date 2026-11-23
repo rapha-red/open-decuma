@@ -1,0 +1,369 @@
+# Steuerschlüssel: the Umsatzsteuer treatment a Buchungszeile states, with own, neutral
+# identifiers. A key states the treatment only (direction, rate, who owes the tax, taxable or not),
+# the rule that decides the Meldezeitraum, whether a Zusammenfassende Meldung follows and the tax
+# Konten it posts to. Which Kennzahl a treatment feeds is defined by the Formulardefinition of each
+# year (Filing 1), not here.
+#
+# Per entry: bezeichnung, richtung (ausgang, eingang), satz (percent as text; absent: no tax),
+# behandlung, steuer_schuldet (leistender, empfaenger; absent: no tax), konto_steuer (the tax owed),
+# konto_vorsteuer (the Vorsteuer), meldezeitraum (leistung: day of the performance;
+# leistung_und_rechnung: the later of performance and invoice; rechnung_spaetestens_folgemonat: the
+# invoice, at the latest the last day of the month after the performance; keine: no Meldezeitraum),
+# zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
+# §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
+#
+# Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
+# tax computed by hand), KLEINUNTERNEHMER (Books 2), EUST (needs the customs document and an
+# explicit tax amount; no Konto documented yet).
+art = "steuerschluessel"
+kennung = "standard"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # the Meldezeitraum rules of NSTB_AUSLAND and UST_13B_AUSGANG are not documented yet
+zweite_ableitung = false
+golden_tests = false
+
+# ---------- Ausgangsseite ----------
+
+[[eintrag]]
+schluessel = "UST_19"
+bezeichnung = "Steuerpflichtiger Umsatz, 19 Prozent"
+richtung = "ausgang"
+satz = "19"
+behandlung = "steuerpflichtig zum allgemeinen Satz"
+steuer_schuldet = "leistender"
+konto_steuer = "3806"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 1 Abs. 1 Nr. 1, § 12 Abs. 1, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+
+[[eintrag]]
+schluessel = "UST_7"
+bezeichnung = "Steuerpflichtiger Umsatz, 7 Prozent"
+richtung = "ausgang"
+satz = "7"
+behandlung = "steuerpflichtig zum ermäßigten Satz"
+steuer_schuldet = "leistender"
+konto_steuer = "3801"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 12 Abs. 2, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+
+[[eintrag]]
+schluessel = "FREI_IGL"
+bezeichnung = "Steuerfreie innergemeinschaftliche Lieferung"
+richtung = "ausgang"
+behandlung = "steuerfrei, Abnehmer mit USt-IdNr. in einem anderen Mitgliedstaat"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = true
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 1 Buchst. b, § 6a, § 18b Satz 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "FREI_MIT_VST"
+bezeichnung = "Steuerfreier Umsatz mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7 UStG)"
+richtung = "ausgang"
+behandlung = "steuerfrei, Vorsteuerabzug bleibt"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 1 Buchst. a, Nr. 2 bis 7, § 15 Abs. 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "FREI_OHNE_VST"
+bezeichnung = "Steuerfreier Umsatz ohne Vorsteuerabzug"
+richtung = "ausgang"
+behandlung = "steuerfrei nach § 4 Nr. 8 bis 29 UStG, Vorsteuerabzug ausgeschlossen"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 8 bis 29, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NSTB_EU_B2B"
+bezeichnung = "Sonstige Leistung an einen Unternehmer in einem anderen EU-Staat"
+richtung = "ausgang"
+behandlung = "im Inland nicht steuerbar, Leistungsort beim Empfänger, der die Steuer dort schuldet"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = true
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3a Abs. 2, § 18b Satz 1 Nr. 2 und Satz 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NSTB_AUSLAND"
+bezeichnung = "Nicht steuerbarer Umsatz mit Leistungsort im Drittland"
+richtung = "ausgang"
+behandlung = "im Inland nicht steuerbar, Leistungsort nicht im Inland"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3a Abs. 2 UStG"
+hinweis = "Regel für den Meldezeitraum im kb nicht belegt [nicht verifiziert]"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "UST_13B_AUSGANG"
+bezeichnung = "Steuerpflichtiger Umsatz, für den der Leistungsempfänger die Steuer schuldet"
+richtung = "ausgang"
+behandlung = "steuerpflichtig im Inland, Steuerschuldner ist der Leistungsempfänger"
+steuer_schuldet = "empfaenger"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 13b Abs. 1, 2 und 5 UStG"
+hinweis = "Regel für den Meldezeitraum im kb nicht belegt [nicht verifiziert]"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NSTB_INLAND"
+bezeichnung = "Im Inland nicht steuerbar (Innenumsatz)"
+richtung = "ausgang"
+behandlung = "nicht steuerbar, keine Angabe in der Voranmeldung"
+meldezeitraum = "keine"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "Anleitung USt 1 E 2026 zu Zeile 36"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026"
+abgerufen_am = 2026-11-23
+
+# ---------- Eingangsseite ----------
+
+[[eintrag]]
+schluessel = "VST_19"
+bezeichnung = "Vorsteuer aus einer Rechnung, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
+konto_vorsteuer = "1406"
+meldezeitraum = "leistung_und_rechnung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
+hinweis = "Rechnung im Besitz: das Belegdatum wird als Tag des Besitzes genommen"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "VST_7"
+bezeichnung = "Vorsteuer aus einer Rechnung, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
+konto_vorsteuer = "1401"
+meldezeitraum = "leistung_und_rechnung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
+hinweis = "Rechnung im Besitz: das Belegdatum wird als Tag des Besitzes genommen"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "VST_KEINE"
+bezeichnung = "Eingangsleistung ohne Vorsteuerabzug"
+richtung = "eingang"
+behandlung = "kein Vorsteuerabzug; der Bruttobetrag ist Aufwand oder Anschaffungskosten"
+meldezeitraum = "keine"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "IGE_19"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "steuerpflichtiger Erwerb eines Gegenstands aus einem anderen Mitgliedstaat"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3802"
+konto_vorsteuer = "1402"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "IGE_7"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "steuerpflichtiger Erwerb eines Gegenstands aus einem anderen Mitgliedstaat"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3802"
+konto_vorsteuer = "1402"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "IGE_FREI"
+bezeichnung = "Steuerfreier innergemeinschaftlicher Erwerb"
+richtung = "eingang"
+behandlung = "steuerfreier Erwerb"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§§ 4b, 25c UStG; Anleitung USt 1 E 2026 zu den Zeilen 24 bis 29"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_EU_19"
+bezeichnung = "Sonstige Leistung eines Unternehmers aus einem anderen EU-Staat, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_EU_7"
+bezeichnung = "Sonstige Leistung eines Unternehmers aus einem anderen EU-Staat, Steuer schuldest du, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_AUSLAND_19"
+bezeichnung = "Leistung eines im Ausland ansässigen Unternehmers, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_AUSLAND_7"
+bezeichnung = "Leistung eines im Ausland ansässigen Unternehmers, Steuer schuldest du, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_INLAND_SONST"
+bezeichnung = "Übrige Fälle des § 13b Abs. 2 UStG (z. B. Bauleistung an Bauleistende), Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 2, 4 bis 12 und Abs. 5, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+hinweis = "nur mit 19 Prozent angelegt"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_GRESTG"
+bezeichnung = "Umsatz, der unter das Grunderwerbsteuergesetz fällt, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 3 und Abs. 5 Satz 1, § 9 Abs. 3, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23

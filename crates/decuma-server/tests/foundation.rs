@@ -39,12 +39,12 @@ async fn seeded() -> DevDatabase {
     app.exec
         .execute(decuma_commands::Call {
             actor: decuma_commands::Actor::Human {
-                account_id: decuma_core::AccountId(vars["account"]),
+                account_id: decuma_core::AccountId(vars["account"].parse().unwrap()),
             },
             session: None,
             address: None,
             sprache: Default::default(),
-            target: decuma_commands::Target::Mandant(decuma_core::MandantId(vars["mandant"])),
+            target: decuma_commands::Target::Mandant(decuma_core::MandantId(vars["mandant"].parse().unwrap())),
             name: "mandant.exportieren".into(),
             payload: serde_json::json!({}),
             idempotency_key: None,

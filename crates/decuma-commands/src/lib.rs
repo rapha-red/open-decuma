@@ -538,6 +538,8 @@ pub struct Ctx {
     pub sprache: Sprache,
     /// False when the chain the entry would go to is deleted by the Command itself.
     pub log: bool,
+    /// The idempotency key of the call, if any (an Einlieferung records it).
+    pub idempotency_key: Option<String>,
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
@@ -554,6 +556,10 @@ pub struct Warnung {
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+    /// The Begründung the caller gave, if any (it is written to the Command-Log).
+    pub fn begruendung(&self) -> Option<&str> {
+        self.begruendung.as_deref()
     }
     /// The time zone of the installation (the `Zeitzone` service; Europe/Berlin without one).
     pub fn zeitzone(&self) -> zeitzone::Zeitzone {
@@ -857,6 +863,7 @@ impl Executor {
             address: call.address.clone(),
             sprache: call.sprache,
             log: true,
+            idempotency_key: call.idempotency_key.clone(),
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
@@ -941,6 +948,7 @@ impl Executor {
             address: call.address,
             sprache: call.sprache,
             log: false,
+            idempotency_key: None,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,

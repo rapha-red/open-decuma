@@ -625,6 +625,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-buchhaltung"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "decuma-belege",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-ports",
+ "decuma-regelwerk",
+ "hex",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+]
+
+[[package]]
 name = "decuma-cli"
 version = "0.1.0"
 dependencies = [
@@ -713,6 +733,7 @@ version = "0.1.0"
 dependencies = [
  "lettre",
  "serde",
+ "serde_json",
  "tracing",
 ]
 
@@ -742,10 +763,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "decuma-api",
  "decuma-belege",
+ "decuma-buchhaltung",
  "decuma-cli",
  "decuma-commands",
  "decuma-core",

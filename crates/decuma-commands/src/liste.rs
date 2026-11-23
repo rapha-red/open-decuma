@@ -112,71 +112,15 @@ impl Listenabfrage {
     /// ponytail: in memory, fine for the lists of an Account or a Mandant; push down into SQL when
     /// a list of Buchungen or Belege grows past a few thousand rows.
     pub fn anwenden<T: Serialize>(&self, zeilen: Vec<T>, spalten: &Spalten) -> Result<Liste<T>, Error> {
-        for k in self.filter.keys() {
-            if !spalten.kategorien.contains(&k.as_str()) {
-                return Err(refuse(
-                    format!("no filter {k}; this list filters by: {}", spalten.kategorien.join(", ")),
-                    format!(
-                        "Keinen Filter {k}; diese Liste filtert nach: {}",
-                        spalten.kategorien.join(", ")
-                    ),
-                ));
-            }
-        }
+        let (werte, mut idx) = self.auswahl(&zeilen, spalten)?;
         let sort = self
             .sortierung
             .as_deref()
             .map(|s| (s.trim_start_matches('-'), s.starts_with('-')));
-        if let Some((f, _)) = sort
-            && !spalten.sortierbar.contains(&f)
-        {
-            return Err(refuse(
-                format!(
-                    "cannot sort by {f}; this list sorts by: {}",
-                    spalten.sortierbar.join(", ")
-                ),
-                format!(
-                    "Nach {f} lässt sich nicht sortieren; diese Liste sortiert nach: {}",
-                    spalten.sortierbar.join(", ")
-                ),
-            ));
-        }
-        let csv_spalten = match (self.format, spalten.csv) {
-            (Format::Csv, None) => {
-                return Err(refuse(
-                    "this technical list has no CSV export".into(),
-                    "Diese technische Liste hat keinen CSV-Export.".into(),
-                ));
-            }
-            (Format::Csv, Some(c)) => Some(c),
-            (Format::Json, _) => None,
+        let csv_spalten = match self.format {
+            Format::Csv => spalten.csv,
+            Format::Json => None,
         };
-        if (self.von.is_some() || self.bis.is_some()) && spalten.datum.is_none() {
-            return Err(refuse(
-                "this list has no date".into(),
-                "Diese Liste hat kein Datum.".into(),
-            ));
-        }
-        let werte: Vec<Value> = zeilen
-            .iter()
-            .map(serde_json::to_value)
-            .collect::<Result<_, _>>()
-            .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
-        let text = self.text.as_deref().map(str::to_lowercase).filter(|t| !t.is_empty());
-        let tag = |v: &Value| as_text(v).get(..10).and_then(|d| d.parse::<NaiveDate>().ok());
-        let mut idx: Vec<usize> = (0..werte.len())
-            .filter(|&i| {
-                let w = &werte[i];
-                let text_ok = text
-                    .as_ref()
-                    .is_none_or(|t| spalten.text.iter().any(|c| as_text(&w[*c]).to_lowercase().contains(t)));
-                let datum = spalten.datum.and_then(|c| tag(&w[c]));
-                let zeit_ok = self.von.is_none_or(|v| datum.is_some_and(|d| d >= v))
-                    && self.bis.is_none_or(|b| datum.is_some_and(|d| d <= b));
-                let filter_ok = self.filter.iter().all(|(k, vs)| vs.contains(&as_text(&w[k.as_str()])));
-                text_ok && zeit_ok && filter_ok
-            })
-            .collect();
         if let Some((f, absteigend)) = sort {
             idx.sort_by(|a, b| {
                 let o = order(&werte[*a][f], &werte[*b][f]);
@@ -206,6 +150,78 @@ impl Listenabfrage {
             pro_seite,
             csv,
         })
+    }
+
+    /// The rows that pass the filters, in their original order, with each row as JSON. Checks
+    /// the parameters against `spalten` like [`Listenabfrage::anwenden`]. For a list that needs
+    /// more than one page of the result, such as the sums of a Journal footer.
+    pub fn auswahl<T: Serialize>(&self, zeilen: &[T], spalten: &Spalten) -> Result<(Vec<Value>, Vec<usize>), Error> {
+        for k in self.filter.keys() {
+            if !spalten.kategorien.contains(&k.as_str()) {
+                return Err(refuse(
+                    format!("no filter {k}; this list filters by: {}", spalten.kategorien.join(", ")),
+                    format!(
+                        "Keinen Filter {k}; diese Liste filtert nach: {}",
+                        spalten.kategorien.join(", ")
+                    ),
+                ));
+            }
+        }
+        let sort = self
+            .sortierung
+            .as_deref()
+            .map(|s| (s.trim_start_matches('-'), s.starts_with('-')));
+        if let Some((f, _)) = sort
+            && !spalten.sortierbar.contains(&f)
+        {
+            return Err(refuse(
+                format!(
+                    "cannot sort by {f}; this list sorts by: {}",
+                    spalten.sortierbar.join(", ")
+                ),
+                format!(
+                    "Nach {f} lässt sich nicht sortieren; diese Liste sortiert nach: {}",
+                    spalten.sortierbar.join(", ")
+                ),
+            ));
+        }
+        if self.format == Format::Csv && spalten.csv.is_none() {
+            return Err(refuse(
+                "this technical list has no CSV export".into(),
+                "Diese technische Liste hat keinen CSV-Export.".into(),
+            ));
+        }
+        if (self.von.is_some() || self.bis.is_some()) && spalten.datum.is_none() {
+            return Err(refuse(
+                "this list has no date".into(),
+                "Diese Liste hat kein Datum.".into(),
+            ));
+        }
+        let werte: Vec<Value> = zeilen
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<_, _>>()
+            .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
+        let text = self.text.as_deref().map(str::to_lowercase).filter(|t| !t.is_empty());
+        let tag = |v: &Value| as_text(v).get(..10).and_then(|d| d.parse::<NaiveDate>().ok());
+        let idx: Vec<usize> = (0..werte.len())
+            .filter(|&i| {
+                let w = &werte[i];
+                let text_ok = text
+                    .as_ref()
+                    .is_none_or(|t| spalten.text.iter().any(|c| as_text(&w[*c]).to_lowercase().contains(t)));
+                let datum = spalten.datum.and_then(|c| tag(&w[c]));
+                let zeit_ok = self.von.is_none_or(|v| datum.is_some_and(|d| d >= v))
+                    && self.bis.is_none_or(|b| datum.is_some_and(|d| d <= b));
+                // A list column (the Konten of a Buchung) matches when any of its values does.
+                let filter_ok = self.filter.iter().all(|(k, vs)| match &w[k.as_str()] {
+                    Value::Array(a) => a.iter().any(|x| vs.contains(&as_text(x))),
+                    v => vs.contains(&as_text(v)),
+                });
+                text_ok && zeit_ok && filter_ok
+            })
+            .collect();
+        Ok((werte, idx))
     }
 }
 

@@ -14,6 +14,24 @@
 //!   Finanzamt, § 18 Abs. 2 UStG (https://www.gesetze-im-internet.de/ustg_1980/__18.html).
 //!
 //! The other sources retrieved 2026-11-11.
+//!
+//! Who files a Voranmeldung at all (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md and
+//! umsatzsteuer/kleinunternehmer-19-ustg.md, section "Erklärungspflichten des Kleinunternehmers"):
+//! - The Unternehmer files (§ 18 Abs. 1 Satz 1 UStG); a Mandant without a Betrieb pursues no
+//!   gewerbliche or berufliche Tätigkeit here and is no Unternehmer (§ 2 Abs. 1 UStG,
+//!   https://www.gesetze-im-internet.de/ustg_1980/__2.html, retrieved 2026-11-23): no Voranmeldung.
+//! - A Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG, https://www.gesetze-im-internet.de/ustg_1980/__19.html,
+//!   retrieved 2026-11-23) files none for his own turnover, except for the periods in which he owes
+//!   tax under § 13b Abs. 5 UStG or for an innergemeinschaftlicher Erwerb (§ 18 Abs. 4a UStG). Both
+//!   are detected from the Journal: lines with a Steuerschlüssel whose rule data mark
+//!   `erklaerung_auch_kleinunternehmer` (the reverse-charge and Erwerb keys).
+//!
+//! Open points, not built: the filing route of tax under § 14c Abs. 1 UStG on an invoice of a
+//! Kleinunternehmer ([nicht verifiziert] in the kb, StB-Frage); the monthly duty in 2027 for a
+//! business started in 2026 (§ 18 Abs. 2 Satz 4 and 6 UStG, application by the administration
+//! [nicht verifiziert]); § 25b Abs. 2 UStG (no Steuerschlüssel for the Dreiecksgeschäft yet); a
+//! request of the Finanzamt (§ 149 Abs. 1 Satz 2 AO) and the turnover limits of § 19 Abs. 1 UStG
+//! (the Kleinunternehmer status is master data the person sets).
 
 use decuma_commands::{Command, Ctx, Error, Kind};
 use serde::Serialize;
@@ -33,6 +51,10 @@ pub struct Fehlend {
 pub struct Bereitschaft {
     /// The filing: umsatzsteuer_voranmeldung.
     pub meldung: String,
+    /// Whether the Mandant files it at all.
+    pub abzugeben: bool,
+    /// Why it is or is not filed, where that is not the plain rule; one sentence.
+    pub grund: Option<String>,
     pub bereit: bool,
     pub fehlend: Vec<Fehlend>,
     /// One sentence: the first missing value, or that nothing is missing.
@@ -92,31 +114,87 @@ impl Command for Abfrage {
         .bind(ctx.heute())
         .fetch_all(ctx.db())
         .await?;
-        let gesetzt = |feld: &str| match feld {
-            "steuernummer" => steuernummer.as_deref().is_some_and(|s| !s.trim().is_empty()),
-            "finanzamt" => finanzamt.as_deref().is_some_and(|s| !s.trim().is_empty()),
-            f => heute.iter().any(|(k, v)| k == f && !v.is_null()),
-        };
         let s = ctx.sprache;
-        let fehlt: Vec<_> = VORANMELDUNG.iter().filter(|(f, ..)| !gesetzt(f)).collect();
-        let naechster_schritt = fehlt.first().map_or(
-            s.pick(
-                "Nothing is missing for the Umsatzsteuer-Voranmeldung.",
-                "Für die Umsatzsteuer-Voranmeldung fehlt nichts.",
-            ),
-            |(_, _, _, en, de)| s.pick(en, de),
-        );
-        Ok(vec![Bereitschaft {
-            meldung: "umsatzsteuer_voranmeldung".into(),
-            bereit: fehlt.is_empty(),
-            naechster_schritt: naechster_schritt.into(),
-            fehlend: fehlt
-                .iter()
-                .map(|(feld, en, de, ..)| Fehlend {
-                    feld: (*feld).into(),
-                    text: s.pick(en, de).into(),
-                })
-                .collect(),
-        }])
+        let betriebe: i64 = sqlx::query_scalar("select count(*) from betrieb")
+            .fetch_one(ctx.db())
+            .await?;
+        let klein = heute
+            .iter()
+            .any(|(k, v)| k == "kleinunternehmer" && v.as_bool() == Some(true));
+        let mut grund = None;
+        if betriebe == 0 {
+            grund = Some(s.pick(
+                "Without a Betrieb you are no Unternehmer under the Umsatzsteuergesetz, so you file no Voranmeldung.",
+                "Ohne Betrieb bist du kein Unternehmer im Sinne des Umsatzsteuergesetzes und gibst keine Voranmeldung ab.",
+            ));
+        } else if klein {
+            let ausnahme: bool = sqlx::query_scalar(
+                "select exists(select 1 from buchungszeile z where z.steuerschluessel in (
+                   select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+                   where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
+            )
+            .fetch_one(ctx.db())
+            .await?;
+            if !ausnahme {
+                grund = Some(s.pick(
+                    "As a Kleinunternehmer you file no Voranmeldung for your own turnover.",
+                    "Als Kleinunternehmer gibst du für deine eigenen Umsätze keine Voranmeldung ab.",
+                ));
+            } else {
+                let g = s.pick(
+                    "As a Kleinunternehmer you file a Voranmeldung only for the periods in which you owe tax as recipient of a service (§ 13b) or for an innergemeinschaftlicher Erwerb; your Journal has such Buchungen.",
+                    "Als Kleinunternehmer gibst du eine Voranmeldung nur für die Zeiträume ab, in denen du Steuer als Leistungsempfänger (§ 13b) oder für einen innergemeinschaftlichen Erwerb schuldest; dein Journal enthält solche Buchungen.",
+                );
+                return Ok(vec![bereitschaft(Some(g.into()), &steuernummer, &finanzamt, &heute, s)]);
+            }
+        }
+        if let Some(g) = grund {
+            return Ok(vec![Bereitschaft {
+                meldung: "umsatzsteuer_voranmeldung".into(),
+                abzugeben: false,
+                grund: Some(g.into()),
+                bereit: false,
+                fehlend: vec![],
+                naechster_schritt: g.into(),
+            }]);
+        }
+        Ok(vec![bereitschaft(None, &steuernummer, &finanzamt, &heute, s)])
+    }
+}
+
+/// The readiness of a Mandant that files: what master data is missing.
+fn bereitschaft(
+    grund: Option<String>,
+    steuernummer: &Option<String>,
+    finanzamt: &Option<String>,
+    heute: &[(String, Value)],
+    s: decuma_commands::Sprache,
+) -> Bereitschaft {
+    let gesetzt = |feld: &str| match feld {
+        "steuernummer" => steuernummer.as_deref().is_some_and(|s| !s.trim().is_empty()),
+        "finanzamt" => finanzamt.as_deref().is_some_and(|s| !s.trim().is_empty()),
+        f => heute.iter().any(|(k, v)| k == f && !v.is_null()),
+    };
+    let fehlt: Vec<_> = VORANMELDUNG.iter().filter(|(f, ..)| !gesetzt(f)).collect();
+    let naechster_schritt = fehlt.first().map_or(
+        s.pick(
+            "Nothing is missing for the Umsatzsteuer-Voranmeldung.",
+            "Für die Umsatzsteuer-Voranmeldung fehlt nichts.",
+        ),
+        |(_, _, _, en, de)| s.pick(en, de),
+    );
+    Bereitschaft {
+        meldung: "umsatzsteuer_voranmeldung".into(),
+        abzugeben: true,
+        grund,
+        bereit: fehlt.is_empty(),
+        naechster_schritt: naechster_schritt.into(),
+        fehlend: fehlt
+            .iter()
+            .map(|(feld, en, de, ..)| Fehlend {
+                feld: (*feld).into(),
+                text: s.pick(en, de).into(),
+            })
+            .collect(),
     }
 }

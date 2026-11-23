@@ -8,7 +8,7 @@ use include_dir::{Dir, include_dir};
 static APP: Dir<'static> = include_dir!("$DECUMA_APP_DIST");
 
 /// Only the instance itself: no third-party script, style, font or tracker.
-const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
+const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
 
 const PLATZHALTER: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Decuma</title><p>This binary was built without the web app (app/dist); the API is at /v1/openapi.json.</p></html>\n";
 

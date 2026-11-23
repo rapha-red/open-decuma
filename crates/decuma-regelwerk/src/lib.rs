@@ -1,5 +1,5 @@
-//! Regelwerk loader: versioned rule data (Kontenrahmen, Steuerschlüssel, Formulardefinitionen,
-//! Fristen) from TOML files, one file per rule-set version, each with its primary source.
+//! Regelwerk loader: versioned rule data (Kontenrahmen, Steuerschlüssel, Kategorien,
+//! Formulardefinitionen, Fristen) from TOML files, one file per rule-set version, each with its primary source.
 //! The files of the build (`regelwerk/` at the repository root) are embedded in the binary and
 //! loaded into the global table `regelwerk_version` at start-up. A loaded version never changes;
 //! a correction is a new version. Format and choices: `regelwerk/README.md`, ADR 0019.
@@ -22,6 +22,7 @@ static EINGEBAUT: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../regelwerk");
 pub enum Art {
     Kontenrahmen,
     Steuerschluessel,
+    Kategorie,
     Formulardefinition,
     Frist,
 }
@@ -31,6 +32,7 @@ impl Art {
         match self {
             Art::Kontenrahmen => "kontenrahmen",
             Art::Steuerschluessel => "steuerschluessel",
+            Art::Kategorie => "kategorie",
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
         }
@@ -253,6 +255,16 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
         }
     }
     (versionen, out)
+}
+
+/// The versions of rule files as they would be loaded: (art, kennung, gueltig_ab, entries), for
+/// a content ticket's own check of its schema. Files with findings are left out.
+pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
+    lesen(files)
+        .0
+        .into_iter()
+        .map(|v| (v.art, v.kennung, v.gueltig_ab, v.inhalt))
+        .collect()
 }
 
 /// Checks rule files: every file and entry has a source URL and a retrieval date, every file a

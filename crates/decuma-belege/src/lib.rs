@@ -76,7 +76,7 @@ impl Ablage {
         let groesse = i64::try_from(bytes.len()).map_err(internal)?;
         let now = ctx.now;
         sqlx::query(
-            "insert into beleg (mandant_id, hash, groesse, medientyp, eingang_am) values ($1, $2, $3, $4, $5)
+            "insert into datei (mandant_id, hash, groesse, medientyp, eingang_am) values ($1, $2, $3, $4, $5)
              on conflict do nothing",
         )
         .bind(mandant.0)
@@ -107,13 +107,13 @@ impl Ablage {
         hash: &Hash,
     ) -> Result<(Beleg, Vec<u8>), Error> {
         let beleg: Beleg = sqlx::query_as(
-            "select encode(hash, 'hex') as hash, groesse, medientyp, eingang_am from beleg where mandant_id = $1 and hash = $2",
+            "select encode(hash, 'hex') as hash, groesse, medientyp, eingang_am from datei where mandant_id = $1 and hash = $2",
         )
         .bind(mandant.0)
         .bind(&hash[..])
         .fetch_optional(db)
         .await?
-        .ok_or_else(|| Error::new(Code::NotFound, "no such Beleg"))?;
+        .ok_or_else(|| Error::new(Code::NotFound, "no such file"))?;
         let bytes = self
             .store
             .get(&key(mandant, hash))
@@ -163,8 +163,8 @@ pub struct BelegMitInhalt {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "beleg.lesen";
-    const DESCRIPTION: &'static str = "Read a Beleg of this Mandant by its SHA-256, with its content (base64).";
+    const NAME: &'static str = "datei.lesen";
+    const DESCRIPTION: &'static str = "Read a stored file of this Mandant by its SHA-256, with its content (base64).";
     const KIND: Kind = Kind::Query;
     type Payload = HashPayload;
     type Output = BelegMitInhalt;

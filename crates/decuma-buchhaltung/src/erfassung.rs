@@ -1,0 +1,654 @@
+//! Capture: the Belegdaten of a Beleg (or the fields of an Eigenbeleg) with one line per tax rate
+//! and its Kategorie, "Wie bezahlt?", become the Vorgang, a Belegdaten record and the Buchung.
+
+use chrono::NaiveDate;
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::eingang::{self, Belegart, Feld, Felder, Vorschlag, ZeileFelder, Zustand};
+use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Zeile};
+use crate::regeln::{self, satz_text};
+use crate::{betrieb, internal, json, not_found, validation};
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZeileErfassung {
+    #[serde(default)]
+    pub kategorie: Option<String>,
+    #[serde(default)]
+    pub netto: Option<Betrag>,
+    /// Percent; required where the Kategorie has a key per rate.
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    /// As the invoice states it; computed per line to the cent when absent.
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    /// Profi-Ansicht: overrides the Kategorie's key (same direction).
+    #[serde(default)]
+    pub steuerschluessel: Option<String>,
+}
+
+/// The Belegdaten as a person or a caller types them.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BelegdatenEingabe {
+    #[serde(default)]
+    pub belegart: Option<Belegart>,
+    #[serde(default)]
+    pub aussteller: Option<String>,
+    #[serde(default)]
+    pub belegdatum: Option<NaiveDate>,
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    pub rechnungsnummer: Option<String>,
+    /// The gross total of the Beleg.
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    #[serde(default)]
+    pub zeilen: Vec<ZeileErfassung>,
+}
+
+fn feld<T>(v: &Option<T>) -> Option<Feld<T>>
+where
+    T: Clone,
+{
+    v.clone().map(|wert| Feld {
+        wert,
+        zustand: Zustand::Gelesen,
+    })
+}
+
+impl BelegdatenEingabe {
+    pub fn felder(&self) -> Felder {
+        Felder {
+            belegart: feld(&self.belegart),
+            aussteller: feld(&self.aussteller),
+            belegdatum: feld(&self.belegdatum),
+            leistungsdatum: feld(&self.leistungsdatum),
+            rechnungsnummer: feld(&self.rechnungsnummer),
+            brutto: feld(&self.brutto),
+            zeilen: self
+                .zeilen
+                .iter()
+                .map(|z| ZeileFelder {
+                    kategorie: feld(&z.kategorie),
+                    netto: feld(&z.netto),
+                    steuersatz: feld(&z.steuersatz),
+                    steuer: feld(&z.steuer),
+                    brutto: feld(&z.brutto),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// "Wie bezahlt?": the counter-account of the Buchung.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Bezahlt {
+    /// Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by Books 2.
+    NochOffen,
+    Bank,
+    Bar,
+    /// Paid by the owner or a Gesellschafter from private money.
+    PrivatAusgelegt,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Erfassung {
+    /// The document; or `eigenbeleg` for an entry without one.
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
+    #[serde(default)]
+    pub eigenbeleg: Option<EigenbelegEingabe>,
+    #[serde(default)]
+    pub vorgang_id: Option<Uuid>,
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub belegdaten: BelegdatenEingabe,
+    /// Money back from the issuer: the Buchung has the opposite sign.
+    #[serde(default)]
+    pub erstattung: bool,
+    /// Without it the Buchung is booked as noch offen, with a warning.
+    #[serde(default)]
+    pub bezahlt: Option<Bezahlt>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Erfasst {
+    /// None when the capture became a Rückfrage (a duplicate by content).
+    pub buchung_id: Option<Uuid>,
+    pub nummer: Option<i64>,
+    pub vorgang_id: Uuid,
+    pub beleg_id: Uuid,
+    pub belegdaten_id: Uuid,
+    pub rueckfrage_id: Option<Uuid>,
+}
+
+fn unstimmig(ctx: &mut Ctx, en: String, de: String) {
+    ctx.warn("betraege_unstimmig", &en, &de);
+}
+
+/// Books a capture. `korrektur_von` names the Buchung it replaces; `belegdaten_id` a record the
+/// caller wrote already.
+pub(crate) async fn erfassen(
+    ctx: &mut Ctx,
+    mut e: Erfassung,
+    korrektur_von: Option<Uuid>,
+    belegdaten_id: Option<Uuid>,
+) -> Result<Erfasst, Error> {
+    let betrieb = betrieb(ctx, e.betrieb_id).await?;
+    match (&e.beleg_id, &e.eigenbeleg) {
+        (None, None) => return Err(journal::ohne_beleg()),
+        (Some(_), Some(_)) => {
+            return Err(validation(
+                "give either beleg_id or eigenbeleg",
+                "Gib entweder beleg_id oder eigenbeleg an.",
+            ));
+        }
+        _ => {}
+    }
+    let d = e.belegdaten.clone();
+    let belegdatum = d.belegdatum.ok_or_else(|| {
+        validation("the Belegdatum is required", "Das Belegdatum fehlt.")
+            .next("Enter the date of the Beleg.")
+            .next_de("Trag das Belegdatum ein.")
+    })?;
+    if d.zeilen.is_empty() {
+        return Err(validation(
+            "a capture has one line per tax rate",
+            "Eine Erfassung hat eine Zeile je Steuersatz.",
+        ));
+    }
+    let (_, kategorien) = regeln::kategorien(ctx, belegdatum).await?;
+    let plan = journal::plan(ctx, betrieb, belegdatum, true).await?;
+    let mut richtung: Option<String> = None;
+    let mut zeilen: Vec<Zeile> = vec![];
+    let mut brutto_summe = Betrag::ZERO;
+    let mut satz_erster = None;
+    for (i, z) in d.zeilen.iter().enumerate() {
+        let n = i + 1;
+        let kname = z.kategorie.as_deref().unwrap_or_default();
+        let k = kategorien.iter().find(|k| k.schluessel == kname).ok_or_else(|| {
+            validation(
+                format!("line {n}: no Kategorie {kname:?} is valid on {belegdatum}"),
+                format!("Zeile {n}: Die Kategorie {kname:?} gibt es am {belegdatum} nicht."),
+            )
+            .next("Choose a Kategorie from kategorie.liste.")
+            .next_de("Wähle eine Kategorie aus kategorie.liste.")
+        })?;
+        if richtung.get_or_insert(k.richtung.clone()) != &k.richtung {
+            return Err(validation(
+                "one capture is either an expense or revenue; split it",
+                "Eine Erfassung ist entweder Ausgabe oder Einnahme; teile sie auf.",
+            ));
+        }
+        satz_erster.get_or_insert(k.satz.clone());
+        let key = match (&z.steuerschluessel, z.steuersatz) {
+            (Some(s), _) => s.clone(),
+            (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
+                let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+                validation(
+                    format!(
+                        "line {n}: Kategorie {kname} has no rate {}; rates: {}",
+                        satz_text(Some(satz)),
+                        saetze.join(", ")
+                    ),
+                    format!(
+                        "Zeile {n}: Die Kategorie {kname} hat keinen Satz {}; Sätze: {}",
+                        satz_text(Some(satz)),
+                        saetze.join(", ")
+                    ),
+                )
+            })?,
+            (None, None) if k.steuerschluessel.len() == 1 => {
+                k.steuerschluessel.values().next().cloned().unwrap_or_default()
+            }
+            (None, None) => {
+                let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+                return Err(validation(
+                    format!(
+                        "line {n}: give steuersatz; Kategorie {kname} has the rates {}",
+                        saetze.join(", ")
+                    ),
+                    format!(
+                        "Zeile {n}: Gib den Steuersatz an; die Kategorie {kname} hat die Sätze {}.",
+                        saetze.join(", ")
+                    ),
+                ));
+            }
+        };
+        let regel = plan.regel(&key)?.clone();
+        let passt = (k.richtung == "ausgabe") == (regel.richtung == "eingang");
+        if !passt {
+            return Err(validation(
+                format!(
+                    "line {n}: Steuerschlüssel {key} does not fit a Kategorie of kind {}",
+                    k.richtung
+                ),
+                format!(
+                    "Zeile {n}: Der Steuerschlüssel {key} passt nicht zu einer Kategorie der Art {}.",
+                    k.richtung
+                ),
+            ));
+        }
+        if e.eigenbeleg.is_some() {
+            journal::eigenbeleg_pruefen(&plan, &key)?;
+        }
+        let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+        let (betrag, ist_brutto) = match (z.netto, z.brutto) {
+            (Some(net), _) => (net, false),
+            (None, Some(b)) => (b, !empfaenger),
+            (None, None) => {
+                return Err(validation(
+                    format!("line {n}: give netto or brutto"),
+                    format!("Zeile {n}: Gib netto oder brutto an."),
+                ));
+            }
+        };
+        let seite = match (k.richtung == "ausgabe", e.erstattung) {
+            (true, false) | (false, true) => Seite::Soll,
+            _ => Seite::Haben,
+        };
+        let a = journal::ableiten(
+            &plan,
+            &Basis {
+                konto: k.konto.clone(),
+                seite,
+                betrag,
+                ist_brutto,
+                steuer: z.steuer,
+                schluessel: key.clone(),
+                vorsteuer_abziehbar: true,
+            },
+            d.leistungsdatum.or(e.eigenbeleg.as_ref().map(|_| belegdatum)),
+            Some(belegdatum),
+        )?;
+        // Consistency of what was typed: net, tax and gross against each other and the rate.
+        if let Some(satz) = regel.satz {
+            let soll_steuer = regeln::steuer_aus_netto(a.netto, satz);
+            if z.steuer.is_some_and(|s| s != soll_steuer) {
+                unstimmig(
+                    ctx,
+                    format!(
+                        "line {n}: the tax {} does not fit {}% of {} ({soll_steuer})",
+                        a.steuer,
+                        satz_text(Some(satz)),
+                        a.netto
+                    ),
+                    format!(
+                        "Zeile {n}: Die Steuer {} passt nicht zu {}% von {} ({soll_steuer}).",
+                        a.steuer,
+                        satz_text(Some(satz)),
+                        a.netto
+                    ),
+                );
+            }
+        }
+        let zeile_brutto = if empfaenger { a.netto } else { a.netto + a.steuer };
+        if let (Some(_), Some(b)) = (z.netto, z.brutto)
+            && b != zeile_brutto
+        {
+            unstimmig(
+                ctx,
+                format!(
+                    "line {n}: net {} and tax {} make {zeile_brutto}, not the gross {b}",
+                    a.netto, a.steuer
+                ),
+                format!(
+                    "Zeile {n}: Netto {} und Steuer {} ergeben {zeile_brutto}, nicht brutto {b}.",
+                    a.netto, a.steuer
+                ),
+            );
+        }
+        brutto_summe += zeile_brutto;
+        zeilen.extend(a.zeilen);
+    }
+    if let Some(b) = d.brutto
+        && b != brutto_summe
+    {
+        unstimmig(
+            ctx,
+            format!("the lines make {brutto_summe} gross, the Beleg says {b}"),
+            format!("Die Zeilen ergeben {brutto_summe} brutto, der Beleg nennt {b}."),
+        );
+    }
+    let ausgabe = richtung.as_deref() == Some("ausgabe");
+    let gegenkonto = match e.bezahlt {
+        None | Some(Bezahlt::NochOffen) => {
+            if ausgabe {
+                "3300"
+            } else {
+                "1200"
+            }
+        }
+        Some(Bezahlt::Bank) => "1800",
+        Some(Bezahlt::Bar) => "1600",
+        Some(Bezahlt::PrivatAusgelegt) => {
+            if !ausgabe {
+                return Err(validation(
+                    "revenue is not paid out privately; choose noch_offen, bank or bar",
+                    "Eine Einnahme wird nicht privat ausgelegt; wähle noch offen, Bank oder bar.",
+                ));
+            }
+            let art: String = sqlx::query_scalar("select mandantenart from mandant")
+                .fetch_one(ctx.db())
+                .await?;
+            if art == "juristische_person" { "3640" } else { "2180" }
+        }
+    };
+    if e.bezahlt.is_none() {
+        ctx.warn(
+            "gegenkonto_fehlt",
+            "\"Wie bezahlt?\" was not answered; booked as noch offen (Verbindlichkeiten or Forderungen).",
+            "„Wie bezahlt?“ fehlt; gebucht als noch offen (Verbindlichkeiten oder Forderungen).",
+        );
+    }
+    let s = journal::saldo(&zeilen);
+    let (seite, betrag) = if s > Betrag::ZERO {
+        (Seite::Haben, s)
+    } else {
+        (Seite::Soll, -s)
+    };
+    zeilen.push(Zeile {
+        konto: gegenkonto.into(),
+        seite,
+        betrag,
+        steuerschluessel: None,
+        steuerschluessel_ab: None,
+        rolle: None,
+        meldedatum: None,
+    });
+
+    // The Vorgang and the Beleg.
+    let (beleg, vorgang) = match (&e.beleg_id, &e.eigenbeleg) {
+        (Some(b), _) => {
+            let v: Option<Option<Uuid>> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
+                .bind(b)
+                .fetch_optional(ctx.db())
+                .await?;
+            let v = v.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+            let vorgang = match e.vorgang_id.or(v) {
+                Some(x) => x,
+                None => eingang::vorgang_anlegen(ctx, betrieb).await?,
+            };
+            (*b, vorgang)
+        }
+        (None, Some(eb)) => {
+            let vorgang = match e.vorgang_id {
+                Some(x) => x,
+                None => eingang::vorgang_anlegen(ctx, betrieb).await?,
+            };
+            let b = journal::eigenbeleg_anlegen(ctx, eb, belegdatum, brutto_summe, Some(vorgang)).await?;
+            (b, vorgang)
+        }
+        (None, None) => unreachable!("checked above"),
+    };
+    let zustand: Option<String> = sqlx::query_scalar("select zustand from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_optional(ctx.db())
+        .await?;
+    match zustand.as_deref() {
+        None => return Err(not_found("Vorgang", "Diesen Vorgang")),
+        Some("gebucht" | "erledigt_ohne_buchung") => {
+            return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
+                .de("Dieser Vorgang ist schon gebucht oder erledigt.")
+                .next("Correct the Buchung with buchung.korrigieren, or the Belegdaten with belegdaten.korrigieren.")
+                .next_de(
+                    "Korrigiere die Buchung (buchung.korrigieren) oder die Belegdaten (belegdaten.korrigieren).",
+                ));
+        }
+        _ => {}
+    }
+    e.beleg_id = Some(beleg);
+    e.eigenbeleg = None;
+    e.vorgang_id = Some(vorgang);
+    let mut felder = d.felder();
+    if beleg_ist_eigen(ctx, beleg).await? {
+        felder.belegart = Some(Feld {
+            wert: Belegart::Eigenbeleg,
+            zustand: Zustand::Gelesen,
+        });
+    }
+    let begruendung = ctx.begruendung().map(str::to_owned);
+    let belegdaten_id = match belegdaten_id {
+        Some(id) => id,
+        None => eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?,
+    };
+    abweichung_vom_gelesenen(ctx, beleg, &felder, brutto_summe).await?;
+
+    // A duplicate by content is never booked: it becomes the Rückfrage, unless it was answered.
+    let beantwortet: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = 'dublette_inhalt' and antwort = 'nicht_derselbe')",
+    )
+    .bind(vorgang)
+    .fetch_one(ctx.db())
+    .await?;
+    if !beantwortet
+        && korrektur_von.is_none()
+        && let Some(andere) = eingang::inhaltsdublette(ctx, beleg, &felder).await?
+    {
+        let satz = format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg"));
+        sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+            .bind(vorgang)
+            .bind(json(&Vorschlag {
+                satz,
+                erfassung: e.clone(),
+            })?)
+            .execute(ctx.db())
+            .await?;
+        let r = eingang::rueckfrage_dublette(ctx, vorgang, andere).await?;
+        return Ok(Erfasst {
+            buchung_id: None,
+            nummer: None,
+            vorgang_id: vorgang,
+            beleg_id: beleg,
+            belegdaten_id,
+            rueckfrage_id: Some(r),
+        });
+    }
+
+    let text = e.text.clone().unwrap_or_else(|| {
+        let mut t = d.aussteller.clone().unwrap_or_default();
+        if let Some(n) = &d.rechnungsnummer {
+            t = format!("{t} {n}");
+        }
+        if t.trim().is_empty() {
+            satz_erster.clone().unwrap_or_default()
+        } else {
+            t.trim().to_string()
+        }
+    });
+    let (buchung_id, nummer) = journal::buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb,
+            datum: belegdatum,
+            text,
+            zeilen,
+            belege: vec![beleg],
+            vorgang: Some(vorgang),
+            storno_von: None,
+            korrektur_von,
+            erfassung: Some(json(&e)?),
+        },
+    )
+    .await?;
+    eingang::als_gebucht(ctx, vorgang).await?;
+    Ok(Erfasst {
+        buchung_id: Some(buchung_id),
+        nummer: Some(nummer),
+        vorgang_id: vorgang,
+        beleg_id: beleg,
+        belegdaten_id,
+        rueckfrage_id: None,
+    })
+}
+
+async fn beleg_ist_eigen(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select eigenbeleg is not null from beleg where id = $1")
+            .bind(beleg)
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// Warns when an amount of the capture differs from what the reading port read.
+async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto_summe: Betrag) -> Result<(), Error> {
+    let gelesen: Option<Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 and quelle in ('port', 'struktur') order by erfasst_am desc, id desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some(g) = gelesen else { return Ok(()) };
+    let g: Felder = serde_json::from_value(g).map_err(internal)?;
+    let mut paare: Vec<(String, String, Betrag, Betrag)> = vec![];
+    if let Some(gb) = &g.brutto {
+        paare.push((
+            "Betrag brutto".into(),
+            "gross amount".into(),
+            gb.wert,
+            f.brutto.as_ref().map_or(brutto_summe, |b| b.wert),
+        ));
+    }
+    for (i, (gz, z)) in g.zeilen.iter().zip(&f.zeilen).enumerate() {
+        for (de, en, a, b) in [
+            ("Betrag netto", "net amount", &gz.netto, &z.netto),
+            ("Steuerbetrag", "tax", &gz.steuer, &z.steuer),
+            ("Betrag brutto", "gross amount", &gz.brutto, &z.brutto),
+        ] {
+            if let (Some(a), Some(b)) = (a, b) {
+                paare.push((
+                    format!("{de}, Zeile {}", i + 1),
+                    format!("{en}, line {}", i + 1),
+                    a.wert,
+                    b.wert,
+                ));
+            }
+        }
+    }
+    for (de, en, gelesen, gebucht) in paare {
+        if gelesen != gebucht {
+            ctx.warn(
+                "betrag_weicht_vom_beleg_ab",
+                &format!("The {en} differs from the Beleg: read {gelesen}, booked {gebucht}."),
+                &format!("{de} weicht vom Beleg ab: gelesen {gelesen}, gebucht {gebucht}."),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Capture a Beleg (or an entry without one, as an Eigenbeleg) into a Buchung.
+pub struct Erfassen;
+
+impl Command for Erfassen {
+    const NAME: &'static str = "buchung.erfassen";
+    const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = Erfassung;
+    type Output = Erfasst;
+    async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
+        erfassen(ctx, p, None, None).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KorrekturPayload {
+    pub beleg_id: Uuid,
+    pub belegdaten: BelegdatenEingabe,
+    /// On a booked Beleg: post the Korrektur (Storno and new Buchung). Without it the Command is
+    /// refused, so that the person is asked first.
+    #[serde(default)]
+    pub korrektur_buchen: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Korrigiert {
+    pub belegdaten_id: Uuid,
+    pub storno_id: Option<Uuid>,
+    pub buchung_id: Option<Uuid>,
+}
+
+/// "Korrektur speichern": a new Belegdaten record; on a booked Beleg also the Korrektur.
+pub struct BelegdatenKorrigieren;
+
+impl Command for BelegdatenKorrigieren {
+    const NAME: &'static str = "belegdaten.korrigieren";
+    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = KorrekturPayload;
+    type Output = Korrigiert;
+    async fn handle(p: KorrekturPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {
+        let da: bool = sqlx::query_scalar("select exists(select 1 from beleg where id = $1)")
+            .bind(p.beleg_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if !da {
+            return Err(not_found("Beleg", "Diesen Beleg"));
+        }
+        let aktiv: Option<(Uuid, Option<Value>, Option<Uuid>)> = sqlx::query_as(
+            "select x.id, x.erfassung, x.vorgang_id from buchung_beleg bb join buchung x on x.id = bb.buchung_id
+             where bb.beleg_id = $1 and x.storno_von is null and not exists(select 1 from buchung s where s.storno_von = x.id)
+             order by x.nummer desc limit 1",
+        )
+        .bind(p.beleg_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        if aktiv.is_some() && !p.korrektur_buchen {
+            return Err(Error::new(
+                Code::Conflict,
+                "this Beleg is booked: saving the correction posts a Korrektur (Storno and new Buchung)",
+            )
+            .de("Dieser Beleg ist gebucht: Die Korrektur wird als Storno und neue Buchung gebucht.")
+            .next("Confirm with korrektur_buchen: true.")
+            .next_de("Bestätige mit korrektur_buchen: true."));
+        }
+        let mut felder = p.belegdaten.felder();
+        if beleg_ist_eigen(ctx, p.beleg_id).await? {
+            felder.belegart = Some(Feld {
+                wert: Belegart::Eigenbeleg,
+                zustand: Zustand::Gelesen,
+            });
+        }
+        let begruendung = ctx.begruendung().map(str::to_owned);
+        let belegdaten_id =
+            eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
+        let Some((alt, erfassung, vorgang)) = aktiv else {
+            return Ok(Korrigiert {
+                belegdaten_id,
+                storno_id: None,
+                buchung_id: None,
+            });
+        };
+        let mut e: Erfassung = erfassung.and_then(|v| serde_json::from_value(v).ok()).ok_or_else(|| {
+            validation(
+                "this Buchung was posted by hand, not captured; correct it with buchung.korrigieren",
+                "Diese Buchung wurde von Hand gebucht, nicht erfasst; korrigiere sie mit buchung.korrigieren.",
+            )
+        })?;
+        e.belegdaten = p.belegdaten;
+        e.vorgang_id = vorgang;
+        let s = journal::stornieren(ctx, alt).await?;
+        let neu = erfassen(ctx, e, Some(alt), Some(belegdaten_id)).await?;
+        Ok(Korrigiert {
+            belegdaten_id,
+            storno_id: Some(s.storno_id),
+            buchung_id: neu.buchung_id,
+        })
+    }
+}

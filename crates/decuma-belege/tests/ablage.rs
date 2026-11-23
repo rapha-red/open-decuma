@@ -91,13 +91,13 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
     let h2 = exec.execute(call(a, "beispiel.ablegen", datei.clone())).await.unwrap();
     assert_eq!(h1, h2);
     assert_eq!(objects(&*raw, a).await, 1);
-    let rows: i64 = sqlx::query_scalar("select count(*) from beleg where mandant_id = $1")
+    let rows: i64 = sqlx::query_scalar("select count(*) from datei where mandant_id = $1")
         .bind(a.0)
         .fetch_one(&mut admin)
         .await
         .unwrap();
     assert_eq!(rows, 1);
-    let read = exec.query(call(a, "beleg.lesen", json!({ "hash": h1 }))).await.unwrap();
+    let read = exec.query(call(a, "datei.lesen", json!({ "hash": h1 }))).await.unwrap();
     assert_eq!(read["inhalt"], "UmVjaG51bmcgMSwgTXVzdGVyIEdtYkgsIDEwMC4wMCBFVVI=");
     assert_eq!(
         (&read["hash"], &read["groesse"], &read["medientyp"]),
@@ -106,7 +106,7 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
 
     // A second Mandant cannot retrieve it by hash; storing the same file gives it its own object.
     let err = exec
-        .query(call(b, "beleg.lesen", json!({ "hash": h1 })))
+        .query(call(b, "datei.lesen", json!({ "hash": h1 })))
         .await
         .unwrap_err();
     assert_eq!(err.code, Code::NotFound);
@@ -119,7 +119,7 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
         .await
         .unwrap();
     let err = exec
-        .query(call(a, "beleg.lesen", json!({ "hash": h1 })))
+        .query(call(a, "datei.lesen", json!({ "hash": h1 })))
         .await
         .unwrap_err();
     assert_eq!(err.code, Code::Internal);
