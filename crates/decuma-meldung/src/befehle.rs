@@ -671,7 +671,7 @@ impl Command for Liste {
                 .fetch_all(ctx.db())
                 .await?;
         for m in weitere {
-            if !namen.contains(&m) && zeitraum(&v, &m).is_ok() {
+            if !namen.contains(&m) && crate::zeitraum_der_meldung(ctx, &v, &m).await.is_ok() {
                 namen.push(m);
             }
         }

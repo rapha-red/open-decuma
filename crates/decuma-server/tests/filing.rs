@@ -1049,3 +1049,68 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
     assert!(codes(&r).is_empty(), "a Berichtigung is not late: {r}");
     i.ende().await;
 }
+
+/// Audit: a change of the Besteuerungsart or of the Voranmeldungszeitraum with a valid-from date
+/// never recomputes a transmitted Meldung (#114); the period is listed on Steuern > Einstellungen.
+#[tokio::test]
+async fn master_data_change_leaves_a_transmitted_meldung_alone() {
+    let i = start("2026-04-05T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("wechsel@example.com").await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
+    let (st, r) = i.freigeben(&t, &m, "ustva-2026-03").await;
+    assert_eq!(st, 200, "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-03", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-03", "transferticket": "et-w-03" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-03-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(l["zustand"], "uebermittelt", "{}", l["abweichungen"]);
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-02-01", "voranmeldungszeitraum": "quartal" }),
+    )
+    .await;
+    let (st, l) = i
+        .post(
+            "/v1/queries/meldung.lesen",
+            &t,
+            Some(&m),
+            json!({ "meldung": "ustva-2026-03" }),
+        )
+        .await;
+    assert_eq!((st, l["zustand"].as_str()), (200, Some("uebermittelt")), "{l}");
+    let e = i.q(&t, &m, "steuern.einstellungen", json!({})).await;
+    assert_eq!(e["unter_altem_wert"].as_array().unwrap().len(), 2, "{e}");
+    let liste = i.q(&t, &m, "meldung.liste", json!({})).await;
+    assert!(
+        liste["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["meldung"] == "ustva-2026-03" && z["zustand"] == "uebermittelt"),
+        "{liste}"
+    );
+    i.ende().await;
+}
