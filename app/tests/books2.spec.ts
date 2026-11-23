@@ -1,6 +1,7 @@
 // Books 2 in the browser: the manual way through the Offene Posten, the bank file import with the
 // gap refusal and its acceptance, the Abgleich (one candidate, two Posten, a partial payment,
-// "Zuordnung lösen"), Bank and mapping profiles, the Kleinunternehmer status. The instance of this
+// "Zuordnung lösen"), Bank and mapping profiles, the Kleinunternehmer status, its Tätigkeitsbeginn and
+// Verzicht, the threshold Rückfrage, and "Kein Beleg" for a Bankumsatz. The instance of this
 // file runs with its clock set to 20 March 2026 and the browser with the same day, so no test
 // depends on the wall clock. Every test runs at 390 px and at 1280 px; every test has its Mandant.
 import type { Page } from '@playwright/test'
@@ -42,16 +43,19 @@ async function mandant(page: Page, opts: { bank?: boolean; klein?: boolean } = {
 }
 
 /** A Rechnung captured "noch offen": an Offener Posten. Revenue at 19 %, or an expense. */
-async function rechnung(page: Page, h: H, nr: string, netto: string, aussteller: string, kategorie = 'erloes_inland_19') {
-  const e = await einliefern(page.request, h['Decuma-Mandant'], [pdf()], 'application/pdf')
-  const r = await api(page.request, 'commands', 'buchung.erfassen', {
-    beleg_id: e.beleg_id,
-    vorgang_id: e.vorgang_id,
-    bezahlt: 'noch_offen',
-    belegdaten: { belegart: 'rechnung', aussteller, belegdatum: '2026-02-02', leistungsdatum: '2026-02-02', rechnungsnummer: nr, rechnung_erhalten_am: '2026-02-02', zeilen: [{ kategorie, netto }] },
-  }, h)
+async function rechnung(page: Page, h: H, nr: string, netto: string, aussteller: string, kategorie = 'erloes_inland_19', bezahlt = 'noch_offen') {
+  const r = await erfassen(page, h, nr, netto, aussteller, kategorie, bezahlt)
   ok(r)
   return r.body.buchung_id as string
+}
+const erfassen = async (page: Page, h: H, nr: string, netto: string, aussteller: string, kategorie: string, bezahlt: string) => {
+  const e = await einliefern(page.request, h['Decuma-Mandant'], [pdf()], 'application/pdf')
+  return api(page.request, 'commands', 'buchung.erfassen', {
+    beleg_id: e.beleg_id,
+    vorgang_id: e.vorgang_id,
+    bezahlt,
+    belegdaten: { belegart: 'rechnung', aussteller, belegdatum: '2026-02-02', leistungsdatum: '2026-02-02', rechnungsnummer: nr, rechnung_erhalten_am: '2026-02-02', zeilen: [{ kategorie, netto }] },
+  }, h)
 }
 
 /** Bankumsätze through the API, continuing the balance held. Returns their ids. */
@@ -315,4 +319,81 @@ test('Kleinunternehmer: Karte und Fragebogen zeigen Status und Folgen, Steuern z
   await page.goto('/#/steuern/meldungen')
   await expect(page.locator('[data-testid^="zeile-ustva"]')).toHaveCount(0)
   await a11y(page)
+})
+
+test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzicht ab diesem Tag', async ({ page }) => {
+  const { h } = await mandant(page, { klein: true })
+  await page.goto('/#/konto/unternehmen/ust')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Beginn der Tätigkeit').fill('2026-03-02')
+  await a11y(page)
+  await sheet.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('.toast')).toContainText('Gespeichert')
+  const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
+  expect([st.taetigkeit_beginn, st.gesamtumsatz.grenze_art]).toEqual(['2026-03-02', 'gruendungsjahr'])
+
+  await page.goto('/#/konto/unternehmen/ust')
+  await sheet.getByRole('radio', { name: 'Ja' }).check()
+  await sheet.getByRole('checkbox', { name: /Verzicht auf die Kleinunternehmerregelung/ }).check()
+  await sheet.getByLabel('Gilt ab').fill('2026-03-02')
+  await sheet.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('.toast')).toContainText('Gespeichert')
+  const nach = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
+  expect([nach.kleinunternehmer, nach.wechsel, nach.verzicht]).toEqual([false, null, { ab_jahr: 2026, widerruf_ab_jahr: 2031 }])
+})
+
+test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
+  const { h } = await mandant(page, { klein: true })
+  const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
+  ok(nah)
+  expect(nah.body.warnungen.map((w: { code: string }) => w.code)).toContain('kleinunternehmer_grenze_nah')
+  const id = await rechnung(page, h, 'RE-2026-0102', '10000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer')
+
+  // the payment by hand that crosses the limit
+  await page.goto(`/#/auswertungen/offene-posten/${id}`)
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Zahlung erfassen' }).click()
+  await sheet.getByLabel('Bezahlt am').fill('2026-03-18')
+  await sheet.getByLabel('Wie bezahlt?').selectOption('bar')
+  await sheet.getByRole('button', { name: 'Zahlung buchen' }).click()
+  await expect(sheet).toContainText('über der Grenze von 100000')
+  const gesperrt = await erfassen(page, h, 'RE-2026-0103', '100.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
+  expect([gesperrt.status, gesperrt.body.code]).toEqual([409, 'conflict'])
+
+  const eingang = (await api(page.request, 'queries', 'eingang.liste', { filter: { zustand: ['rueckfrage'] } }, h)).body
+  await page.goto(`/#/eingang/${eingang.zeilen[0].vorgang_id}`)
+  await a11y(page)
+  await page.getByRole('button', { name: 'Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung' }).click()
+  await expect(page.getByRole('button', { name: /Grenze überschritten/ })).toHaveCount(0)
+  const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
+  expect([st.kleinunternehmer, st.wechsel]).toEqual([false, { datum: '2026-03-18', grund: 'grenze' }])
+  await page.goto('/#/konto/unternehmen')
+  await expect(page.getByTestId('kleinunternehmer')).toContainText('Regelbesteuerung seit 18. März 2026')
+})
+
+test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab und schreibt den Eigenbeleg', async ({ page }) => {
+  const { h, bankkonto } = await mandant(page, { bank: true })
+  const [u] = await liefern(page, h, bankkonto, [['2026-03-02', '-50.00', 'Musterbank', 'Kontoführung Februar']])
+  const a = (await api(page.request, 'queries', 'bankumsatz.lesen', { umsatz_id: u }, h)).body
+  // from the Vorgang in the Eingang to its Abgleich
+  await page.goto(`/#/eingang/${a.vorgang_id}`)
+  await page.getByRole('link', { name: 'Im Abgleich beantworten' }).click()
+  await expect(page).toHaveURL(new RegExp(`#/ausgaben/zahlungen/${u}`))
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Kein Beleg (Eigenbeleg mit Begründung)' }).click()
+  await sheet.getByLabel('Kategorie').selectOption('telefon_internet')
+  if (await sheet.getByLabel('Steuersatz').count()) await sheet.getByLabel('Steuersatz').selectOption('19')
+  await sheet.getByLabel('Wer hat das Geld erhalten?').fill('Musterbank')
+  await sheet.getByLabel('Wofür?').fill('Kontoführung')
+  await sheet.getByLabel('Warum gibt es keinen Beleg?').fill('Die Bank stellt keine Rechnung aus')
+  await a11y(page)
+  await sheet.getByRole('button', { name: 'Speichern' }).click()
+  await expect(sheet.locator('.refusal[data-code="validation"]')).toContainText('VST_KEINE')
+  await sheet.getByLabel('Kategorie').selectOption('bankgebuehren')
+  await sheet.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('.toast')).toContainText('Gebucht.')
+  const nach = (await api(page.request, 'queries', 'bankumsatz.lesen', { umsatz_id: u }, h)).body
+  expect(nach.zustand).toBe('zugeordnet')
+  const v = (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: a.vorgang_id }, h)).body
+  expect(v.belege.some((b: { eigenbeleg?: { nummer?: string } }) => b.eigenbeleg?.nummer?.startsWith('EB-'))).toBe(true)
 })
