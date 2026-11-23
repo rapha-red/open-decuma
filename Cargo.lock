@@ -636,6 +636,7 @@ dependencies = [
  "decuma-ports",
  "decuma-regelwerk",
  "hex",
+ "quick-xml",
  "rust_decimal",
  "schemars",
  "serde",

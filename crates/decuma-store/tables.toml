@@ -33,6 +33,8 @@ buchung = "Buchungen are immutable; a correction is a Storno plus a new Buchung 
 buchungszeile = "the lines of an immutable Buchung"
 buchung_beleg = "the evidence of a Buchung; a further Beleg is added, never removed"
 regelwerk_version = "a loaded rule-set version never changes; a correction is a new version"
+# Books 2: bank import
+bankumsatz = "a line of a bank statement is a fact; a known line is skipped, never changed"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]

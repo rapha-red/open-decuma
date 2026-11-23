@@ -1,0 +1,20 @@
+{
+  "trennzeichen": ";",
+  "kodierung": "utf-8",
+  "kopfzeilen": 1,
+  "fusszeilen": 0,
+  "datumsformat": "TT.MM.JJJJ",
+  "dezimaltrenner": ",",
+  "tausendertrenner": ".",
+  "spalten": {
+    "buchungstag": 1,
+    "valuta": 2,
+    "name": 3,
+    "iban": 4,
+    "verwendungszweck": 5,
+    "betrag": 6,
+    "saldo": 7,
+    "bankreferenz": 8
+  },
+  "vorzeichen": { "art": "im_betrag" }
+}

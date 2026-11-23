@@ -1,0 +1,3 @@
+Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Waehrung;Betrag;Saldo;Bankreferenz
+15.01.2026;15.01.2026;Muster Software GmbH;{IBAN_3};Abo Januar;EUR;-200,00;10.800,00;BANKREF-0002
+15.01.2026;15.01.2026;Beispiel AG;{IBAN_2};Rechnung RE-2026-0001;EUR;1.000,00;11.000,00;BANKREF-0001

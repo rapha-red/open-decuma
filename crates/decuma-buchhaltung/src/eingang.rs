@@ -183,6 +183,8 @@ pub enum Belegart {
     Vertrag,
     Sonstiges,
     Eigenbeleg,
+    /// A bank statement file or an API delivery of Bankumsätze (Books 2).
+    Kontoauszug,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

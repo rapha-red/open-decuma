@@ -6,6 +6,8 @@ use decuma_commands::{Actor, Code, Ctx, Entry, Error, entry};
 use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
+pub mod bank;
+pub mod bankformat;
 pub mod eingang;
 pub mod erfassung;
 pub mod journal;
@@ -41,6 +43,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
+        entry::<bank::BankkontoAnlegen>(),
+        entry::<bank::BankkontoAendern>(),
+        entry::<bank::BankkontoSchliessen>(),
+        entry::<bank::BankkontoListe>(),
+        entry::<bank::BankprofilListe>(),
+        entry::<bank::BankprofilAnlegen>(),
+        entry::<bank::BankprofilAendern>(),
+        entry::<bank::BankdateiImportieren>(),
+        entry::<bank::BankumsaetzeEinliefern>(),
+        entry::<bank::BankumsatzListe>(),
     ]
 }
 
