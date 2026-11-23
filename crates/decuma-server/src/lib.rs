@@ -16,6 +16,9 @@ use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
 use sqlx::PgPool;
 
+mod run;
+pub use run::run;
+
 /// The flags the open layer declares.
 pub const ERIC: Flag = Flag {
     name: "eric",
@@ -35,7 +38,64 @@ pub fn entries() -> Vec<Entry> {
     entries
 }
 
-/// The registry of this build with the flags of the installation (`DECUMA_FLAGS`).
+/// What a build of the binary consists of. The open build is [`Open`]; a build with more crates
+/// (the hosted product) implements this trait in its own crate and calls [`run`] from its `main`.
+pub trait Build: Send + Sync {
+    /// Every Command and query of the build.
+    fn entries(&self) -> Vec<Entry>;
+    /// The feature flags the build declares.
+    fn flags(&self) -> Vec<Flag>;
+    /// The migrations of the build, the open ones first (`decuma_store::migrator`).
+    fn migrator(&self) -> decuma_store::Migrator;
+    /// The installation: the App, and the routes of the build beyond the generated ones (an
+    /// inbound webhook; with `dev`, the dev-only inspection of its fakes).
+    fn open(
+        &self,
+        db: PgPool,
+        clock: Arc<dyn Clock>,
+        registry: Registry,
+        ablage: decuma_belege::Ablage,
+        dev: bool,
+    ) -> Result<(App, Router)>;
+    /// Background work of the build besides the outbox dispatcher, run while the server runs.
+    fn jobs(&self, _app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
+        vec![]
+    }
+}
+
+/// The open build.
+pub struct Open;
+
+impl Build for Open {
+    fn entries(&self) -> Vec<Entry> {
+        entries()
+    }
+    fn flags(&self) -> Vec<Flag> {
+        declared_flags()
+    }
+    fn migrator(&self) -> decuma_store::Migrator {
+        decuma_store::migrator(&[])
+    }
+    fn open(
+        &self,
+        db: PgPool,
+        clock: Arc<dyn Clock>,
+        registry: Registry,
+        ablage: decuma_belege::Ablage,
+        _dev: bool,
+    ) -> Result<(App, Router)> {
+        Ok((App::open(db, clock, registry, ablage), Router::new()))
+    }
+}
+
+/// The registry of a build with the flags of the installation (`DECUMA_FLAGS`).
+pub fn registry_of(build: &dyn Build, flags: &str) -> Result<Registry> {
+    let declared = build.flags();
+    let on = decuma_commands::parse_flags(flags, &declared).map_err(anyhow::Error::msg)?;
+    Ok(Registry::new(build.entries(), &declared, &on))
+}
+
+/// The registry of the open build with the flags of the installation (`DECUMA_FLAGS`).
 pub fn registry(flags: &str) -> Result<Registry> {
     let declared = declared_flags();
     let on = decuma_commands::parse_flags(flags, &declared).map_err(anyhow::Error::msg)?;
@@ -298,7 +358,13 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
 }
 
 /// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.
-pub async fn serve(app: App, router: Router, listen: SocketAddr, ready: impl FnOnce(SocketAddr)) -> Result<()> {
+pub async fn serve(
+    app: App,
+    router: Router,
+    jobs: Vec<decuma_commands::BoxFuture<'static, ()>>,
+    listen: SocketAddr,
+    ready: impl FnOnce(SocketAddr),
+) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .with_context(|| format!("cannot listen on {listen}"))?;
@@ -306,8 +372,10 @@ pub async fn serve(app: App, router: Router, listen: SocketAddr, ready: impl FnO
     // ponytail: no consumers yet; the Regel engine, webhooks and notifications register here.
     let dispatcher = decuma_commands::outbox::Dispatcher::new(app.exec.pool.clone(), app.exec.clock.clone(), vec![]);
     let worker = tokio::spawn(dispatcher.run(std::time::Duration::from_millis(500)));
+    let jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
     let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
     worker.abort();
+    jobs.iter().for_each(|j| j.abort());
     Ok(served?)
 }
 

@@ -25,3 +25,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0019 | [Belegablage on object_store; Regelwerk as embedded TOML files](0019-belegablage-and-regelwerk.md) | accepted |
 | 0020 | [Accounts, sessions, API-Schlüssel and the Freigaberichtlinie](0020-accounts-mandant-access.md) | accepted |
 | 0021 | [Every refusal names the next step; results carry warnings](0021-refusals-and-warnings.md) | accepted |
+| 0022 | [A build with more crates reuses the binary through one trait](0022-builds-with-more-crates.md) | accepted |

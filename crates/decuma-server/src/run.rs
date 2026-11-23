@@ -1,0 +1,143 @@
+//! The command line of the binary, shared by every build.
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use clap::FromArgMatches;
+use decuma_belege::Ablage;
+use decuma_cli::Client;
+use decuma_core::{Clock, SettableClock};
+
+use crate::{BUILTINS, Build, Builtin, Cli, SystemClock, cli, dev_router, registry_of, router, serve};
+
+/// The registry as the instance at `url` has it: its flags, or none when it is unreachable.
+async fn remote_registry(build: &dyn Build, url: &str) -> decuma_commands::Registry {
+    let on = Client::new(url, None, None).flags_on().await;
+    let on: Vec<&str> = on.iter().map(String::as_str).collect();
+    let declared = build.flags();
+    let on: Vec<&str> = declared.iter().map(|f| f.name).filter(|n| on.contains(n)).collect();
+    decuma_commands::Registry::new(build.entries(), &declared, &on)
+}
+
+/// The whole `decuma` binary for a build: the open one, or one with more crates.
+pub async fn run(build: &dyn Build) -> Result<u8> {
+    let first = std::env::args().nth(1).unwrap_or_default();
+    let url = std::env::var("DECUMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+    let registry = if BUILTINS.contains(&first.as_str()) {
+        registry_of(build, "")?
+    } else {
+        remote_registry(build, &url).await
+    };
+    let matches = cli(&registry).get_matches();
+    let (name, sub) = matches.subcommand().expect("a subcommand is required");
+    if !BUILTINS.contains(&name) {
+        return Ok(decuma_cli::run(&registry, name, sub, Client::token_from_env_or_config()).await);
+    }
+    match Cli::from_arg_matches(&matches)?.command {
+        Builtin::Serve {
+            database_url,
+            listen,
+            flags,
+            ablage,
+        } => {
+            let pool = decuma_store::connect(&database_url).await?;
+            decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await?;
+            let (app, extra) = build.open(
+                pool,
+                Arc::new(SystemClock),
+                registry_of(build, &flags)?,
+                Ablage::new(&ablage)?,
+                false,
+            )?;
+            let router = router(app.clone()).merge(extra);
+            let jobs = build.jobs(&app);
+            serve(app, router, jobs, listen, |a| tracing::info!("listening on http://{a}")).await?;
+        }
+        Builtin::Migrate { owner_database_url } => {
+            let pool = decuma_store::connect(&owner_database_url).await?;
+            decuma_store::migrate_with(&pool, &build.migrator()).await?;
+            println!("migrated");
+        }
+        Builtin::Dev {
+            postgres_url,
+            keep,
+            seed,
+            clock,
+            listen,
+            flags,
+            ablage,
+        } => {
+            let registry = registry_of(build, &flags)?;
+            let db = decuma_store::DevDatabase::create_with(&postgres_url, &build.migrator()).await?;
+            let ablage_dir = std::env::temp_dir().join(&db.name);
+            let ablage = ablage.unwrap_or_else(|| format!("file:{}", ablage_dir.display()));
+            let result = async {
+                let pool = decuma_store::connect_with(db.app.clone()).await?;
+                let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
+                decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now()).await?;
+                let (app, extra) = build.open(pool.clone(), clock.clone(), registry, Ablage::new(&ablage)?, true)?;
+                if let Some(name) = &seed {
+                    crate::seed(&app, name).await?;
+                    println!("seed {name}: sign in as erika.muster@example.com with password muster-passwort-2026");
+                }
+                let name = db.name.clone();
+                let router = dev_router(app.clone(), clock).merge(extra);
+                let jobs = build.jobs(&app);
+                serve(app, router, jobs, listen, |a| {
+                    println!("address http://{a}");
+                    println!("database {name}");
+                })
+                .await?;
+                pool.close().await;
+                anyhow::Ok(())
+            }
+            .await;
+            if keep {
+                eprintln!("kept database {} and Belegablage {ablage}", db.name);
+            } else {
+                db.drop().await?;
+                let _ = std::fs::remove_dir_all(&ablage_dir);
+            }
+            result?;
+        }
+        Builtin::Login {
+            email,
+            password_stdin,
+            code,
+            url,
+        } => {
+            let password = decuma_cli::read_password(password_stdin)?;
+            match decuma_cli::login(&url, &email, &password, code).await {
+                Ok(account) => println!("signed in, Account {account}"),
+                Err(p) => {
+                    eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                    return Ok(decuma_cli::exit_code(&p.code));
+                }
+            }
+        }
+        Builtin::Logout { url } => {
+            if let Err(p) = decuma_cli::logout(&url).await {
+                eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                return Ok(decuma_cli::exit_code(&p.code));
+            }
+            println!("signed out");
+        }
+        Builtin::Mcp { url } => {
+            let client = Client::new(&url, Client::token_from_env_or_config(), None);
+            let registry = remote_registry(build, &url).await;
+            let stdin = tokio::io::BufReader::new(tokio::io::stdin());
+            decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;
+        }
+        Builtin::RegelwerkPruefen { dir } => {
+            let findings = decuma_regelwerk::pruefen(&decuma_regelwerk::verzeichnis(&dir)?);
+            for f in &findings {
+                println!("{f}");
+            }
+            if !findings.is_empty() {
+                return Ok(1);
+            }
+            println!("{}: no findings", dir.display());
+        }
+    }
+    Ok(0)
+}

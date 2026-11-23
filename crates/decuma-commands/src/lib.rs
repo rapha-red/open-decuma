@@ -64,6 +64,11 @@ pub enum Actor {
     },
     /// A caller without credentials; admitted only to Commands and queries marked public.
     Anonymous,
+    /// The installation itself: its scheduled jobs and the verified inbound webhooks of its
+    /// providers. No REST credential ever yields it.
+    System {
+        name: String,
+    },
 }
 
 impl Actor {
@@ -74,6 +79,7 @@ impl Actor {
             Actor::Regel { .. } => "regel",
             Actor::Agent { .. } => "agent",
             Actor::Anonymous => "anonymous",
+            Actor::System { .. } => "system",
         }
     }
 }

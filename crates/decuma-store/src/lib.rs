@@ -52,9 +52,30 @@ pub async fn bootstrap_roles(admin: &mut PgConnection, owner_password: &str, app
     Ok(())
 }
 
-/// Runs the migrations; the connection must be the owner role.
+pub use sqlx::migrate::Migrator;
+
+/// The open migrations followed by those of further crates of a build (version numbers that do
+/// not collide, the hosted ones from 1001 on), as one migrator.
+/// ponytail: builds the migrator through sqlx's semver-exempt public fields; pinned by Cargo.lock.
+pub fn migrator(extra: &[&Migrator]) -> Migrator {
+    let mut all: Vec<_> = MIGRATOR.migrations.iter().cloned().collect();
+    for m in extra {
+        all.extend(m.migrations.iter().cloned());
+    }
+    all.sort_by_key(|m| m.version);
+    Migrator {
+        migrations: std::borrow::Cow::Owned(all),
+        ..Migrator::DEFAULT
+    }
+}
+
+/// Runs the open migrations; the connection must be the owner role.
 pub async fn migrate(owner: &PgPool) -> Result<()> {
-    MIGRATOR.run(owner).await.context("migration failed")
+    migrate_with(owner, &MIGRATOR).await
+}
+
+pub async fn migrate_with(owner: &PgPool, migrator: &Migrator) -> Result<()> {
+    migrator.run(owner).await.context("migration failed")
 }
 
 pub async fn connect(url: &str) -> Result<PgPool> {
@@ -97,6 +118,11 @@ impl DevDatabase {
     /// Creates the roles if absent, a database with a fresh name, and migrates it.
     /// `admin_url` is a superuser connection to the local PostgreSQL.
     pub async fn create(admin_url: &str) -> Result<Self> {
+        Self::create_with(admin_url, &MIGRATOR).await
+    }
+
+    /// Like [`DevDatabase::create`] with the migrations of a build.
+    pub async fn create_with(admin_url: &str, migrator: &Migrator) -> Result<Self> {
         let admin = PgConnectOptions::from_str(admin_url).context("DECUMA_DEV_POSTGRES_URL is not a valid URL")?;
         let mut conn = PgConnection::connect_with(&admin)
             .await
@@ -119,7 +145,7 @@ impl DevDatabase {
             name,
         };
         let owner = connect_with(db.owner.clone()).await?;
-        migrate(&owner).await?;
+        migrate_with(&owner, migrator).await?;
         owner.close().await;
         Ok(db)
     }

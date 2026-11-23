@@ -60,6 +60,7 @@ impl Policy for Richtlinie {
                     }
                 }
                 (Actor::Regel { .. } | Actor::Agent { .. }, Target::Mandant(_)) => Ok(Access::Other),
+                (Actor::System { .. }, _) => Ok(Access::Other),
                 (Actor::Anonymous, Target::Account(_) | Target::Installation) => Ok(Access::Other),
                 (_, Target::Installation) => Ok(Access::Other),
                 _ => Err(not_found()),
@@ -76,7 +77,9 @@ impl Policy for Richtlinie {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async move {
             let (kind, id) = match actor {
-                Actor::Human { .. } => return Ok(Decision::Allow),
+                // The installation's own jobs and verified provider webhooks; "human Inhaber only"
+                // still refuses them (checked by the executor before the policy).
+                Actor::Human { .. } | Actor::System { .. } => return Ok(Decision::Allow),
                 Actor::Anonymous => {
                     return Ok(if entry.public {
                         Decision::Allow
