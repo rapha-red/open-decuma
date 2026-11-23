@@ -178,6 +178,7 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
         clock: clock.clone(),
         policy,
+        services: Default::default(),
     };
     H { db, exec, clock, admin }
 }
@@ -189,6 +190,8 @@ fn human() -> Actor {
 fn call(actor: Actor, target: Target, name: &str, payload: Value) -> Call {
     Call {
         actor,
+        session: None,
+        address: None,
         target,
         name: name.into(),
         payload,

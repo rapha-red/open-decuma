@@ -137,6 +137,8 @@ async fn call(api: &Api, kind: Kind, name: String, headers: &HeaderMap, body: &[
         .map_err(|_| Error::new(Code::Validation, "idempotency key is not visible ASCII"))?;
     let call = Call {
         actor,
+        session: None,
+        address: None,
         target,
         name,
         payload: envelope.payload,

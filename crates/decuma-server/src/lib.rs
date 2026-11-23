@@ -124,6 +124,7 @@ impl App {
             pool: db,
             clock,
             policy: Arc::new(HumansOnly),
+            services: Default::default(),
         };
         Self { exec, auth }
     }

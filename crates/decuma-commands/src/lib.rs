@@ -337,16 +337,49 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
+/// Shared services of the installation that handlers need (object storage, configuration),
+/// looked up by type.
+#[derive(Default)]
+pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
+
+impl Services {
+    pub fn with<T: Send + Sync + 'static>(mut self, service: T) -> Self {
+        self.0.insert(std::any::TypeId::of::<T>(), Arc::new(service));
+        self
+    }
+    pub fn get<T: Send + Sync + 'static>(&self) -> Result<Arc<T>, Error> {
+        self.0
+            .get(&std::any::TypeId::of::<T>())
+            .and_then(|s| s.clone().downcast::<T>().ok())
+            .ok_or_else(|| {
+                Error::new(
+                    Code::Internal,
+                    format!("service {} not configured", std::any::type_name::<T>()),
+                )
+            })
+    }
+}
+
 /// What a handler works with: the open transaction (row-level security set to the target),
 /// the Actor, the target, the instance time, and the Events it emits.
 pub struct Ctx {
     pub tx: Transaction<'static, Postgres>,
     pub registry: Arc<Registry>,
     pub policy: Arc<dyn Policy>,
+    pub services: Arc<Services>,
+    /// For writes that must outlive a failing Command (a failed sign-in is counted).
+    pub pool: PgPool,
     pub actor: Actor,
     pub target: Target,
     pub now: DateTime<Utc>,
+    /// The session the call came with, if any.
+    pub session: Option<Uuid>,
+    /// The caller's network address, if known.
+    pub address: Option<String>,
+    /// False when the chain the entry would go to is deleted by the Command itself.
+    pub log: bool,
     events: Vec<(String, Value)>,
+    begruendung: Option<String>,
 }
 
 impl Ctx {
@@ -357,6 +390,47 @@ impl Ctx {
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
+    }
+    /// Switches the transaction to another Mandant or Account: its row-level security setting
+    /// and chain lock. The log entry and Events go to the target set last.
+    pub async fn set_target(&mut self, target: Target) -> Result<(), Error> {
+        let (_, _, setting) = target.sql();
+        sqlx::query("select set_config($1, $2, true)")
+            .bind(setting)
+            .bind(target.id().to_string())
+            .execute(&mut *self.tx)
+            .await?;
+        chain::lock(&mut self.tx, target).await?;
+        self.target = target;
+        Ok(())
+    }
+    /// Appends an entry with this Command's Actor, time and Begründung to the chain of another
+    /// target (creating a Mandant is entry 1 of its chain). Switches the setting to it.
+    pub async fn log_in(
+        &mut self,
+        target: Target,
+        command: &str,
+        payload: &Value,
+        result: &Value,
+    ) -> Result<(), Error> {
+        let back = self.target;
+        self.set_target(target).await?;
+        chain::append(
+            &mut self.tx,
+            target,
+            &chain::Fields {
+                at: self.now,
+                actor: &self.actor,
+                command,
+                payload,
+                result,
+                freigabeklasse: None,
+                begruendung: self.begruendung.as_deref(),
+            },
+            None,
+        )
+        .await?;
+        self.set_target(back).await
     }
 }
 
@@ -442,6 +516,8 @@ impl Policy for HumansOnly {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub actor: Actor,
+    pub session: Option<Uuid>,
+    pub address: Option<String>,
     pub target: Target,
     pub name: String,
     pub payload: Value,
@@ -480,6 +556,7 @@ pub struct Executor {
     pub pool: PgPool,
     pub clock: Arc<dyn Clock>,
     pub policy: Arc<dyn Policy>,
+    pub services: Arc<Services>,
 }
 
 impl Executor {
@@ -519,6 +596,7 @@ impl Executor {
         tracing::info!(command = entry.name, actor = call.actor.kind(), outcome, "command");
         if let Err(e) = &result
             && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
+            && !matches!(call.actor, Actor::Anonymous)
         {
             self.record_attempt(entry, &call, now, e).await;
         }
@@ -529,10 +607,13 @@ impl Executor {
         let (prefix, col, _) = call.target.sql();
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
-        chain::lock(&mut tx, call.target).await?;
+        // An anonymous call (registration, sign-in) learns its Account in the handler.
+        if !call.target.id().is_nil() {
+            chain::lock(&mut tx, call.target).await?;
+        }
         let payload = redact(&call.payload, entry.secret);
         if let Some(key) = &call.idempotency_key {
-            if !entry.idempotent {
+            if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
                 return Err(Error::new(
                     Code::Validation,
                     format!("{} takes no idempotency key", entry.name),
@@ -576,29 +657,43 @@ impl Executor {
             tx,
             registry: self.registry.clone(),
             policy: self.policy.clone(),
+            services: self.services.clone(),
+            pool: self.pool.clone(),
             actor: call.actor.clone(),
             target: call.target,
             now,
+            session: call.session,
+            address: call.address.clone(),
+            log: true,
             events: Vec::new(),
+            begruendung: call.begruendung.clone(),
         };
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
-        let Ctx { mut tx, events, .. } = ctx;
-        let log_seq = chain::append(
-            &mut tx,
-            call.target,
-            &chain::Fields {
-                at: now,
-                actor: &call.actor,
-                command: entry.name,
-                payload: &payload,
-                result: &redact(&out, entry.secret),
-                freigabeklasse: entry.freigabeklasse,
-                begruendung: call.begruendung.as_deref(),
-            },
-            call.idempotency_key.as_deref(),
-        )
-        .await?;
-        outbox::insert(&mut tx, call.target, log_seq, now, events).await?;
+        let Ctx {
+            mut tx,
+            events,
+            target,
+            log,
+            ..
+        } = ctx;
+        if log {
+            let log_seq = chain::append(
+                &mut tx,
+                target,
+                &chain::Fields {
+                    at: now,
+                    actor: &call.actor,
+                    command: entry.name,
+                    payload: &payload,
+                    result: &redact(&out, entry.secret),
+                    freigabeklasse: entry.freigabeklasse,
+                    begruendung: call.begruendung.as_deref(),
+                },
+                call.idempotency_key.as_deref(),
+            )
+            .await?;
+            outbox::insert(&mut tx, target, log_seq, now, events).await?;
+        }
         tx.commit().await?;
         Ok(out)
     }
@@ -642,10 +737,16 @@ impl Executor {
             tx,
             registry: self.registry.clone(),
             policy: self.policy.clone(),
+            services: self.services.clone(),
+            pool: self.pool.clone(),
             actor: call.actor,
             target: call.target,
             now: self.clock.now(),
+            session: call.session,
+            address: call.address,
+            log: false,
             events: Vec::new(),
+            begruendung: None,
         };
         let out = (entry.run)(call.payload, &mut ctx).await;
         ctx.tx.rollback().await?;
