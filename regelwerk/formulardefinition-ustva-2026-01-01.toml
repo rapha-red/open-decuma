@@ -1,0 +1,504 @@
+# Formulardefinition of the Umsatzsteuer-Voranmeldung for the form year 2026 (Vordruckmuster
+# USt 1 A 2026), read by the Meldung engine (crate decuma-meldung, ADR 0025). Lines and Kennzahlen
+# as the knowledge base documents them (kb umsatzsteuer/ustva-2026-kennzahlen.md,
+# umsatzsteuer/steuerschluessel-und-kennzahlen.md, umsatzsteuer/rundung-und-berechnung-voranmeldung.md),
+# which read them from the form itself.
+#
+# Entries by `typ`:
+# - parameter: a named rounding parameter (name in `schluessel`, value in `wert`), with
+#   `verifiziert` and `hinweis`. A change is a new version of this file.
+# - feld: one field of the form. `kennzahl` (absent: a field without a Kennzahl, such as the tax
+#   column of line 13), `zeile`, `art` (bemessungsgrundlage, steuer, vorsteuer, summe, angabe),
+#   `einheit` (euro: full euros, rounded by the parameter `bemessungsgrundlage`; cent), `label`
+#   (key of the app's plain label), `bezeichnung` (official wording), `fundstelle`.
+#   Values: `auswahl` (Buchungszeilen by Steuerschlüssel, role and the side that counts as plus;
+#   a line counts in the Meldezeitraum of its deciding day), `aus` (a tax computed from the
+#   Bemessungsgrundlage of that field, per rate of the key, by the parameter `steuer_basis`; the
+#   booked tax of `auswahl` is its exact value), `plus` and `minus` (a sum of reported values),
+#   `quelle_wert` (berichtigte_anmeldung: 1 on a Berichtigung; sondervorauszahlung: the record of
+#   the year in the Meldung that deducts it).
+# - pruefung: a check over fields (`code` nicht_negativ or pflicht, `felder`), run on every
+#   computation; a failed check blocks the Freigabe.
+# - vordruck: every Kennzahl of the official form with its line(s), so that the lines this
+#   definition does not cover are listed (`grund`).
+art = "formulardefinition"
+kennung = "ustva"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # rounding direction of the Bemessungsgrundlage and the base of a computed tax: not verified (kb rundung-und-berechnung-voranmeldung.md)
+zweite_ableitung = false
+golden_tests = true
+
+# ---------- Rounding parameters ----------
+
+[[eintrag]]
+schluessel = "bemessungsgrundlage"
+typ = "parameter"
+wert = "kaufmaennisch"
+verifiziert = false
+fundstelle = "Anleitung USt 1 E 2026, allgemeiner Teil und Zeilen 13 bis 16: Bemessungsgrundlagen in vollen Euro (ohne Centbeträge)"
+hinweis = "Richtung nicht geregelt [nicht verifiziert]. Vorläufig kaufmännisch gerundet, halbe Euro vom Nullpunkt weg, auch bei negativen Summen, wie das kb vorschlägt; vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen."
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "steuer_basis"
+typ = "parameter"
+wert = "exakte_summe"
+verifiziert = false
+fundstelle = "§ 16 Abs. 1 Satz 3 in Verbindung mit § 18 Abs. 1 Satz 3 UStG: von der Summe der Umsätze ausgehen"
+hinweis = "Ob die Steuer aus der gerundeten oder der centgenauen Bemessungsgrundlage zu rechnen ist, regeln Vordruck und Anleitung nicht [nicht verifiziert]. Vorläufig: Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet (Größe 2 des kb)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
+abgerufen_am = 2026-11-23
+
+# ---------- Fields, in the order of the form ----------
+
+[[eintrag]]
+schluessel = "10"
+typ = "feld"
+kennzahl = "10"
+zeile = 10
+art = "angabe"
+einheit = "angabe"
+label = "ustva.kz10"
+bezeichnung = "Berichtigte Anmeldung (1 = Ja)"
+quelle_wert = "berichtigte_anmeldung"
+fundstelle = "Vordruck USt 1 A 2026, Zeile 10; kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md"
+
+[[eintrag]]
+schluessel = "81"
+typ = "feld"
+kennzahl = "81"
+zeile = 13
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz81"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_19"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 13"
+
+[[eintrag]]
+schluessel = "z13.steuer"
+typ = "feld"
+zeile = 13
+art = "steuer"
+einheit = "cent"
+label = "ustva.z13.steuer"
+bezeichnung = "Steuer zu Kennzahl 81 (Feld ohne Kennzahl)"
+aus = "81"
+auswahl = [{ schluessel = ["UST_19"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 13, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "86"
+typ = "feld"
+kennzahl = "86"
+zeile = 14
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz86"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 14"
+
+[[eintrag]]
+schluessel = "z14.steuer"
+typ = "feld"
+zeile = 14
+art = "steuer"
+einheit = "cent"
+label = "ustva.z14.steuer"
+bezeichnung = "Steuer zu Kennzahl 86 (Feld ohne Kennzahl)"
+aus = "86"
+auswahl = [{ schluessel = ["UST_7"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 14, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "41"
+typ = "feld"
+kennzahl = "41"
+zeile = 19
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz41"
+bezeichnung = "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr."
+auswahl = [{ schluessel = ["FREI_IGL"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 19; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "43"
+typ = "feld"
+kennzahl = "43"
+zeile = 22
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz43"
+bezeichnung = "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen, Umsätze nach § 4 Nummer 2 bis 7 UStG)"
+auswahl = [{ schluessel = ["FREI_MIT_VST"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 22"
+
+[[eintrag]]
+schluessel = "48"
+typ = "feld"
+kennzahl = "48"
+zeile = 23
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz48"
+bezeichnung = "Steuerfreie Umsätze ohne Vorsteuerabzug (z. B. Umsätze nach § 4 Nummer 8 bis 29 UStG)"
+auswahl = [{ schluessel = ["FREI_OHNE_VST"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 23"
+
+[[eintrag]]
+schluessel = "91"
+typ = "feld"
+kennzahl = "91"
+zeile = 24
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz91"
+bezeichnung = "Steuerfreie innergemeinschaftliche Erwerbe"
+auswahl = [{ schluessel = ["IGE_FREI"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 24; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "89"
+typ = "feld"
+kennzahl = "89"
+zeile = 25
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz89"
+bezeichnung = "Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 25"
+
+[[eintrag]]
+schluessel = "z25.steuer"
+typ = "feld"
+zeile = 25
+art = "steuer"
+einheit = "cent"
+label = "ustva.z25.steuer"
+bezeichnung = "Steuer zu Kennzahl 89 (Feld ohne Kennzahl)"
+aus = "89"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 25, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "93"
+typ = "feld"
+kennzahl = "93"
+zeile = 26
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz93"
+bezeichnung = "Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 26"
+
+[[eintrag]]
+schluessel = "z26.steuer"
+typ = "feld"
+zeile = 26
+art = "steuer"
+einheit = "cent"
+label = "ustva.z26.steuer"
+bezeichnung = "Steuer zu Kennzahl 93 (Feld ohne Kennzahl)"
+aus = "93"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 26, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "46"
+typ = "feld"
+kennzahl = "46"
+zeile = 30
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz46"
+bezeichnung = "Sonstige Leistungen nach § 3a Abs. 2 UStG eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 30"
+
+[[eintrag]]
+schluessel = "47"
+typ = "feld"
+kennzahl = "47"
+zeile = 30
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz47"
+bezeichnung = "Steuer zu Kennzahl 46"
+aus = "46"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 30; Abschnitt 13b.13 Abs. 1 und 4 UStAE"
+
+[[eintrag]]
+schluessel = "73"
+typ = "feld"
+kennzahl = "73"
+zeile = 31
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz73"
+bezeichnung = "Umsätze, die unter das Grunderwerbsteuergesetz fallen (§ 13b Abs. 2 Nr. 3 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 31; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "74"
+typ = "feld"
+kennzahl = "74"
+zeile = 31
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz74"
+bezeichnung = "Steuer zu Kennzahl 73"
+aus = "73"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 31"
+
+[[eintrag]]
+schluessel = "84"
+typ = "feld"
+kennzahl = "84"
+zeile = 32
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz84"
+bezeichnung = "Andere Leistungen (§ 13b Abs. 2 Nr. 1, 2, 4 bis 12 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "basis", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 32"
+
+[[eintrag]]
+schluessel = "85"
+typ = "feld"
+kennzahl = "85"
+zeile = 32
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz85"
+bezeichnung = "Steuer zu Kennzahl 84"
+aus = "84"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 32"
+
+[[eintrag]]
+schluessel = "60"
+typ = "feld"
+kennzahl = "60"
+zeile = 34
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz60"
+bezeichnung = "Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer nach § 13b Abs. 5 UStG schuldet"
+auswahl = [{ schluessel = ["UST_13B_AUSGANG"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 34; Anleitung USt 1 E 2026 zu Zeile 34"
+hinweis = "In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_nicht_belegt sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+
+[[eintrag]]
+schluessel = "21"
+typ = "feld"
+kennzahl = "21"
+zeile = 35
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz21"
+bezeichnung = "Nicht steuerbare sonstige Leistungen nach § 18b Satz 1 Nr. 2 UStG"
+auswahl = [{ schluessel = ["NSTB_EU_B2B"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 35; Anleitung USt 1 E 2026 zu Zeile 35"
+
+[[eintrag]]
+schluessel = "45"
+typ = "feld"
+kennzahl = "45"
+zeile = 36
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz45"
+bezeichnung = "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)"
+auswahl = [{ schluessel = ["NSTB_AUSLAND"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 36; Anleitung USt 1 E 2026 zu Zeile 36"
+hinweis = "In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_nicht_belegt sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+
+[[eintrag]]
+schluessel = "z37"
+typ = "feld"
+zeile = 37
+art = "summe"
+einheit = "cent"
+label = "ustva.z37"
+bezeichnung = "Umsatzsteuer (Summe der Zeilen 13 bis 18 und 25 bis 32)"
+plus = ["z13.steuer", "z14.steuer", "z25.steuer", "z26.steuer", "47", "74", "85"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 37"
+
+[[eintrag]]
+schluessel = "66"
+typ = "feld"
+kennzahl = "66"
+zeile = 38
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz66"
+bezeichnung = "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)"
+auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 38; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42"
+
+[[eintrag]]
+schluessel = "61"
+typ = "feld"
+kennzahl = "61"
+zeile = 39
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz61"
+bezeichnung = "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)"
+auswahl = [{ schluessel = ["IGE_19", "IGE_7"], rolle = "vorsteuer", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 39; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+hinweis = "Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]."
+
+[[eintrag]]
+schluessel = "67"
+typ = "feld"
+kennzahl = "67"
+zeile = 41
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz67"
+bezeichnung = "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7", "RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST", "RC_GRESTG"], rolle = "vorsteuer", plus = "soll" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 41; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Kennzahl 67 gleich der Summe der abziehbaren § 13b-Steuer)"
+
+[[eintrag]]
+schluessel = "z45"
+typ = "feld"
+zeile = 45
+art = "summe"
+einheit = "cent"
+label = "ustva.z45"
+bezeichnung = "Verbleibender Betrag (Zeile 37 abzüglich der Zeilen 38 bis 44)"
+plus = ["z37"]
+minus = ["66", "61", "67"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 45"
+
+[[eintrag]]
+schluessel = "z48"
+typ = "feld"
+zeile = 48
+art = "summe"
+einheit = "cent"
+label = "ustva.z48"
+bezeichnung = "Umsatzsteuer-Vorauszahlung/Überschuss (Summe der Zeilen 45 bis 47)"
+plus = ["z45"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 48"
+
+[[eintrag]]
+schluessel = "39"
+typ = "feld"
+kennzahl = "39"
+zeile = 49
+art = "angabe"
+einheit = "cent"
+label = "ustva.kz39"
+bezeichnung = "Abzug der festgesetzten Sondervorauszahlung für Dauerfristverlängerung"
+quelle_wert = "sondervorauszahlung"
+fundstelle = "Vordruck USt 1 A 2026, Zeile 49; § 48 Abs. 4 UStDV; Abschnitt 18.4 Abs. 5 UStAE"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__48.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "83"
+typ = "feld"
+kennzahl = "83"
+zeile = 50
+art = "summe"
+einheit = "cent"
+label = "ustva.kz83"
+bezeichnung = "Verbleibende Umsatzsteuer-Vorauszahlung bzw. verbleibender Überschuss"
+plus = ["z48"]
+minus = ["39"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 50 (Bitte in jedem Fall ausfüllen)"
+
+# ---------- Checks ----------
+
+[[eintrag]]
+schluessel = "39.nicht_negativ"
+typ = "pruefung"
+code = "vorzeichen"
+felder = ["39"]
+fundstelle = "kb umsatzsteuer/dauerfristverlaengerung.md: Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (ERiC-Jahresdokumentation UStVA 2026)"
+
+[[eintrag]]
+schluessel = "83.pflicht"
+typ = "pruefung"
+code = "pflicht"
+felder = ["83"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 50: Bitte in jedem Fall ausfüllen"
+
+# ---------- Every Kennzahl of the form (kb rundung-und-berechnung-voranmeldung.md, read from the form) ----------
+
+[[eintrag]]
+schluessel = "vordruck"
+typ = "vordruck"
+fundstelle = "Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md und ustva-2026-kennzahlen.md)"
+kennzahlen = [
+  { kennzahl = "10", zeilen = "10" },
+  { kennzahl = "22", zeilen = "11", grund = "Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten" },
+  { kennzahl = "81", zeilen = "13" },
+  { kennzahl = "86", zeilen = "14" },
+  { kennzahl = "87", zeilen = "15", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk" },
+  { kennzahl = "35", zeilen = "16", grund = "Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk" },
+  { kennzahl = "36", zeilen = "16", grund = "Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk" },
+  { kennzahl = "77", zeilen = "13 bis 18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "76", zeilen = "13 bis 18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "41", zeilen = "19" },
+  { kennzahl = "44", zeilen = "19 bis 23", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "49", zeilen = "19 bis 23", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "43", zeilen = "22" },
+  { kennzahl = "48", zeilen = "23" },
+  { kennzahl = "91", zeilen = "24" },
+  { kennzahl = "89", zeilen = "25" },
+  { kennzahl = "93", zeilen = "26" },
+  { kennzahl = "90", zeilen = "27", grund = "Erwerb zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" },
+  { kennzahl = "95", zeilen = "24 bis 29", grund = "im kb ohne Steuerschlüssel" },
+  { kennzahl = "98", zeilen = "28 und 29", grund = "im kb ohne Steuerschlüssel" },
+  { kennzahl = "94", zeilen = "24 bis 29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "96", zeilen = "28 und 29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "46", zeilen = "30" },
+  { kennzahl = "47", zeilen = "30" },
+  { kennzahl = "73", zeilen = "31" },
+  { kennzahl = "74", zeilen = "31" },
+  { kennzahl = "84", zeilen = "32" },
+  { kennzahl = "85", zeilen = "32" },
+  { kennzahl = "42", zeilen = "33 bis 36", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "60", zeilen = "34" },
+  { kennzahl = "21", zeilen = "35" },
+  { kennzahl = "45", zeilen = "36" },
+  { kennzahl = "66", zeilen = "38" },
+  { kennzahl = "61", zeilen = "39" },
+  { kennzahl = "62", zeilen = "40", grund = "Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg)" },
+  { kennzahl = "67", zeilen = "41" },
+  { kennzahl = "63", zeilen = "38 bis 44", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
+  { kennzahl = "59", zeilen = "38 bis 44", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
+  { kennzahl = "65", zeilen = "46", grund = "Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt" },
+  { kennzahl = "69", zeilen = "47", grund = "Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt" },
+  { kennzahl = "39", zeilen = "49" },
+  { kennzahl = "83", zeilen = "50" },
+  { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
+  { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
+  { kennzahl = "29", zeilen = "53", grund = "Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten" },
+  { kennzahl = "26", zeilen = "54", grund = "Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten" },
+  { kennzahl = "500", zeilen = "55", grund = "Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten" },
+]
