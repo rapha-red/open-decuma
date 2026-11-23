@@ -46,9 +46,10 @@ def entry_hash(row: dict) -> str:
     return hashlib.sha256(canonical(obj)).hexdigest()
 
 
-def main() -> int:
+def verify(lines, out=print) -> int:
+    """Verifies JSON lines of entries; 0 when the chain is whole, 1 at the first fault."""
     prev, expected_seq = "00" * 32, 1
-    for line in sys.stdin:
+    for line in lines:
         if not line.strip():
             continue
         row = json.loads(line)
@@ -60,11 +61,15 @@ def main() -> int:
             fault = "previous"
         elif row["hash"] != h:
             fault = "content"
-        print(row["seq"], h, fault or "ok")
+        out(row["seq"], h, fault or "ok")
         if fault:
             return 1
         prev, expected_seq = row["hash"], expected_seq + 1
     return 0
+
+
+def main() -> int:
+    return verify(sys.stdin)
 
 
 if __name__ == "__main__":

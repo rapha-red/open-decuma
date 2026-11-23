@@ -1500,3 +1500,214 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
     assert_eq!(s, 422);
     i.db.drop().await.unwrap();
 }
+
+#[tokio::test]
+async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone() {
+    let i = start().await;
+    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let anmelden = json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" });
+    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden.clone()).await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
+    let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
+    let (s, _) = i
+        .cmd(
+            "beispiel.beleg_ablegen",
+            Some(&t),
+            Some(&m),
+            json!({ "inhalt": "Quittung 1" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    // A Mandant table added later is exported without a change to the export.
+    let mut owner = PgConnection::connect_with(&i.db.owner).await.unwrap();
+    sqlx::raw_sql(
+        "create table probe_spaeter (mandant_id uuid not null references mandant, notiz text);
+         select decuma_mandant_table('probe_spaeter');",
+    )
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    let mut admin = i.admin().await;
+    sqlx::query("insert into probe_spaeter values ($1, 'später')")
+        .bind(Uuid::parse_str(&m).unwrap())
+        .execute(&mut admin)
+        .await
+        .unwrap();
+
+    let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    let url = format!("{}{}", i.url, r["download_url"].as_str().unwrap());
+    let laden = |token: String| {
+        let (url, m, http) = (url.clone(), m.clone(), i.http.clone());
+        async move {
+            let r = http
+                .get(url)
+                .bearer_auth(token)
+                .header("decuma-mandant", m)
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.bytes().await.unwrap())
+        }
+    };
+    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
+    assert_eq!(
+        laden(r["token"].as_str().unwrap().into()).await.0,
+        404,
+        "bound to the session that asked"
+    );
+    let (s, zip) = laden(t.clone()).await;
+    assert_eq!(s, 200);
+    let mut archiv = zip::ZipArchive::new(std::io::Cursor::new(zip.clone())).unwrap();
+    let namen: std::collections::BTreeSet<String> = archiv.file_names().map(|n| n.unwrap().to_string()).collect();
+    let katalog: Vec<String> = sqlx::query_scalar(
+        "select distinct table_name::text from information_schema.columns
+         where table_schema = 'public' and column_name = 'mandant_id'",
+    )
+    .fetch_all(&mut admin)
+    .await
+    .unwrap();
+    assert!(katalog.len() >= 10 && katalog.contains(&"probe_spaeter".to_string()));
+    for t in &katalog {
+        for ext in ["csv", "json"] {
+            assert!(
+                namen.contains(&format!("tabellen/{t}.{ext}")),
+                "Mandant table {t} missing from the export"
+            );
+        }
+    }
+    let mut csv = String::new();
+    std::io::Read::read_to_string(&mut archiv.by_name("tabellen/probe_spaeter.csv").unwrap(), &mut csv).unwrap();
+    assert_eq!(csv, format!("mandant_id,notiz\n{m},später\n"));
+    assert!(namen.iter().any(|n| n.starts_with("belege/")) && namen.contains("verlauf/command_log.jsonl"));
+
+    // The script in the test suite verifies the export from the file alone, and catches an extra file.
+    let datei = std::env::temp_dir().join(format!("decuma-export-{}.zip", Uuid::new_v4().simple()));
+    std::fs::write(&datei, &zip).unwrap();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_export.py");
+    let pruefen = || {
+        std::process::Command::new("python3")
+            .arg(script)
+            .arg(&datei)
+            .output()
+            .unwrap()
+    };
+    let out = pruefen();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success() && stdout.contains("entries: ok"), "{stdout}");
+    let f = std::fs::OpenOptions::new().read(true).write(true).open(&datei).unwrap();
+    let mut z = zip::ZipWriter::new_append(f).unwrap();
+    z.start_file("extra.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    std::io::Write::write_all(&mut z, b"untergeschoben").unwrap();
+    z.finish().unwrap();
+    let out = pruefen();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stdout).contains("extra.txt: not in the manifest"));
+    let _ = std::fs::remove_file(&datei);
+
+    // The reference expires; the export is an entry in the Command-Log.
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(11));
+    assert_eq!(laden(t.clone()).await.0, 404);
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'mandant.exportieren'")
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+
+    // Deletion: kein_export without an export of today, none with one; the Account stays.
+    let zweite = i.gmbh(&t, "Zweite GmbH").await;
+    let (_, r) = i
+        .cmd(
+            "mandant.loeschen",
+            Some(&t),
+            Some(&zweite),
+            json!({ "passwort": "muster-passwort-2026" }),
+        )
+        .await;
+    assert_eq!(r["warnungen"][0]["code"], "kein_export", "{r}");
+    assert!(r["warnungen"][0]["text"].as_str().unwrap().contains("Zweite GmbH"));
+    let (s, r) = i
+        .cmd(
+            "mandant.loeschen",
+            Some(&t),
+            Some(&m),
+            json!({ "passwort": "falsch-falsch-1" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "a wrong password");
+    let (s, r) = i
+        .cmd(
+            "mandant.loeschen",
+            Some(&t),
+            Some(&m),
+            json!({ "passwort": "muster-passwort-2026" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    assert!(r.get("warnungen").is_none(), "an export of today exists: {r}");
+    let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
+    assert_eq!(
+        l["gesamt"], 0,
+        "the last Mandant is gone, the Account leads to the onboarding"
+    );
+    assert_eq!(i.query("account.lesen", Some(&t), None, json!({})).await.0, 200);
+
+    // Deleting the Account ends the session in the browser too.
+    let web = ("x-decuma-client", "web");
+    let (_, h, _) = raw(
+        &i,
+        "/v1/commands/sitzung.anmelden",
+        &[web],
+        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }),
+    )
+    .await;
+    let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let (s, h, _) = raw(
+        &i,
+        "/v1/commands/account.loeschen",
+        &[web, ("cookie", &cookie)],
+        json!({ "passwort": "muster-passwort-2026" }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert!(h["set-cookie"].to_str().unwrap().contains("Max-Age=0"));
+    assert_eq!(
+        raw(&i, "/v1/queries/account.lesen", &[web, ("cookie", &cookie)], json!({}))
+            .await
+            .0,
+        401
+    );
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_app_is_served_at_the_root_from_the_instance_only() {
+    let i = start().await;
+    let r = i.http.get(format!("{}/", i.url)).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    let csp = r.headers()["content-security-policy"].to_str().unwrap().to_string();
+    assert!(csp.starts_with("default-src 'self'"), "{csp}");
+    assert!(r.text().await.unwrap().contains("<html"));
+    assert_eq!(
+        i.http
+            .get(format!("{}/gibt-es-nicht.js", i.url))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        404
+    );
+    assert_eq!(
+        i.http
+            .get(format!("{}/health", i.url))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        200
+    );
+    i.db.drop().await.unwrap();
+}

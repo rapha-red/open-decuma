@@ -471,6 +471,23 @@
         ],
         "type": "object"
       },
+      "Export": {
+        "properties": {
+          "download_url": {
+            "description": "Path of the download on this instance (`GET`), with the same credentials and headers.",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "download_url",
+          "gueltig_bis"
+        ],
+        "type": "object"
+      },
       "Fault": {
         "properties": {
           "kind": {
@@ -766,6 +783,10 @@
         "type": "object"
       },
       "Leer5": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer6": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -3018,6 +3039,85 @@
           "idempotent": true,
           "kind": "command",
           "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/mandant.exportieren": {
+      "post": {
+        "operationId": "mandant.exportieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer6"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
         }
       }
     },

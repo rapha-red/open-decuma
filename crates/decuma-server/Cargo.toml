@@ -20,12 +20,18 @@ decuma-mcp = { version = "0.1.0", path = "../decuma-mcp" }
 decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
+futures-util = "0.3"
+hex = "0.4.3"
+include_dir = "0.7.4"
+schemars = { version = "1.2.3", features = ["chrono04"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 tokio = { version = "1.54.1", features = ["full"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 decuma-belege = { path = "../decuma-belege" }

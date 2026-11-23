@@ -17,7 +17,9 @@ use decuma_mandant::mandant::ObjekteLoeschen;
 use decuma_ports::{Post, Postausgang, Protokoll, Sammler, Smtp};
 use sqlx::PgPool;
 
+pub mod export;
 mod run;
+mod web;
 pub use run::run;
 
 /// The flags the open layer declares.
@@ -36,6 +38,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_mandant::commands());
     entries.extend(decuma_belege::commands());
     entries.extend(decuma_regelwerk::commands());
+    entries.push(decuma_commands::entry::<export::Exportieren>());
     entries
 }
 
@@ -225,7 +228,7 @@ impl App {
             pool: db,
             clock,
             policy,
-            services: Arc::new(services),
+            services: Arc::new(services.with(export::Dateien::default())),
         };
         Self { exec, auth }
     }
@@ -302,7 +305,12 @@ fn routes(app: App, secure_cookie: bool) -> Router {
         auth: app.auth.clone(),
         secure_cookie,
     });
-    Router::new().route("/health", get(health)).with_state(app).merge(api)
+    Router::new()
+        .route("/health", get(health))
+        .route("/v1/dateien/{ref}", get(export::laden))
+        .with_state(app)
+        .merge(api)
+        .fallback(web::datei)
 }
 
 /// Routes of `decuma dev`: the served routes plus the dev-only ones. The session cookie lacks
