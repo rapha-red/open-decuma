@@ -5,11 +5,8 @@ use std::io::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use decuma_cli::Client;
-use decuma_commands::{
-    Actor, Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Registry, Services, Target, entry,
-};
+use decuma_commands::{Actor, Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Registry, Target, entry};
 use decuma_core::{AccountId, Clock, MandantId, SettableClock, Uuid};
-use decuma_mandant::mandant::ObjekteLoeschen;
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde::Deserialize;
@@ -44,9 +41,34 @@ sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Zahlen, "beispiel.zahlen", Freigabeklasse::Money, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Datei {
+    inhalt: String,
+}
+
+/// Stands in for the upload Command of the Eingang ticket.
+struct BelegAblegen;
+impl Command for BelegAblegen {
+    const NAME: &'static str = "beispiel.beleg_ablegen";
+    const DESCRIPTION: &'static str = "Sample upload.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Datei;
+    type Output = Value;
+    async fn handle(p: Datei, ctx: &mut Ctx) -> Result<Value, Error> {
+        let ablage = ctx.services.get::<decuma_belege::Ablage>()?;
+        let hash = ablage.ablegen(ctx, p.inhalt.into_bytes(), "text/plain").await?;
+        Ok(json!({ "hash": hex::encode(hash) }))
+    }
+}
+
 fn registry() -> Registry {
     let mut e: Vec<Entry> = decuma_server::entries();
-    e.extend([entry::<Buchen>(), entry::<Zahlen>(), entry::<Freigeben>()]);
+    e.extend([
+        entry::<Buchen>(),
+        entry::<Zahlen>(),
+        entry::<Freigeben>(),
+        entry::<BelegAblegen>(),
+    ]);
     Registry::new(e, &decuma_server::declared_flags(), &[])
 }
 
@@ -83,6 +105,7 @@ fn admin_url() -> String {
 }
 
 struct I {
+    ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
     app: App,
@@ -95,24 +118,15 @@ async fn start() -> I {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
-    let auth = Arc::new(decuma_mandant::Zugang {
-        pool: pool.clone(),
-        clock: clock.clone(),
-    });
-    let objekte = ObjekteLoeschen(Arc::new(|_| Box::pin(async { Ok(()) })));
-    let app = App::with(
-        pool,
-        clock.clone(),
-        registry(),
-        auth,
-        Arc::new(decuma_mandant::Richtlinie),
-        Services::default().with(objekte),
-    );
+    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
+    let app = App::open(pool, clock.clone(), registry(), ablage);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
+        ablage_dir,
         db,
         url,
         app,
@@ -788,6 +802,19 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
             None,
         )
         .await;
+    for m in [&weg, &bleibt] {
+        let (s, r) = i
+            .cmd(
+                "beispiel.beleg_ablegen",
+                Some(&t),
+                Some(m),
+                json!({ "inhalt": "Quittung 100,00 EUR" }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+    }
+    let objekte = |m: &str| std::fs::read_dir(i.ablage_dir.join(m)).map(|d| d.count()).unwrap_or(0);
+    assert_eq!((objekte(&weg), objekte(&bleibt)), (1, 1));
     let (s, r) = i
         .cmd("mandant.loeschen", Some(&key), None, json!({ "passwort": PASSWORT }))
         .await;
@@ -835,8 +862,13 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
         .await
         .unwrap();
     assert_eq!(hash.map(|h| h.len()), Some(32));
+    assert_eq!(
+        (objekte(&weg), objekte(&bleibt)),
+        (0, 1),
+        "the objects of the deleted Mandant are gone"
+    );
     let (_, v) = i.query("verlauf.pruefen", Some(&t), Some(&bleibt), json!({})).await;
-    assert_eq!(v, json!({ "entries": 2, "fault": null }));
+    assert_eq!(v, json!({ "entries": 3, "fault": null }));
     let (_, list) = i.query("mandant.liste", Some(&t), None, json!({})).await;
     assert_eq!(list.as_array().unwrap().len(), 1);
     let (_, v) = i.query("account.verlauf.pruefen", Some(&t), None, json!({})).await;

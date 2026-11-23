@@ -8,6 +8,7 @@ pending_event = "ids of Mandanten and Accounts with Events to deliver, no conten
 tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no content"
 login_email = "sign-in finds the Account by e-mail before any Account is known; address and Account id only, deleted with the Account"
 anmeldefehler_adresse = "failed sign-ins per network address for throttling; address and time only"
+regelwerk_version = "rule data with its primary source, the same for every Mandant"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -22,6 +23,8 @@ dead_letter = "Events a consumer gave up on"
 account_dead_letter = "Events of an Account a consumer gave up on"
 anmeldefehler = "failed sign-ins of an Account"
 stammdaten_verlauf = "master data with a valid-from date are appended, never overwritten"
+beleg = "a stored Beleg never changes; readings are separate records"
+regelwerk_version = "a loaded rule-set version never changes; a correction is a new version"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -33,3 +36,4 @@ dead_letter = "only a consumer that keeps failing writes it"
 account_dead_letter = "only a consumer that keeps failing writes it"
 anmeldefehler = "only failed sign-ins write it"
 person = "only a natürliche Person has Personen; the reference seed is a GmbH"
+beleg = "filled by the upload Command of the Eingang ticket"

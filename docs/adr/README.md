@@ -22,4 +22,6 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0016 | [Foundation stack, database roles and local instances](0016-foundation-stack.md) | accepted |
 | 0017 | [Mechanics of the command layer](0017-command-layer-mechanics.md) | accepted |
 | 0018 | [REST, CLI and MCP generated from the registry; feature flags from the environment](0018-generated-surfaces.md) | accepted |
+| 0019 | [Belegablage on object_store; Regelwerk as embedded TOML files](0019-belegablage-and-regelwerk.md) | accepted |
 | 0020 | [Accounts, sessions, API-Schlüssel and the Freigaberichtlinie](0020-accounts-mandant-access.md) | accepted |
+| 0021 | [Every refusal names the next step; results carry warnings](0021-refusals-and-warnings.md) | accepted |

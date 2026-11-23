@@ -9,6 +9,7 @@ Commands:
   login                               Sign in and keep the session in the configuration directory, for Account Commands
   logout                              End the stored session and remove it
   mcp                                 MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  regelwerk-pruefen                   Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
   account.loeschen                    Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
   account.passwort_aendern            Change your password; needs the current one.
   account.registrieren                Register an Account with e-mail and password.
@@ -21,6 +22,7 @@ Commands:
   beispiel.buchen                     Sample ledger write.
   beispiel.lesen                      Sample query.
   beispiel.markiert                   Sample Command behind the flag beispiel.
+  beleg.lesen                         Read a Beleg of this Mandant by its SHA-256, with its content (base64).
   betrieb.anlegen                     Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
   events.unzustellbar                 List the Events of the Mandant that a consumer gave up on after repeated failures.
   freigaberichtlinie.lesen            Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
@@ -31,6 +33,8 @@ Commands:
   mandant.liste                       List the Mandanten of your Account.
   mandant.loeschen                    Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.
   person.anlegen                      Add the second Person to a natürliche Person (Zusammenveranlagung).
+  regelwerk.gueltig                   The version of a rule set valid on a date, with its content, source and Verifikationsstatus.
+  regelwerk.versionen                 List the loaded Regelwerk versions with source and Verifikationsstatus.
   sitzung.abmelden                    Sign out: end the session this call comes with.
   sitzung.anmelden                    Sign in with e-mail, password and, if on, the second factor; returns a session token.
   sitzung.beenden                     End one of your sessions, for example on a lost device.

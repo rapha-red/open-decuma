@@ -1,0 +1,136 @@
+//! Regelwerk loader against a local instance (DECUMA_DEV_POSTGRES_URL), with the synthetic
+//! fixtures in tests/fixtures/regelwerk/.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use decuma_commands::*;
+use decuma_core::SettableClock;
+use decuma_regelwerk::{Datei, laden, pruefen, verzeichnis};
+use decuma_store::DevDatabase;
+use serde_json::{Value, json};
+
+const T0: &str = "2026-01-10T09:00:00Z";
+
+fn fixtures(name: &str) -> Vec<Datei> {
+    let dir = format!("{}/../../tests/fixtures/regelwerk/{name}", env!("CARGO_MANIFEST_DIR"));
+    verzeichnis(std::path::Path::new(&dir)).unwrap()
+}
+
+fn now() -> DateTime<Utc> {
+    T0.parse().unwrap()
+}
+
+async fn instance() -> (DevDatabase, Executor) {
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"))
+        .await
+        .unwrap();
+    let exec = Executor {
+        registry: Arc::new(Registry::new(decuma_regelwerk::commands(), &[], &[])),
+        pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
+        clock: Arc::new(SettableClock::new(now())),
+        policy: Arc::new(HumansOnly),
+        services: Default::default(),
+    };
+    (db, exec)
+}
+
+fn query(name: &str, payload: Value) -> Call {
+    Call {
+        actor: Actor::Anonymous,
+        session: None,
+        address: None,
+        target: Target::Installation,
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    }
+}
+
+#[test]
+fn check_fails_on_an_entry_without_source() {
+    assert_eq!(pruefen(&fixtures("beispiel")), Vec::<String>::new());
+
+    let f = pruefen(&fixtures("fehlerhaft"));
+    let entry = |what: &str| f.iter().any(|x| x.ends_with(&format!("entry {what}")));
+    assert!(entry("ohne_quelle has no source URL"), "{f:?}");
+    assert!(entry("ohne_quelle has no retrieval date"), "{f:?}");
+    assert!(!f.iter().any(|x| x.contains("mit_quelle")), "{f:?}");
+
+    // Without a valid-from date, and with overlapping ranges of the same rule set.
+    let mut files = fixtures("beispiel");
+    files[0].text = files[0]
+        .text
+        .replace("gueltig_bis = 2025-12-31", "gueltig_bis = 2026-01-01");
+    let f = pruefen(&files);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(f[0].starts_with("frist beispiel: the ranges of") && f[0].ends_with("overlap"));
+    files[1].text = files[1].text.replace("gueltig_ab = 2026-01-01\n", "");
+    assert!(pruefen(&files)[0].ends_with("no valid-from date (gueltig_ab)"));
+}
+
+#[tokio::test]
+async fn two_versions_resolve_before_on_and_after_the_boundary() {
+    let (db, exec) = instance().await;
+    assert_eq!(laden(&exec.pool, &fixtures("beispiel"), now()).await.unwrap(), 2);
+    let gueltig = |datum: &str| {
+        exec.query(query(
+            "regelwerk.gueltig",
+            json!({ "art": "frist", "kennung": "beispiel", "datum": datum }),
+        ))
+    };
+    for (datum, ab, tage) in [
+        ("2025-12-31", "2025-01-01", 10),
+        ("2026-01-01", "2026-01-01", 12),
+        ("2027-06-30", "2026-01-01", 12),
+    ] {
+        let v = gueltig(datum).await.unwrap();
+        assert_eq!(
+            (v["gueltig_ab"].as_str(), &v["inhalt"][0]["tage_nach_ende"]),
+            (Some(ab), &json!(tage)),
+            "{datum}"
+        );
+    }
+    assert_eq!(gueltig("2024-12-31").await.unwrap_err().code, Code::NotFound);
+
+    let list = exec
+        .query(query("regelwerk.versionen", json!({ "art": "frist" })))
+        .await
+        .unwrap();
+    assert_eq!(
+        list[1],
+        json!({
+            "art": "frist", "kennung": "beispiel", "gueltig_ab": "2026-01-01", "gueltig_bis": null,
+            "quelle_url": "https://example.org/regelwerk/beispiel-2026", "abgerufen_am": "2026-01-05",
+            "verifikation": { "quelle": true, "zweite_ableitung": true, "golden_tests": false },
+            "geladen_am": "2026-01-10T09:00:00Z",
+        })
+    );
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn changed_file_of_a_loaded_version_stops_the_start() {
+    let (db, exec) = instance().await;
+    let mut files = fixtures("beispiel");
+    assert_eq!(laden(&exec.pool, &files, now()).await.unwrap(), 2);
+    // A restart with the same files loads nothing new.
+    assert_eq!(laden(&exec.pool, &files, now()).await.unwrap(), 0);
+
+    files[0].text = files[0].text.replace("tage_nach_ende = 10", "tage_nach_ende = 11");
+    let err = laden(&exec.pool, &files, now()).await.unwrap_err().to_string();
+    assert!(
+        err.contains("frist beispiel valid from 2025-01-01 is already loaded with other content"),
+        "{err}"
+    );
+    let v = exec
+        .query(query(
+            "regelwerk.gueltig",
+            json!({ "art": "frist", "kennung": "beispiel", "datum": "2025-06-30" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(v["inhalt"][0]["tage_nach_ende"], 10);
+    db.drop().await.unwrap();
+}

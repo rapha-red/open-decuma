@@ -1,0 +1,417 @@
+//! Regelwerk loader: versioned rule data (Kontenrahmen, Steuerschlüssel, Formulardefinitionen,
+//! Fristen) from TOML files, one file per rule-set version, each with its primary source.
+//! The files of the build (`regelwerk/` at the repository root) are embedded in the binary and
+//! loaded into the global table `regelwerk_version` at start-up. A loaded version never changes;
+//! a correction is a new version. Format and choices: `regelwerk/README.md`, ADR 0019.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Context, bail};
+use chrono::{DateTime, NaiveDate, Utc};
+use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, Scope, entry};
+use include_dir::{Dir, include_dir};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+
+static EINGEBAUT: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../regelwerk");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Art {
+    Kontenrahmen,
+    Steuerschluessel,
+    Formulardefinition,
+    Frist,
+}
+
+impl Art {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Art::Kontenrahmen => "kontenrahmen",
+            Art::Steuerschluessel => "steuerschluessel",
+            Art::Formulardefinition => "formulardefinition",
+            Art::Frist => "frist",
+        }
+    }
+}
+
+impl TryFrom<String> for Art {
+    type Error = serde_json::Error;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        serde_json::from_value(Value::String(s))
+    }
+}
+
+/// Verifikationsstatus of a version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Verifikation {
+    /// The primary source was checked against the content.
+    pub quelle: bool,
+    /// A second, independent derivation agrees.
+    pub zweite_ableitung: bool,
+    /// Golden tests cover the content.
+    pub golden_tests: bool,
+}
+
+/// A rule file: its name (for messages) and its text.
+pub struct Datei {
+    pub name: String,
+    pub text: String,
+}
+
+/// The rule files embedded in this build.
+pub fn eingebaut() -> Vec<Datei> {
+    EINGEBAUT
+        .files()
+        .filter(|f| f.path().extension().is_some_and(|e| e == "toml"))
+        .map(|f| Datei {
+            name: f.path().display().to_string(),
+            text: f.contents_utf8().unwrap_or_default().to_string(),
+        })
+        .collect()
+}
+
+/// The `*.toml` files of a directory (not recursive).
+// ponytail: flat directory; walk subdirectories when rule sets get their own folders.
+pub fn verzeichnis(dir: &std::path::Path) -> anyhow::Result<Vec<Datei>> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let path = e?.path();
+        if path.extension().is_some_and(|e| e == "toml") {
+            let text = std::fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+            out.push(Datei {
+                name: path.display().to_string(),
+                text,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kopf {
+    art: Art,
+    kennung: String,
+    gueltig_ab: Option<toml::value::Datetime>,
+    gueltig_bis: Option<toml::value::Datetime>,
+    #[serde(default)]
+    quelle: QuelleRoh,
+    verifikation: Verifikation,
+    #[serde(default)]
+    eintrag: Vec<toml::Table>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct QuelleRoh {
+    url: Option<String>,
+    abgerufen_am: Option<toml::value::Datetime>,
+}
+
+struct Version {
+    datei: String,
+    art: Art,
+    kennung: String,
+    gueltig_ab: NaiveDate,
+    gueltig_bis: Option<NaiveDate>,
+    quelle_url: String,
+    abgerufen_am: NaiveDate,
+    verifikation: Verifikation,
+    inhalt: Value,
+    hash: Vec<u8>,
+}
+
+fn datum(d: &toml::value::Datetime) -> Option<NaiveDate> {
+    d.to_string().parse().ok()
+}
+
+fn to_json(v: &toml::Value) -> Value {
+    match v {
+        toml::Value::String(s) => json!(s),
+        toml::Value::Integer(i) => json!(i),
+        toml::Value::Float(f) => json!(f),
+        toml::Value::Boolean(b) => json!(b),
+        toml::Value::Datetime(d) => json!(d.to_string()),
+        toml::Value::Array(a) => a.iter().map(to_json).collect(),
+        toml::Value::Table(t) => t.iter().map(|(k, v)| (k.clone(), to_json(v))).collect(),
+    }
+}
+
+/// Parses one file; the findings name the file.
+fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
+    let n = &d.name;
+    let kopf: Kopf = match toml::from_str(&d.text) {
+        Ok(k) => k,
+        Err(e) => {
+            out.push(format!("{n}: {}", e.message()));
+            return None;
+        }
+    };
+    let before = out.len();
+    let gueltig_ab = kopf.gueltig_ab.as_ref().and_then(datum);
+    if gueltig_ab.is_none() {
+        out.push(format!("{n}: no valid-from date (gueltig_ab)"));
+    }
+    let gueltig_bis = kopf.gueltig_bis.as_ref().map(datum);
+    if gueltig_bis == Some(None) {
+        out.push(format!("{n}: gueltig_bis is not a date"));
+    }
+    let gueltig_bis = gueltig_bis.flatten();
+    if let (Some(ab), Some(bis)) = (gueltig_ab, gueltig_bis)
+        && bis < ab
+    {
+        out.push(format!("{n}: gueltig_bis {bis} is before gueltig_ab {ab}"));
+    }
+    let quelle_url = kopf.quelle.url.clone().filter(|u| !u.trim().is_empty());
+    let abgerufen_am = kopf.quelle.abgerufen_am.as_ref().and_then(datum);
+    if quelle_url.is_none() {
+        out.push(format!("{n}: no source URL ([quelle] url)"));
+    }
+    if abgerufen_am.is_none() {
+        out.push(format!("{n}: no retrieval date ([quelle] abgerufen_am)"));
+    }
+    for (i, e) in kopf.eintrag.iter().enumerate() {
+        let Some(schluessel) = e.get("schluessel").and_then(|s| s.as_str()) else {
+            out.push(format!("{n}: entry {} has no schluessel", i + 1));
+            continue;
+        };
+        // An entry's own source replaces the file's as a whole.
+        let (url, am) = match e.get("quelle") {
+            None => (quelle_url.clone(), abgerufen_am),
+            Some(q) => match q.clone().try_into::<QuelleRoh>() {
+                Ok(q) => (
+                    q.url.filter(|u| !u.trim().is_empty()),
+                    q.abgerufen_am.as_ref().and_then(datum),
+                ),
+                Err(err) => {
+                    out.push(format!("{n}: entry {schluessel}: [eintrag.quelle]: {}", err.message()));
+                    continue;
+                }
+            },
+        };
+        if url.is_none() {
+            out.push(format!("{n}: entry {schluessel} has no source URL"));
+        }
+        if am.is_none() {
+            out.push(format!("{n}: entry {schluessel} has no retrieval date"));
+        }
+    }
+    if out.len() > before {
+        return None;
+    }
+    let inhalt: Value = kopf
+        .eintrag
+        .iter()
+        .map(|t| to_json(&toml::Value::Table(t.clone())))
+        .collect();
+    let mut v = Version {
+        datei: n.clone(),
+        art: kopf.art,
+        kennung: kopf.kennung,
+        gueltig_ab: gueltig_ab?,
+        gueltig_bis,
+        quelle_url: quelle_url?,
+        abgerufen_am: abgerufen_am?,
+        verifikation: kopf.verifikation,
+        inhalt,
+        hash: Vec::new(),
+    };
+    // The whole version counts: content, range end, source and Verifikationsstatus.
+    let canonical = serde_jcs::to_vec(&json!({
+        "art": v.art, "kennung": v.kennung, "gueltig_ab": v.gueltig_ab, "gueltig_bis": v.gueltig_bis,
+        "quelle_url": v.quelle_url, "abgerufen_am": v.abgerufen_am, "verifikation": v.verifikation,
+        "inhalt": v.inhalt,
+    }))
+    .expect("canonical JSON");
+    v.hash = Sha256::digest(&canonical).to_vec();
+    Some(v)
+}
+
+fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut versionen: Vec<Version> = files.iter().filter_map(|d| version(d, &mut out)).collect();
+    versionen.sort_by(|a, b| (a.art, &a.kennung, a.gueltig_ab).cmp(&(b.art, &b.kennung, b.gueltig_ab)));
+    let mut sets: BTreeMap<(Art, &str), Vec<&Version>> = BTreeMap::new();
+    for v in &versionen {
+        sets.entry((v.art, &v.kennung)).or_default().push(v);
+    }
+    for ((art, kennung), vs) in sets {
+        for w in vs.windows(2) {
+            if w[0].gueltig_bis.is_none_or(|bis| bis >= w[1].gueltig_ab) {
+                out.push(format!(
+                    "{} {kennung}: the ranges of {} and {} overlap",
+                    art.as_str(),
+                    w[0].datei,
+                    w[1].datei
+                ));
+            }
+        }
+    }
+    (versionen, out)
+}
+
+/// Checks rule files: every file and entry has a source URL and a retrieval date, every file a
+/// valid-from date, and the ranges of one rule set do not overlap. Empty means no findings.
+pub fn pruefen(files: &[Datei]) -> Vec<String> {
+    lesen(files).1
+}
+
+/// Loads the rule files at start-up: inserts versions not yet loaded. Fails on findings and when
+/// a version is already loaded with other content. Returns the number of new versions.
+pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::Result<u64> {
+    let (versionen, findings) = lesen(files);
+    if !findings.is_empty() {
+        bail!("the Regelwerk has findings:\n{}", findings.join("\n"));
+    }
+    let mut tx = db.begin().await?;
+    let mut neu = 0;
+    for v in &versionen {
+        neu += sqlx::query(
+            "insert into regelwerk_version (art, kennung, gueltig_ab, gueltig_bis, quelle_url, abgerufen_am,
+               verifikation, inhalt, inhalt_hash, geladen_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing",
+        )
+        .bind(v.art.as_str())
+        .bind(&v.kennung)
+        .bind(v.gueltig_ab)
+        .bind(v.gueltig_bis)
+        .bind(&v.quelle_url)
+        .bind(v.abgerufen_am)
+        .bind(sqlx::types::Json(v.verifikation))
+        .bind(&v.inhalt)
+        .bind(&v.hash)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let loaded: Vec<u8> = sqlx::query_scalar(
+            "select inhalt_hash from regelwerk_version where art = $1 and kennung = $2 and gueltig_ab = $3",
+        )
+        .bind(v.art.as_str())
+        .bind(&v.kennung)
+        .bind(v.gueltig_ab)
+        .fetch_one(&mut *tx)
+        .await?;
+        if loaded != v.hash {
+            bail!(
+                "{}: the Regelwerk version {} {} valid from {} is already loaded with other content. \
+                 A loaded version never changes; a correction is a new version with its own gueltig_ab.",
+                v.datei,
+                v.art.as_str(),
+                v.kennung,
+                v.gueltig_ab
+            );
+        }
+    }
+    tx.commit().await?;
+    Ok(neu)
+}
+
+/// A loaded version with its source and Verifikationsstatus.
+#[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
+pub struct VersionInfo {
+    #[sqlx(try_from = "String")]
+    pub art: Art,
+    pub kennung: String,
+    pub gueltig_ab: NaiveDate,
+    /// Inclusive; none means open-ended.
+    pub gueltig_bis: Option<NaiveDate>,
+    pub quelle_url: String,
+    pub abgerufen_am: NaiveDate,
+    #[sqlx(json)]
+    pub verifikation: Verifikation,
+    pub geladen_am: DateTime<Utc>,
+}
+
+#[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
+pub struct GueltigeVersion {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub version: VersionInfo,
+    /// The entries, each with its `schluessel`.
+    pub inhalt: Value,
+}
+
+const SPALTEN: &str =
+    "art, kennung, gueltig_ab, gueltig_bis, quelle_url, abgerufen_am, verifikation, geladen_am from regelwerk_version";
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GueltigPayload {
+    pub art: Art,
+    pub kennung: String,
+    pub datum: NaiveDate,
+}
+
+/// Query: the version of a rule set valid on a date.
+pub struct Gueltig;
+
+impl Command for Gueltig {
+    const NAME: &'static str = "regelwerk.gueltig";
+    const DESCRIPTION: &'static str =
+        "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    type Payload = GueltigPayload;
+    type Output = GueltigeVersion;
+    async fn handle(p: GueltigPayload, ctx: &mut Ctx) -> Result<GueltigeVersion, Error> {
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "select inhalt, {SPALTEN} where art = $1 and kennung = $2 and gueltig_ab <= $3
+               and (gueltig_bis is null or gueltig_bis >= $3) order by gueltig_ab desc limit 1"
+        )))
+        .bind(p.art.as_str())
+        .bind(&p.kennung)
+        .bind(p.datum)
+        .fetch_optional(ctx.db())
+        .await?
+        .ok_or_else(|| {
+            Error::new(
+                Code::NotFound,
+                format!("no version of {} {} valid on {}", p.art.as_str(), p.kennung, p.datum),
+            )
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VersionenPayload {
+    #[serde(default)]
+    pub art: Option<Art>,
+    #[serde(default)]
+    pub kennung: Option<String>,
+}
+
+/// Query: the loaded versions with source and Verifikationsstatus.
+pub struct Versionen;
+
+impl Command for Versionen {
+    const NAME: &'static str = "regelwerk.versionen";
+    const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with source and Verifikationsstatus.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    type Payload = VersionenPayload;
+    type Output = Vec<VersionInfo>;
+    async fn handle(p: VersionenPayload, ctx: &mut Ctx) -> Result<Vec<VersionInfo>, Error> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "select {SPALTEN} where ($1::text is null or art = $1) and ($2::text is null or kennung = $2)
+             order by art, kennung, gueltig_ab"
+        )))
+        .bind(p.art.map(Art::as_str))
+        .bind(p.kennung)
+        .fetch_all(ctx.db())
+        .await?)
+    }
+}
+
+/// The queries of the Regelwerk.
+pub fn commands() -> Vec<Entry> {
+    vec![entry::<Gueltig>(), entry::<Versionen>()]
+}

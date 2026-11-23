@@ -28,9 +28,11 @@ pub fn declared_flags() -> Vec<Flag> {
 
 /// Every Command and query of the open build.
 pub fn entries() -> Vec<Entry> {
-    let mut e = decuma_commands::commands();
-    e.extend(decuma_mandant::commands());
-    e
+    let mut entries = decuma_commands::commands();
+    entries.extend(decuma_mandant::commands());
+    entries.extend(decuma_belege::commands());
+    entries.extend(decuma_regelwerk::commands());
+    entries
 }
 
 /// The registry of this build with the flags of the installation (`DECUMA_FLAGS`).
@@ -64,6 +66,10 @@ pub enum Builtin {
         /// Feature flags that are on, comma-separated.
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
+        /// Belegablage: file:/absolute/path or s3://bucket (endpoint, region, credentials and
+        /// AWS_VIRTUAL_HOSTED_STYLE_REQUEST from the AWS_* variables).
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
     },
     /// Apply the migrations, as the owner role.
     Migrate {
@@ -89,6 +95,9 @@ pub enum Builtin {
         /// Feature flags that are on, comma-separated.
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
+        /// Belegablage (default: a folder in the temporary directory, removed with the database).
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: Option<String>,
     },
     /// Sign in and keep the session in the configuration directory, for Account Commands.
     Login {
@@ -113,9 +122,11 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
+    RegelwerkPruefen { dir: std::path::PathBuf },
 }
 
-pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "login", "logout"];
+pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "login", "logout", "regelwerk-pruefen"];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
 pub fn cli(registry: &Registry) -> clap::Command {
@@ -158,22 +169,27 @@ impl App {
         Self { exec, auth }
     }
 
-    /// The installation as the binary runs it: sessions and API-Schlüssel, the Freigaberichtlinie.
-    pub fn open(db: PgPool, clock: Arc<dyn Clock>, registry: Registry) -> Self {
+    /// The installation as the binary runs it: sessions and API-Schlüssel, the Freigaberichtlinie,
+    /// and the Belegablage.
+    pub fn open(db: PgPool, clock: Arc<dyn Clock>, registry: Registry, ablage: decuma_belege::Ablage) -> Self {
         let auth = Arc::new(decuma_mandant::Zugang {
             pool: db.clone(),
             clock: clock.clone(),
         });
-        // No Beleg can be stored before the upload Command of the Eingang ticket; the Belegablage
-        // replaces this when it is wired in.
-        let objekte = ObjekteLoeschen(Arc::new(|_| Box::pin(async { Ok(()) })));
+        let ablage = Arc::new(ablage);
+        let fuer_loeschen = ablage.clone();
+        let objekte = ObjekteLoeschen(Arc::new(move |m| {
+            let a = fuer_loeschen.clone();
+            Box::pin(async move { a.mandant_loeschen(m).await })
+        }));
+        let services = Services::default().with(objekte).with_arc(ablage);
         Self::with(
             db,
             clock,
             registry,
             auth,
             Arc::new(decuma_mandant::Richtlinie),
-            Services::default().with(objekte),
+            services,
         )
     }
 }

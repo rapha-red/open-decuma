@@ -393,6 +393,10 @@ impl Services {
         self.0.insert(std::any::TypeId::of::<T>(), Arc::new(service));
         self
     }
+    pub fn with_arc<T: Send + Sync + 'static>(mut self, service: Arc<T>) -> Self {
+        self.0.insert(std::any::TypeId::of::<T>(), service);
+        self
+    }
     pub fn get<T: Send + Sync + 'static>(&self) -> Result<Arc<T>, Error> {
         self.0
             .get(&std::any::TypeId::of::<T>())
