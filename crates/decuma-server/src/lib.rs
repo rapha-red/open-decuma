@@ -262,7 +262,12 @@ impl App {
         } else {
             aus_umgebung
         };
-        let mut services = Services::default().with(objekte).with_arc(ablage).with(einstellungen);
+        let zeitzone = decuma_commands::zeitzone::Zeitzone::from_env().map_err(anyhow::Error::msg)?;
+        let mut services = Services::default()
+            .with(zeitzone)
+            .with(objekte)
+            .with_arc(ablage)
+            .with(einstellungen);
         let post: Arc<dyn Post> = if dev {
             let sammler = Arc::new(Sammler::default());
             services = services.with_arc(sammler.clone());

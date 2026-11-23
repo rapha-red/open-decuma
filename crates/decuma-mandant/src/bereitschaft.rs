@@ -89,7 +89,7 @@ impl Command for Abfrage {
         let heute: Vec<(String, Value)> = sqlx::query_as(
             "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
-        .bind(ctx.now.date_naive())
+        .bind(ctx.heute())
         .fetch_all(ctx.db())
         .await?;
         let gesetzt = |feld: &str| match feld {
