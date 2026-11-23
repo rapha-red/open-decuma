@@ -677,6 +677,7 @@ export const S = {
   'belegart.vertrag': { de: "Vertrag", en: "Contract" },
   'belegart.sonstiges': { de: "Sonstiges", en: "Other" },
   'belegart.eigenbeleg': { de: "Eigenbeleg", en: "Eigenbeleg (own receipt)" },
+  'belegart.kontoauszug': { de: "Kontoauszug", en: "Bank statement" },
   'belegstatus.gebucht': { de: "gebucht", en: "booked" },
   'belegstatus.ohne_buchung': { de: "ohne Buchung", en: "without Buchung" },
   'belegstatus.erledigt': { de: "erledigt", en: "closed" },

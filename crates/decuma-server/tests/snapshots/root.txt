@@ -53,6 +53,26 @@ Commands:
           List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
   api_schluessel.widerrufen
           Revoke an API-Schlüssel; it is refused from now on.
+  bankdatei.importieren
+          Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
+  bankkonto.aendern
+          Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
+  bankkonto.anlegen
+          Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.
+  bankkonto.liste
+          The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
+  bankkonto.schliessen
+          Close a Bankkonto from a day on: lines booked after it are refused from then on.
+  bankprofil.aendern
+          Change a mapping profile of the Mandant; the example profile is copied, never changed.
+  bankprofil.anlegen
+          Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.
+  bankprofil.liste
+          The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
+  bankumsaetze.einliefern
+          Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.
+  bankumsatz.liste
+          The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.
   beispiel.buchen
           Sample ledger write.
   beispiel.lesen

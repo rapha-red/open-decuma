@@ -284,6 +284,301 @@
         ],
         "type": "string"
       },
+      "Bankkonten": {
+        "properties": {
+          "bankkonten": {
+            "items": {
+              "$ref": "#/components/schemas/Bankkonto"
+            },
+            "type": "array"
+          },
+          "wege": {
+            "description": "The ways bank data arrives in this build; nothing else is offered.",
+            "items": {
+              "$ref": "#/components/schemas/Weg"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bankkonten",
+          "wege"
+        ],
+        "type": "object"
+      },
+      "Bankkonto": {
+        "properties": {
+          "anfangssaldo": {
+            "description": "The balance at the start of `eroeffnet_am`.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eroeffnet_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "geschlossen_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "type": "string"
+          },
+          "konto": {
+            "description": "The Konto of the Kontenplan it posts to.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profil_id": {
+            "description": "The mapping profile remembered for CSV files.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Saldo",
+            "description": "After the last Bankumsatz held (its booking day), else the opening balance."
+          }
+        },
+        "required": [
+          "bankkonto_id",
+          "betrieb_id",
+          "name",
+          "iban",
+          "konto",
+          "anfangssaldo",
+          "eroeffnet_am",
+          "saldo"
+        ],
+        "type": "object"
+      },
+      "BankkontoAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "anfangssaldo": {
+            "default": null,
+            "description": "Only while no Bankumsatz exists.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eroeffnet_am": {
+            "default": null,
+            "description": "Only while no Bankumsatz exists.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "konto": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profil_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bankkonto_id"
+        ],
+        "type": "object"
+      },
+      "BankkontoNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "anfangssaldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eroeffnet_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "konto": {
+            "default": null,
+            "description": "Default 1800.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "iban",
+          "anfangssaldo",
+          "eroeffnet_am"
+        ],
+        "type": "object"
+      },
+      "Bankprofil": {
+        "properties": {
+          "beispiel": {
+            "description": "The example profile shipped with the build; copied, never changed.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profil": {
+            "$ref": "#/components/schemas/Profil"
+          },
+          "profil_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profil_id",
+          "name",
+          "beispiel",
+          "profil"
+        ],
+        "type": "object"
+      },
+      "Bankumsatz": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bankreferenz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "Credit positive, debit negative.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "einlieferung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "iban": {
+            "description": "Of the other side.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Of the other side.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "The line's place in its file.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "valuta": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verwendungszweck": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "bankkonto_id",
+          "einlieferung_id",
+          "beleg_id",
+          "position",
+          "buchungstag",
+          "betrag",
+          "verwendungszweck"
+        ],
+        "type": "object"
+      },
       "Beantwortet": {
         "properties": {
           "buchung_id": {
@@ -479,15 +774,24 @@
         "type": "object"
       },
       "Belegart": {
-        "enum": [
-          "rechnung",
-          "kleinbetragsrechnung",
-          "fahrausweis",
-          "vertrag",
-          "sonstiges",
-          "eigenbeleg"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "rechnung",
+              "kleinbetragsrechnung",
+              "fahrausweis",
+              "vertrag",
+              "sonstiges",
+              "eigenbeleg"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "kontoauszug",
+            "description": "A bank statement file or an API delivery of Bankumsätze (Books 2).",
+            "type": "string"
+          }
+        ]
       },
       "Belegdaten": {
         "description": "One record of Belegdaten.",
@@ -1202,6 +1506,33 @@
         ],
         "type": "object"
       },
+      "DateiImport": {
+        "additionalProperties": false,
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inhalt": {
+            "description": "The file, base64. Not written to the Command-Log.",
+            "type": "string"
+          },
+          "profil_id": {
+            "default": null,
+            "description": "For a CSV file; remembered on the Bankkonto when the import succeeds.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bankkonto_id",
+          "inhalt"
+        ],
+        "type": "object"
+      },
       "DateiPayload": {
         "additionalProperties": false,
         "properties": {
@@ -1269,6 +1600,14 @@
           "datum"
         ],
         "type": "object"
+      },
+      "Datumsformat": {
+        "enum": [
+          "TT.MM.JJJJ",
+          "JJJJ-MM-TT",
+          "TT.MM.JJ"
+        ],
+        "type": "string"
       },
       "DeadLetter": {
         "properties": {
@@ -2076,6 +2415,68 @@
         ],
         "type": "object"
       },
+      "Import": {
+        "properties": {
+          "anfangssaldo": {
+            "$ref": "#/components/schemas/Saldo",
+            "description": "As the file states it."
+          },
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "einlieferung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "endsaldo": {
+            "$ref": "#/components/schemas/Saldo",
+            "description": "As the file states it."
+          },
+          "format": {
+            "description": "camt.053.001.08, mt940, csv or api.",
+            "type": "string"
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Saldo",
+            "description": "The Bankkonto after the import."
+          },
+          "umsatz_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zeilen_bekannt": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen_neu": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "einlieferung_id",
+          "beleg_id",
+          "bankkonto_id",
+          "format",
+          "zeilen_neu",
+          "zeilen_bekannt",
+          "anfangssaldo",
+          "endsaldo",
+          "saldo",
+          "umsatz_ids"
+        ],
+        "type": "object"
+      },
       "Info": {
         "properties": {
           "bezeichnung": {
@@ -2443,6 +2844,13 @@
         ],
         "type": "object"
       },
+      "Kodierung": {
+        "enum": [
+          "utf-8",
+          "iso-8859-1"
+        ],
+        "type": "string"
+      },
       "Kontenplan": {
         "properties": {
           "klassen": {
@@ -2704,6 +3112,34 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Lieferung": {
+        "additionalProperties": false,
+        "properties": {
+          "anfangssaldo": {
+            "$ref": "#/components/schemas/Saldo"
+          },
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "endsaldo": {
+            "$ref": "#/components/schemas/Saldo"
+          },
+          "umsaetze": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzEingabe"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bankkonto_id",
+          "anfangssaldo",
+          "endsaldo",
+          "umsaetze"
+        ],
+        "type": "object"
+      },
       "Links": {
         "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
         "properties": {
@@ -2814,7 +3250,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Belegzeile"
+              "$ref": "#/components/schemas/Bankumsatz"
             },
             "type": "array"
           }
@@ -2862,7 +3298,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Vorgangszeile"
+              "$ref": "#/components/schemas/Belegzeile"
             },
             "type": "array"
           }
@@ -2910,7 +3346,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/MandantKurz"
+              "$ref": "#/components/schemas/Vorgangszeile"
             },
             "type": "array"
           }
@@ -2925,6 +3361,54 @@
         "type": "object"
       },
       "Liste5": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/MandantKurz"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste6": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -3375,6 +3859,110 @@
         ],
         "type": "object"
       },
+      "Profil": {
+        "additionalProperties": false,
+        "description": "Which column holds which field, date and number format, sign convention, lines to skip and\nthe text encoding. Columns count from 1.",
+        "properties": {
+          "datumsformat": {
+            "$ref": "#/components/schemas/Datumsformat"
+          },
+          "dezimaltrenner": {
+            "maxLength": 1,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fusszeilen": {
+            "default": 0,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kodierung": {
+            "$ref": "#/components/schemas/Kodierung"
+          },
+          "kopfzeilen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "spalten": {
+            "$ref": "#/components/schemas/Spalten"
+          },
+          "tausendertrenner": {
+            "maxLength": 1,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trennzeichen": {
+            "maxLength": 1,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vorzeichen": {
+            "$ref": "#/components/schemas/Vorzeichen"
+          }
+        },
+        "required": [
+          "trennzeichen",
+          "kodierung",
+          "kopfzeilen",
+          "datumsformat",
+          "dezimaltrenner",
+          "spalten",
+          "vorzeichen"
+        ],
+        "type": "object"
+      },
+      "ProfilAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Profil"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profil_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profil_id"
+        ],
+        "type": "object"
+      },
+      "ProfilNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "profil": {
+            "$ref": "#/components/schemas/Profil"
+          }
+        },
+        "required": [
+          "name",
+          "profil"
+        ],
+        "type": "object"
+      },
       "Quelle": {
         "additionalProperties": false,
         "properties": {
@@ -3519,6 +4107,45 @@
         ],
         "type": "object"
       },
+      "Saldo": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "datum"
+        ],
+        "type": "object"
+      },
+      "Schliessung": {
+        "additionalProperties": false,
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "geschlossen_am": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankkonto_id",
+          "geschlossen_am"
+        ],
+        "type": "object"
+      },
       "Schritt": {
         "properties": {
           "code": {
@@ -3647,6 +4274,73 @@
           "sitzung_id",
           "token",
           "laeuft_ab_am"
+        ],
+        "type": "object"
+      },
+      "Spalten": {
+        "additionalProperties": false,
+        "properties": {
+          "bankreferenz": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "betrag": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "buchungstag": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "iban": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "saldo": {
+            "description": "The balance after the line: a CSV file names no opening and closing balance otherwise.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "valuta": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "verwendungszweck": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "buchungstag",
+          "betrag",
+          "saldo"
         ],
         "type": "object"
       },
@@ -3912,6 +4606,64 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "UmsatzEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "bankreferenz": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrag": {
+            "description": "Credit positive, debit negative.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "iban": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valuta": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verwendungszweck": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "buchungstag",
+          "betrag"
         ],
         "type": "object"
       },
@@ -4264,6 +5016,68 @@
         "required": [
           "satz",
           "erfassung"
+        ],
+        "type": "object"
+      },
+      "Vorzeichen": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The amount carries its sign (`-200,00` is a debit).",
+            "properties": {
+              "art": {
+                "const": "im_betrag",
+                "type": "string"
+              }
+            },
+            "required": [
+              "art"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A column says debit or credit; the amount has no sign.",
+            "properties": {
+              "art": {
+                "const": "kennzeichen",
+                "type": "string"
+              },
+              "haben": {
+                "type": "string"
+              },
+              "soll": {
+                "type": "string"
+              },
+              "spalte": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "art",
+              "spalte",
+              "soll",
+              "haben"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Weg": {
+        "properties": {
+          "code": {
+            "description": "datei_import or api.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
         ],
         "type": "object"
       },
@@ -5661,6 +6475,577 @@
         }
       }
     },
+    "/v1/commands/bankdatei.importieren": {
+      "post": {
+        "operationId": "bankdatei.importieren",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DateiImport"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.",
+        "tags": [
+          "bankdatei"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankkonto.aendern": {
+      "post": {
+        "operationId": "bankkonto.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BankkontoAenderung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankkonto"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.",
+        "tags": [
+          "bankkonto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankkonto.anlegen": {
+      "post": {
+        "operationId": "bankkonto.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BankkontoNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankkonto"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.",
+        "tags": [
+          "bankkonto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankkonto.schliessen": {
+      "post": {
+        "operationId": "bankkonto.schliessen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Schliessung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankkonto"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Close a Bankkonto from a day on: lines booked after it are refused from then on.",
+        "tags": [
+          "bankkonto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankprofil.aendern": {
+      "post": {
+        "operationId": "bankprofil.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ProfilAenderung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankprofil"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change a mapping profile of the Mandant; the example profile is copied, never changed.",
+        "tags": [
+          "bankprofil"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankprofil.anlegen": {
+      "post": {
+        "operationId": "bankprofil.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ProfilNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankprofil"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.",
+        "tags": [
+          "bankprofil"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/bankumsaetze.einliefern": {
+      "post": {
+        "operationId": "bankumsaetze.einliefern",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Lieferung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.",
+        "tags": [
+          "bankumsaetze"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/commands/beleg.einliefern": {
       "post": {
         "operationId": "beleg.einliefern",
@@ -6021,7 +7406,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -6925,7 +8310,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -8079,6 +9464,246 @@
         }
       }
     },
+    "/v1/queries/bankkonto.liste": {
+      "post": {
+        "operationId": "bankkonto.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bankkonten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).",
+        "tags": [
+          "bankkonto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bankprofil.liste": {
+      "post": {
+        "operationId": "bankprofil.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bankprofil"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.",
+        "tags": [
+          "bankprofil"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bankumsatz.liste": {
+      "post": {
+        "operationId": "bankumsatz.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/beleg.lesen": {
       "post": {
         "operationId": "beleg.lesen",
@@ -8198,7 +9823,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste2"
+                  "$ref": "#/components/schemas/Liste3"
                 }
               }
             },
@@ -8421,7 +10046,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer4"
                   }
                 },
                 "type": "object"
@@ -8514,7 +10139,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste3"
+                  "$ref": "#/components/schemas/Liste4"
                 }
               }
             },
@@ -8579,7 +10204,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer4"
                   }
                 },
                 "type": "object"
@@ -9433,7 +11058,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste4"
+                  "$ref": "#/components/schemas/Liste5"
                 }
               }
             },
@@ -9642,7 +11267,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste5"
+                  "$ref": "#/components/schemas/Liste6"
                 }
               }
             },

@@ -259,6 +259,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankdatei.importieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held. */
+        post: operations["bankdatei.importieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankkonto.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists. */
+        post: operations["bankkonto.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankkonto.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date. */
+        post: operations["bankkonto.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankkonto.schliessen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a Bankkonto from a day on: lines booked after it are refused from then on. */
+        post: operations["bankkonto.schliessen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankprofil.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a mapping profile of the Mandant; the example profile is copied, never changed. */
+        post: operations["bankprofil.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankprofil.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data. */
+        post: operations["bankprofil.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsaetze.einliefern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key. */
+        post: operations["bankumsaetze.einliefern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/beleg.einliefern": {
         parameters: {
             query?: never;
@@ -780,6 +899,57 @@ export interface paths {
         put?: never;
         /** List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export. */
         post: operations["api_schluessel.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bankkonto.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API). */
+        post: operations["bankkonto.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bankprofil.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own. */
+        post: operations["bankprofil.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bankumsatz.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first. */
+        post: operations["bankumsatz.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1346,6 +1516,112 @@ export interface components {
         };
         /** @enum {string} */
         Art: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist";
+        Bankkonten: {
+            bankkonten: components["schemas"]["Bankkonto"][];
+            /** @description The ways bank data arrives in this build; nothing else is offered. */
+            wege: components["schemas"]["Weg"][];
+        };
+        Bankkonto: {
+            /** @description The balance at the start of `eroeffnet_am`. */
+            anfangssaldo: string | number;
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** Format: uuid */
+            betrieb_id: string;
+            /** Format: date */
+            eroeffnet_am: string;
+            /** Format: date */
+            geschlossen_am?: string | null;
+            iban: string;
+            /** @description The Konto of the Kontenplan it posts to. */
+            konto: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The mapping profile remembered for CSV files.
+             */
+            profil_id?: string | null;
+            /** @description After the last Bankumsatz held (its booking day), else the opening balance. */
+            saldo: components["schemas"]["Saldo"];
+        };
+        BankkontoAenderung: {
+            /**
+             * @description Only while no Bankumsatz exists.
+             * @default null
+             */
+            anfangssaldo?: string | number | null;
+            /** Format: uuid */
+            bankkonto_id: string;
+            /**
+             * Format: date
+             * @description Only while no Bankumsatz exists.
+             * @default null
+             */
+            eroeffnet_am?: string | null;
+            /** @default null */
+            iban?: string | null;
+            /** @default null */
+            konto?: string | null;
+            /** @default null */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            profil_id?: string | null;
+        };
+        BankkontoNeu: {
+            anfangssaldo: string | number;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            eroeffnet_am: string;
+            iban: string;
+            /**
+             * @description Default 1800.
+             * @default null
+             */
+            konto?: string | null;
+            name: string;
+        };
+        Bankprofil: {
+            /** @description The example profile shipped with the build; copied, never changed. */
+            beispiel: boolean;
+            name: string;
+            profil: components["schemas"]["Profil"];
+            /** Format: uuid */
+            profil_id: string;
+        };
+        Bankumsatz: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            bankreferenz?: string | null;
+            /** Format: uuid */
+            beleg_id: string;
+            /** @description Credit positive, debit negative. */
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            /** Format: uuid */
+            einlieferung_id: string;
+            /** @description Of the other side. */
+            iban?: string | null;
+            /** @description Of the other side. */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description The line's place in its file.
+             */
+            position: number;
+            /** Format: uuid */
+            umsatz_id: string;
+            /** Format: date */
+            valuta?: string | null;
+            verwendungszweck: string;
+        };
         Beantwortet: {
             /**
              * Format: uuid
@@ -1410,8 +1686,7 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
-        /** @enum {string} */
-        Belegart: "rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg";
+        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg") | "kontoauszug";
         /** @description One record of Belegdaten. */
         Belegdaten: {
             begruendung?: string | null;
@@ -1631,6 +1906,18 @@ export interface components {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
         };
+        DateiImport: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** @description The file, base64. Not written to the Command-Log. */
+            inhalt: string;
+            /**
+             * Format: uuid
+             * @description For a CSV file; remembered on the Bankkonto when the import succeeds.
+             * @default null
+             */
+            profil_id?: string | null;
+        };
         DateiPayload: {
             /** @description The content, base64. Not written to the Command-Log. */
             inhalt: string;
@@ -1653,6 +1940,8 @@ export interface components {
             /** Format: date */
             datum: string;
         };
+        /** @enum {string} */
+        Datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ";
         DeadLetter: {
             /** Format: date-time */
             at: string;
@@ -1895,6 +2184,27 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        Import: {
+            /** @description As the file states it. */
+            anfangssaldo: components["schemas"]["Saldo"];
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** Format: uuid */
+            beleg_id: string;
+            /** Format: uuid */
+            einlieferung_id: string;
+            /** @description As the file states it. */
+            endsaldo: components["schemas"]["Saldo"];
+            /** @description camt.053.001.08, mt940, csv or api. */
+            format: string;
+            /** @description The Bankkonto after the import. */
+            saldo: components["schemas"]["Saldo"];
+            umsatz_ids: string[];
+            /** Format: uint */
+            zeilen_bekannt: number;
+            /** Format: uint */
+            zeilen_neu: number;
+        };
         Info: {
             bezeichnung: string;
             /** Format: date-time */
@@ -2005,6 +2315,8 @@ export interface components {
             konten: components["schemas"]["Konto"][];
             saldo: string | number;
         };
+        /** @enum {string} */
+        Kodierung: "utf-8" | "iso-8859-1";
         Kontenplan: {
             klassen: components["schemas"]["Klasse"][];
             kontenrahmen: components["schemas"]["Version"];
@@ -2094,6 +2406,13 @@ export interface components {
         Leer5: Record<string, never>;
         Leer6: Record<string, never>;
         Leer7: Record<string, never>;
+        Lieferung: {
+            anfangssaldo: components["schemas"]["Saldo"];
+            /** Format: uuid */
+            bankkonto_id: string;
+            endsaldo: components["schemas"]["Saldo"];
+            umsaetze: components["schemas"]["UmsatzEingabe"][];
+        };
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Links: {
             agb?: string | null;
@@ -2139,7 +2458,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Belegzeile"][];
+            zeilen: components["schemas"]["Bankumsatz"][];
         };
         /** @description One page of a list. */
         Liste3: {
@@ -2159,7 +2478,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Vorgangszeile"][];
+            zeilen: components["schemas"]["Belegzeile"][];
         };
         /** @description One page of a list. */
         Liste4: {
@@ -2179,10 +2498,30 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["MandantKurz"][];
+            zeilen: components["schemas"]["Vorgangszeile"][];
         };
         /** @description One page of a list. */
         Liste5: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["MandantKurz"][];
+        };
+        /** @description One page of a list. */
+        Liste6: {
             /**
              * Format: uint
              * @description Rows before the filters.
@@ -2352,6 +2691,38 @@ export interface components {
             title: string;
             type: string;
         };
+        /**
+         * @description Which column holds which field, date and number format, sign convention, lines to skip and
+         *     the text encoding. Columns count from 1.
+         */
+        Profil: {
+            datumsformat: components["schemas"]["Datumsformat"];
+            dezimaltrenner: string;
+            /**
+             * Format: uint
+             * @default 0
+             */
+            fusszeilen?: number;
+            kodierung: components["schemas"]["Kodierung"];
+            /** Format: uint */
+            kopfzeilen: number;
+            spalten: components["schemas"]["Spalten"];
+            tausendertrenner?: string | null;
+            trennzeichen: string;
+            vorzeichen: components["schemas"]["Vorzeichen"];
+        };
+        ProfilAenderung: {
+            /** @default null */
+            name?: string | null;
+            /** @default null */
+            profil?: components["schemas"]["Profil"] | null;
+            /** Format: uuid */
+            profil_id: string;
+        };
+        ProfilNeu: {
+            name: string;
+            profil: components["schemas"]["Profil"];
+        };
         Quelle: {
             /** Format: date */
             abgerufen_am: string;
@@ -2404,6 +2775,17 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
         };
+        Saldo: {
+            betrag: string | number;
+            /** Format: date */
+            datum: string;
+        };
+        Schliessung: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** Format: date */
+            geschlossen_am: string;
+        };
         Schritt: {
             /** @description erfassen, pruefen, buchen, beantworten, korrigieren or keiner. */
             code: string;
@@ -2444,6 +2826,27 @@ export interface components {
             sitzung_id: string;
             /** @description Bearer token for REST, CLI and the browser cookie. Shown once. */
             token: string;
+        };
+        Spalten: {
+            /** Format: uint */
+            bankreferenz?: number | null;
+            /** Format: uint */
+            betrag: number;
+            /** Format: uint */
+            buchungstag: number;
+            /** Format: uint */
+            iban?: number | null;
+            /** Format: uint */
+            name?: number | null;
+            /**
+             * Format: uint
+             * @description The balance after the line: a CSV file names no opening and closing balance otherwise.
+             */
+            saldo: number;
+            /** Format: uint */
+            valuta?: number | null;
+            /** Format: uint */
+            verwendungszweck?: number | null;
         };
         /**
          * @description The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.
@@ -2542,6 +2945,25 @@ export interface components {
         TokenPayload: {
             /** @description The token from the link. */
             token: string;
+        };
+        UmsatzEingabe: {
+            /** @default null */
+            bankreferenz?: string | null;
+            /** @description Credit positive, debit negative. */
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            /** @default null */
+            iban?: string | null;
+            /** @default null */
+            name?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            valuta?: string | null;
+            /** @default null */
+            verwendungszweck?: string | null;
         };
         Verification: {
             /** Format: int64 */
@@ -2652,6 +3074,22 @@ export interface components {
         Vorschlag: {
             erfassung: components["schemas"]["Erfassung"];
             satz: string;
+        };
+        Vorzeichen: {
+            /** @constant */
+            art: "im_betrag";
+        } | {
+            /** @constant */
+            art: "kennzeichen";
+            haben: string;
+            soll: string;
+            /** Format: uint */
+            spalte: number;
+        };
+        Weg: {
+            /** @description datei_import or api. */
+            code: string;
+            text: string;
         };
         Zahlen: {
             /**
@@ -3331,6 +3769,290 @@ export interface operations {
             };
         };
     };
+    "bankdatei.importieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DateiImport"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankkonto.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BankkontoAenderung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankkonto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankkonto.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BankkontoNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankkonto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankkonto.schliessen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Schliessung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankkonto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankprofil.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ProfilAenderung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankprofil"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankprofil.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ProfilNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankprofil"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsaetze.einliefern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Lieferung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "beleg.einliefern": {
         parameters: {
             query?: never;
@@ -3510,7 +4232,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -3958,7 +4680,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -4559,6 +5281,126 @@ export interface operations {
             };
         };
     };
+    "bankkonto.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankkonten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankprofil.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankprofil"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsatz.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "beleg.lesen": {
         parameters: {
             query?: never;
@@ -4625,7 +5467,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste2"];
+                    "application/json": components["schemas"]["Liste3"];
                 };
             };
             /** @description Problem */
@@ -4734,7 +5576,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer4"];
                 };
             };
         };
@@ -4785,7 +5627,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste3"];
+                    "application/json": components["schemas"]["Liste4"];
                 };
             };
             /** @description Problem */
@@ -4814,7 +5656,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer4"];
                 };
             };
         };
@@ -5253,7 +6095,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste4"];
+                    "application/json": components["schemas"]["Liste5"];
                 };
             };
             /** @description Problem */
@@ -5364,7 +6206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste5"];
+                    "application/json": components["schemas"]["Liste6"];
                 };
             };
             /** @description Problem */

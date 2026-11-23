@@ -17,7 +17,7 @@ use crate::journal::{neuer_beleg, plan};
 use crate::{betrieb, internal, json, not_found, sha256, validation};
 
 /// The id of the example profile shipped with the build (no row of `bankprofil`).
-pub const BEISPIEL_ID: Uuid = Uuid::from_u128(0x00000000_0000_4000_8000_0000_0000_b001);
+pub const BEISPIEL_ID: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_b001);
 const BEISPIEL: &str = include_str!("beispielprofil.json");
 
 fn beispiel() -> Profil {
@@ -39,7 +39,11 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 /// Upper case without spaces; two letters, two characters, then 11 to 30 letters or digits.
 /// ponytail: the form only, no check digits; a mistyped IBAN surfaces as a file of another account.
 fn iban(s: &str) -> Result<String, Error> {
-    let i: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+    let i: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
     let ok = (15..=34).contains(&i.len())
         && i[..2].bytes().all(|c| c.is_ascii_uppercase())
         && i.bytes().all(|c| c.is_ascii_alphanumeric());
@@ -74,9 +78,20 @@ pub struct Bankkonto {
     pub saldo: Saldo,
 }
 
-type KontoRow = (Uuid, Uuid, String, String, String, Betrag, NaiveDate, Option<Uuid>, Option<NaiveDate>);
+type KontoRow = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    String,
+    Betrag,
+    NaiveDate,
+    Option<Uuid>,
+    Option<NaiveDate>,
+);
 
-const KONTO_SQL: &str = "select id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am from bankkonto";
+const KONTO_SQL: &str =
+    "select id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am from bankkonto";
 
 async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Error> {
     let r: Option<KontoRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{KONTO_SQL} where id = $1")))
@@ -87,7 +102,10 @@ async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Error> {
     voll(ctx, r).await
 }
 
-async fn voll(ctx: &mut Ctx, (id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am): KontoRow) -> Result<Bankkonto, Error> {
+async fn voll(
+    ctx: &mut Ctx,
+    (id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am): KontoRow,
+) -> Result<Bankkonto, Error> {
     let (summe, letzter): (Option<Betrag>, Option<NaiveDate>) =
         sqlx::query_as("select sum(betrag), max(buchungstag) from bankumsatz where bankkonto_id = $1")
             .bind(id)
@@ -125,11 +143,13 @@ async fn konto_pruefen(ctx: &mut Ctx, betrieb: Uuid, konto: &str, tag: NaiveDate
 }
 
 async fn iban_frei(ctx: &mut Ctx, iban: &str, ausser: Option<Uuid>) -> Result<(), Error> {
-    let da: bool = sqlx::query_scalar("select exists(select 1 from bankkonto where iban = $1 and geschlossen_am is null and id is distinct from $2)")
-        .bind(iban)
-        .bind(ausser)
-        .fetch_one(ctx.db())
-        .await?;
+    let da: bool = sqlx::query_scalar(
+        "select exists(select 1 from bankkonto where iban = $1 and geschlossen_am is null and id is distinct from $2)",
+    )
+    .bind(iban)
+    .bind(ausser)
+    .fetch_one(ctx.db())
+    .await?;
     if da {
         return Err(konflikt(
             format!("an open Bankkonto with the IBAN {iban} exists"),
@@ -219,7 +239,10 @@ impl Command for BankkontoAendern {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
         if k.geschlossen_am.is_some() {
-            return Err(konflikt("this Bankkonto is closed", "Dieses Bankkonto ist geschlossen."));
+            return Err(konflikt(
+                "this Bankkonto is closed",
+                "Dieses Bankkonto ist geschlossen.",
+            ));
         }
         let hat_umsaetze: bool = sqlx::query_scalar("select exists(select 1 from bankumsatz where bankkonto_id = $1)")
             .bind(k.bankkonto_id)
@@ -274,14 +297,18 @@ pub struct BankkontoSchliessen;
 
 impl Command for BankkontoSchliessen {
     const NAME: &'static str = "bankkonto.schliessen";
-    const DESCRIPTION: &'static str = "Close a Bankkonto from a day on: lines booked after it are refused from then on.";
+    const DESCRIPTION: &'static str =
+        "Close a Bankkonto from a day on: lines booked after it are refused from then on.";
     type Payload = Schliessung;
     type Output = Bankkonto;
     async fn handle(p: Schliessung, ctx: &mut Ctx) -> Result<Bankkonto, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
         if k.geschlossen_am.is_some() {
-            return Err(konflikt("this Bankkonto is closed already", "Dieses Bankkonto ist schon geschlossen."));
+            return Err(konflikt(
+                "this Bankkonto is closed already",
+                "Dieses Bankkonto ist schon geschlossen.",
+            ));
         }
         sqlx::query("update bankkonto set geschlossen_am = $2, geaendert_am = $3 where id = $1")
             .bind(k.bankkonto_id)
@@ -388,7 +415,8 @@ pub struct BankprofilListe;
 
 impl Command for BankprofilListe {
     const NAME: &'static str = "bankprofil.liste";
-    const DESCRIPTION: &'static str = "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.";
+    const DESCRIPTION: &'static str =
+        "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Bankprofil>;
@@ -449,15 +477,19 @@ pub struct BankprofilAendern;
 
 impl Command for BankprofilAendern {
     const NAME: &'static str = "bankprofil.aendern";
-    const DESCRIPTION: &'static str = "Change a mapping profile of the Mandant; the example profile is copied, never changed.";
+    const DESCRIPTION: &'static str =
+        "Change a mapping profile of the Mandant; the example profile is copied, never changed.";
     type Payload = ProfilAenderung;
     type Output = Bankprofil;
     async fn handle(p: ProfilAenderung, ctx: &mut Ctx) -> Result<Bankprofil, Error> {
         mit_betrieb(ctx).await?;
         if p.profil_id == BEISPIEL_ID {
-            return Err(konflikt("the example profile is not changed", "Das Beispielprofil wird nicht geändert.")
-                .next("Copy it (bankprofil.anlegen with its data) and change the copy.")
-                .next_de("Kopiere es (bankprofil.anlegen mit seinen Daten) und ändere die Kopie."));
+            return Err(konflikt(
+                "the example profile is not changed",
+                "Das Beispielprofil wird nicht geändert.",
+            )
+            .next("Copy it (bankprofil.anlegen with its data) and change the copy.")
+            .next_de("Kopiere es (bankprofil.anlegen mit seinen Daten) und ändere die Kopie."));
         }
         profil(ctx, p.profil_id).await?;
         if let Some(x) = &p.profil {
@@ -508,7 +540,9 @@ fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
     zeilen
         .iter()
         .map(|z| {
-            let rang = gesehen.entry((z.buchungstag, zwei(z.betrag), z.verwendungszweck.as_str())).or_insert(0);
+            let rang = gesehen
+                .entry((z.buchungstag, zwei(z.betrag), z.verwendungszweck.as_str()))
+                .or_insert(0);
             *rang += 1;
             sha256(format!("{}|{}|{}|{}", z.buchungstag, zwei(z.betrag), z.verwendungszweck, rang).as_bytes())
         })
@@ -557,10 +591,16 @@ async fn einspielen(
         .next("Set the opening balance of the Bankkonto to an earlier day (bankkonto.aendern, while it has no lines), or import from that day on.")
         .next_de("Setze den Anfangssaldo des Bankkontos auf einen früheren Tag (solange es keine Umsätze hat) oder importiere ab diesem Tag."));
     }
-    if let (Some(zu), Some(z)) = (k.geschlossen_am, a.zeilen.iter().find(|z| Some(z.buchungstag) > k.geschlossen_am)) {
+    if let (Some(zu), Some(z)) = (
+        k.geschlossen_am,
+        a.zeilen.iter().find(|z| Some(z.buchungstag) > k.geschlossen_am),
+    ) {
         return Err(konflikt(
             format!("the Bankkonto is closed on {zu}; a line is booked on {}", z.buchungstag),
-            format!("Das Bankkonto ist zum {zu} geschlossen; ein Umsatz ist am {} gebucht.", z.buchungstag),
+            format!(
+                "Das Bankkonto ist zum {zu} geschlossen; ein Umsatz ist am {} gebucht.",
+                z.buchungstag
+            ),
         ));
     }
     let erster = a.zeilen.iter().map(|z| z.buchungstag).min().unwrap_or(a.ende.datum);
@@ -568,20 +608,29 @@ async fn einspielen(
     // Balance continuity: a rule of the product, not of the law. The kb derives "CLBD of one
     // statement = OPBD of the next" from the meaning of the codes and marks it unverified as a
     // rule of the DK; the product requires it so that a gap in the bank data fails loudly.
-    let (vorher, vorher_am): (Option<Betrag>, Option<NaiveDate>) =
-        sqlx::query_as("select sum(betrag), max(buchungstag) from bankumsatz where bankkonto_id = $1 and buchungstag < $2")
-            .bind(k.bankkonto_id)
-            .bind(erster)
-            .fetch_one(ctx.db())
-            .await?;
+    let (vorher, vorher_am): (Option<Betrag>, Option<NaiveDate>) = sqlx::query_as(
+        "select sum(betrag), max(buchungstag) from bankumsatz where bankkonto_id = $1 and buchungstag < $2",
+    )
+    .bind(k.bankkonto_id)
+    .bind(erster)
+    .fetch_one(ctx.db())
+    .await?;
     let gehalten = Saldo {
         betrag: k.anfangssaldo + vorher.unwrap_or_default(),
         datum: vorher_am.unwrap_or(k.eroeffnet_am),
     };
     if gehalten.betrag != a.anfang.betrag {
         let (gb, gd, fb, fd) = (gehalten.betrag, gehalten.datum, a.anfang.betrag, a.anfang.datum);
-        let erst = if vorher_am.is_some() { "" } else { " (the opening balance of the Bankkonto)" };
-        let erst_de = if vorher_am.is_some() { "" } else { " (der Anfangssaldo des Bankkontos)" };
+        let erst = if vorher_am.is_some() {
+            ""
+        } else {
+            " (the opening balance of the Bankkonto)"
+        };
+        let erst_de = if vorher_am.is_some() {
+            ""
+        } else {
+            " (der Anfangssaldo des Bankkontos)"
+        };
         return Err(konflikt(
             format!(
                 "the opening balance of the file, {fb} on {fd}, does not continue the balance of the lines held, {gb} on {gd}{erst}; nothing of the file is imported. Statements must follow without a gap: a rule of this product, so that a missing statement is noticed"
@@ -612,18 +661,25 @@ async fn einspielen(
     .await?;
     // The same file again keeps its Beleg; a new one is a Beleg of the kind Kontoauszug.
     let seiten = vec![hash.to_vec()];
-    let frueher: Option<Uuid> = sqlx::query_scalar("select id from beleg where identitaet = $1 and eigenbeleg is null order by nummer limit 1")
-        .bind(sha256(&hash))
-        .fetch_optional(ctx.db())
-        .await?;
+    let frueher: Option<Uuid> =
+        sqlx::query_scalar("select id from beleg where identitaet = $1 and eigenbeleg is null order by nummer limit 1")
+            .bind(sha256(&hash))
+            .fetch_optional(ctx.db())
+            .await?;
     let beleg = match frueher {
         Some(b) => b,
         None => {
             let b = neuer_beleg(ctx, &seiten, Some(einlieferung), None, None, &[], None).await?;
-            let gelesen = |x| Feld { wert: x, zustand: Zustand::Gelesen };
+            let gelesen = |x| Feld {
+                wert: x,
+                zustand: Zustand::Gelesen,
+            };
             let f = Felder {
                 belegart: Some(gelesen(Belegart::Kontoauszug)),
-                belegdatum: Some(Feld { wert: a.ende.datum, zustand: Zustand::Gelesen }),
+                belegdatum: Some(Feld {
+                    wert: a.ende.datum,
+                    zustand: Zustand::Gelesen,
+                }),
                 ..Default::default()
             };
             belegdaten_schreiben(ctx, b, "struktur", &f, None).await?;
@@ -631,11 +687,12 @@ async fn einspielen(
         }
     };
     let ids = kennungen(&a.zeilen);
-    let bekannt: Vec<Vec<u8>> = sqlx::query_scalar("select kennung from bankumsatz where bankkonto_id = $1 and kennung = any($2)")
-        .bind(k.bankkonto_id)
-        .bind(&ids)
-        .fetch_all(ctx.db())
-        .await?;
+    let bekannt: Vec<Vec<u8>> =
+        sqlx::query_scalar("select kennung from bankumsatz where bankkonto_id = $1 and kennung = any($2)")
+            .bind(k.bankkonto_id)
+            .bind(&ids)
+            .fetch_all(ctx.db())
+            .await?;
     let mut neu = vec![];
     for (pos, (z, kennung)) in a.zeilen.iter().zip(&ids).enumerate() {
         if bekannt.contains(kennung) {
@@ -667,11 +724,12 @@ async fn einspielen(
     }
     // The lines now held for the days of the file must lead to its closing balance: a line held
     // for these days that the file does not have (or the reverse) is a conflict, never merged.
-    let bis: Option<Betrag> = sqlx::query_scalar("select sum(betrag) from bankumsatz where bankkonto_id = $1 and buchungstag <= $2")
-        .bind(k.bankkonto_id)
-        .bind(letzter)
-        .fetch_one(ctx.db())
-        .await?;
+    let bis: Option<Betrag> =
+        sqlx::query_scalar("select sum(betrag) from bankumsatz where bankkonto_id = $1 and buchungstag <= $2")
+            .bind(k.bankkonto_id)
+            .bind(letzter)
+            .fetch_one(ctx.db())
+            .await?;
     let danach = k.anfangssaldo + bis.unwrap_or_default();
     if danach != a.ende.betrag {
         return Err(konflikt(
@@ -691,8 +749,14 @@ async fn einspielen(
     if bekannt_n > 0 {
         ctx.warn(
             "zeilen_bekannt",
-            &format!("{bekannt_n} of {} lines were there already and are skipped.", a.zeilen.len()),
-            &format!("{bekannt_n} von {} Umsätzen waren schon da und wurden übersprungen.", a.zeilen.len()),
+            &format!(
+                "{bekannt_n} of {} lines were there already and are skipped.",
+                a.zeilen.len()
+            ),
+            &format!(
+                "{bekannt_n} von {} Umsätzen waren schon da und wurden übersprungen.",
+                a.zeilen.len()
+            ),
         );
     }
     Ok(Import {
@@ -736,11 +800,23 @@ impl Command for BankdateiImportieren {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(p.inhalt.as_bytes())
             .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
-        let max = ctx.services.get::<crate::Grenzen>().map(|g| g.max_bytes).unwrap_or(25 * 1024 * 1024);
+        let max = ctx
+            .services
+            .get::<crate::Grenzen>()
+            .map(|g| g.max_bytes)
+            .unwrap_or(25 * 1024 * 1024);
         if bytes.len() > max {
             return Err(validation(
-                format!("the file has {} bytes; the limit is {} MB", bytes.len(), max / (1024 * 1024)),
-                format!("Die Datei hat {} Bytes; erlaubt sind {} MB.", bytes.len(), max / (1024 * 1024)),
+                format!(
+                    "the file has {} bytes; the limit is {} MB",
+                    bytes.len(),
+                    max / (1024 * 1024)
+                ),
+                format!(
+                    "Die Datei hat {} Bytes; erlaubt sind {} MB.",
+                    bytes.len(),
+                    max / (1024 * 1024)
+                ),
             ));
         }
         let profil_id = p.profil_id.or(k.profil_id);
@@ -865,16 +941,39 @@ const UMSAETZE: Spalten = Spalten {
     datum: Some("buchungstag"),
     kategorien: &["bankkonto_id"],
     sortierbar: &["buchungstag", "betrag", "position"],
-    csv: Some(&["buchungstag", "valuta", "betrag", "name", "iban", "verwendungszweck", "bankreferenz", "position"]),
+    csv: Some(&[
+        "buchungstag",
+        "valuta",
+        "betrag",
+        "name",
+        "iban",
+        "verwendungszweck",
+        "bankreferenz",
+        "position",
+    ]),
 };
 
-type UmsatzRow = (Uuid, Uuid, Uuid, Uuid, i32, NaiveDate, Option<NaiveDate>, Betrag, Option<String>, Option<String>, String, Option<String>);
+type UmsatzRow = (
+    Uuid,
+    Uuid,
+    Uuid,
+    Uuid,
+    i32,
+    NaiveDate,
+    Option<NaiveDate>,
+    Betrag,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+);
 
 pub struct BankumsatzListe;
 
 impl Command for BankumsatzListe {
     const NAME: &'static str = "bankumsatz.liste";
-    const DESCRIPTION: &'static str = "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.";
+    const DESCRIPTION: &'static str =
+        "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Bankumsatz>;
@@ -890,20 +989,35 @@ impl Command for BankumsatzListe {
         .await?;
         let z = rows
             .into_iter()
-            .map(|(umsatz_id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta, betrag, name, iban, verwendungszweck, bankreferenz)| Bankumsatz {
-                umsatz_id,
-                bankkonto_id,
-                einlieferung_id,
-                beleg_id,
-                position,
-                buchungstag,
-                valuta,
-                betrag,
-                name,
-                iban,
-                verwendungszweck,
-                bankreferenz,
-            })
+            .map(
+                |(
+                    umsatz_id,
+                    bankkonto_id,
+                    einlieferung_id,
+                    beleg_id,
+                    position,
+                    buchungstag,
+                    valuta,
+                    betrag,
+                    name,
+                    iban,
+                    verwendungszweck,
+                    bankreferenz,
+                )| Bankumsatz {
+                    umsatz_id,
+                    bankkonto_id,
+                    einlieferung_id,
+                    beleg_id,
+                    position,
+                    buchungstag,
+                    valuta,
+                    betrag,
+                    name,
+                    iban,
+                    verwendungszweck,
+                    bankreferenz,
+                },
+            )
             .collect();
         q.anwenden(z, &UMSAETZE)
     }

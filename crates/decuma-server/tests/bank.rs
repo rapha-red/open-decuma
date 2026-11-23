@@ -19,7 +19,9 @@ fn iban(n: u32) -> String {
 }
 
 fn datei(name: &str) -> Vec<u8> {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/bank").join(name);
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/bank")
+        .join(name);
     let mut s = String::from_utf8(std::fs::read(p).unwrap()).unwrap();
     for n in 1..=5 {
         s = s.replace(&format!("{{IBAN_{n}}}"), &iban(n));
@@ -65,7 +67,14 @@ async fn start() -> I {
 }
 
 impl I {
-    async fn post(&self, path: &str, t: Option<&str>, m: Option<&str>, payload: Value, key: Option<&str>) -> (u16, Value) {
+    async fn post(
+        &self,
+        path: &str,
+        t: Option<&str>,
+        m: Option<&str>,
+        payload: Value,
+        key: Option<&str>,
+    ) -> (u16, Value) {
         let mut r = self
             .http
             .post(format!("{}{path}", self.url))
@@ -84,7 +93,8 @@ impl I {
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
-        self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p, None).await
+        self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p, None)
+            .await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
         let (s, r) = self.cmd(t, m, name, p).await;
@@ -92,21 +102,41 @@ impl I {
         r
     }
     async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p, None).await;
+        let (s, r) = self
+            .post(&format!("/v1/queries/{name}"), Some(t), Some(m), p, None)
+            .await;
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
     /// A confirmed Account with a GmbH; returns (session token, Mandant id).
     async fn gmbh(&self, email: &str) -> (String, String) {
-        self.post("/v1/commands/account.registrieren", None, None, json!({ "email": email, "passwort": PASSWORT }), None)
-            .await;
+        self.post(
+            "/v1/commands/account.registrieren",
+            None,
+            None,
+            json!({ "email": email, "passwort": PASSWORT }),
+            None,
+        )
+        .await;
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         let token = link.split("token=").nth(1).unwrap();
-        self.post("/v1/commands/account.email_bestaetigen", None, None, json!({ "token": token }), None)
-            .await;
+        self.post(
+            "/v1/commands/account.email_bestaetigen",
+            None,
+            None,
+            json!({ "token": token }),
+            None,
+        )
+        .await;
         let (_, r) = self
-            .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": email, "passwort": PASSWORT }), None)
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+                None,
+            )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
         let (s, r) = self
@@ -150,7 +180,12 @@ impl I {
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"].as_array().into_iter().flatten().map(|w| w["code"].as_str().unwrap().into()).collect()
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| w["code"].as_str().unwrap().into())
+        .collect()
 }
 
 /// Replaces ids so a golden file is stable.
@@ -165,7 +200,9 @@ fn normal(v: &Value) -> Value {
 
 /// The golden file with the IBANs put back as placeholders (the repository holds none).
 fn golden(name: &str, actual: &Value) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/golden").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/golden")
+        .join(name);
     let mut text = serde_json::to_string_pretty(actual).unwrap() + "\n";
     for n in 1..=5 {
         text = text.replace(&iban(n), &format!("{{IBAN_{n}}}"));
@@ -173,12 +210,19 @@ fn golden(name: &str, actual: &Value) {
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(&path, &text).unwrap();
     }
-    assert_eq!(text, std::fs::read_to_string(&path).unwrap_or_default(), "golden file {name}; UPDATE_SNAPSHOTS=1 rewrites it");
+    assert_eq!(
+        text,
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        "golden file {name}; UPDATE_SNAPSHOTS=1 rewrites it"
+    );
 }
 
 fn refused(r: &Value, code: &str) {
     assert_eq!(r["code"], code, "{r}");
-    assert!(!r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty(), "{r}");
+    assert!(
+        !r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty(),
+        "{r}"
+    );
 }
 
 // ---------- tests ----------
@@ -205,7 +249,10 @@ async fn one_statement_in_three_formats_yields_the_same_bankumsaetze() {
         let profil = (format == "csv").then(|| beispiel["profil_id"].clone());
         let (s, r) = i.import(&t, &m, &k, name, profil.as_ref()).await;
         assert_eq!(s, 200, "{name}: {r}");
-        assert_eq!((r["format"].as_str(), r["zeilen_neu"].as_u64()), (Some(format), Some(2)));
+        assert_eq!(
+            (r["format"].as_str(), r["zeilen_neu"].as_u64()),
+            (Some(format), Some(2))
+        );
         assert_eq!(r["saldo"], json!({ "betrag": "10800.00", "datum": "2026-01-15" }));
         let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": r["beleg_id"] })).await;
         assert_eq!(beleg["belegdaten"]["felder"]["belegart"]["wert"], "kontoauszug");
@@ -224,7 +271,12 @@ async fn one_statement_in_three_formats_yields_the_same_bankumsaetze() {
         assert_eq!(bytes.as_ref(), datei(name), "stored unchanged");
         let konten = i.q(&t, &m, "bankkonto.liste", json!({})).await;
         assert_eq!(konten["bankkonten"][0]["profil_id"], profil.unwrap_or(Value::Null));
-        let wege: Vec<_> = konten["wege"].as_array().unwrap().iter().map(|w| w["code"].clone()).collect();
+        let wege: Vec<_> = konten["wege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["code"].clone())
+            .collect();
         assert_eq!(wege, ["datei_import", "api"]);
         ergebnisse.push(normal(&i.umsaetze(&t, &m).await));
     }
@@ -245,20 +297,40 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     assert_eq!(r["zeilen_neu"], 2);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!((r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()), (Some(0), Some(2)));
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (Some(0), Some(2))
+    );
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
-    assert!(r["warnungen"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
+    assert!(
+        r["warnungen"][0]["text"].as_str().unwrap().starts_with("2 von 2"),
+        "{r}"
+    );
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
-    assert_eq!((r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()), (Some(1), Some(2)), "{r}");
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (Some(1), Some(2)),
+        "{r}"
+    );
     assert_eq!(r["saldo"], json!({ "betrag": "10300.00", "datum": "2026-01-16" }));
     assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 3);
 
     let (s, r) = i
-        .cmd(&t, &m, "bankkonto.aendern", json!({ "bankkonto_id": k, "anfangssaldo": "0.00" }))
+        .cmd(
+            &t,
+            &m,
+            "bankkonto.aendern",
+            json!({ "bankkonto_id": k, "anfangssaldo": "0.00" }),
+        )
         .await;
     assert_eq!(s, 409, "{r}");
-    i.ok(&t, &m, "bankkonto.schliessen", json!({ "bankkonto_id": k, "geschlossen_am": "2026-01-16" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankkonto.schliessen",
+        json!({ "bankkonto_id": k, "geschlossen_am": "2026-01-16" }),
+    )
+    .await;
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-19.xml", None).await;
     assert_eq!(s, 409, "{r}");
     i.ende().await;
@@ -278,11 +350,27 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     assert_eq!(s, 409);
     refused(&r, "conflict");
     let d = r["detail"].as_str().unwrap();
-    for x in ["10300.00", "2026-01-16", "10800.00", "2026-01-15", "Regel dieses Produkts"] {
+    for x in [
+        "10300.00",
+        "2026-01-16",
+        "10800.00",
+        "2026-01-15",
+        "Regel dieses Produkts",
+    ] {
         assert!(d.contains(x), "{x} in {d}");
     }
-    assert!(r["next_step"].as_str().unwrap().starts_with("Fehlenden Kontoauszug zuerst importieren"), "{r}");
-    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 2, "nothing of the file");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Fehlenden Kontoauszug zuerst importieren"),
+        "{r}"
+    );
+    assert_eq!(
+        i.umsaetze(&t, &m).await.as_array().unwrap().len(),
+        2,
+        "nothing of the file"
+    );
     let (s, _) = i.import(&t, &m, &k, "auszug-2026-01-16.xml", None).await;
     assert_eq!(s, 200);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-19.xml", None).await;
@@ -297,11 +385,36 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
                 "umsaetze": [ { "buchungstag": tag, "betrag": betrag, "name": "Beispiel AG", "verwendungszweck": "Rechnung" } ] })
     };
     let erste = lieferung("2026-01-15", "10000.00", "10800.00", "800.00");
-    let (_, a) = i.post("/v1/commands/bankumsaetze.einliefern", Some(&t), Some(&m), erste.clone(), Some("lief-1")).await;
-    let (_, b) = i.post("/v1/commands/bankumsaetze.einliefern", Some(&t), Some(&m), erste, Some("lief-1")).await;
-    assert_eq!((a["zeilen_neu"].as_u64(), &a["einlieferung_id"]), (Some(1), &b["einlieferung_id"]), "{a} {b}");
+    let (_, a) = i
+        .post(
+            "/v1/commands/bankumsaetze.einliefern",
+            Some(&t),
+            Some(&m),
+            erste.clone(),
+            Some("lief-1"),
+        )
+        .await;
+    let (_, b) = i
+        .post(
+            "/v1/commands/bankumsaetze.einliefern",
+            Some(&t),
+            Some(&m),
+            erste,
+            Some("lief-1"),
+        )
+        .await;
+    assert_eq!(
+        (a["zeilen_neu"].as_u64(), &a["einlieferung_id"]),
+        (Some(1), &b["einlieferung_id"]),
+        "{a} {b}"
+    );
     let (s, r) = i
-        .cmd(&t, &m, "bankumsaetze.einliefern", lieferung("2026-01-16", "10000.00", "10900.00", "800.00"))
+        .cmd(
+            &t,
+            &m,
+            "bankumsaetze.einliefern",
+            lieferung("2026-01-16", "10000.00", "10900.00", "800.00"),
+        )
         .await;
     assert_eq!(s, 422, "lines that do not add up: {r}");
     let luecke = lieferung("2026-01-19", "10300.00", "12300.00", "2000.00");
@@ -311,11 +424,22 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     assert!(r["detail"].as_str().unwrap().contains("10800.00"), "{r}");
 
     let (_, key) = i
-        .cmd(&t, &m, "api_schluessel.anlegen", json!({ "bezeichnung": "Bankagent", "freigabeklassen": ["ledger_write"] }))
+        .cmd(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Bankagent", "freigabeklassen": ["ledger_write"] }),
+        )
         .await;
     let key = key["token"].as_str().unwrap().to_string();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args(["bankumsaetze.einliefern", "--payload", &luecke.to_string(), "--output", "text"])
+        .args([
+            "bankumsaetze.einliefern",
+            "--payload",
+            &luecke.to_string(),
+            "--output",
+            "text",
+        ])
         .env("DECUMA_URL", &i.url)
         .env("DECUMA_API_KEY", &key)
         .env("LANG", "de_DE.UTF-8")
@@ -323,7 +447,11 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
         .unwrap();
     assert_eq!(out.status.code(), Some(10), "conflict");
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("next: Fehlenden Kontoauszug zuerst importieren"), "{err} {}", String::from_utf8_lossy(&out.stdout));
+    assert!(
+        err.contains("next: Fehlenden Kontoauszug zuerst importieren"),
+        "{err} {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
 
     let client = Client::new(&i.url, Some(key), None);
     let res = decuma_mcp::handle(
@@ -336,11 +464,29 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     .unwrap();
     assert_eq!(res["result"]["isError"], true);
     assert_eq!(res["result"]["structuredContent"]["code"], "conflict");
-    assert!(res["result"]["structuredContent"]["next_step"].as_str().unwrap().starts_with("Import the missing statement first"), "{res}");
+    assert!(
+        res["result"]["structuredContent"]["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Import the missing statement first"),
+        "{res}"
+    );
 
-    i.ok(&t, &m, "bankumsaetze.einliefern", lieferung("2026-01-16", "10800.00", "10300.00", "-500.00"))
+    i.ok(
+        &t,
+        &m,
+        "bankumsaetze.einliefern",
+        lieferung("2026-01-16", "10800.00", "10300.00", "-500.00"),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.einliefern",
+            lieferung("2026-01-19", "10300.00", "12300.00", "2000.00"),
+        )
         .await;
-    let r = i.ok(&t, &m, "bankumsaetze.einliefern", lieferung("2026-01-19", "10300.00", "12300.00", "2000.00")).await;
     assert_eq!(r["saldo"]["betrag"], "12300.00");
     i.ende().await;
 }
@@ -357,16 +503,40 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert!(r["next_step"].as_str().unwrap().contains("Zuordnungsprofil"), "{r}");
-    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": k, "inhalt": b64(b"%PDF-1.4\n%%EOF\n") })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(b"%PDF-1.4\n%%EOF\n") }),
+        )
+        .await;
     assert_eq!(s, 422);
     assert!(r["next_step"].as_str().unwrap().contains("camt.053"), "{r}");
     let alt = datei("auszug-2026-01-15.xml");
-    let alt = String::from_utf8(alt).unwrap().replace("camt.053.001.08", "camt.053.001.02");
-    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": k, "inhalt": b64(alt.as_bytes()) })).await;
+    let alt = String::from_utf8(alt)
+        .unwrap()
+        .replace("camt.053.001.08", "camt.053.001.02");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(alt.as_bytes()) }),
+        )
+        .await;
     assert_eq!(s, 422, "{r}");
 
     let beispiel = i.q(&t, &m, "bankprofil.liste", json!({})).await[0].clone();
-    let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", Some(&beispiel["profil_id"])).await;
+    let (s, r) = i
+        .import(
+            &t,
+            &m,
+            &k,
+            "auszug-2026-01-15-waehrung.csv",
+            Some(&beispiel["profil_id"]),
+        )
+        .await;
     assert_eq!(s, 422);
     assert!(r["detail"].as_str().unwrap().contains("Spalte 6"), "{r}");
     assert!(i.umsaetze(&t, &m).await.as_array().unwrap().is_empty());
@@ -375,12 +545,25 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     kopie["spalten"]["betrag"] = json!(7);
     kopie["spalten"]["saldo"] = json!(8);
     kopie["spalten"]["bankreferenz"] = json!(9);
-    let neu = i.ok(&t, &m, "bankprofil.anlegen", json!({ "name": "Bank mit Währungsspalte", "profil": kopie })).await;
-    let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", Some(&neu["profil_id"])).await;
+    let neu = i
+        .ok(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Bank mit Währungsspalte", "profil": kopie }),
+        )
+        .await;
+    let (s, r) = i
+        .import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", Some(&neu["profil_id"]))
+        .await;
     assert_eq!(s, 200, "{r}");
     golden("bank-umsaetze.json", &normal(&i.umsaetze(&t, &m).await));
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", None).await;
-    assert_eq!((s, r["zeilen_bekannt"].as_u64()), (200, Some(2)), "the profile is remembered: {r}");
+    assert_eq!(
+        (s, r["zeilen_bekannt"].as_u64()),
+        (200, Some(2)),
+        "the profile is remembered: {r}"
+    );
     i.ende().await;
 }
 
@@ -399,18 +582,34 @@ async fn bank_files_are_read_as_data_only() {
         1,
     );
     let xml = xml.replace("Abo Januar", "&x;");
-    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": k, "inhalt": b64(xml.as_bytes()) })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(xml.as_bytes()) }),
+        )
+        .await;
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(200), falle.accept()).await.is_err(),
+        tokio::time::timeout(std::time::Duration::from_millis(200), falle.accept())
+            .await
+            .is_err(),
         "nothing fetched"
     );
 
-    let csv = String::from_utf8(datei("auszug-2026-01-15.csv")).unwrap().replace("Abo Januar", "\"=HYPERLINK(\"\"http://x\"\")\"");
+    let csv = String::from_utf8(datei("auszug-2026-01-15.csv"))
+        .unwrap()
+        .replace("Abo Januar", "\"=HYPERLINK(\"\"http://x\"\")\"");
     let beispiel = i.q(&t, &m, "bankprofil.liste", json!({})).await[0]["profil_id"].clone();
     let (s, r) = i
-        .cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": k, "inhalt": b64(csv.as_bytes()), "profil_id": beispiel }))
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(csv.as_bytes()), "profil_id": beispiel }),
+        )
         .await;
     assert_eq!(s, 200, "{r}");
     let l = i.q(&t, &m, "bankumsatz.liste", json!({ "format": "csv" })).await;

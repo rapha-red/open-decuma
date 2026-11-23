@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Obviously synthetic; never real data.",
+  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung), then a Bankkonto, a copied mapping profile and one bank statement (camt.053). Obviously synthetic; never real data.",
   "zeit": "2026-01-02T09:00:00Z",
   "schritte": [
     {
@@ -1421,6 +1421,55 @@
       },
       "zeit": "2026-03-30T09:00:00Z",
       "begruendung": "Betrag falsch abgelesen: 320,00 statt 300,00"
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "bankkonto.anlegen",
+      "zeit": "2026-03-31T09:00:00Z",
+      "payload": { "name": "Geschäftskonto", "iban": "DE00000000000000000001", "anfangssaldo": "10000.00", "eroeffnet_am": "2026-01-15" }, "hinweis": "erfundene IBAN; leakguard: allow",
+      "merke": {
+        "bank": "bankkonto_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "bankprofil.anlegen",
+      "payload": {
+        "name": "Hausbank (Kopie des Beispielprofils)",
+        "profil": {
+          "trennzeichen": ";",
+          "kodierung": "utf-8",
+          "kopfzeilen": 1,
+          "fusszeilen": 0,
+          "datumsformat": "TT.MM.JJJJ",
+          "dezimaltrenner": ",",
+          "tausendertrenner": ".",
+          "spalten": {
+            "buchungstag": 1,
+            "valuta": 2,
+            "name": 3,
+            "iban": 4,
+            "verwendungszweck": 5,
+            "betrag": 6,
+            "saldo": 7,
+            "bankreferenz": 8
+          },
+          "vorzeichen": {
+            "art": "im_betrag"
+          }
+        }
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "bankdatei.importieren",
+      "payload": {
+        "bankkonto_id": "$bank",
+        "inhalt": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPCEtLSBTeW50aGV0aWMgc3RhdGVtZW50IG9mIHRoZSBNdXN0ZXIgR21iSCBmb3IgdGVzdHM7IG5hbWVzLCBhY2NvdW50cyBhbmQgcmVmZXJlbmNlcyBhcmUgaW52ZW50ZWQuIC0tPgo8RG9jdW1lbnQgeG1sbnM9InVybjppc286c3RkOmlzbzoyMDAyMjp0ZWNoOnhzZDpjYW10LjA1My4wMDEuMDgiPgogIDxCa1RvQ3N0bXJTdG10PgogICAgPEdycEhkcj4KICAgICAgPE1zZ0lkPk1VU1RFUi1NU0ctMDAwMTwvTXNnSWQ+CiAgICAgIDxDcmVEdFRtPjIwMjYtMDEtMTVUMjA6MDA6MDArMDE6MDA8L0NyZUR0VG0+CiAgICA8L0dycEhkcj4KICAgIDxTdG10PgogICAgICA8SWQ+TVVTVEVSLVNUTVQtMjAyNi0wMDAxPC9JZD4KICAgICAgPFN0bXRQZ250bj48UGdOYj4xPC9QZ05iPjxMYXN0UGdJbmQ+dHJ1ZTwvTGFzdFBnSW5kPjwvU3RtdFBnbnRuPgogICAgICA8RWxjdHJuY1NlcU5iPjE8L0VsY3RybmNTZXFOYj4KICAgICAgPEFjY3Q+CiAgICAgICAgPElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDE8L0lCQU4+PC9JZD4KICAgICAgICA8Q2N5PkVVUjwvQ2N5PgogICAgICAgIDxPd25yPjxObT5NdXN0ZXIgR21iSDwvTm0+PC9Pd25yPgogICAgICAgIDxTdmNyPjxGaW5JbnN0bklkPjxCSUNGST5NVVNUREVGRlhYWDwvQklDRkk+PC9GaW5JbnN0bklkPjwvU3Zjcj4KICAgICAgPC9BY2N0PgogICAgICA8QmFsPgogICAgICAgIDxUcD48Q2RPclBydHJ5PjxDZD5PUEJEPC9DZD48L0NkT3JQcnRyeT48L1RwPgogICAgICAgIDxBbXQgQ2N5PSJFVVIiPjEwMDAwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5DUkRUPC9DZHREYnRJbmQ+CiAgICAgICAgPER0PjxEdD4yMDI2LTAxLTE0PC9EdD48L0R0PgogICAgICA8L0JhbD4KICAgICAgPEJhbD4KICAgICAgICA8VHA+PENkT3JQcnRyeT48Q2Q+Q0xCRDwvQ2Q+PC9DZE9yUHJ0cnk+PC9UcD4KICAgICAgICA8QW10IENjeT0iRVVSIj4xMDgwMC4wMDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxEdD48RHQ+MjAyNi0wMS0xNTwvRHQ+PC9EdD4KICAgICAgPC9CYWw+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjE8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTAwMC4wMDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxTdHM+PENkPkJPT0s8L0NkPjwvU3RzPgogICAgICAgIDxCb29rZ0R0PjxEdD4yMDI2LTAxLTE1PC9EdD48L0Jvb2tnRHQ+CiAgICAgICAgPFZhbER0PjxEdD4yMDI2LTAxLTE1PC9EdD48L1ZhbER0PgogICAgICAgIDxBY2N0U3ZjclJlZj5CQU5LUkVGLTAwMDE8L0FjY3RTdmNyUmVmPgogICAgICAgIDxCa1R4Q2Q+PERvbW4+PENkPlBNTlQ8L0NkPjxGbWx5PjxDZD5SQ0RUPC9DZD48U3ViRm1seUNkPkVTQ1Q8L1N1YkZtbHlDZD48L0ZtbHk+PC9Eb21uPjwvQmtUeENkPgogICAgICAgIDxOdHJ5RHRscz4KICAgICAgICAgIDxUeER0bHM+CiAgICAgICAgICAgIDxBbXQgQ2N5PSJFVVIiPjEwMDAuMDA8L0FtdD4KICAgICAgICAgICAgPENkdERidEluZD5DUkRUPC9DZHREYnRJbmQ+CiAgICAgICAgICAgIDxCa1R4Q2Q+PERvbW4+PENkPlBNTlQ8L0NkPjxGbWx5PjxDZD5SQ0RUPC9DZD48U3ViRm1seUNkPkVTQ1Q8L1N1YkZtbHlDZD48L0ZtbHk+PC9Eb21uPjwvQmtUeENkPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxEYnRyPjxQdHk+PE5tPkJlaXNwaWVsIEFHPC9ObT48L1B0eT48L0RidHI+CiAgICAgICAgICAgICAgPERidHJBY2N0PjxJZD48SUJBTj5ERTAwMDAwMDAwMDAwMDAwMDAwMDAyPC9JQkFOPjwvSWQ+PC9EYnRyQWNjdD4KICAgICAgICAgICAgPC9SbHRkUHRpZXM+CiAgICAgICAgICAgIDxSbXRJbmY+PFVzdHJkPlJlY2hudW5nIFJFLTIwMjYtMDAwMTwvVXN0cmQ+PC9SbXRJbmY+CiAgICAgICAgICA8L1R4RHRscz4KICAgICAgICA8L050cnlEdGxzPgogICAgICA8L050cnk+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjI8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MjAwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMTU8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMTU8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMDAwMjwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPEJrVHhDZD48RG9tbj48Q2Q+UE1OVDwvQ2Q+PEZtbHk+PENkPklDRFQ8L0NkPjxTdWJGbWx5Q2Q+RVNDVDwvU3ViRm1seUNkPjwvRm1seT48L0RvbW4+PC9Ca1R4Q2Q+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+MjAwLjAwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8QmtUeENkPjxEb21uPjxDZD5QTU5UPC9DZD48Rm1seT48Q2Q+SUNEVDwvQ2Q+PFN1YkZtbHlDZD5FU0NUPC9TdWJGbWx5Q2Q+PC9GbWx5PjwvRG9tbj48L0JrVHhDZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8Q2R0cj48UHR5PjxObT5NdXN0ZXIgU29mdHdhcmUgR21iSDwvTm0+PC9QdHk+PC9DZHRyPgogICAgICAgICAgICAgIDxDZHRyQWNjdD48SWQ+PElCQU4+REUwMDAwMDAwMDAwMDAwMDAwMDAwMzwvSUJBTj48L0lkPjwvQ2R0ckFjY3Q+CiAgICAgICAgICAgIDwvUmx0ZFB0aWVzPgogICAgICAgICAgICA8Um10SW5mPjxVc3RyZD5BYm8gSmFudWFyPC9Vc3RyZD48L1JtdEluZj4KICAgICAgICAgIDwvVHhEdGxzPgogICAgICAgIDwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgIDwvU3RtdD4KICA8L0JrVG9Dc3RtclN0bXQ+CjwvRG9jdW1lbnQ+Cg=="
+      }
     }
   ]
 }
