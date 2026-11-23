@@ -6,6 +6,8 @@
 _sqlx_migrations = "migration bookkeeping"
 pending_event = "ids of Mandanten and Accounts with Events to deliver, no content"
 tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no content"
+login_email = "sign-in finds the Account by e-mail before any Account is known; address and Account id only, deleted with the Account"
+anmeldefehler_adresse = "failed sign-ins per network address for throttling; address and time only"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -18,16 +20,16 @@ event = "Events"
 account_event = "Events of an Account"
 dead_letter = "Events a consumer gave up on"
 account_dead_letter = "Events of an Account a consumer gave up on"
+anmeldefehler = "failed sign-ins of an Account"
+stammdaten_verlauf = "master data with a valid-from date are appended, never overwritten"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
-command_log = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-account_command_log = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-command_attempt = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-account_command_attempt = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-event = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-account_event = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-consumer_cursor = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-account_consumer_cursor = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
-account_dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+command_attempt = "only refused or failed Commands write it"
+account_command_attempt = "only refused or failed Commands write it"
+consumer_cursor = "written by the dispatcher for registered consumers; the open build registers none yet"
+account_consumer_cursor = "written by the dispatcher for registered consumers; the open build registers none yet"
+dead_letter = "only a consumer that keeps failing writes it"
+account_dead_letter = "only a consumer that keeps failing writes it"
+anmeldefehler = "only failed sign-ins write it"
+person = "only a natürliche Person has Personen; the reference seed is a GmbH"

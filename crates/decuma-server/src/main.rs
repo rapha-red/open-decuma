@@ -47,11 +47,10 @@ async fn run() -> Result<u8> {
             listen,
             flags,
         } => {
-            let app = App::new(
+            let app = App::open(
                 decuma_store::connect(&database_url).await?,
                 Arc::new(SystemClock),
                 decuma_server::registry(&flags)?,
-                Arc::new(decuma_api::Nobody),
             );
             let router = decuma_server::router(app.clone());
             decuma_server::serve(app, router, listen, |a| tracing::info!("listening on http://{a}")).await?;
@@ -73,11 +72,12 @@ async fn run() -> Result<u8> {
             let db = decuma_store::DevDatabase::create(&postgres_url).await?;
             let result = async {
                 let pool = decuma_store::connect_with(db.app.clone()).await?;
-                if let Some(name) = &seed {
-                    decuma_server::seed(&pool, name).await?;
-                }
                 let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
-                let app = App::new(pool.clone(), clock.clone(), registry, Arc::new(decuma_api::Nobody));
+                let app = App::open(pool.clone(), clock.clone(), registry);
+                if let Some(name) = &seed {
+                    decuma_server::seed(&app, name).await?;
+                    println!("seed {name}: sign in as erika.muster@example.com with password muster-passwort-2026");
+                }
                 let name = db.name.clone();
                 let router = decuma_server::dev_router(app.clone(), clock);
                 decuma_server::serve(app, router, listen, |a| {
@@ -95,6 +95,28 @@ async fn run() -> Result<u8> {
                 db.drop().await?;
             }
             result?;
+        }
+        Builtin::Login {
+            email,
+            password_stdin,
+            code,
+            url,
+        } => {
+            let password = decuma_cli::read_password(password_stdin)?;
+            match decuma_cli::login(&url, &email, &password, code).await {
+                Ok(account) => println!("signed in, Account {account}"),
+                Err(p) => {
+                    eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                    return Ok(decuma_cli::exit_code(&p.code));
+                }
+            }
+        }
+        Builtin::Logout { url } => {
+            if let Err(p) = decuma_cli::logout(&url).await {
+                eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                return Ok(decuma_cli::exit_code(&p.code));
+            }
+            println!("signed out");
         }
         Builtin::Mcp { url } => {
             let client = Client::new(&url, Client::token_from_env_or_config(), None);

@@ -1,0 +1,124 @@
+//! Parties and access: Accounts and sessions, the Mandant with its master data, API-Schlüssel,
+//! the Freigaberichtlinie, and the authentication of REST calls.
+
+use chrono::{DateTime, Utc};
+use decuma_commands::{Code, Entry, Error, entry};
+use decuma_core::Uuid;
+use sha2::{Digest, Sha256};
+
+pub mod account;
+pub mod auth;
+pub mod mandant;
+pub mod richtlinie;
+pub mod schluessel;
+
+pub use auth::Zugang;
+pub use richtlinie::Richtlinie;
+
+pub fn commands() -> Vec<Entry> {
+    vec![
+        entry::<account::Registrieren>(),
+        entry::<account::Anmelden>(),
+        entry::<account::Abmelden>(),
+        entry::<account::Sitzungen>(),
+        entry::<account::SitzungBeenden>(),
+        entry::<account::PasswortAendern>(),
+        entry::<account::ZweiterFaktorEinrichten>(),
+        entry::<account::ZweiterFaktorBestaetigen>(),
+        entry::<account::AccountLoeschen>(),
+        entry::<mandant::Anlegen>(),
+        entry::<mandant::Liste>(),
+        entry::<mandant::Lesen>(),
+        entry::<mandant::StammdatenSetzen>(),
+        entry::<mandant::StammdatenAbSetzen>(),
+        entry::<mandant::StammdatenGueltig>(),
+        entry::<mandant::PersonAnlegen>(),
+        entry::<mandant::BetriebAnlegen>(),
+        entry::<mandant::MandantLoeschen>(),
+        entry::<schluessel::Anlegen>(),
+        entry::<schluessel::Liste>(),
+        entry::<schluessel::Widerrufen>(),
+        entry::<richtlinie::Lesen>(),
+        entry::<richtlinie::Setzen>(),
+    ]
+}
+
+pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
+    Sha256::digest(data).to_vec()
+}
+
+/// 244 random bits from the operating system, hex-encoded.
+pub(crate) fn random_secret() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+/// A bearer token: `<prefix>.<owner id>.<own id>.<secret>`; only the hash of the secret is stored.
+pub(crate) fn token(prefix: &str, owner: Uuid, id: Uuid, secret: &str) -> String {
+    format!("{prefix}.{owner}.{id}.{secret}")
+}
+
+pub(crate) fn parse_token<'a>(token: &'a str, prefix: &str) -> Option<(Uuid, Uuid, &'a str)> {
+    let mut parts = token.splitn(4, '.');
+    if parts.next()? != prefix {
+        return None;
+    }
+    let owner = parts.next()?.parse().ok()?;
+    let id = parts.next()?.parse().ok()?;
+    Some((owner, id, parts.next()?))
+}
+
+pub(crate) fn passwort_hash(passwort: &str) -> Result<String, Error> {
+    use argon2::PasswordHasher;
+    argon2::Argon2::default()
+        .hash_password(passwort.as_bytes())
+        .map(|h| h.to_string())
+        .map_err(internal)
+}
+
+pub(crate) fn passwort_passt(passwort: &str, hash: &str) -> bool {
+    use argon2::PasswordVerifier;
+    argon2::PasswordHash::new(hash).is_ok_and(|h| {
+        argon2::Argon2::default()
+            .verify_password(passwort.as_bytes(), &h)
+            .is_ok()
+    })
+}
+
+/// RFC 6238 time-based one-time code: HMAC-SHA1, 30 s steps, 6 digits.
+pub(crate) fn totp(secret: &[u8], at: DateTime<Utc>) -> u32 {
+    use hmac::{KeyInit, Mac};
+    let step = (at.timestamp() / 30) as u64;
+    let mut mac = hmac::Hmac::<sha1::Sha1>::new_from_slice(secret).expect("any key length");
+    mac.update(&step.to_be_bytes());
+    let h = mac.finalize().into_bytes();
+    let o = (h[19] & 0x0f) as usize;
+    let bin = u32::from_be_bytes([h[o] & 0x7f, h[o + 1], h[o + 2], h[o + 3]]);
+    bin % 1_000_000
+}
+
+/// Accepts the code of the current step and of one step before or after (clock drift).
+pub(crate) fn totp_passt(secret_b32: &str, code: &str, now: DateTime<Utc>) -> bool {
+    let Ok(secret) = data_encoding::BASE32_NOPAD.decode(secret_b32.as_bytes()) else {
+        return false;
+    };
+    let Ok(code) = code.trim().parse::<u32>() else {
+        return false;
+    };
+    [-30, 0, 30]
+        .iter()
+        .any(|d| totp(&secret, now + chrono::Duration::seconds(*d)) == code)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn totp_matches_rfc_6238_vector() {
+        // RFC 6238 appendix B, SHA-1, T = 59 s: 94287082 (8 digits), so 287082 with 6.
+        let at = chrono::DateTime::from_timestamp(59, 0).unwrap();
+        assert_eq!(super::totp(b"12345678901234567890", at), 287082);
+    }
+}

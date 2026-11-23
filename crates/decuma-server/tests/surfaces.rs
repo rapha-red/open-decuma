@@ -14,6 +14,7 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::Connection;
 
 const MUSTER: MandantId = MandantId(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
 
@@ -95,7 +96,7 @@ impl Authenticate for TestAuth {
         &'a self,
         headers: &'a axum::http::HeaderMap,
         entry: &'a Entry,
-    ) -> BoxFuture<'a, Result<(Actor, Target), Error>> {
+    ) -> BoxFuture<'a, Result<decuma_api::Caller, Error>> {
         Box::pin(async move {
             let token = headers
                 .get("authorization")
@@ -109,7 +110,12 @@ impl Authenticate for TestAuth {
                 Scope::Account => Target::Account(AccountId(Uuid::from_u128(7))),
                 Scope::Installation => Target::Installation,
             };
-            Ok((actor, target))
+            Ok(decuma_api::Caller {
+                actor,
+                target,
+                session: None,
+                address: None,
+            })
         })
     }
 }
@@ -137,14 +143,28 @@ async fn start(db: Option<DevDatabase>, on: &[&str]) -> Instance {
             let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"))
                 .await
                 .unwrap();
-            let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-            decuma_server::seed(&pool, "muster-gmbh").await.unwrap();
+            // The test Mandant the test authentication acts on, written directly.
+            let mut admin = sqlx::PgConnection::connect_with(&db.admin).await.unwrap();
+            sqlx::query(
+                "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values ($1, 'Muster GmbH', now(), 'juristische_person')",
+            )
+            .bind(MUSTER.0)
+            .execute(&mut admin)
+            .await
+            .unwrap();
             db
         }
     };
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
-    let app = App::new(pool.clone(), clock, registry(on), Arc::new(TestAuth));
+    let app = App::with(
+        pool.clone(),
+        clock,
+        registry(on),
+        Arc::new(TestAuth),
+        Arc::new(decuma_commands::HumansOnly),
+        Default::default(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app);

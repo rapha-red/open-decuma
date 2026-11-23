@@ -1,6 +1,270 @@
 {
   "components": {
     "schemas": {
+      "AbPayload": {
+        "additionalProperties": false,
+        "description": "The four master data that change from one year to the next. Each given field is appended\nwith `gueltig_ab`; an earlier value stays for the dates before.",
+        "properties": {
+          "besteuerungsart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Besteuerungsart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "kleinunternehmer": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "voranmeldungszeitraum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Voranmeldungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "wirtschaftsjahr_beginn_monat": {
+            "default": null,
+            "description": "First month of the Wirtschaftsjahr, 1 to 12.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "gueltig_ab"
+        ],
+        "type": "object"
+      },
+      "AccountRef": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "Angelegt": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "personen": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mandant_id",
+          "personen"
+        ],
+        "type": "object"
+      },
+      "AnlegenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "freigabeklassen": {
+            "description": "What the key may do on its own; queries of the Mandant are always allowed.",
+            "items": {
+              "$ref": "#/components/schemas/Freigabeklasse"
+            },
+            "type": "array"
+          },
+          "gueltig_bis": {
+            "default": null,
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "freigabeklassen"
+        ],
+        "type": "object"
+      },
+      "AnlegenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "betrieb": {
+            "default": null,
+            "description": "juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandantenart": {
+            "$ref": "#/components/schemas/Mandantenart",
+            "description": "Fixed at creation."
+          },
+          "personen": {
+            "default": [],
+            "description": "natürliche Person only: one, or two for Zusammenveranlagung.",
+            "items": {
+              "$ref": "#/components/schemas/PersonNeu"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "anzeigename",
+          "mandantenart"
+        ],
+        "type": "object"
+      },
+      "AnmeldenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "default": null,
+            "description": "The six-digit code, if the second factor is on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "passwort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "passwort"
+        ],
+        "type": "object"
+      },
+      "Beendet": {
+        "properties": {
+          "sitzung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sitzung_id"
+        ],
+        "type": "object"
+      },
+      "Besteuerungsart": {
+        "description": "Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG\n(https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).",
+        "enum": [
+          "ist",
+          "soll"
+        ],
+        "type": "string"
+      },
+      "BetriebInfo": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "bezeichnung"
+        ],
+        "type": "object"
+      },
+      "BetriebNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "person_id": {
+            "description": "The Person the Betrieb belongs to.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "person_id"
+        ],
+        "type": "object"
+      },
+      "Code6": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "Datum": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum"
+        ],
+        "type": "object"
+      },
       "DeadLetter": {
         "properties": {
           "at": {
@@ -84,8 +348,335 @@
         ],
         "type": "object"
       },
+      "Freigabeklasse": {
+        "description": "How much consent a Command needs.",
+        "enum": [
+          "ledger_write",
+          "filing",
+          "money",
+          "external_communication"
+        ],
+        "type": "string"
+      },
+      "Geloescht": {
+        "properties": {
+          "mandanten": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tombstone": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tombstone",
+          "mandanten"
+        ],
+        "type": "object"
+      },
+      "Gesetzt": {
+        "properties": {
+          "regeln": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "regeln"
+        ],
+        "type": "object"
+      },
+      "Id": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "IdPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Info": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "freigabeklassen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "widerrufen_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "bezeichnung",
+          "freigabeklassen",
+          "erstellt_am"
+        ],
+        "type": "object"
+      },
       "Leer": {
         "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer2": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer3": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer4": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer5": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "MandantGeloescht": {
+        "properties": {
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tombstone": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandant_id",
+          "tombstone"
+        ],
+        "type": "object"
+      },
+      "MandantInfo": {
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "betriebe": {
+            "items": {
+              "$ref": "#/components/schemas/BetriebInfo"
+            },
+            "type": "array"
+          },
+          "finanzamt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandantenart": {
+            "$ref": "#/components/schemas/Mandantenart"
+          },
+          "personen": {
+            "items": {
+              "$ref": "#/components/schemas/PersonInfo"
+            },
+            "type": "array"
+          },
+          "registergericht": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ust_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mandant_id",
+          "anzeigename",
+          "mandantenart",
+          "personen",
+          "betriebe"
+        ],
+        "type": "object"
+      },
+      "MandantKurz": {
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandantenart": {
+            "$ref": "#/components/schemas/Mandantenart"
+          }
+        },
+        "required": [
+          "mandant_id",
+          "anzeigename",
+          "mandantenart"
+        ],
+        "type": "object"
+      },
+      "Mandantenart": {
+        "enum": [
+          "juristische_person",
+          "personengesellschaft",
+          "natuerliche_person"
+        ],
+        "type": "string"
+      },
+      "Neu": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "token": {
+            "description": "The secret, shown once. Give it as bearer token or in DECUMA_API_KEY.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
+      "NurPasswort": {
+        "additionalProperties": false,
+        "properties": {
+          "passwort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwort"
+        ],
+        "type": "object"
+      },
+      "Ok_": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "PasswortAendernPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "neues_passwort": {
+            "type": "string"
+          },
+          "passwort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwort",
+          "neues_passwort"
+        ],
+        "type": "object"
+      },
+      "PersonInfo": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nachname": {
+            "type": "string"
+          },
+          "vorname": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vorname",
+          "nachname"
+        ],
+        "type": "object"
+      },
+      "PersonNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "nachname": {
+            "type": "string"
+          },
+          "vorname": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorname",
+          "nachname"
+        ],
         "type": "object"
       },
       "Problem": {
@@ -125,6 +716,249 @@
         ],
         "type": "object"
       },
+      "Regel": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "default": null,
+            "description": "A specific Actor of that kind; none means every Actor of the kind.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_kind": {
+            "description": "api_schluessel, regel or agent; a human Inhaber is always allowed.",
+            "type": "string"
+          },
+          "bedingung": {
+            "default": null,
+            "description": "Conditions come with the Regel engine; until then only unconditional rows."
+          },
+          "entscheidung": {
+            "description": "allow or ask.",
+            "type": "string"
+          },
+          "freigabeklasse": {
+            "$ref": "#/components/schemas/Freigabeklasse"
+          }
+        },
+        "required": [
+          "actor_kind",
+          "freigabeklasse",
+          "entscheidung"
+        ],
+        "type": "object"
+      },
+      "RegistrierenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anzeigename": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "passwort": {
+            "description": "At least 10 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "passwort"
+        ],
+        "type": "object"
+      },
+      "SetzenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "regeln": {
+            "description": "The complete new policy; it replaces the rows.",
+            "items": {
+              "$ref": "#/components/schemas/Regel"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "regeln"
+        ],
+        "type": "object"
+      },
+      "SitzungId": {
+        "additionalProperties": false,
+        "properties": {
+          "sitzung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sitzung_id"
+        ],
+        "type": "object"
+      },
+      "SitzungInfo": {
+        "properties": {
+          "adresse": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "diese": {
+            "type": "boolean"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "laeuft_ab_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sitzung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sitzung_id",
+          "erstellt_am",
+          "laeuft_ab_am",
+          "diese"
+        ],
+        "type": "object"
+      },
+      "SitzungNeu": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "laeuft_ab_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sitzung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "token": {
+            "description": "Bearer token for REST, CLI and the browser cookie. Shown once.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "sitzung_id",
+          "token",
+          "laeuft_ab_am"
+        ],
+        "type": "object"
+      },
+      "StammdatenAmTag": {
+        "properties": {
+          "besteuerungsart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Besteuerungsart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "kleinunternehmer": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "voranmeldungszeitraum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Voranmeldungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wirtschaftsjahr_beginn_monat": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "datum"
+        ],
+        "type": "object"
+      },
+      "StammdatenPayload": {
+        "additionalProperties": false,
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation.",
+        "properties": {
+          "anzeigename": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finanzamt": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registergericht": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ust_idnr": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Verification": {
         "properties": {
           "entries": {
@@ -145,6 +979,31 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "Voranmeldungszeitraum": {
+        "description": "Kalendermonat or Kalendervierteljahr, or befreit by the Finanzamt, § 18 Abs. 2 UStG\n(https://www.gesetze-im-internet.de/ustg_1980/__18.html, retrieved 2026-11-23). Stored only;\nno rule is computed from it here.",
+        "enum": [
+          "monat",
+          "quartal",
+          "befreit"
+        ],
+        "type": "string"
+      },
+      "ZweiterFaktor": {
+        "properties": {
+          "geheimnis": {
+            "description": "Base32 secret for the authenticator app. Shown once.",
+            "type": "string"
+          },
+          "otpauth_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geheimnis",
+          "otpauth_url"
         ],
         "type": "object"
       }
@@ -168,6 +1027,1211 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/commands/account.loeschen": {
+      "post": {
+        "operationId": "account.loeschen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurPasswort"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geloescht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.passwort_aendern": {
+      "post": {
+        "operationId": "account.passwort_aendern",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PasswortAendernPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change your password; needs the current one.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.registrieren": {
+      "post": {
+        "operationId": "account.registrieren",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RegistrierenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRef"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register an Account with e-mail and password.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.zweiter_faktor.bestaetigen": {
+      "post": {
+        "operationId": "account.zweiter_faktor.bestaetigen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Code6"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Switch the second factor on with a code from the authenticator app.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.zweiter_faktor.einrichten": {
+      "post": {
+        "operationId": "account.zweiter_faktor.einrichten",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurPasswort"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZweiterFaktor"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start the second factor: returns a secret for an authenticator app; confirm it with a code.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/api_schluessel.anlegen": {
+      "post": {
+        "operationId": "api_schluessel.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnlegenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Neu"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.",
+        "tags": [
+          "api_schluessel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/api_schluessel.widerrufen": {
+      "post": {
+        "operationId": "api_schluessel.widerrufen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdPayload"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke an API-Schlüssel; it is refused from now on.",
+        "tags": [
+          "api_schluessel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/betrieb.anlegen": {
+      "post": {
+        "operationId": "betrieb.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BetriebNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/freigaberichtlinie.setzen": {
+      "post": {
+        "operationId": "freigaberichtlinie.setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SetzenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gesetzt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only).",
+        "tags": [
+          "freigaberichtlinie"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/mandant.anlegen": {
+      "post": {
+        "operationId": "mandant.anlegen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnlegenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a Mandant of one Mandantenart; you become its Inhaber.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/mandant.loeschen": {
+      "post": {
+        "operationId": "mandant.loeschen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurPasswort"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandantGeloescht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/person.anlegen": {
+      "post": {
+        "operationId": "person.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PersonNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add the second Person to a natürliche Person (Zusammenveranlagung).",
+        "tags": [
+          "person"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/sitzung.abmelden": {
+      "post": {
+        "operationId": "sitzung.abmelden",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer5"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beendet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sign out: end the session this call comes with.",
+        "tags": [
+          "sitzung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/sitzung.anmelden": {
+      "post": {
+        "operationId": "sitzung.anmelden",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnmeldenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungNeu"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sign in with e-mail, password and, if on, the second factor; returns a session token.",
+        "tags": [
+          "sitzung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/sitzung.beenden": {
+      "post": {
+        "operationId": "sitzung.beenden",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SitzungId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beendet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End one of your sessions, for example on a lost device.",
+        "tags": [
+          "sitzung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/stammdaten.ab_setzen": {
+      "post": {
+        "operationId": "stammdaten.ab_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AbPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbPayload"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.",
+        "tags": [
+          "stammdaten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/stammdaten.setzen": {
+      "post": {
+        "operationId": "stammdaten.setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/StammdatenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StammdatenPayload"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
+        "tags": [
+          "stammdaten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/account.verlauf.pruefen": {
       "post": {
         "operationId": "account.verlauf.pruefen",
@@ -230,6 +2294,85 @@
           "idempotent": false,
           "kind": "query",
           "scope": "account"
+        }
+      }
+    },
+    "/v1/queries/api_schluessel.liste": {
+      "post": {
+        "operationId": "api_schluessel.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Info"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the API-Schlüssel of this Mandant (without secrets).",
+        "tags": [
+          "api_schluessel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
         }
       }
     },
@@ -312,6 +2455,85 @@
         }
       }
     },
+    "/v1/queries/freigaberichtlinie.lesen": {
+      "post": {
+        "operationId": "freigaberichtlinie.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Regel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.",
+        "tags": [
+          "freigaberichtlinie"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/installation.flags": {
       "post": {
         "operationId": "installation.flags",
@@ -378,6 +2600,294 @@
           "idempotent": false,
           "kind": "query",
           "scope": "installation"
+        }
+      }
+    },
+    "/v1/queries/mandant.lesen": {
+      "post": {
+        "operationId": "mandant.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandantInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the Mandant: master data, Personen and Betriebe.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/mandant.liste": {
+      "post": {
+        "operationId": "mandant.liste",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MandantKurz"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the Mandanten of your Account.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/queries/sitzung.liste": {
+      "post": {
+        "operationId": "sitzung.liste",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer5"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SitzungInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the open sessions of your Account.",
+        "tags": [
+          "sitzung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/queries/stammdaten.gueltig": {
+      "post": {
+        "operationId": "stammdaten.gueltig",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Datum"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StammdatenAmTag"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.",
+        "tags": [
+          "stammdaten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
         }
       }
     },

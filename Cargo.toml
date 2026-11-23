@@ -7,3 +7,9 @@ edition = "2024"
 license = "AGPL-3.0-only"
 version = "0.1.0"
 publish = false
+
+# Argon2id is slow without optimisation; tests hash passwords.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

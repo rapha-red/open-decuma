@@ -10,8 +10,10 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use decuma_api::{Api, Authenticate};
-use decuma_commands::{Entry, Executor, Flag, HumansOnly, Registry};
+use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Services, Target};
+use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
+use decuma_mandant::mandant::ObjekteLoeschen;
 use sqlx::PgPool;
 
 /// The flags the open layer declares.
@@ -26,7 +28,9 @@ pub fn declared_flags() -> Vec<Flag> {
 
 /// Every Command and query of the open build.
 pub fn entries() -> Vec<Entry> {
-    decuma_commands::commands()
+    let mut e = decuma_commands::commands();
+    e.extend(decuma_mandant::commands());
+    e
 }
 
 /// The registry of this build with the flags of the installation (`DECUMA_FLAGS`).
@@ -86,6 +90,24 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
     },
+    /// Sign in and keep the session in the configuration directory, for Account Commands.
+    Login {
+        #[arg(long)]
+        email: String,
+        /// Read the password from standard input instead of a prompt.
+        #[arg(long)]
+        password_stdin: bool,
+        /// The code of the second factor, if it is on.
+        #[arg(long)]
+        code: Option<String>,
+        #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
+        url: String,
+    },
+    /// End the stored session and remove it.
+    Logout {
+        #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
+        url: String,
+    },
     /// MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY.
     Mcp {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
@@ -93,7 +115,7 @@ pub enum Builtin {
     },
 }
 
-pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp"];
+pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "login", "logout"];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
 pub fn cli(registry: &Registry) -> clap::Command {
@@ -118,15 +140,41 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(db: PgPool, clock: Arc<dyn Clock>, registry: Registry, auth: Arc<dyn Authenticate>) -> Self {
+    pub fn with(
+        db: PgPool,
+        clock: Arc<dyn Clock>,
+        registry: Registry,
+        auth: Arc<dyn Authenticate>,
+        policy: Arc<dyn Policy>,
+        services: Services,
+    ) -> Self {
         let exec = Executor {
             registry: Arc::new(registry),
             pool: db,
             clock,
-            policy: Arc::new(HumansOnly),
-            services: Default::default(),
+            policy,
+            services: Arc::new(services),
         };
         Self { exec, auth }
+    }
+
+    /// The installation as the binary runs it: sessions and API-Schlüssel, the Freigaberichtlinie.
+    pub fn open(db: PgPool, clock: Arc<dyn Clock>, registry: Registry) -> Self {
+        let auth = Arc::new(decuma_mandant::Zugang {
+            pool: db.clone(),
+            clock: clock.clone(),
+        });
+        // No Beleg can be stored before the upload Command of the Eingang ticket; the Belegablage
+        // replaces this when it is wired in.
+        let objekte = ObjekteLoeschen(Arc::new(|_| Box::pin(async { Ok(()) })));
+        Self::with(
+            db,
+            clock,
+            registry,
+            auth,
+            Arc::new(decuma_mandant::Richtlinie),
+            Services::default().with(objekte),
+        )
     }
 }
 
@@ -159,16 +207,78 @@ async fn set_clock(State(clock): State<Arc<SettableClock>>, Json(body): Json<Clo
     Json(serde_json::json!({ "time": clock.now() }))
 }
 
-/// Loads a named seed into a fresh database, as the application role.
-pub async fn seed(db: &PgPool, name: &str) -> Result<()> {
-    let sql = match name {
-        "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.sql"),
+#[derive(serde::Deserialize)]
+struct Seed {
+    zeit: DateTime<Utc>,
+    schritte: Vec<Schritt>,
+}
+
+#[derive(serde::Deserialize)]
+struct Schritt {
+    command: String,
+    payload: serde_json::Value,
+    /// Variable holding the Account the step acts as; none means anonymous.
+    #[serde(default)]
+    als: Option<String>,
+    /// Variable holding the Mandant the step acts on; none means the Account.
+    #[serde(default)]
+    auf: Option<String>,
+    /// Result fields to keep as variables: name -> field.
+    #[serde(default)]
+    merke: std::collections::BTreeMap<String, String>,
+}
+
+/// Replays a named seed as Commands at its fixed clock, so that the Command-Log of the seeded
+/// Mandant is complete. Returns the variables it kept (account, mandant).
+pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, Uuid>> {
+    let text = match name {
+        "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         other => bail!("unknown seed {other}; known: muster-gmbh"),
     };
-    let mut tx = db.begin().await?;
-    sqlx::raw_sql(sql).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(())
+    let seed: Seed = serde_json::from_str(text)?;
+    let mut exec = app.exec.clone();
+    exec.clock = Arc::new(SettableClock::new(seed.zeit));
+    let mut vars = std::collections::BTreeMap::new();
+    let var = |vars: &std::collections::BTreeMap<String, Uuid>, n: &String| {
+        vars.get(n)
+            .copied()
+            .with_context(|| format!("seed variable {n} not set"))
+    };
+    for s in seed.schritte {
+        let actor = match &s.als {
+            Some(n) => Actor::Human {
+                account_id: AccountId(var(&vars, n)?),
+            },
+            None => Actor::Anonymous,
+        };
+        let target = match (&s.auf, &actor) {
+            (Some(n), _) => Target::Mandant(MandantId(var(&vars, n)?)),
+            (None, Actor::Human { account_id }) => Target::Account(*account_id),
+            (None, _) => Target::Account(AccountId(Uuid::nil())),
+        };
+        let call = Call {
+            actor,
+            session: None,
+            address: None,
+            target,
+            name: s.command.clone(),
+            payload: s.payload,
+            idempotency_key: None,
+            begruendung: Some(format!("Seed {name}")),
+        };
+        let out = exec
+            .execute(call)
+            .await
+            .with_context(|| format!("seed step {}", s.command))?;
+        for (var_name, field) in s.merke {
+            let id = out[&field]
+                .as_str()
+                .and_then(|v| v.parse().ok())
+                .with_context(|| format!("seed: no {field}"))?;
+            vars.insert(var_name, id);
+        }
+    }
+    Ok(vars)
 }
 
 /// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.

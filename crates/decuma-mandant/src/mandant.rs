@@ -1,0 +1,666 @@
+//! The Mandant: creation with its Mandantenart, Personen and Betriebe, master data (four of them
+//! with a valid-from date), the list of an Account's Mandanten, and deletion.
+
+use std::sync::Arc;
+
+use chrono::NaiveDate;
+use decuma_commands::{Actor, BoxFuture, Code, Command, Ctx, Error, Kind, Scope, Target};
+use decuma_core::{AccountId, MandantId, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::account::{NurPasswort, passwort_bestaetigen};
+use crate::internal;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mandantenart {
+    JuristischePerson,
+    Personengesellschaft,
+    NatuerlichePerson,
+}
+
+impl Mandantenart {
+    fn as_str(self) -> &'static str {
+        match self {
+            Mandantenart::JuristischePerson => "juristische_person",
+            Mandantenart::Personengesellschaft => "personengesellschaft",
+            Mandantenart::NatuerlichePerson => "natuerliche_person",
+        }
+    }
+    fn parse(s: &str) -> Result<Self, Error> {
+        serde_json::from_value(Value::String(s.into())).map_err(internal)
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PersonNeu {
+    pub vorname: String,
+    pub nachname: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnlegenPayload {
+    pub anzeigename: String,
+    /// Fixed at creation.
+    pub mandantenart: Mandantenart,
+    /// natürliche Person only: one, or two for Zusammenveranlagung.
+    #[serde(default)]
+    pub personen: Vec<PersonNeu>,
+    /// juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).
+    #[serde(default)]
+    pub betrieb: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Angelegt {
+    pub mandant_id: MandantId,
+    pub betrieb_id: Option<Uuid>,
+    pub personen: Vec<Uuid>,
+}
+
+fn human(actor: &Actor) -> Result<AccountId, Error> {
+    match actor {
+        Actor::Human { account_id } => Ok(*account_id),
+        _ => Err(Error::new(Code::NotAllowed, "only a person can do this")),
+    }
+}
+
+/// The shipped default of the Freigaberichtlinie: (Actor kind, Freigabeklasse, decision).
+/// A human Inhaber is always allowed and has no rows.
+pub const DEFAULT_RICHTLINIE: &[(&str, &str, &str)] = &[
+    ("api_schluessel", "ledger_write", "allow"),
+    ("api_schluessel", "filing", "allow"),
+    ("api_schluessel", "money", "allow"),
+    ("api_schluessel", "external_communication", "allow"),
+    ("regel", "ledger_write", "allow"),
+    ("regel", "filing", "ask"),
+    ("regel", "money", "ask"),
+    ("regel", "external_communication", "ask"),
+    ("agent", "ledger_write", "ask"),
+    ("agent", "filing", "ask"),
+    ("agent", "money", "ask"),
+    ("agent", "external_communication", "ask"),
+];
+
+async fn person_anlegen(ctx: &mut Ctx, mandant: MandantId, p: &PersonNeu) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    sqlx::query("insert into person (mandant_id, id, vorname, nachname, angelegt_am) values ($1, $2, $3, $4, $5)")
+        .bind(mandant.0)
+        .bind(id)
+        .bind(&p.vorname)
+        .bind(&p.nachname)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    Ok(id)
+}
+
+async fn betrieb_anlegen(ctx: &mut Ctx, mandant: MandantId, person: Option<Uuid>, name: &str) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5)",
+    )
+    .bind(mandant.0)
+    .bind(id)
+    .bind(person)
+    .bind(name)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+/// Creates a Mandant. The creator becomes Inhaber. Entry 1 of the new Mandant's chain and one
+/// entry in the creator's Account chain.
+pub struct Anlegen;
+
+impl Command for Anlegen {
+    const NAME: &'static str = "mandant.anlegen";
+    const DESCRIPTION: &'static str = "Create a Mandant of one Mandantenart; you become its Inhaber.";
+    const SCOPE: Scope = Scope::Account;
+    const IDEMPOTENT: bool = true;
+    type Payload = AnlegenPayload;
+    type Output = Angelegt;
+    async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Angelegt, Error> {
+        let account = human(&ctx.actor)?;
+        let natuerlich = p.mandantenart == Mandantenart::NatuerlichePerson;
+        if natuerlich && !(1..=2).contains(&p.personen.len()) {
+            return Err(Error::new(
+                Code::Validation,
+                "a natürliche Person has one or two Personen",
+            ));
+        }
+        if !natuerlich && (!p.personen.is_empty()) {
+            return Err(Error::new(Code::Validation, "only a natürliche Person has Personen"));
+        }
+        if natuerlich && p.betrieb.is_some() {
+            return Err(Error::new(
+                Code::Validation,
+                "a natürliche Person adds Betriebe with betrieb.anlegen",
+            ));
+        }
+        let id = MandantId::new();
+        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "personen": p.personen });
+        ctx.set_target(Target::Mandant(id)).await?;
+        sqlx::query(
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id)
+             values ($1, $2, $3, $4, $5)",
+        )
+        .bind(id.0)
+        .bind(&p.anzeigename)
+        .bind(ctx.now)
+        .bind(p.mandantenart.as_str())
+        .bind(account.0)
+        .execute(ctx.db())
+        .await?;
+        let mut personen = vec![];
+        for person in &p.personen {
+            personen.push(person_anlegen(ctx, id, person).await?);
+        }
+        let betrieb_id = if natuerlich {
+            None
+        } else {
+            Some(betrieb_anlegen(ctx, id, None, p.betrieb.as_deref().unwrap_or(&p.anzeigename)).await?)
+        };
+        for (kind, klasse, entscheidung) in DEFAULT_RICHTLINIE {
+            sqlx::query(
+                "insert into freigaberichtlinie (mandant_id, id, actor_kind, freigabeklasse, entscheidung) values ($1, $2, $3, $4, $5)",
+            )
+            .bind(id.0)
+            .bind(Uuid::new_v4())
+            .bind(kind)
+            .bind(klasse)
+            .bind(entscheidung)
+            .execute(ctx.db())
+            .await?;
+        }
+        let out = Angelegt {
+            mandant_id: id,
+            betrieb_id,
+            personen,
+        };
+        let result = serde_json::to_value(&out).map_err(internal)?;
+        ctx.log_in(Target::Mandant(id), Self::NAME, &payload, &result).await?;
+        ctx.emit("mandant.angelegt", json!({ "mandant_id": id }));
+        ctx.set_target(Target::Account(account)).await?;
+        sqlx::query("insert into account_mandant (account_id, mandant) values ($1, $2)")
+            .bind(account.0)
+            .bind(id.0)
+            .execute(ctx.db())
+            .await?;
+        Ok(out)
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct MandantKurz {
+    pub mandant_id: MandantId,
+    pub anzeigename: String,
+    pub mandantenart: Mandantenart,
+}
+
+/// The Mandanten of this Account, as a switcher shows them.
+pub struct Liste;
+
+impl Command for Liste {
+    const NAME: &'static str = "mandant.liste";
+    const DESCRIPTION: &'static str = "List the Mandanten of your Account.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Vec<MandantKurz>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<MandantKurz>, Error> {
+        let ids: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant order by mandant")
+            .fetch_all(ctx.db())
+            .await?;
+        let mut out = vec![];
+        for id in ids {
+            sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+                .bind(id.to_string())
+                .execute(ctx.db())
+                .await?;
+            let row: Option<(String, String)> =
+                sqlx::query_as("select anzeigename, mandantenart from mandant where mandant_id = $1")
+                    .bind(id)
+                    .fetch_optional(ctx.db())
+                    .await?;
+            if let Some((anzeigename, art)) = row {
+                out.push(MandantKurz {
+                    mandant_id: MandantId(id),
+                    anzeigename,
+                    mandantenart: Mandantenart::parse(&art)?,
+                });
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PersonInfo {
+    pub id: Uuid,
+    pub vorname: String,
+    pub nachname: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BetriebInfo {
+    pub id: Uuid,
+    pub bezeichnung: String,
+    pub person_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct MandantInfo {
+    pub mandant_id: MandantId,
+    pub anzeigename: String,
+    pub mandantenart: Mandantenart,
+    pub steuernummer: Option<String>,
+    pub ust_idnr: Option<String>,
+    pub finanzamt: Option<String>,
+    pub registergericht: Option<String>,
+    pub registernummer: Option<String>,
+    pub personen: Vec<PersonInfo>,
+    pub betriebe: Vec<BetriebInfo>,
+}
+
+type MandantRow = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "mandant.lesen";
+    const DESCRIPTION: &'static str = "Read the Mandant: master data, Personen and Betriebe.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = MandantInfo;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<MandantInfo, Error> {
+        let id = ctx.target.id();
+        let (anzeigename, art, steuernummer, ust_idnr, finanzamt, registergericht, registernummer): MandantRow =
+            sqlx::query_as(
+                "select anzeigename, mandantenart, steuernummer, ust_idnr, finanzamt, registergericht, registernummer
+                 from mandant where mandant_id = $1",
+            )
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
+        let personen: Vec<(Uuid, String, String)> =
+            sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
+                .fetch_all(ctx.db())
+                .await?;
+        let betriebe: Vec<(Uuid, String, Option<Uuid>)> =
+            sqlx::query_as("select id, bezeichnung, person_id from betrieb order by angelegt_am, id")
+                .fetch_all(ctx.db())
+                .await?;
+        Ok(MandantInfo {
+            mandant_id: MandantId(id),
+            anzeigename,
+            mandantenart: Mandantenart::parse(&art)?,
+            steuernummer,
+            ust_idnr,
+            finanzamt,
+            registergericht,
+            registernummer,
+            personen: personen
+                .into_iter()
+                .map(|(id, vorname, nachname)| PersonInfo { id, vorname, nachname })
+                .collect(),
+            betriebe: betriebe
+                .into_iter()
+                .map(|(id, bezeichnung, person_id)| BetriebInfo {
+                    id,
+                    bezeichnung,
+                    person_id,
+                })
+                .collect(),
+        })
+    }
+}
+
+/// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
+/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// The Mandantenart is not among them; it is fixed at creation.
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StammdatenPayload {
+    #[serde(default)]
+    pub anzeigename: Option<String>,
+    #[serde(default)]
+    pub steuernummer: Option<String>,
+    #[serde(default)]
+    pub ust_idnr: Option<String>,
+    #[serde(default)]
+    pub finanzamt: Option<String>,
+    #[serde(default)]
+    pub registergericht: Option<String>,
+    #[serde(default)]
+    pub registernummer: Option<String>,
+}
+
+pub struct StammdatenSetzen;
+
+impl Command for StammdatenSetzen {
+    const NAME: &'static str = "stammdaten.setzen";
+    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.";
+    type Payload = StammdatenPayload;
+    type Output = StammdatenPayload;
+    async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenPayload, Error> {
+        sqlx::query(
+            "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
+               ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
+               registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer)
+             where mandant_id = $1",
+        )
+        .bind(ctx.target.id())
+        .bind(&p.anzeigename)
+        .bind(&p.steuernummer)
+        .bind(&p.ust_idnr)
+        .bind(&p.finanzamt)
+        .bind(&p.registergericht)
+        .bind(&p.registernummer)
+        .execute(ctx.db())
+        .await?;
+        ctx.emit("stammdaten.geaendert", json!({}));
+        Ok(p)
+    }
+}
+
+/// Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
+/// (https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Besteuerungsart {
+    Ist,
+    Soll,
+}
+
+/// Kalendermonat or Kalendervierteljahr, or befreit by the Finanzamt, § 18 Abs. 2 UStG
+/// (https://www.gesetze-im-internet.de/ustg_1980/__18.html, retrieved 2026-11-23). Stored only;
+/// no rule is computed from it here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Voranmeldungszeitraum {
+    Monat,
+    Quartal,
+    Befreit,
+}
+
+/// The four master data that change from one year to the next. Each given field is appended
+/// with `gueltig_ab`; an earlier value stays for the dates before.
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AbPayload {
+    pub gueltig_ab: NaiveDate,
+    #[serde(default)]
+    pub besteuerungsart: Option<Besteuerungsart>,
+    #[serde(default)]
+    pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
+    #[serde(default)]
+    pub kleinunternehmer: Option<bool>,
+    /// First month of the Wirtschaftsjahr, 1 to 12.
+    #[serde(default)]
+    pub wirtschaftsjahr_beginn_monat: Option<u8>,
+}
+
+pub struct StammdatenAbSetzen;
+
+impl Command for StammdatenAbSetzen {
+    const NAME: &'static str = "stammdaten.ab_setzen";
+    const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.";
+    type Payload = AbPayload;
+    type Output = AbPayload;
+    async fn handle(p: AbPayload, ctx: &mut Ctx) -> Result<AbPayload, Error> {
+        if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
+            return Err(Error::new(
+                Code::Validation,
+                "wirtschaftsjahr_beginn_monat is a month, 1 to 12",
+            ));
+        }
+        let felder = [
+            (
+                "besteuerungsart",
+                serde_json::to_value(p.besteuerungsart).map_err(internal)?,
+            ),
+            (
+                "voranmeldungszeitraum",
+                serde_json::to_value(p.voranmeldungszeitraum).map_err(internal)?,
+            ),
+            ("kleinunternehmer", json!(p.kleinunternehmer)),
+            ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
+        ];
+        let mut any = false;
+        for (feld, wert) in felder.into_iter().filter(|(_, w)| !w.is_null()) {
+            any = true;
+            let res = sqlx::query(
+                "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
+            )
+            .bind(ctx.target.id())
+            .bind(feld)
+            .bind(p.gueltig_ab)
+            .bind(wert)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await;
+            if let Err(sqlx::Error::Database(e)) = &res
+                && e.code().as_deref() == Some("23505")
+            {
+                return Err(Error::new(
+                    Code::Conflict,
+                    format!(
+                        "{feld} has a value from {} already; set it from another date",
+                        p.gueltig_ab
+                    ),
+                ));
+            }
+            res?;
+        }
+        if !any {
+            return Err(Error::new(Code::Validation, "give at least one field"));
+        }
+        ctx.emit("stammdaten.geaendert", json!({ "gueltig_ab": p.gueltig_ab }));
+        Ok(p)
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Datum {
+    pub datum: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct StammdatenAmTag {
+    pub datum: NaiveDate,
+    pub besteuerungsart: Option<Besteuerungsart>,
+    pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
+    pub kleinunternehmer: Option<bool>,
+    pub wirtschaftsjahr_beginn_monat: Option<u8>,
+}
+
+pub struct StammdatenGueltig;
+
+impl Command for StammdatenGueltig {
+    const NAME: &'static str = "stammdaten.gueltig";
+    const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Datum;
+    type Output = StammdatenAmTag;
+    async fn handle(p: Datum, ctx: &mut Ctx) -> Result<StammdatenAmTag, Error> {
+        let rows: Vec<(String, Value)> = sqlx::query_as(
+            "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
+        )
+        .bind(p.datum)
+        .fetch_all(ctx.db())
+        .await?;
+        let get = |f: &str| {
+            rows.iter()
+                .find(|(k, _)| k == f)
+                .map(|(_, v)| v.clone())
+                .unwrap_or(Value::Null)
+        };
+        Ok(StammdatenAmTag {
+            datum: p.datum,
+            besteuerungsart: serde_json::from_value(get("besteuerungsart")).map_err(internal)?,
+            voranmeldungszeitraum: serde_json::from_value(get("voranmeldungszeitraum")).map_err(internal)?,
+            kleinunternehmer: serde_json::from_value(get("kleinunternehmer")).map_err(internal)?,
+            wirtschaftsjahr_beginn_monat: serde_json::from_value(get("wirtschaftsjahr_beginn_monat"))
+                .map_err(internal)?,
+        })
+    }
+}
+
+async fn art(ctx: &mut Ctx) -> Result<Mandantenart, Error> {
+    let art: String = sqlx::query_scalar("select mandantenart from mandant where mandant_id = $1")
+        .bind(ctx.target.id())
+        .fetch_one(ctx.db())
+        .await?;
+    Mandantenart::parse(&art)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Id {
+    pub id: Uuid,
+}
+
+pub struct PersonAnlegen;
+
+impl Command for PersonAnlegen {
+    const NAME: &'static str = "person.anlegen";
+    const DESCRIPTION: &'static str = "Add the second Person to a natürliche Person (Zusammenveranlagung).";
+    type Payload = PersonNeu;
+    type Output = Id;
+    async fn handle(p: PersonNeu, ctx: &mut Ctx) -> Result<Id, Error> {
+        if art(ctx).await? != Mandantenart::NatuerlichePerson {
+            return Err(Error::new(Code::Conflict, "only a natürliche Person has Personen"));
+        }
+        let n: i64 = sqlx::query_scalar("select count(*) from person")
+            .fetch_one(ctx.db())
+            .await?;
+        if n >= 2 {
+            return Err(Error::new(
+                Code::Conflict,
+                "a natürliche Person has at most two Personen",
+            ));
+        }
+        let m = MandantId(ctx.target.id());
+        Ok(Id {
+            id: person_anlegen(ctx, m, &p).await?,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BetriebNeu {
+    pub bezeichnung: String,
+    /// The Person the Betrieb belongs to.
+    pub person_id: Uuid,
+}
+
+pub struct BetriebAnlegen;
+
+impl Command for BetriebAnlegen {
+    const NAME: &'static str = "betrieb.anlegen";
+    const DESCRIPTION: &'static str =
+        "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.";
+    type Payload = BetriebNeu;
+    type Output = Id;
+    async fn handle(p: BetriebNeu, ctx: &mut Ctx) -> Result<Id, Error> {
+        if art(ctx).await? != Mandantenart::NatuerlichePerson {
+            return Err(Error::new(Code::Conflict, "this Mandantenart has exactly one Betrieb"));
+        }
+        let exists: bool = sqlx::query_scalar("select exists(select 1 from person where id = $1)")
+            .bind(p.person_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if !exists {
+            return Err(Error::new(
+                Code::Validation,
+                "every Betrieb belongs to a Person of this Mandant",
+            ));
+        }
+        let m = MandantId(ctx.target.id());
+        Ok(Id {
+            id: betrieb_anlegen(ctx, m, Some(p.person_id), &p.bezeichnung).await?,
+        })
+    }
+}
+
+/// Removes the stored objects of a Mandant; the server registers it with the Belegablage.
+#[derive(Clone)]
+pub struct ObjekteLoeschen(pub Arc<dyn Fn(MandantId) -> BoxFuture<'static, Result<(), Error>> + Send + Sync>);
+
+/// Deletes one Mandant of `account`: its objects, then every row through the deletion
+/// procedure (tombstone), then the Account's reference to it.
+/// ponytail: objects go before the commit; a failed commit leaves a Mandant without Belege
+/// files. Upgrade: delete objects after commit from an Event.
+pub(crate) async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> Result<Uuid, Error> {
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(ctx.db())
+        .await?;
+    let objekte = ctx.services.get::<ObjekteLoeschen>()?;
+    (objekte.0)(mandant).await?;
+    let tombstone: Uuid = sqlx::query_scalar("select decuma_delete('mandant', $1, $2, $3)")
+        .bind(mandant.0)
+        .bind(serde_json::to_string(&ctx.actor).map_err(internal)?)
+        .bind(ctx.now)
+        .fetch_one(ctx.db())
+        .await?;
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account.to_string())
+        .execute(ctx.db())
+        .await?;
+    sqlx::query("delete from account_mandant where account_id = $1 and mandant = $2")
+        .bind(account.0)
+        .bind(mandant.0)
+        .execute(ctx.db())
+        .await?;
+    Ok(tombstone)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct MandantGeloescht {
+    pub mandant_id: MandantId,
+    pub tombstone: Uuid,
+}
+
+/// Deletes the Mandant with its rows and Belege. Logged in the Inhaber's Account chain, because
+/// the Mandant's own chain goes with it; the tombstone keeps its last hash.
+pub struct MandantLoeschen;
+
+impl Command for MandantLoeschen {
+    const NAME: &'static str = "mandant.loeschen";
+    const DESCRIPTION: &'static str =
+        "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort"];
+    type Payload = NurPasswort;
+    type Output = MandantGeloescht;
+    async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<MandantGeloescht, Error> {
+        let account = human(&ctx.actor)?;
+        let mandant = MandantId(ctx.target.id());
+        passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        let tombstone = loeschen(ctx, mandant, account).await?;
+        ctx.set_target(Target::Account(account)).await?;
+        Ok(MandantGeloescht {
+            mandant_id: mandant,
+            tombstone,
+        })
+    }
+}

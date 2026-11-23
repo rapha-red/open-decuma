@@ -19,20 +19,24 @@ pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
 /// Header naming the Mandant a session acts on (an API-Schlüssel is bound to its own).
 pub const MANDANT_HEADER: &str = "decuma-mandant";
 
-/// Turns a request into an Actor and a target. Foundation 4 supplies sessions and API-Schlüssel.
+/// Who calls, on what, with which session, from where.
+pub struct Caller {
+    pub actor: Actor,
+    pub target: Target,
+    pub session: Option<decuma_core::Uuid>,
+    pub address: Option<String>,
+}
+
+/// Turns a request into a [`Caller`]: sessions and API-Schlüssel in the binary, a test hook in tests.
 pub trait Authenticate: Send + Sync {
-    fn authenticate<'a>(
-        &'a self,
-        headers: &'a HeaderMap,
-        entry: &'a Entry,
-    ) -> BoxFuture<'a, Result<(Actor, Target), Error>>;
+    fn authenticate<'a>(&'a self, headers: &'a HeaderMap, entry: &'a Entry) -> BoxFuture<'a, Result<Caller, Error>>;
 }
 
 /// Accepts nobody: every call that needs credentials is answered `not_authenticated`.
 pub struct Nobody;
 
 impl Authenticate for Nobody {
-    fn authenticate<'a>(&'a self, _: &'a HeaderMap, _: &'a Entry) -> BoxFuture<'a, Result<(Actor, Target), Error>> {
+    fn authenticate<'a>(&'a self, _: &'a HeaderMap, _: &'a Entry) -> BoxFuture<'a, Result<Caller, Error>> {
         Box::pin(async { Err(Error::new(Code::NotAuthenticated, "no credentials")) })
     }
 }
@@ -125,8 +129,13 @@ async fn call(api: &Api, kind: Kind, name: String, headers: &HeaderMap, body: &[
     } else {
         serde_json::from_slice(body).map_err(|e| Error::new(Code::Validation, format!("request body: {e}")))?
     };
-    let (actor, target) = if entry.scope == Scope::Installation {
-        (Actor::Anonymous, Target::Installation)
+    let caller = if entry.scope == Scope::Installation {
+        Caller {
+            actor: Actor::Anonymous,
+            target: Target::Installation,
+            session: None,
+            address: None,
+        }
     } else {
         api.auth.authenticate(headers, entry).await?
     };
@@ -136,10 +145,10 @@ async fn call(api: &Api, kind: Kind, name: String, headers: &HeaderMap, body: &[
         .transpose()
         .map_err(|_| Error::new(Code::Validation, "idempotency key is not visible ASCII"))?;
     let call = Call {
-        actor,
-        session: None,
-        address: None,
-        target,
+        actor: caller.actor,
+        session: caller.session,
+        address: caller.address,
+        target: caller.target,
         name,
         payload: envelope.payload,
         idempotency_key,

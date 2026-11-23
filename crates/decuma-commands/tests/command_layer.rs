@@ -161,7 +161,8 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
              select decuma_mandant_table('beispiel_buchung');
              grant usage on sequence beispiel_buchung_nummer_seq to decuma_app;
              reset role;
-             insert into mandant values ('{}', 'Muster GmbH', now()), ('{}', 'Beispiel KG', now());",
+             insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart)
+               values ('{}', 'Muster GmbH', now(), 'juristische_person'), ('{}', 'Beispiel KG', now(), 'personengesellschaft');",
             A, B
         )))
         .await

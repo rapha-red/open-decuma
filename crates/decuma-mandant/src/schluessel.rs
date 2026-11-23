@@ -1,0 +1,152 @@
+//! API-Schlüssel: credentials for programs, bound to one Mandant and a set of Freigabeklassen.
+//! The secret is shown once and stored as a hash.
+
+use chrono::{DateTime, Utc};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::Uuid;
+use serde::{Deserialize, Serialize};
+
+use crate::{random_secret, sha256, token};
+
+pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
+    match k {
+        Freigabeklasse::LedgerWrite => "ledger_write",
+        Freigabeklasse::Filing => "filing",
+        Freigabeklasse::Money => "money",
+        Freigabeklasse::ExternalCommunication => "external_communication",
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnlegenPayload {
+    pub bezeichnung: String,
+    /// What the key may do on its own; queries of the Mandant are always allowed.
+    pub freigabeklassen: Vec<Freigabeklasse>,
+    #[serde(default)]
+    pub gueltig_bis: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Neu {
+    pub id: Uuid,
+    /// The secret, shown once. Give it as bearer token or in DECUMA_API_KEY.
+    pub token: String,
+}
+
+/// Only the human Inhaber issues keys; a key cannot issue another.
+pub struct Anlegen;
+
+impl Command for Anlegen {
+    const NAME: &'static str = "api_schluessel.anlegen";
+    const DESCRIPTION: &'static str =
+        "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["token"];
+    type Payload = AnlegenPayload;
+    type Output = Neu;
+    async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Neu, Error> {
+        let id = Uuid::new_v4();
+        let secret = random_secret();
+        let mandant = ctx.target.id();
+        let klassen: Vec<&str> = p.freigabeklassen.iter().map(|k| klasse_str(*k)).collect();
+        sqlx::query(
+            "insert into api_schluessel (mandant_id, id, bezeichnung, token_hash, freigabeklassen, gueltig_bis, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(mandant)
+        .bind(id)
+        .bind(&p.bezeichnung)
+        .bind(sha256(secret.as_bytes()))
+        .bind(&klassen)
+        .bind(p.gueltig_bis)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Neu {
+            id,
+            token: token("dk", mandant, id, &secret),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Info {
+    pub id: Uuid,
+    pub bezeichnung: String,
+    pub freigabeklassen: Vec<String>,
+    pub gueltig_bis: Option<DateTime<Utc>>,
+    pub widerrufen_am: Option<DateTime<Utc>>,
+    pub erstellt_am: DateTime<Utc>,
+}
+
+type Row = (
+    Uuid,
+    String,
+    Vec<String>,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+    DateTime<Utc>,
+);
+
+pub struct Liste;
+
+impl Command for Liste {
+    const NAME: &'static str = "api_schluessel.liste";
+    const DESCRIPTION: &'static str = "List the API-Schlüssel of this Mandant (without secrets).";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<Info>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Info>, Error> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel order by erstellt_am",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am)| Info {
+                    id,
+                    bezeichnung,
+                    freigabeklassen,
+                    gueltig_bis,
+                    widerrufen_am,
+                    erstellt_am,
+                },
+            )
+            .collect())
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IdPayload {
+    pub id: Uuid,
+}
+
+pub struct Widerrufen;
+
+impl Command for Widerrufen {
+    const NAME: &'static str = "api_schluessel.widerrufen";
+    const DESCRIPTION: &'static str = "Revoke an API-Schlüssel; it is refused from now on.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = IdPayload;
+    type Output = IdPayload;
+    async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<IdPayload, Error> {
+        let n = sqlx::query("update api_schluessel set widerrufen_am = $2 where id = $1 and widerrufen_am is null")
+            .bind(p.id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id"));
+        }
+        Ok(p)
+    }
+}

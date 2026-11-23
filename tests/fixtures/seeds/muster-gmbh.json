@@ -1,0 +1,39 @@
+{
+  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock. Obviously synthetic; never real data.",
+  "zeit": "2026-01-02T09:00:00Z",
+  "schritte": [
+    {
+      "command": "account.registrieren",
+      "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026", "anzeigename": "Erika Muster" },
+      "merke": { "account": "account_id" }
+    },
+    {
+      "command": "sitzung.anmelden",
+      "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }
+    },
+    {
+      "als": "account",
+      "command": "mandant.anlegen",
+      "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" },
+      "merke": { "mandant": "mandant_id" }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "stammdaten.setzen",
+      "payload": { "finanzamt": "Finanzamt Musterstadt", "registergericht": "Amtsgericht Musterstadt", "registernummer": "HRB 0000" }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "stammdaten.ab_setzen",
+      "payload": { "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal", "kleinunternehmer": false, "wirtschaftsjahr_beginn_monat": 1 }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "api_schluessel.anlegen",
+      "payload": { "bezeichnung": "Buchhaltungsskript", "freigabeklassen": ["ledger_write"] }
+    }
+  ]
+}

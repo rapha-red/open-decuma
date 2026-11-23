@@ -3,19 +3,44 @@ OpenDecuma: bookkeeping and filings, operable by humans and agents
 Usage: decuma <COMMAND>
 
 Commands:
-  serve                    Run the server against a migrated database, as the application role
-  migrate                  Apply the migrations, as the owner role
-  dev                      Start a throwaway local instance: own database, migrated, on a free port
-  mcp                      MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
-  account.verlauf.pruefen  Verify the hash chain of the Account's Command-Log and report the first broken link.
-  beispiel.buchen          Sample ledger write.
-  beispiel.lesen           Sample query.
-  beispiel.markiert        Sample Command behind the flag beispiel.
-  events.unzustellbar      List the Events of the Mandant that a consumer gave up on after repeated failures.
-  installation.flags       List the feature flags of this installation and whether each is on.
-  verlauf.pruefen          Verify the hash chain of the Mandant's Command-Log and report the first broken link.
-  zugang.befehle           List the Commands and queries you can use on this Mandant (MCP tools follow it).
-  help                     Print this message or the help of the given subcommand(s)
+  serve                               Run the server against a migrated database, as the application role
+  migrate                             Apply the migrations, as the owner role
+  dev                                 Start a throwaway local instance: own database, migrated, on a free port
+  login                               Sign in and keep the session in the configuration directory, for Account Commands
+  logout                              End the stored session and remove it
+  mcp                                 MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  account.loeschen                    Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
+  account.passwort_aendern            Change your password; needs the current one.
+  account.registrieren                Register an Account with e-mail and password.
+  account.verlauf.pruefen             Verify the hash chain of the Account's Command-Log and report the first broken link.
+  account.zweiter_faktor.bestaetigen  Switch the second factor on with a code from the authenticator app.
+  account.zweiter_faktor.einrichten   Start the second factor: returns a secret for an authenticator app; confirm it with a code.
+  api_schluessel.anlegen              Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
+  api_schluessel.liste                List the API-Schlüssel of this Mandant (without secrets).
+  api_schluessel.widerrufen           Revoke an API-Schlüssel; it is refused from now on.
+  beispiel.buchen                     Sample ledger write.
+  beispiel.lesen                      Sample query.
+  beispiel.markiert                   Sample Command behind the flag beispiel.
+  betrieb.anlegen                     Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
+  events.unzustellbar                 List the Events of the Mandant that a consumer gave up on after repeated failures.
+  freigaberichtlinie.lesen            Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
+  freigaberichtlinie.setzen           Replace the Freigaberichtlinie of the Mandant (Inhaber only).
+  installation.flags                  List the feature flags of this installation and whether each is on.
+  mandant.anlegen                     Create a Mandant of one Mandantenart; you become its Inhaber.
+  mandant.lesen                       Read the Mandant: master data, Personen and Betriebe.
+  mandant.liste                       List the Mandanten of your Account.
+  mandant.loeschen                    Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.
+  person.anlegen                      Add the second Person to a natürliche Person (Zusammenveranlagung).
+  sitzung.abmelden                    Sign out: end the session this call comes with.
+  sitzung.anmelden                    Sign in with e-mail, password and, if on, the second factor; returns a session token.
+  sitzung.beenden                     End one of your sessions, for example on a lost device.
+  sitzung.liste                       List the open sessions of your Account.
+  stammdaten.ab_setzen                Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.
+  stammdaten.gueltig                  The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.
+  stammdaten.setzen                   Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
+  verlauf.pruefen                     Verify the hash chain of the Mandant's Command-Log and report the first broken link.
+  zugang.befehle                      List the Commands and queries you can use on this Mandant (MCP tools follow it).
+  help                                Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help

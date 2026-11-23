@@ -1,0 +1,508 @@
+//! Accounts and sessions: registration, sign-in with password and optional second factor,
+//! sessions as server-side rows, throttling of failed sign-ins, re-confirmation of the password.
+
+use chrono::{DateTime, Duration, Utc};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
+use decuma_core::{AccountId, MandantId, Uuid};
+use serde::{Deserialize, Serialize};
+
+use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token, totp_passt};
+
+/// Lifetime of a session.
+pub const SITZUNG_DAUER: Duration = Duration::days(14);
+/// Failed sign-ins tolerated per Account, and per address, inside the window.
+pub const FEHLER_PRO_ACCOUNT: i64 = 5;
+pub const FEHLER_PRO_ADRESSE: i64 = 20;
+pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
+const MIN_PASSWORT: usize = 10;
+
+pub(crate) fn normalise_email(e: &str) -> String {
+    e.trim().to_lowercase()
+}
+
+fn wrong() -> Error {
+    Error::new(Code::NotAuthenticated, "e-mail, password or code wrong")
+}
+
+fn account_of(actor: &Actor) -> Result<AccountId, Error> {
+    match actor {
+        Actor::Human { account_id } => Ok(*account_id),
+        _ => Err(Error::new(
+            Code::NotAllowed,
+            "only a person signed in to the Account can do this",
+        )),
+    }
+}
+
+/// The reusable re-confirmation: fails unless `passwort` is the Account's current password.
+/// Works in any transaction; it sets the Account setting for the lookup.
+pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &str) -> Result<(), Error> {
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account.to_string())
+        .execute(ctx.db())
+        .await?;
+    let hash: Option<String> = sqlx::query_scalar("select passwort_hash from account where account_id = $1")
+        .bind(account.0)
+        .fetch_optional(ctx.db())
+        .await?;
+    if hash.is_some_and(|h| passwort_passt(passwort, &h)) {
+        Ok(())
+    } else {
+        Err(Error::new(Code::NotAllowed, "re-confirm with your current password"))
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegistrierenPayload {
+    pub email: String,
+    /// At least 10 characters.
+    pub passwort: String,
+    #[serde(default)]
+    pub anzeigename: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AccountRef {
+    pub account_id: AccountId,
+}
+
+/// Registration without e-mail verification (follows with the outgoing e-mail ticket).
+pub struct Registrieren;
+
+impl Command for Registrieren {
+    const NAME: &'static str = "account.registrieren";
+    const DESCRIPTION: &'static str = "Register an Account with e-mail and password.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort"];
+    type Payload = RegistrierenPayload;
+    type Output = AccountRef;
+    async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<AccountRef, Error> {
+        let email = normalise_email(&p.email);
+        if !email.contains('@') {
+            return Err(Error::new(Code::Validation, "e-mail address without @"));
+        }
+        if p.passwort.chars().count() < MIN_PASSWORT {
+            return Err(Error::new(
+                Code::Validation,
+                format!("the password needs at least {MIN_PASSWORT} characters"),
+            ));
+        }
+        let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
+            .bind(&email)
+            .fetch_one(ctx.db())
+            .await?;
+        if taken {
+            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists"));
+        }
+        let id = AccountId::new();
+        ctx.set_target(Target::Account(id)).await?;
+        let hash = passwort_hash(&p.passwort)?;
+        sqlx::query(
+            "insert into account (account_id, email, anzeigename, passwort_hash, erstellt_am) values ($1, $2, $3, $4, $5)",
+        )
+        .bind(id.0)
+        .bind(&email)
+        .bind(&p.anzeigename)
+        .bind(hash)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        sqlx::query("insert into login_email (email, account_id) values ($1, $2)")
+            .bind(&email)
+            .bind(id.0)
+            .execute(ctx.db())
+            .await?;
+        ctx.emit("account.registriert", serde_json::json!({ "account_id": id }));
+        Ok(AccountRef { account_id: id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnmeldenPayload {
+    pub email: String,
+    pub passwort: String,
+    /// The six-digit code, if the second factor is on.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SitzungNeu {
+    pub account_id: AccountId,
+    pub sitzung_id: Uuid,
+    /// Bearer token for REST, CLI and the browser cookie. Shown once.
+    pub token: String,
+    pub laeuft_ab_am: DateTime<Utc>,
+}
+
+async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>) {
+    let res = async {
+        let mut tx = ctx.pool.begin().await?;
+        if let Some(a) = account {
+            sqlx::query("select set_config('decuma.account_id', $1, true)")
+                .bind(a.to_string())
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("insert into anmeldefehler (account_id, at) values ($1, $2)")
+                .bind(a.0)
+                .bind(ctx.now)
+                .execute(&mut *tx)
+                .await?;
+        }
+        if let Some(addr) = &ctx.address {
+            sqlx::query("insert into anmeldefehler_adresse (adresse, at) values ($1, $2)")
+                .bind(addr)
+                .bind(ctx.now)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = res {
+        eprintln!("failed sign-in not recorded: {e}");
+    }
+}
+
+fn gedrosselt() -> Error {
+    Error::new(Code::NotAllowed, "too many failed sign-ins; try again later")
+}
+
+pub struct Anmelden;
+
+impl Command for Anmelden {
+    const NAME: &'static str = "sitzung.anmelden";
+    const DESCRIPTION: &'static str =
+        "Sign in with e-mail, password and, if on, the second factor; returns a session token.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort", "code", "token"];
+    type Payload = AnmeldenPayload;
+    type Output = SitzungNeu;
+    async fn handle(p: AnmeldenPayload, ctx: &mut Ctx) -> Result<SitzungNeu, Error> {
+        let seit = ctx.now - FEHLER_FENSTER;
+        if let Some(addr) = ctx.address.clone() {
+            let n: i64 =
+                sqlx::query_scalar("select count(*) from anmeldefehler_adresse where adresse = $1 and at > $2")
+                    .bind(addr)
+                    .bind(seit)
+                    .fetch_one(ctx.db())
+                    .await?;
+            if n >= FEHLER_PRO_ADRESSE {
+                return Err(gedrosselt());
+            }
+        }
+        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
+            .bind(normalise_email(&p.email))
+            .fetch_optional(ctx.db())
+            .await?;
+        let Some(id) = id.map(AccountId) else {
+            fehler_merken(ctx, None).await;
+            return Err(wrong());
+        };
+        ctx.set_target(Target::Account(id)).await?;
+        let n: i64 = sqlx::query_scalar("select count(*) from anmeldefehler where account_id = $1 and at > $2")
+            .bind(id.0)
+            .bind(seit)
+            .fetch_one(ctx.db())
+            .await?;
+        if n >= FEHLER_PRO_ACCOUNT {
+            return Err(gedrosselt());
+        }
+        let (hash, totp, aktiv): (String, Option<String>, bool) =
+            sqlx::query_as("select passwort_hash, totp_geheimnis, totp_aktiv from account where account_id = $1")
+                .bind(id.0)
+                .fetch_one(ctx.db())
+                .await?;
+        let faktor_ok = !aktiv
+            || p.code
+                .as_deref()
+                .is_some_and(|c| totp.as_deref().is_some_and(|s| totp_passt(s, c, ctx.now)));
+        if !passwort_passt(&p.passwort, &hash) || !faktor_ok {
+            fehler_merken(ctx, Some(id)).await;
+            return Err(wrong());
+        }
+        let sitzung = Uuid::new_v4();
+        let secret = random_secret();
+        let laeuft_ab_am = ctx.now + SITZUNG_DAUER;
+        sqlx::query(
+            "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse) values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(id.0)
+        .bind(sitzung)
+        .bind(sha256(secret.as_bytes()))
+        .bind(ctx.now)
+        .bind(laeuft_ab_am)
+        .bind(&ctx.address)
+        .execute(ctx.db())
+        .await?;
+        Ok(SitzungNeu {
+            account_id: id,
+            sitzung_id: sitzung,
+            token: token("ds", id.0, sitzung, &secret),
+            laeuft_ab_am,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Beendet {
+    pub sitzung_id: Uuid,
+}
+
+pub struct Abmelden;
+
+impl Command for Abmelden {
+    const NAME: &'static str = "sitzung.abmelden";
+    const DESCRIPTION: &'static str = "Sign out: end the session this call comes with.";
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Beendet;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Beendet, Error> {
+        let id = ctx
+            .session
+            .ok_or_else(|| Error::new(Code::Validation, "this call carries no session"))?;
+        beenden(ctx, id).await?;
+        Ok(Beendet { sitzung_id: id })
+    }
+}
+
+async fn beenden(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
+    let n = sqlx::query("update sitzung set beendet_am = $2 where id = $1 and beendet_am is null")
+        .bind(id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(Error::new(Code::NotFound, "no open session with this id"));
+    }
+    Ok(())
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SitzungInfo {
+    pub sitzung_id: Uuid,
+    pub erstellt_am: DateTime<Utc>,
+    pub laeuft_ab_am: DateTime<Utc>,
+    pub adresse: Option<String>,
+    pub diese: bool,
+}
+
+pub struct Sitzungen;
+
+impl Command for Sitzungen {
+    const NAME: &'static str = "sitzung.liste";
+    const DESCRIPTION: &'static str = "List the open sessions of your Account.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Vec<SitzungInfo>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<SitzungInfo>, Error> {
+        type Row = (Uuid, DateTime<Utc>, DateTime<Utc>, Option<String>);
+        let rows: Vec<Row> = sqlx::query_as(
+            "select id, erstellt_am, laeuft_ab_am, adresse from sitzung
+             where beendet_am is null and laeuft_ab_am > $1 order by erstellt_am",
+        )
+        .bind(ctx.now)
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, erstellt_am, laeuft_ab_am, adresse)| SitzungInfo {
+                sitzung_id: id,
+                erstellt_am,
+                laeuft_ab_am,
+                adresse,
+                diese: ctx.session == Some(id),
+            })
+            .collect())
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SitzungId {
+    pub sitzung_id: Uuid,
+}
+
+pub struct SitzungBeenden;
+
+impl Command for SitzungBeenden {
+    const NAME: &'static str = "sitzung.beenden";
+    const DESCRIPTION: &'static str = "End one of your sessions, for example on a lost device.";
+    const SCOPE: Scope = Scope::Account;
+    type Payload = SitzungId;
+    type Output = Beendet;
+    async fn handle(p: SitzungId, ctx: &mut Ctx) -> Result<Beendet, Error> {
+        beenden(ctx, p.sitzung_id).await?;
+        Ok(Beendet {
+            sitzung_id: p.sitzung_id,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PasswortAendernPayload {
+    pub passwort: String,
+    pub neues_passwort: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Ok_ {
+    pub ok: bool,
+}
+
+pub struct PasswortAendern;
+
+impl Command for PasswortAendern {
+    const NAME: &'static str = "account.passwort_aendern";
+    const DESCRIPTION: &'static str = "Change your password; needs the current one.";
+    const SCOPE: Scope = Scope::Account;
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort", "neues_passwort"];
+    type Payload = PasswortAendernPayload;
+    type Output = Ok_;
+    async fn handle(p: PasswortAendernPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
+        let account = account_of(&ctx.actor)?;
+        passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        if p.neues_passwort.chars().count() < MIN_PASSWORT {
+            return Err(Error::new(
+                Code::Validation,
+                format!("the password needs at least {MIN_PASSWORT} characters"),
+            ));
+        }
+        sqlx::query("update account set passwort_hash = $2 where account_id = $1")
+            .bind(account.0)
+            .bind(passwort_hash(&p.neues_passwort)?)
+            .execute(ctx.db())
+            .await?;
+        Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NurPasswort {
+    pub passwort: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ZweiterFaktor {
+    /// Base32 secret for the authenticator app. Shown once.
+    pub geheimnis: String,
+    pub otpauth_url: String,
+}
+
+pub struct ZweiterFaktorEinrichten;
+
+impl Command for ZweiterFaktorEinrichten {
+    const NAME: &'static str = "account.zweiter_faktor.einrichten";
+    const DESCRIPTION: &'static str =
+        "Start the second factor: returns a secret for an authenticator app; confirm it with a code.";
+    const SCOPE: Scope = Scope::Account;
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort", "geheimnis", "otpauth_url"];
+    type Payload = NurPasswort;
+    type Output = ZweiterFaktor;
+    async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<ZweiterFaktor, Error> {
+        let account = account_of(&ctx.actor)?;
+        passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        let raw: Vec<u8> = Uuid::new_v4()
+            .as_bytes()
+            .iter()
+            .chain(Uuid::new_v4().as_bytes())
+            .take(20)
+            .copied()
+            .collect();
+        let geheimnis = data_encoding::BASE32_NOPAD.encode(&raw);
+        sqlx::query("update account set totp_geheimnis = $2, totp_aktiv = false where account_id = $1")
+            .bind(account.0)
+            .bind(&geheimnis)
+            .execute(ctx.db())
+            .await?;
+        let otpauth_url = format!("otpauth://totp/Decuma:{}?secret={geheimnis}&issuer=Decuma", account.0);
+        Ok(ZweiterFaktor { geheimnis, otpauth_url })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Code6 {
+    pub code: String,
+}
+
+pub struct ZweiterFaktorBestaetigen;
+
+impl Command for ZweiterFaktorBestaetigen {
+    const NAME: &'static str = "account.zweiter_faktor.bestaetigen";
+    const DESCRIPTION: &'static str = "Switch the second factor on with a code from the authenticator app.";
+    const SCOPE: Scope = Scope::Account;
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["code"];
+    type Payload = Code6;
+    type Output = Ok_;
+    async fn handle(p: Code6, ctx: &mut Ctx) -> Result<Ok_, Error> {
+        let account = account_of(&ctx.actor)?;
+        let geheimnis: Option<String> = sqlx::query_scalar("select totp_geheimnis from account where account_id = $1")
+            .bind(account.0)
+            .fetch_one(ctx.db())
+            .await?;
+        if !geheimnis.is_some_and(|g| totp_passt(&g, &p.code, ctx.now)) {
+            return Err(Error::new(Code::Validation, "the code does not match"));
+        }
+        sqlx::query("update account set totp_aktiv = true where account_id = $1")
+            .bind(account.0)
+            .execute(ctx.db())
+            .await?;
+        Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Geloescht {
+    pub tombstone: Uuid,
+    pub mandanten: Vec<Uuid>,
+}
+
+/// Deletes the Account with every Mandant it owns. Its own chain goes with it; the tombstone
+/// keeps the last hash.
+pub struct AccountLoeschen;
+
+impl Command for AccountLoeschen {
+    const NAME: &'static str = "account.loeschen";
+    const DESCRIPTION: &'static str =
+        "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.";
+    const SCOPE: Scope = Scope::Account;
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["passwort"];
+    type Payload = NurPasswort;
+    type Output = Geloescht;
+    async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<Geloescht, Error> {
+        let account = account_of(&ctx.actor)?;
+        passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        let mandanten: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant where account_id = $1")
+            .bind(account.0)
+            .fetch_all(ctx.db())
+            .await?;
+        for m in &mandanten {
+            crate::mandant::loeschen(ctx, MandantId(*m), account).await?;
+        }
+        let tombstone: Uuid = sqlx::query_scalar("select decuma_delete('account', $1, $2, $3)")
+            .bind(account.0)
+            .bind(serde_json::to_string(&ctx.actor).map_err(internal)?)
+            .bind(ctx.now)
+            .fetch_one(ctx.db())
+            .await?;
+        ctx.log = false;
+        Ok(Geloescht { tombstone, mandanten })
+    }
+}

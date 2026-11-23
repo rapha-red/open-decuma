@@ -20,7 +20,9 @@ fn admin_url() -> String {
 async fn seeded() -> DevDatabase {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    decuma_server::seed(&pool, "muster-gmbh").await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
+    let app = App::open(pool.clone(), clock, decuma_server::registry("").unwrap());
+    decuma_server::seed(&app, "muster-gmbh").await.unwrap();
     pool.close().await;
     db
 }
@@ -86,7 +88,7 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
 
 #[tokio::test]
 async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
-    let db = seeded().await;
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
     let other = "00000000-0000-4000-8000-000000000002";
     let account = "00000000-0000-4000-8000-0000000000a1";
     let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
@@ -100,7 +102,8 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
              create table probe_session (account_id uuid not null);
              select decuma_account_table('probe_session');
              reset role;
-             insert into mandant values ('{other}', 'Beispiel KG', now());
+             insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart)
+               values ('{MUSTER}', 'Muster GmbH', now(), 'juristische_person'), ('{other}', 'Beispiel KG', now(), 'personengesellschaft');
              insert into probe_journal (mandant_id, betrag) values ('{MUSTER}', 100.00), ('{MUSTER}', 200.00), ('{other}', 300.00);
              insert into probe_session values ('{account}'), (gen_random_uuid());"
         )))
@@ -216,12 +219,7 @@ async fn clock_moves_on_dev_and_serve_has_no_dev_routes() {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
-    let app = App::new(
-        pool.clone(),
-        clock.clone(),
-        decuma_server::registry("").unwrap(),
-        Arc::new(decuma_api::Nobody),
-    );
+    let app = App::open(pool.clone(), clock.clone(), decuma_server::registry("").unwrap());
     let base = spawn(decuma_server::dev_router(app.clone(), clock)).await;
     let http = reqwest::Client::new();
     let time = |b: String| {
@@ -298,7 +296,7 @@ async fn two_instances_run_side_by_side_and_drop_their_database_on_exit() {
     };
     let mut conn_a = PgConnection::connect(&url(&db_a)).await.unwrap();
     conn_a
-        .execute("insert into mandant values (gen_random_uuid(), 'Nur in A GmbH', now())")
+        .execute("insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values (gen_random_uuid(), 'Nur in A GmbH', now(), 'juristische_person')")
         .await
         .unwrap();
     conn_a.close().await.unwrap();

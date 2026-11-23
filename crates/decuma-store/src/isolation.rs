@@ -82,10 +82,9 @@ pub async fn findings(conn: &mut PgConnection, tables_toml: &str) -> Result<Vec<
             with_trigger.insert(name.clone());
         }
         let scope = if global.contains(&name) {
-            if row.get::<bool, _>("m") || row.get::<bool, _>("a") {
-                out.push(format!(
-                    "{name}: on the global allowlist but carries mandant_id or account_id"
-                ));
+            // A global table may name an Account (sign-in lookup) but never holds Mandant data.
+            if row.get::<bool, _>("m") {
+                out.push(format!("{name}: on the global allowlist but carries mandant_id"));
             }
             continue;
         } else if row.get("m") {

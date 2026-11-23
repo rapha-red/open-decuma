@@ -359,3 +359,64 @@ fn scalar(v: &Value) -> String {
         other => other.to_string(),
     }
 }
+
+/// `decuma login`: signs in and keeps the session token in the configuration directory (mode 0600).
+pub async fn login(url: &str, email: &str, password: &str, code: Option<String>) -> Result<String, Problem> {
+    let client = Client::new(url, None, None);
+    let out = client
+        .call(
+            Kind::Command,
+            "sitzung.anmelden",
+            json!({ "email": email, "passwort": password, "code": code }),
+            None,
+            None,
+        )
+        .await?;
+    let token = out["token"].as_str().unwrap_or_default().to_string();
+    let local = |e: std::io::Error| Problem {
+        code: "internal".into(),
+        detail: e.to_string(),
+        body: Value::Null,
+    };
+    let dir = config_dir().ok_or_else(|| local(std::io::Error::other("no configuration directory")))?;
+    std::fs::create_dir_all(&dir).map_err(local)?;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(dir.join("session"))
+        .map_err(local)?;
+    f.write_all(token.as_bytes()).map_err(local)?;
+    Ok(out["account_id"].as_str().unwrap_or_default().to_string())
+}
+
+/// `decuma logout`: ends the session on the instance and removes the stored token.
+pub async fn logout(url: &str) -> Result<(), Problem> {
+    let path = config_dir().map(|d| d.join("session"));
+    let token = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
+    let result = match token {
+        Some(t) => Client::new(url, Some(t.trim().to_string()), None)
+            .call(Kind::Command, "sitzung.abmelden", json!({}), None, None)
+            .await
+            .map(|_| ()),
+        None => Ok(()),
+    };
+    if let Some(p) = path {
+        let _ = std::fs::remove_file(p);
+    }
+    result
+}
+
+/// The password from standard input (one line) or, on a terminal, from a hidden prompt.
+pub fn read_password(from_stdin: bool) -> std::io::Result<String> {
+    if from_stdin || !std::io::stdin().is_terminal() {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        Ok(line.trim_end_matches(['\n', '\r']).to_string())
+    } else {
+        rpassword::prompt_password("Passwort: ")
+    }
+}
