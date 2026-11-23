@@ -548,6 +548,50 @@ fn hinweis(code: &str, text: String) -> Hinweis {
     }
 }
 
+/// The tax the recipient owes is computed as rate times the exact sum of the Bemessungsgrundlagen
+/// (parameter `steuer_basis`), its Vorsteuer is the booked sum: the two can differ by cents
+/// (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99). The kb states both "Kz 67 equals the
+/// deductible § 13b tax" and "Vorsteuer as booked, never recomputed" (rundung-und-berechnung-
+/// voranmeldung.md, Empfehlungen) and settles neither base [nicht verifiziert], so no rule is
+/// applied: the difference is shown (open point of #114).
+fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
+    let e = &s.b.ergebnis;
+    let wert = |k: &str| e.wert(k).map_or(Betrag::ZERO, |w| w.gemeldet);
+    let mut out = Vec::new();
+    for (code, steuer, vst, name_en, name_de) in [
+        (
+            "rundung_13b_vorsteuer",
+            &["47", "74", "85"][..],
+            "67",
+            "Kennzahl 47, 74, 85",
+            "Kennzahl 47, 74, 85",
+        ),
+        (
+            "rundung_erwerb_vorsteuer",
+            &["z25.steuer", "z26.steuer"][..],
+            "61",
+            "the tax of Kennzahl 89 and 93 (lines 25, 26)",
+            "Steuer zu Kennzahl 89 und 93 (Zeilen 25, 26)",
+        ),
+    ] {
+        let summe: Betrag = steuer.iter().map(|k| wert(k)).sum();
+        let d = summe - wert(vst);
+        if summe.is_zero() || d.is_zero() {
+            continue;
+        }
+        let (sp, de) = (s.sp, eur(d, s.sp));
+        out.push(hinweis(
+            code,
+            tx(
+                sp,
+                format!("{name_en} ({}) and Kennzahl {vst} ({}) differ by {de}. The tax is computed as rate times the exact sum of the Bemessungsgrundlagen, the Vorsteuer is taken as booked; which rounding is right is not verified [nicht verifiziert]. Check the difference before the Freigabe; with full Vorsteuerabzug it is usually rounding.", eur(summe, sp), eur(wert(vst), sp)),
+                format!("{name_de} ({}) und Kennzahl {vst} ({}) weichen um {de} ab. Die Steuer ist Steuersatz mal centgenaue Summe der Bemessungsgrundlagen, die Vorsteuer ist der gebuchte Betrag; welche Rundung richtig ist, ist nicht verifiziert [nicht verifiziert]. Prüfe die Differenz vor der Freigabe; bei vollem Vorsteuerabzug ist sie meist Rundung.", eur(summe, sp), eur(wert(vst), sp)),
+            ),
+        ));
+    }
+    out
+}
+
 async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     let betriebe = betriebe(ctx).await?;
     let offen = offene_vorgaenge(ctx, &s.z).await?;
@@ -644,6 +688,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    hinweise.extend(rundung_vorsteuer(s));
     let wege = wege(ctx)
         .into_iter()
         .filter(|w| w.meldungsarten().contains(&MELDUNGSART))

@@ -1255,3 +1255,40 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     );
     i.ende().await;
 }
+
+/// Integration of #114: § 13b tax computed as rate times the exact sum and the booked Vorsteuer
+/// differ by a cent (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99); no rule is guessed, the
+/// Meldung names both Kennzahlen and the difference (kb rundung-und-berechnung-voranmeldung.md,
+/// example of three invoices of 333.33).
+#[tokio::test]
+async fn a_cent_between_13b_tax_and_its_vorsteuer_is_shown() {
+    let i = start("2026-12-05T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("rundung@example.com").await;
+    for n in ["ER-1", "ER-2", "ER-3"] {
+        i.rechnung(&t, &m, n, "2026-11-10", "software_eu", "333.33").await;
+    }
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-11" }))
+        .await;
+    assert_eq!(
+        (
+            &kz(&l, "46")["gemeldet"],
+            &kz(&l, "47")["gemeldet"],
+            &kz(&l, "67")["gemeldet"]
+        ),
+        (&json!("1000"), &json!("190.00"), &json!("189.99"))
+    );
+    assert_eq!(l["ergebnis"]["gemeldet"], "0.01");
+    let h = l["hinweise"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["code"] == "rundung_13b_vorsteuer")
+        .unwrap_or_else(|| panic!("{}", l["hinweise"]));
+    let text = h["text"].as_str().unwrap();
+    assert!(
+        text.contains("Kennzahl 67") && text.contains("0,01 €") && text.contains("nicht verifiziert"),
+        "{text}"
+    );
+    i.ende().await;
+}

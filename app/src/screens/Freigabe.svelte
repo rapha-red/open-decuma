@@ -187,6 +187,7 @@
             <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
           {/each}
         </ul>
+        {#each m.hinweise.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       </section>
 
       {#if offen.length && !entfaellt}
