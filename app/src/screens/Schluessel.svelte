@@ -38,6 +38,17 @@
   let widerruf = $state<K | null>(null)
   let frage = $state(false)
 
+  // The secret is shown once: leaving the sheet forgets it and the form.
+  $effect(() => {
+    if (seg()[4] !== 'neu') {
+      geheim = null
+      name = ''
+      klassen = []
+      bis = ''
+      error = null
+    }
+  })
+
   async function anlegen(e: SubmitEvent) {
     e.preventDefault()
     busy = true

@@ -23,7 +23,6 @@
   let fehler = $state<unknown>(null)
   function laden() {
     if (!app.mandant) return
-    neu()
     Promise.all([query('stammdaten.gueltig', { datum: heute() }), bereitschaft()]).then(
       ([st, b]) => ((stand = st), (bereit = b)),
       (e) => (fehler = e),
@@ -75,7 +74,7 @@
     return info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine')
   }
   const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
-  const geaendert = () => laden()
+  const geaendert = () => (neu(), laden())
 </script>
 
 {#if !app.mandant}

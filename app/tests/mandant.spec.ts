@@ -9,7 +9,7 @@ import { S } from '../src/lib/strings'
 test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Einkommensteuer kommt bald, kein Chat', async ({ page }) => {
   await konto(page)
   await page.goto('/#/start')
-  await page.getByRole('button', { name: 'Privatperson Allein oder zu zweit' }).click()
+  await page.getByRole('button', { name: /^Privatperson/ }).click()
   await page.getByLabel('Vorname', { exact: true }).fill('Erika')
   await page.getByLabel('Nachname', { exact: true }).fill('Muster')
   await page.getByLabel('Wir geben die Erklärung zu zweit ab').check()
