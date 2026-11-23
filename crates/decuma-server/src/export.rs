@@ -1,0 +1,307 @@
+//! Export of a Mandant and the file route `GET /v1/dateien/{ref}`.
+//!
+//! `mandant.exportieren` is logged and returns a short-lived reference bound to the session or
+//! API-Schlüssel that asked; the ZIP is written while it is downloaded and never stored. It holds
+//! every Mandant table (every table with `mandant_id`, found in the catalogue, so a table added
+//! later is exported without a change here) as CSV and JSON, the Command-Log as JSON lines in the
+//! format of `scripts/verify_chain.py`, the Belege as files, and `manifest.json` with the SHA-256
+//! of every file. `scripts/verify_export.py` checks an export from the files alone.
+
+use std::collections::HashMap;
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, header};
+use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, Duration, Utc};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Scope, Target};
+use decuma_core::{MandantId, Uuid};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tokio::sync::mpsc;
+
+use crate::App;
+
+/// How long a download reference is valid.
+pub const GUELTIG: Duration = Duration::minutes(10);
+
+/// What a reference stands for. Books 1 adds the original file of a Beleg.
+#[derive(Clone, Debug)]
+enum Inhalt {
+    Export,
+}
+
+#[derive(Clone, Debug)]
+struct Datei {
+    mandant: MandantId,
+    actor: Actor,
+    session: Option<Uuid>,
+    gueltig_bis: DateTime<Utc>,
+    inhalt: Inhalt,
+}
+
+/// The download references of the installation.
+/// ponytail: in memory, so a reference works only on the instance that issued it; a table when
+/// more than one instance serves the same installation.
+#[derive(Default)]
+pub struct Dateien(Mutex<HashMap<String, Datei>>);
+
+impl Dateien {
+    fn anlegen(&self, d: Datei, now: DateTime<Utc>) -> String {
+        let r = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        let mut map = self.0.lock().expect("file references");
+        map.retain(|_, d| d.gueltig_bis > now);
+        map.insert(r.clone(), d);
+        r
+    }
+    fn holen(&self, r: &str, now: DateTime<Utc>) -> Option<Datei> {
+        self.0
+            .lock()
+            .expect("file references")
+            .get(r)
+            .filter(|d| d.gueltig_bis > now)
+            .cloned()
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Export {
+    /// Path of the download on this instance (`GET`), with the same credentials and headers.
+    pub download_url: String,
+    pub gueltig_bis: DateTime<Utc>,
+}
+
+pub struct Exportieren;
+
+impl Command for Exportieren {
+    const NAME: &'static str = "mandant.exportieren";
+    const DESCRIPTION: &'static str = "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.";
+    const SCOPE: Scope = Scope::Mandant;
+    const SECRET: &'static [&'static str] = &["download_url"];
+    type Payload = Leer;
+    type Output = Export;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Export, Error> {
+        let dateien = ctx.services.get::<Dateien>()?;
+        let gueltig_bis = ctx.now + GUELTIG;
+        let r = dateien.anlegen(
+            Datei {
+                mandant: MandantId(ctx.target.id()),
+                actor: ctx.actor.clone(),
+                session: ctx.session,
+                gueltig_bis,
+                inhalt: Inhalt::Export,
+            },
+            ctx.now,
+        );
+        Ok(Export {
+            download_url: format!("/v1/dateien/{r}"),
+            gueltig_bis,
+        })
+    }
+}
+
+fn unbekannt() -> Error {
+    Error::new(Code::NotFound, "no such file, or the reference has expired")
+        .de("Diese Datei gibt es nicht, oder der Verweis ist abgelaufen.")
+        .next("Create the export again (mandant.exportieren) and download it within 10 minutes with the same session or key.")
+        .next_de("Erstelle den Export noch einmal und lade ihn innerhalb von 10 Minuten herunter.")
+}
+
+/// `GET /v1/dateien/{ref}`: the file, for the session or key that asked for it.
+pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: HeaderMap) -> Response {
+    let sprache = decuma_api::accept_language(&headers).unwrap_or_default();
+    let now = app.exec.clock.now();
+    let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
+        Ok(c) => c,
+        Err(e) => return decuma_api::problem(&e, sprache),
+    };
+    let sprache = decuma_api::accept_language(&headers)
+        .or(caller.sprache)
+        .unwrap_or_default();
+    let datei = app
+        .exec
+        .services
+        .get::<Dateien>()
+        .ok()
+        .and_then(|d| d.holen(&r, now))
+        .filter(|d| {
+            d.actor == caller.actor && d.session == caller.session && Target::Mandant(d.mandant) == caller.target
+        });
+    let Some(datei) = datei else {
+        return decuma_api::problem(&unbekannt(), sprache);
+    };
+    let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
+        Ok(a) => a,
+        Err(e) => return decuma_api::problem(&e, sprache),
+    };
+    let Inhalt::Export = datei.inhalt;
+    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+    let pool = app.exec.pool.clone();
+    tokio::spawn(async move {
+        if let Err(e) = schreiben(&pool, &ablage, datei.mandant, now, &tx).await {
+            tracing::warn!(error = %e, "export aborted");
+            let _ = tx.send(Err(std::io::Error::other(e.to_string()))).await;
+        }
+    });
+    let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async {
+        rx.recv().await.map(|chunk| (chunk, rx))
+    }));
+    let name = format!("decuma-export-{}-{}.zip", datei.mandant, now.format("%Y-%m-%d"));
+    (
+        [
+            (header::CONTENT_TYPE, "application/zip".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// A writer the ZIP writes into; drained after each file.
+#[derive(Clone, Default)]
+struct Puffer(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Puffer {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("export buffer").extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct Eintrag {
+    pfad: String,
+    sha256: String,
+    groesse: usize,
+}
+
+/// The ZIP being written: each file is hashed for the manifest and sent on as soon as it is in.
+struct Schreiber<'a> {
+    zip: zip::ZipWriter<zip::write::StreamWriter<Puffer>>,
+    puffer: Puffer,
+    manifest: Vec<Eintrag>,
+    tx: &'a mpsc::Sender<Result<Bytes, std::io::Error>>,
+}
+
+impl Schreiber<'_> {
+    fn optionen() -> zip::write::SimpleFileOptions {
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)
+    }
+    async fn senden(&mut self) -> anyhow::Result<()> {
+        let chunk = std::mem::take(&mut *self.puffer.0.lock().expect("export buffer"));
+        self.tx.send(Ok(Bytes::from(chunk))).await?;
+        Ok(())
+    }
+    async fn datei(&mut self, pfad: String, inhalt: &[u8]) -> anyhow::Result<()> {
+        self.zip.start_file(pfad.as_str(), Self::optionen())?;
+        self.zip.write_all(inhalt)?;
+        self.manifest.push(Eintrag {
+            sha256: hex::encode(Sha256::digest(inhalt)),
+            groesse: inhalt.len(),
+            pfad,
+        });
+        self.senden().await
+    }
+}
+
+/// Writes the ZIP file by file into the channel.
+async fn schreiben(
+    pool: &PgPool,
+    ablage: &decuma_belege::Ablage,
+    mandant: MandantId,
+    now: DateTime<Utc>,
+    tx: &mpsc::Sender<Result<Bytes, std::io::Error>>,
+) -> anyhow::Result<()> {
+    let puffer = Puffer::default();
+    let mut w = Schreiber {
+        zip: zip::ZipWriter::new_stream(puffer.clone()),
+        puffer,
+        manifest: Vec::new(),
+        tx,
+    };
+    let mut db = decuma_store::begin_mandant(pool, mandant).await?;
+    sqlx::query("set transaction read only").execute(&mut *db).await?;
+
+    for t in tabellen(&mut db).await? {
+        let json: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "select coalesce(json_agg(t), '[]'::json)::text from (select * from \"{t}\") t"
+        )))
+        .fetch_one(&mut *db)
+        .await?;
+        w.datei(format!("tabellen/{t}.json"), json.as_bytes()).await?;
+        let mut csv = Vec::new();
+        let mut copy = db
+            .copy_out_raw(&format!(
+                "copy (select * from \"{t}\") to stdout with (format csv, header)"
+            ))
+            .await?;
+        while let Some(chunk) = copy.next().await {
+            csv.extend_from_slice(&chunk?);
+        }
+        drop(copy);
+        w.datei(format!("tabellen/{t}.csv"), &csv).await?;
+    }
+
+    let log: Vec<String> = sqlx::query_scalar(
+        "select json_build_object('mandant_id', mandant_id, 'seq', seq,
+            'at', to_char(at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'actor', actor,
+            'command', command, 'payload', payload, 'result', result, 'freigabeklasse', freigabeklasse,
+            'begruendung', begruendung, 'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'))::text
+         from command_log order by seq",
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    let mut jsonl = log.join("\n");
+    jsonl.push('\n');
+    w.datei("verlauf/command_log.jsonl".into(), jsonl.as_bytes()).await?;
+
+    let hashes: Vec<Vec<u8>> = sqlx::query_scalar("select hash from beleg order by hash")
+        .fetch_all(&mut *db)
+        .await?;
+    for h in hashes {
+        let hash: decuma_belege::Hash = h.as_slice().try_into()?;
+        let (_, inhalt) = ablage
+            .lesen(&mut db, mandant, &hash)
+            .await
+            .map_err(anyhow::Error::msg)?;
+        w.datei(format!("belege/{}", hex::encode(hash)), &inhalt).await?;
+    }
+    db.rollback().await?;
+
+    let manifest = serde_json::to_vec_pretty(&serde_json::json!({
+        "format": 1,
+        "mandant_id": mandant,
+        "erstellt_am": now,
+        "dateien": w.manifest,
+    }))?;
+    w.zip.start_file("manifest.json", Schreiber::optionen())?;
+    w.zip.write_all(&manifest)?;
+    let Schreiber { zip, puffer, tx, .. } = w;
+    zip.finish()?;
+    let chunk = std::mem::take(&mut *puffer.0.lock().expect("export buffer"));
+    tx.send(Ok(Bytes::from(chunk))).await?;
+    Ok(())
+}
+
+/// Every Mandant table: every table of the schema with a column `mandant_id`.
+pub async fn tabellen(db: &mut sqlx::PgConnection) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select c.relname::text from pg_class c join pg_attribute a on a.attrelid = c.oid
+         where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
+           and a.attname = 'mandant_id' and not a.attisdropped
+         order by 1",
+    )
+    .fetch_all(db)
+    .await
+}
