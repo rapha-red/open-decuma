@@ -213,11 +213,11 @@ Warnings (`warnungen`, never blocking; the app shows each beside its field): `be
 
 ## Filing 1
 
-The Umsatzsteuer-Voranmeldung (issue #114, ADR 0025): computed from the Journal by the Formulardefinition, Freigabe bound to the hash, Übermittlung by hand in Mein ELSTER with the input sheet and the Transferticket, Festschreibung, Berichtigung, "extern abgegeben", the Rückfrage about the Organkreis, the Sondervorauszahlung. Every name is Mandant-scoped unless marked "public". Amounts are decimal strings, dates `YYYY-MM-DD` (days in the installation's time zone). The Fristen (due dates, Dauerfristverlängerung, holidays) are a separate part of the same ticket (ADR 0026); where a shape below carries `frist` it is `Frist | null` and null until that part is merged.
+The Umsatzsteuer-Voranmeldung (issue #114, ADR 0025): computed from the Journal by the Formulardefinition, Freigabe bound to the hash, Übermittlung by hand in Mein ELSTER with the input sheet and the Transferticket, Festschreibung, Berichtigung, "extern abgegeben", the Rückfrage about the Organkreis, the Sondervorauszahlung. Every name is Mandant-scoped unless marked "public". Amounts are decimal strings, dates `YYYY-MM-DD` (days in the installation's time zone). The Fristen (due dates, Dauerfristverlängerung, holidays) are the section "Filing 1: Fristen" below (ADR 0026); where a shape here carries `frist` it is that `Frist`, or null when no Fristen rule data cover the period.
 
 ### Identity of a Meldung
 
-A Meldung is named by one string, the route segment of the app: `ustva-<jahr>-<mm>` for a month (`ustva-2026-12`) and `ustva-<jahr>-q<n>` for a quarter (`ustva-2026-q4`). Which form is valid follows from the Voranmeldungszeitraum of the master data valid on the first and the last day of the period; a name of the other kind, a period under `befreit` and a period without a Formulardefinition (2027 until its form is published) are refused with `validation` (`detail` says why, `next_step` where to change it). One Meldung per Unternehmer: a juristische Person and a Personengesellschaft over their Betrieb, a natürliche Person over all Betriebe of that Person; a Mandant whose Betriebe belong to two Personen is refused with `not_allowed` (one Steuernummer per Mandant only; open point).
+A Meldung is named by one string, the route segment of the app: `ustva-<jahr>-<mm>` for a month (`ustva-2026-12`) and `ustva-<jahr>-Q<n>` for a quarter (`ustva-2026-Q4`), that is `ustva-` and the `kennung` of the Fristen part. Which form is valid follows from the Voranmeldungszeitraum of the master data valid on the first and the last day of the period; a name of the other kind, a period under `befreit` and a period without a Formulardefinition (2027 until its form is published) are refused with `validation` (`detail` says why, `next_step` where to change it). One Meldung per Unternehmer: a juristische Person and a Personengesellschaft over their Betrieb, a natürliche Person over all Betriebe of that Person; a Mandant whose Betriebe belong to two Personen is refused with `not_allowed` (one Steuernummer per Mandant only; open point).
 
 Routes the app uses (prototype): `#/steuern/fristen`, `#/steuern/meldungen`, `#/steuern/einstellungen`, `#/steuern/<meldung>`, `#/steuern/<meldung>/freigabe`, `#/steuern/meldungen/extern`.
 
@@ -263,14 +263,42 @@ Routes the app uses (prototype): `#/steuern/fristen`, `#/steuern/meldungen`, `#/
 - `Eingabeblatt` = `{meldung, version, hash, freigabe_id, steuernummer, zeitraum: {von, bis, bezeichnung}, berichtigte_anmeldung: bool, veraltet: bool, zeilen: [{zeile, kennzahl, label, bezeichnung, wert, wert_roh, art}]}` in the line order of the official form; `wert` as the form expects it (full euros without cents for a Bemessungsgrundlage, two decimals with a comma otherwise, minus for negative), `wert_roh` the decimal string. Only fields with a value, and Kennzahl 83 always; Kennzahl 10 is the row "Berichtigte Anmeldung: 1" of a Berichtigung. `veraltet: true` when the Freigabe verfiel: the screen says the sheet is outdated. The print view is HTML in the app; no PDF.
 - `Meldungszeile` = `{meldung, bezeichnung, jahr, von, bis, zustand, version, betrag (Kennzahl 83: transmitted value when übermittelt, else computed), frist: Frist | null, transferticket, uebermittelt_am, aktion: Schritt}`.
 - `Schritt` = `{code, text, href}`. Codes of `naechster_schritt` of a Meldung, in this order: `organkreis_beantworten`, `vorgaenge_klaeren` (with their effect in `text`), `pruefung_fehlgeschlagen`, `books2`, `steuernummer_fehlt`, `freigeben` ("bereit zur Freigabe"), `uebermitteln` ("freigegeben, noch nicht übermittelt": to the input sheet), `berichtigen` ("Berichtigung nötig"; when the tax owed rises, the text says the correction is due without delay, § 153 Abs. 1 AO), `zahlen` (übermittelt: amount and date to pay) or `erstattung` (übermittelt with a negative Kennzahl 83), `keiner` (entfällt).
-- `Frist` = `{datum, ohne_feiertagspruefung: bool}` from the Fristen part; null until it is merged.
+- `Frist`: the shape of section "Filing 1: Fristen".
 
 ### Warnings
 
 - `zeitraum_bereits_gemeldet` on `buchung.erfassen`, `buchung.buchen`, `buchung.stornieren`, `buchung.korrigieren`, `belegdaten.korrigieren`: a line's deciding day lies in a festgeschriebener period; `text` names the period and the Transferticket.
-- `frist_abgelaufen` on `meldung.freigeben` on or after the day of the Frist, with the consequence (Säumniszuschlag and Verspätungszuschlag, kb `umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md`); nothing is blocked.
+- `frist_abgelaufen` on `meldung.freigeben` when `frist.lage` is `heute` or `abgelaufen`; `text` is `frist.folge`; nothing is blocked.
 - `extern_weicht_ab` on `meldung.extern_erfassen`.
 
 ### Dev and tests
 
 No fake of the official library ships. The second implementation of the port (`Uebermittlungsweg`) lives in the test harness only; it is never offered by `meldung.lesen.wege`.
+
+## Filing 1: Fristen
+
+The Fristen of the Umsatzsteuer-Voranmeldung (issue #114, ADR 0026). Computed on every read from the rule data (`regelwerk/frist-*.toml`), the master data valid on the date and the instance clock; nothing is stored, no Event is emitted. Mandant-scoped. Dates `YYYY-MM-DD`.
+
+### Master data
+
+`stammdaten.ab_setzen` gains two fields with a valid-from date (`gueltig_ab`), and `stammdaten.gueltig` and `stammdaten.verlauf` return them:
+
+- `dauerfristverlaengerung`: `true` or `false`. Steuern > Einstellungen shows it as one yes or no with a year and sends `gueltig_ab` = 1 January of that year; any other first day of a Voranmeldungszeitraum is accepted (a Verzicht during the year). A period uses the value valid on its first day.
+- `finanzamt_land`: the Land of the Finanzamt, one of `BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`. Its public holidays move the Frist (§ 108 Abs. 3 AO). Shown beside the Finanzamt on Steuern > Einstellungen and on the company card. Without it every Frist is marked `ohne_feiertagspruefung`.
+
+The Voranmeldungszeitraum of a period is the value valid on its first day; a change with a valid-from date changes only the periods from that date.
+
+### Query
+
+| Name | Payload | Result |
+|---|---|---|
+| `fristen.liste` (query) | `{jahr?}` (default: the year of today) | `{jahr, fristen: [Frist]}`: one Frist per Voranmeldungszeitraum that begins in `jahr`, in date order. Months without a Voranmeldungszeitraum or with `befreit` yield none (`mandant.bereitschaft` names the missing value). `not_found` when a period of the year has no Fristen rule data (rule data exist from 2026) |
+
+`Frist` = `{meldungsart: "umsatzsteuer_voranmeldung", zeitraum: {von, bis, kennung}, dauerfristverlaengerung, abgabe_bis, zahlung_bis, verschoben: [{datum, grund: "sonnabend" | "sonntag" | "feiertag", feiertag}], feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung", hinweis, lage: "offen" | "heute" | "abgelaufen", tage, folge, norm, quelle_url}`:
+
+- `zeitraum.kennung`: `2026-12` for a month, `2026-Q4` for a quarter.
+- `abgabe_bis` (filing) and `zahlung_bis` (payment): the last day, after the shift. `verschoben` lists every day the end moved past (empty when it did not move); `feiertag` is the holiday's name or null.
+- `feiertagspruefung`: `landesfeiertage` when the statewide holidays of `finanzamt_land` were applied; `ohne_feiertagspruefung` when the Land is not set or the date lies outside the holiday rule data (2026 and 2027). `hinweis` is the tooltip text for the mark, in the caller's language, always set: what was and was not checked (holidays of single municipalities, one-off holidays by ordinance, the payment counted at the seat of the Finanzamt).
+- `lage` against today: `heute` on the day of the Frist, `abgelaufen` after it. `tage`: days from today to `abgabe_bis` (negative when passed). `folge`: with `heute` or `abgelaufen` the one sentence with the consequence (from the rule data, caller's language); null when `offen`. The Fristen screen shows it as the line under the Frist; nothing is blocked.
+- The Meldung engine takes the same `Frist` from `decuma_mandant::fristen::frist_der_meldung(ctx, meldungsart, Zeitraum {von, bis})`.
+- `lage` says nothing about the state of the Meldung; Steuern > Fristen combines it with the state from the Meldung queries.

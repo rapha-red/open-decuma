@@ -676,7 +676,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates. */
+        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates. */
         post: operations["stammdaten.ab_setzen"];
         delete?: never;
         options?: never;
@@ -939,6 +939,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/fristen.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today. */
+        post: operations["fristen.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/installation.flags": {
         parameters: {
             query?: never;
@@ -1152,7 +1169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date. */
+        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date. */
         post: operations["stammdaten.gueltig"];
         delete?: never;
         options?: never;
@@ -1169,7 +1186,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field. */
+        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field. */
         post: operations["stammdaten.verlauf"];
         delete?: never;
         options?: never;
@@ -1250,12 +1267,22 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description The four master data that change from one year to the next. Each given field is appended
-         *     with `gueltig_ab`; an earlier value stays for the dates before.
+         * @description The master data that change from one year to the next. Each given field is appended with
+         *     `gueltig_ab`; an earlier value stays for the dates before.
          */
         AbPayload: {
             /** @default null */
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
+            /**
+             * @description Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
+             * @default null
+             */
+            dauerfristverlaengerung?: boolean | null;
+            /**
+             * @description The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
+             * @default null
+             */
+            finanzamt_land?: components["schemas"]["Land"] | null;
             /** Format: date */
             gueltig_ab: string;
             /** @default null */
@@ -1793,6 +1820,7 @@ export interface components {
             /** @description What is missing and why the filing needs it, in the caller's language. */
             text: string;
         };
+        Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung";
         Feld: {
             wert: components["schemas"]["Belegart"];
             zustand: components["schemas"]["Zustand"];
@@ -1832,6 +1860,41 @@ export interface components {
          * @enum {string}
          */
         Freigabeklasse: "ledger_write" | "filing" | "money" | "external_communication";
+        Frist: {
+            /**
+             * Format: date
+             * @description Last day for filing, after the shift.
+             */
+            abgabe_bis: string;
+            dauerfristverlaengerung: boolean;
+            feiertagspruefung: components["schemas"]["Feiertagspruefung"];
+            /** @description The consequence when the Frist is today or passed, in the caller's language. */
+            folge?: string | null;
+            /** @description Tooltip of the mark: what was and was not checked, in the caller's language. */
+            hinweis: string;
+            lage: components["schemas"]["Lage"];
+            meldungsart: string;
+            norm: string;
+            quelle_url: string;
+            /**
+             * Format: int64
+             * @description Days from today to `abgabe_bis`, negative when passed.
+             */
+            tage: number;
+            /** @description The days the end of the filing Frist moved past. */
+            verschoben: components["schemas"]["Verschiebung"][];
+            /**
+             * Format: date
+             * @description Last day for payment, after the shift.
+             */
+            zahlung_bis: string;
+            zeitraum: components["schemas"]["ZeitraumInfo"];
+        };
+        FristenListe: {
+            fristen: components["schemas"]["Frist"][];
+            /** Format: int32 */
+            jahr: number;
+        };
         Gebucht: {
             /** Format: uuid */
             buchung_id: string;
@@ -2087,6 +2150,13 @@ export interface components {
             /** Format: uuid */
             storno_id: string;
         };
+        /** @enum {string} */
+        Lage: "offen" | "heute" | "abgelaufen";
+        /**
+         * @description The Land of the Finanzamt; its holidays move a Frist.
+         * @enum {string}
+         */
+        Land: "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
         Leer: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
@@ -2200,6 +2270,14 @@ export interface components {
             /** Format: uint32 */
             seite: number;
             zeilen: components["schemas"]["SitzungInfo"][];
+        };
+        ListePayload: {
+            /**
+             * Format: int32
+             * @description Default: the year of today.
+             * @default null
+             */
+            jahr?: number | null;
         };
         /** @description The parameters of a list query; every field is optional. */
         Listenabfrage: {
@@ -2454,6 +2532,8 @@ export interface components {
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /** Format: date */
             datum: string;
+            dauerfristverlaengerung?: boolean | null;
+            finanzamt_land?: components["schemas"]["Land"] | null;
             kleinunternehmer?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
@@ -2565,6 +2645,16 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
             wert: unknown;
+        };
+        Verschiebung: {
+            /**
+             * Format: date
+             * @description The day the end moved past.
+             */
+            datum: string;
+            feiertag?: string | null;
+            /** @description sonnabend, sonntag or feiertag. */
+            grund: string;
         };
         /** @description A loaded version: its range, source and Verifikationsstatus, and its entries. */
         Version: {
@@ -2719,6 +2809,13 @@ export interface components {
             netto?: components["schemas"]["Feld4"] | null;
             steuer?: components["schemas"]["Feld4"] | null;
             steuersatz?: components["schemas"]["Feld4"] | null;
+        };
+        ZeitraumInfo: {
+            /** Format: date */
+            bis: string;
+            kennung: string;
+            /** Format: date */
+            von: string;
         };
         Zugeordnet: {
             /** Format: uuid */
@@ -4906,6 +5003,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Regel"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "fristen.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ListePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FristenListe"];
                 };
             };
             /** @description Problem */
