@@ -86,3 +86,10 @@ select decuma_insert_only('umsatz_ausnahme');
 
 -- A Rückfrage of the threshold watch belongs to a Vorgang without Beleg; it names its year.
 alter table rueckfrage add column bezug jsonb;
+
+-- Master data of the Kleinunternehmer status: the Verzicht, the reason of a change, the day the
+-- business began.
+alter table stammdaten_verlauf drop constraint stammdaten_verlauf_feld_check;
+alter table stammdaten_verlauf add constraint stammdaten_verlauf_feld_check
+  check (feld in ('besteuerungsart', 'voranmeldungszeitraum', 'kleinunternehmer', 'wirtschaftsjahr_beginn_monat',
+    'dauerfristverlaengerung', 'finanzamt_land', 'kleinunternehmer_verzicht', 'kleinunternehmer_wechsel', 'taetigkeit_beginn'));

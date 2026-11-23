@@ -605,9 +605,10 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
 }
 
 /// Whether a period is due at all for the Kleinunternehmer status: not a Kleinunternehmer on its
-/// first day, or lines of a key a Kleinunternehmer declares too (§ 18 Abs. 4a UStG) lie in it.
+/// first or last day, or lines of a key a Kleinunternehmer declares too (§ 18 Abs. 4a UStG) lie in it.
 pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen: &[Zeile]) -> Result<bool, Error> {
-    if !regeln::status(ctx, z.von).await?.kleinunternehmer {
+    // A change to regular taxation inside the period makes it due (Abschnitt 19.1 Abs. 7 Satz 3 UStAE).
+    if !regeln::status(ctx, z.von).await?.kleinunternehmer || !regeln::status(ctx, z.bis).await?.kleinunternehmer {
         return Ok(true);
     }
     let (_, keys) = regeln::schluessel(ctx, z.von).await?;

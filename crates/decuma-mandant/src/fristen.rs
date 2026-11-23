@@ -486,7 +486,10 @@ impl Command for Liste {
         for z in zeitraeume(jahr, |d| verlauf.am("voranmeldungszeitraum", d)) {
             // A Kleinunternehmer has no Voranmeldung and no Frist for it, except a period with tax
             // he declares too (§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG; kb kleinunternehmer-19-ustg.md).
-            if verlauf.am::<bool>("kleinunternehmer", z.von) == Some(true) && !meldet_trotzdem(ctx, z).await? {
+            if verlauf.am::<bool>("kleinunternehmer", z.von) == Some(true)
+                && verlauf.am::<bool>("kleinunternehmer", z.bis) == Some(true)
+                && !meldet_trotzdem(ctx, z).await?
+            {
                 continue;
             }
             fristen.push(mit_daten(ctx, &verlauf, &kalender, UMSATZSTEUER_VORANMELDUNG, z).await?);
