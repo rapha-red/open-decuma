@@ -1736,3 +1736,72 @@ async fn the_app_is_served_at_the_root_from_the_instance_only() {
     );
     i.db.drop().await.unwrap();
 }
+
+#[tokio::test]
+async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
+    let i = start().await;
+    // 2026-03-31 23:30 in Berlin (summer time) is 21:30 UTC; 00:30 on 2026-04-01 is 22:30 UTC,
+    // still 2026-03-31 in UTC.
+    let vor: chrono::DateTime<chrono::Utc> = "2026-03-31T21:30:00Z".parse().unwrap();
+    let nach: chrono::DateTime<chrono::Utc> = "2026-03-31T22:30:00Z".parse().unwrap();
+    i.clock.set(vor);
+    let (_, t) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    i.cmd(
+        "stammdaten.setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "steuernummer": "Muster-Steuernummer", "finanzamt": "Finanzamt Musterstadt" }),
+    )
+    .await;
+    let ab = |datum: &str, feld: &str, wert: &str| json!({ "gueltig_ab": datum, feld: wert });
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        ab("2026-01-01", "besteuerungsart", "soll"),
+    )
+    .await;
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        ab("2026-04-01", "voranmeldungszeitraum", "monat"),
+    )
+    .await;
+    let bereit =
+        || async { i.query("mandant.bereitschaft", Some(&t), Some(&m), json!({})).await.1[0]["bereit"].clone() };
+    assert_eq!(
+        bereit().await,
+        false,
+        "23:30 on 31 March: the Voranmeldungszeitraum from 1 April does not apply yet"
+    );
+    let (_, r) = i
+        .cmd(
+            "stammdaten.ab_setzen",
+            Some(&t),
+            Some(&m),
+            ab("2026-03-31", "besteuerungsart", "ist"),
+        )
+        .await;
+    assert!(r.get("warnungen").is_none(), "31 March is today, not the past: {r}");
+    i.clock.set(nach);
+    assert_eq!(
+        bereit().await,
+        true,
+        "00:30 on 1 April in Berlin, although UTC is still 31 March"
+    );
+    let (_, r) = i
+        .cmd(
+            "stammdaten.ab_setzen",
+            Some(&t),
+            Some(&m),
+            ab("2026-03-31", "voranmeldungszeitraum", "quartal"),
+        )
+        .await;
+    assert_eq!(
+        r["warnungen"][0]["code"], "gilt_ab_in_der_vergangenheit",
+        "31 March is yesterday now: {r}"
+    );
+    i.db.drop().await.unwrap();
+}

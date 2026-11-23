@@ -476,7 +476,7 @@ impl Command for StammdatenAbSetzen {
                 .bind(feld)
                 .fetch_one(ctx.db())
                 .await?;
-            frueher_geaendert |= hat_wert && p.gueltig_ab < ctx.now.date_naive();
+            frueher_geaendert |= hat_wert && p.gueltig_ab < ctx.heute();
             let res = sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
             )
@@ -564,19 +564,20 @@ pub(crate) async fn anzeigename(ctx: &mut Ctx, mandant: MandantId) -> Result<Str
     )
 }
 
-/// Whether the Mandant has an export from today: the day in Europe/Berlin of the instance clock,
-/// computed by PostgreSQL's time zone data.
+/// Whether the Mandant has an export from today (the day of the installation's time zone).
 pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bool, Error> {
+    let (von, bis) = ctx.zeitzone().grenzen(ctx.heute());
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
         .execute(ctx.db())
         .await?;
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.exportieren'
-           and (at at time zone 'Europe/Berlin')::date = ($2::timestamptz at time zone 'Europe/Berlin')::date)",
+           and at >= $2 and at < $3)",
     )
     .bind(mandant.0)
-    .bind(ctx.now)
+    .bind(von)
+    .bind(bis)
     .fetch_one(ctx.db())
     .await?)
 }

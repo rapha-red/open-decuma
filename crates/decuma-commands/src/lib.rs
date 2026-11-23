@@ -18,6 +18,7 @@ pub mod chain;
 pub mod liste;
 pub mod outbox;
 pub mod surface;
+pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -553,6 +554,17 @@ pub struct Warnung {
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+    /// The time zone of the installation (the `Zeitzone` service; Europe/Berlin without one).
+    pub fn zeitzone(&self) -> zeitzone::Zeitzone {
+        self.services
+            .get::<zeitzone::Zeitzone>()
+            .map(|z| *z)
+            .unwrap_or_default()
+    }
+    /// Today: the calendar day of the instance clock in the time zone of the installation.
+    pub fn heute(&self) -> chrono::NaiveDate {
+        self.zeitzone().tag(self.now)
     }
     /// Adds a warning to the result (`warnungen` on REST, CLI and MCP), in the caller's language.
     pub fn warn(&mut self, code: &str, en: &str, de: &str) {

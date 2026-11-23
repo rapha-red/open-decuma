@@ -16,6 +16,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Duration, Utc};
+use decuma_commands::zeitzone::Zeitzone;
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Scope, Target};
 use decuma_core::{MandantId, Uuid};
 use futures_util::StreamExt;
@@ -132,7 +133,8 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async {
         rx.recv().await.map(|chunk| (chunk, rx))
     }));
-    let name = format!("decuma-export-{mandant}-{}.zip", now.format("%Y-%m-%d"));
+    let zone = app.exec.services.get::<Zeitzone>().map(|z| *z).unwrap_or_default();
+    let name = format!("decuma-export-{mandant}-{}.zip", zone.tag(now));
     (
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),
