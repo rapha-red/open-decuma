@@ -93,7 +93,7 @@
                   {#if f.dauerfristverlaengerung}{t('frist.dfv')} · {/if}
                   <button type="button" class="mark term" use:tip={f.hinweis}>{t(f.feiertagspruefung === 'ohne_feiertagspruefung' ? 'frist.ohne_feiertage' : 'frist.mit_feiertagen')}</button>
                 </p>
-                {#if f.folge && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
+                {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
                 <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>

@@ -605,7 +605,15 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         }
     });
     let organkreis = organkreis(ctx).await?;
-    let frist = frist(ctx, &z).await?;
+    let mut frist = frist(ctx, &z).await?;
+    // A period with a transmitted version met its Frist (or was filed late once); a Berichtigung
+    // is due without delay (§ 153 Abs. 1 AO), not late, so the late consequence is not shown
+    // (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md).
+    if let Some(f) = frist.as_mut()
+        && !gesendet.is_empty()
+    {
+        f.folge = None;
+    }
     Ok(Stand {
         meldung: meldung.into(),
         z,

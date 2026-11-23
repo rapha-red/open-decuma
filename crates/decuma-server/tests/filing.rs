@@ -1172,10 +1172,11 @@ async fn master_data_change_leaves_a_transmitted_meldung_alone() {
 }
 
 /// Integration of #114: the texts of the Meldung follow the caller's language (English here, the
-/// harness asks in German elsewhere); the Organkreis "ja" sentence covers Organgesellschaft and
-/// Organträger.
+/// harness asks in German elsewhere); after the Übermittlung of a late period the late
+/// consequence is gone and a Berichtigung reads "without delay"; the Organkreis "ja" sentence
+/// covers Organgesellschaft and Organträger.
 #[tokio::test]
-async fn the_texts_of_the_meldung_follow_the_language() {
+async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     let i = start("2026-12-20T09:00:00Z", None).await;
     let (t, m) = i.gmbh("en@example.com").await;
     i.rechnung(&t, &m, "AR-1", "2026-11-10", "erloes_inland_19", "1000.00")
@@ -1206,6 +1207,42 @@ async fn the_texts_of_the_meldung_follow_the_language() {
         "{liste}"
     );
     assert!(!liste.to_string().contains("Dezember") && !liste.to_string().contains("Bereit zur Freigabe"));
+
+    let (st, r) = i.freigeben(&t, &m, "ustva-2026-11").await;
+    assert_eq!((st, codes(&r)), (200, vec!["frist_abgelaufen".to_string()]), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-11", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-11", "transferticket": "et-en-11" }),
+    )
+    .await;
+    i.rechnung(&t, &m, "AR-2", "2026-11-20", "erloes_inland_19", "100.00")
+        .await;
+    let l = i.q_en(&t, &m, "meldung.lesen", mel.clone()).await;
+    assert_eq!(l["zustand"], "berichtigung_noetig");
+    assert!(
+        l["frist"]["folge"].is_null(),
+        "a filed period is not late: {}",
+        l["frist"]
+    );
+    let text = l["naechster_schritt"]["text"].as_str().unwrap();
+    assert!(text.contains("EUR 19.00") && text.contains("without delay"), "{text}");
+    let liste = i.q(&t, &m, "meldung.liste", json!({})).await;
+    let zeile = liste["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["meldung"] == "ustva-2026-11")
+        .unwrap();
+    assert!(zeile["frist"]["folge"].is_null(), "{zeile}");
 
     let (t2, m2) = i.gmbh("organ-en@example.com").await;
     i.ok(&t2, &m2, "organkreis.beantworten", json!({ "antwort": "ja" }))
