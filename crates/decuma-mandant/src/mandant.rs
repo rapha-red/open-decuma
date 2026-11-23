@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
 use decuma_commands::{Actor, BoxFuture, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
@@ -446,6 +446,14 @@ pub struct AbPayload {
     /// The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
     #[serde(default)]
     pub finanzamt_land: Option<crate::fristen::Land>,
+    /// The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first
+    /// year, binding five calendar years; sets `kleinunternehmer: false` from that day.
+    #[serde(default)]
+    pub kleinunternehmer_verzicht: Option<bool>,
+    /// The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
+    /// Abs. 3 UStAE).
+    #[serde(default)]
+    pub taetigkeit_beginn: Option<bool>,
 }
 
 pub struct StammdatenAbSetzen;
@@ -462,6 +470,36 @@ impl Command for StammdatenAbSetzen {
                 "wirtschaftsjahr_beginn_monat is a month, 1 to 12",
             ));
         }
+        if p.kleinunternehmer_verzicht == Some(true) {
+            if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) {
+                return Err(Error::new(Code::Validation, "the Verzicht (§ 19 Abs. 3 UStG) applies from 1 January of a year")
+                    .de("Der Verzicht (§ 19 Abs. 3 UStG) gilt ab dem 1. Januar eines Jahres.")
+                    .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
+                    .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+            }
+            if p.kleinunternehmer == Some(true) {
+                return Err(Error::new(Code::Validation, "a Verzicht means kleinunternehmer false").de("Ein Verzicht bedeutet kleinunternehmer: false."));
+            }
+        }
+        if p.kleinunternehmer == Some(true) {
+            let verzicht: Option<NaiveDate> = sqlx::query_scalar(
+                "select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
+            )
+            .fetch_one(ctx.db())
+            .await?;
+            if let Some(v) = verzicht
+                && p.gueltig_ab < NaiveDate::from_ymd_opt(v.year() + 5, 1, 1).unwrap_or(NaiveDate::MAX)
+            {
+                return Err(Error::new(
+                    Code::Conflict,
+                    format!("the Verzicht from {v} binds five calendar years (§ 19 Abs. 3 Satz 3 UStG); the status can return from 1 January {} at the earliest", v.year() + 5),
+                )
+                .de(format!("Der Verzicht ab {v} bindet fünf Kalenderjahre (§ 19 Abs. 3 Satz 3 UStG); der Status ist frühestens ab dem 1. Januar {} wieder möglich.", v.year() + 5))
+                .next(format!("Set gueltig_ab to {}-01-01 or later.", v.year() + 5))
+                .next_de(format!("Setze gueltig_ab auf den 1. Januar {} oder später.", v.year() + 5)));
+            }
+        }
+        let verzicht = p.kleinunternehmer_verzicht == Some(true);
         let felder = [
             (
                 "besteuerungsart",
@@ -471,7 +509,10 @@ impl Command for StammdatenAbSetzen {
                 "voranmeldungszeitraum",
                 serde_json::to_value(p.voranmeldungszeitraum).map_err(internal)?,
             ),
-            ("kleinunternehmer", json!(p.kleinunternehmer)),
+            ("kleinunternehmer", json!(if verzicht { Some(false) } else { p.kleinunternehmer })),
+            ("kleinunternehmer_verzicht", json!(p.kleinunternehmer_verzicht)),
+            ("kleinunternehmer_wechsel", if verzicht { json!("verzicht") } else { Value::Null }),
+            ("taetigkeit_beginn", json!(p.taetigkeit_beginn)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
             ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
             (
@@ -616,6 +657,8 @@ pub struct StammdatenAmTag {
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
     pub dauerfristverlaengerung: Option<bool>,
     pub finanzamt_land: Option<crate::fristen::Land>,
+    pub kleinunternehmer_verzicht: Option<bool>,
+    pub taetigkeit_beginn: Option<bool>,
 }
 
 pub struct StammdatenGueltig;
@@ -648,6 +691,8 @@ impl Command for StammdatenGueltig {
                 .map_err(internal)?,
             dauerfristverlaengerung: serde_json::from_value(get("dauerfristverlaengerung")).map_err(internal)?,
             finanzamt_land: serde_json::from_value(get("finanzamt_land")).map_err(internal)?,
+            kleinunternehmer_verzicht: serde_json::from_value(get("kleinunternehmer_verzicht")).map_err(internal)?,
+            taetigkeit_beginn: serde_json::from_value(get("taetigkeit_beginn")).map_err(internal)?,
         })
     }
 }

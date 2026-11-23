@@ -67,6 +67,8 @@ pub struct Kennzahlwert {
     pub buchungen: Vec<Beitrag>,
     pub betriebe: Vec<BetriebAnteil>,
     pub hinweis: Option<String>,
+    /// Kennzahl 70: the day of the change.
+    pub datum: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -251,6 +253,7 @@ fn kennzahlwert(s: &Stand, w: &Wert, betriebe: &BTreeMap<Uuid, String>) -> Kennz
         exakt: w.exakt,
         gemeldet: w.gemeldet,
         differenz: w.gemeldet - w.exakt,
+        datum: w.datum,
         buchungen: w
             .beitraege
             .iter()
@@ -322,9 +325,6 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
             "Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet das Produkt nicht (§ 2 Abs. 2 Nr. 2 UStG).",
             Some(r),
         ));
-    }
-    if let Some((_, de)) = &s.sperre {
-        return Some(schritt("books2", de.clone(), None));
     }
     if s.steuernummer.is_none() {
         return Some(schritt(
@@ -431,7 +431,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     if let Some(f) = &fehlt
         && matches!(
             f.code.as_str(),
-            "pruefung_fehlgeschlagen" | "books2" | "steuernummer_fehlt"
+            "pruefung_fehlgeschlagen" | "steuernummer_fehlt"
         )
     {
         return f.clone();
@@ -687,7 +687,12 @@ impl Command for Liste {
         }
         let mut zeilen = Vec::new();
         for m in namen {
-            let s = stand(ctx, &m).await?;
+            let s = match stand(ctx, &m).await {
+                Ok(s) => s,
+                // A Kleinunternehmer period without tax to declare has no Meldung.
+                Err(e) if e.code == Code::Validation => continue,
+                Err(e) => return Err(e),
+            };
             let offen = offene_vorgaenge(ctx, &s.z).await?;
             let g = s.gesendet.last();
             let betrag = match (s.bereits_uebermittelt(), g) {
@@ -757,7 +762,9 @@ pub struct EingabeblattAusgabe {
 
 /// A value as the form expects it: full euros without cents, else two decimals with a comma.
 fn formatiert(einheit: &str, roh: &str) -> String {
-    if einheit == "cent" {
+    if einheit == "datum" {
+        roh.parse::<NaiveDate>().map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_else(|_| roh.into())
+    } else if einheit == "cent" {
         roh.replace('.', ",")
     } else {
         roh.to_string()
@@ -1093,13 +1100,6 @@ impl Command for Freigeben {
                 ));
             }
             _ => {}
-        }
-        // BOOKS 2: remove with `books2_sperre`.
-        if let Some((en, de)) = &s.sperre {
-            return Err(Error::new(Code::NotAllowed, en.clone())
-                .de(de.clone())
-                .next("File this period in Mein ELSTER directly; the product releases it once payments are recorded (Books 2).")
-                .next_de("Gib diesen Zeitraum direkt in Mein ELSTER ab; die Freigabe hier folgt mit dem Zahlungsabgleich."));
         }
         if s.steuernummer.is_none() {
             return Err(conflict(

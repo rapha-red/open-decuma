@@ -124,6 +124,7 @@ impl Fix {
             bei_zahlung: false,
             satz: r.satz,
             ist_bei_zahlung: r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender"),
+            ist: false,
         });
         self
     }
@@ -151,7 +152,7 @@ impl Fix {
                 von: von.parse().unwrap(),
                 bis: bis.parse().unwrap(),
                 zeilen: &self.zeilen,
-                ist: false,
+                datum_wechsel: None,
                 berichtigt,
                 sondervorauszahlung: svz.map(b),
             },

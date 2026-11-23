@@ -453,6 +453,20 @@ pub struct FristenListe {
     pub fristen: Vec<Frist>,
 }
 
+/// Lines of a key a Kleinunternehmer declares too (reverse charge, Erwerb) in the period.
+async fn meldet_trotzdem(ctx: &mut Ctx, z: Zeitraum) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from buchungszeile l where l.meldedatum between $1 and $2
+           and l.steuerschluessel in (
+             select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+             where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
 pub struct Liste;
 
 impl Command for Liste {
@@ -470,6 +484,11 @@ impl Command for Liste {
         let kalender = kalender(ctx).await?;
         let mut fristen = Vec::new();
         for z in zeitraeume(jahr, |d| verlauf.am("voranmeldungszeitraum", d)) {
+            // A Kleinunternehmer has no Voranmeldung and no Frist for it, except a period with tax
+            // he declares too (§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG; kb kleinunternehmer-19-ustg.md).
+            if verlauf.am::<bool>("kleinunternehmer", z.von) == Some(true) && !meldet_trotzdem(ctx, z).await? {
+                continue;
+            }
             fristen.push(mit_daten(ctx, &verlauf, &kalender, UMSATZSTEUER_VORANMELDUNG, z).await?);
         }
         Ok(FristenListe { jahr, fristen })

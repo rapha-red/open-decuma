@@ -153,7 +153,7 @@ impl Definition {
                     return Err(format!("{} names {r}, which is not a field above it", f.schluessel));
                 }
             }
-            if !["euro", "cent", "angabe"].contains(&f.einheit.as_str()) {
+            if !["euro", "cent", "angabe", "datum"].contains(&f.einheit.as_str()) {
                 return Err(format!("{}: einheit {}", f.schluessel, f.einheit));
             }
         }
@@ -216,6 +216,10 @@ pub struct Zeile {
     /// own turnover whose tax the Unternehmer owes.
     #[serde(skip)]
     pub ist_bei_zahlung: bool,
+    /// Istversteuerung on the line's Soll deciding day (for a line posted at payment: the day of
+    /// the Rechnung it settles). A transmitted period keeps the Besteuerungsart it was sent with.
+    #[serde(skip)]
+    pub ist: bool,
 }
 
 /// What a computation needs besides the lines.
@@ -223,8 +227,9 @@ pub struct Eingabe<'a> {
     pub von: NaiveDate,
     pub bis: NaiveDate,
     pub zeilen: &'a [Zeile],
-    /// Besteuerung nach vereinnahmten Entgelten in this period.
-    pub ist: bool,
+    /// The day of a change from the Kleinunternehmer status to regular taxation in this period
+    /// (by the limit or the Verzicht), for Kennzahl 70.
+    pub datum_wechsel: Option<NaiveDate>,
     /// A Berichtigung (version > 1): Kennzahl 10 is 1.
     pub berichtigt: bool,
     /// The Sondervorauszahlung this Meldung deducts.
@@ -239,6 +244,8 @@ pub struct Wert {
     pub exakt: Betrag,
     pub gemeldet: Betrag,
     pub beitraege: Vec<(usize, Betrag)>,
+    /// A field of einheit `datum` (Kennzahl 70): the day; `gemeldet` is 1 when set.
+    pub datum: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -264,8 +271,9 @@ fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
     z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
         && z.rolle.as_deref() == Some(a.rolle.as_str())
         && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
-        // Under Ist, own output tax counts by the lines Books 2 posts at payment; else never those.
-        && z.bei_zahlung == (e.ist && z.ist_bei_zahlung)
+        // Own output tax whose Soll deciding day lies under Ist counts by the lines Books 2 posts at
+        // payment, under Soll by the Rechnung (ADR 0028); every other key never by a payment line.
+        && if z.ist_bei_zahlung { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
 }
 
 fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
@@ -335,6 +343,10 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                     let v = e.sondervorauszahlung.unwrap_or_default();
                     (v, v)
                 }
+                Some("datum_wechsel") => {
+                    let v = if e.datum_wechsel.is_some() { Betrag::ONE } else { Betrag::ZERO };
+                    (v, v)
+                }
                 _ if f.einheit == "euro" => (summe, euro(summe, bmg)),
                 _ => (summe, summe),
             }
@@ -344,6 +356,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             exakt,
             gemeldet,
             beitraege,
+            datum: e.datum_wechsel.filter(|_| f.quelle_wert.as_deref() == Some("datum_wechsel")),
         });
     }
     let mut pruefungen = Vec::new();
@@ -397,6 +410,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
 pub fn text(w: &Wert) -> String {
     match w.feld.einheit.as_str() {
+        "datum" => w.datum.map(|d| d.to_string()).unwrap_or_default(),
         "euro" | "angabe" => w.gemeldet.round_dp(0).normalize().to_string(),
         _ => {
             let mut v = w.gemeldet;
@@ -557,6 +571,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             bei_zahlung: false,
             satz: Some(b("19")),
             ist_bei_zahlung: key == "A",
+            ist: false,
         }
     }
 
@@ -565,7 +580,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             von: d("2026-03-01"),
             bis: d("2026-03-31"),
             zeilen,
-            ist: false,
+            datum_wechsel: None,
             berichtigt: false,
             sondervorauszahlung: None,
         }
@@ -652,17 +667,15 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             b("100")
         );
 
-        // Istversteuerung: own output tax counts by the lines posted at payment (Books 2).
-        let mut ist = eingabe(&z);
-        ist.ist = true;
-        assert_eq!(berechnen(&def, &ist).wert("1").unwrap().exakt, Betrag::ZERO);
-        let mut bezahlt = z[0].clone();
+        // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines
+        // posted at payment (Books 2), never by the Rechnung; under Soll the reverse.
+        let ist: Vec<Zeile> = z.iter().cloned().map(|mut x| { x.ist = true; x }).collect();
+        assert_eq!(berechnen(&def, &eingabe(&ist)).wert("1").unwrap().exakt, Betrag::ZERO);
+        let mut bezahlt = ist[0].clone();
         bezahlt.bei_zahlung = true;
-        let bz = [bezahlt];
-        let mut ist = eingabe(&bz);
-        ist.ist = true;
-        assert_eq!(berechnen(&def, &ist).wert("1").unwrap().exakt, b("333.33"));
-        assert_eq!(berechnen(&def, &eingabe(&bz)).wert("1").unwrap().exakt, Betrag::ZERO);
+        assert_eq!(berechnen(&def, &eingabe(&[bezahlt.clone()])).wert("1").unwrap().exakt, b("333.33"));
+        bezahlt.ist = false;
+        assert_eq!(berechnen(&def, &eingabe(&[bezahlt])).wert("1").unwrap().exakt, Betrag::ZERO);
 
         // A key without a deciding day, booked in the period, fails a check naming the Kennzahl.
         let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];

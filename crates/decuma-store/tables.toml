@@ -40,6 +40,12 @@ uebermittlung = "an Übermittlung is a fact; its result is a row of its own"
 uebermittlung_ergebnis = "the result of an Übermittlung with its Transferticket"
 uebermittelt = "the accepted version of a Meldung: the Festschreibung"
 sondervorauszahlung = "a record of what was anmeldet; a later record replaces it for the deduction"
+# Books 2: payments and Abgleich (ADR 0028)
+zahlung = "a part of a payment Buchung; it ends with the Storno of its Buchung"
+zuordnung = "a link between a Bankumsatz and a Buchung; it ends by a row of zuordnung_loesung"
+zuordnung_loesung = "Zuordnung lösen is a fact with its Storno"
+bankumsatz_vorgang = "the Vorgang of a Bankumsatz is a fact"
+umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -53,6 +59,8 @@ anmeldefehler = "only failed sign-ins write it"
 person = "only a natürliche Person has Personen; the reference seed is a GmbH"
 wiederherstellungscode = "only an Account with a second factor writes it; the reference seed has none"
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
+zuordnung_loesung = "the reference seed undoes no link"
+umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

@@ -720,14 +720,19 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         json!({ "gueltig_ab": "2026-03-01", "besteuerungsart": "ist" }),
     )
     .await;
+    // Books 2 lifted the refusal for Istversteuerung: the next missing thing is the Steuernummer.
     let (st, r) = i.freigeben(&t2, &m2, "ustva-2026-03").await;
-    assert_eq!((st, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("Steuernummer in Konto > Unternehmen eintragen")),
+        "{r}"
+    );
     let l = i
         .q(&t2, &m2, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;
     assert_eq!(
         (l["freigabe_fehlt"]["code"].as_str(), l["ohne_buchungen"].as_bool()),
-        (Some("books2"), Some(true))
+        (Some("steuernummer_fehlt"), Some(true))
     );
     let (t3, m3) = i.gmbh("organ@example.com").await;
     i.ok(&t3, &m3, "organkreis.beantworten", json!({ "antwort": "ja" }))

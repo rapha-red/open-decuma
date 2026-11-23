@@ -8,10 +8,14 @@
     "einlieferung_id": "<id>",
     "iban": "{IBAN_2}",
     "name": "Beispiel AG",
+    "passt": false,
     "position": 1,
     "umsatz_id": "<id>",
     "valuta": "2026-01-15",
-    "verwendungszweck": "Rechnung RE-2026-0001"
+    "verwendungszweck": "Rechnung RE-2026-0001",
+    "vorgang_id": "<id>",
+    "zugeordnet": "0",
+    "zustand": "rueckfrage"
   },
   {
     "bankkonto_id": "<id>",
@@ -22,9 +26,13 @@
     "einlieferung_id": "<id>",
     "iban": "{IBAN_3}",
     "name": "Muster Software GmbH",
+    "passt": false,
     "position": 2,
     "umsatz_id": "<id>",
     "valuta": "2026-01-15",
-    "verwendungszweck": "Abo Januar"
+    "verwendungszweck": "Abo Januar",
+    "vorgang_id": "<id>",
+    "zugeordnet": "0",
+    "zustand": "rueckfrage"
   }
 ]

@@ -162,7 +162,8 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 
 /// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
 /// without a deciding day booked in it.
-async fn zeilen(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<Zeile>, Error> {
+async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
+    let v = Verlauf::laden(ctx).await?;
     type Row = (
         Uuid,
         i64,
@@ -179,12 +180,13 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<Zeile>, Error> {
         Vec<Uuid>,
         bool,
         Option<NaiveDate>,
+        Option<NaiveDate>,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "select b.id, b.nummer, b.datum, b.text, l.pos, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle,
                 l.meldedatum, b.betrieb_id,
                 coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
-                l.bei_zahlung, l.steuerschluessel_ab
+                l.bei_zahlung, l.steuerschluessel_ab, l.leistung_meldedatum
          from buchungszeile l join buchung b on b.id = l.buchung_id
          where l.steuerschluessel is not null
            and (l.meldedatum between $1 and $2 or (l.meldedatum is null and b.datum between $1 and $2))
@@ -222,6 +224,11 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<Zeile>, Error> {
             satz: regel.and_then(|s| s.satz),
             ist_bei_zahlung: regel
                 .is_some_and(|s| s.richtung == "ausgang" && s.steuer_schuldet.as_deref() == Some("leistender")),
+            // A transmitted period keeps the Besteuerungsart it was sent with for the days inside it.
+            ist: r.15.or(r.10).is_some_and(|d| match ist_fest {
+                Some(f) if d >= z.von && d <= z.bis => f,
+                _ => v.am::<String>("besteuerungsart", d).as_deref() == Some("ist"),
+            }),
         });
     }
     Ok(out)
@@ -266,18 +273,28 @@ pub(crate) async fn berechnen(
     z: &Zeitraum,
     nummer: i32,
     steuernummer: &Option<String>,
-    ist: bool,
+    ist_fest: Option<bool>,
     abzug: Option<Betrag>,
 ) -> Result<Berechnet, Error> {
     let (version, def) = definition(ctx, z.von).await?;
-    let zeilen = zeilen(ctx, z).await?;
+    let zeilen = zeilen(ctx, z, ist_fest).await?;
+    // Kennzahl 70: a change from the Kleinunternehmer status by the limit or the Verzicht in this
+    // period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous year decided).
+    let datum_wechsel: Option<NaiveDate> = sqlx::query_scalar(
+        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+           and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_one(ctx.db())
+    .await?;
     let ergebnis = formular::berechnen(
         &def,
         &formular::Eingabe {
             von: z.von,
             bis: z.bis,
             zeilen: &zeilen,
-            ist,
+            datum_wechsel,
             berichtigt: nummer > 1,
             sondervorauszahlung: abzug,
         },
@@ -451,32 +468,12 @@ pub(crate) async fn frist(ctx: &mut Ctx, z: &Zeitraum) -> Result<Option<Frist>, 
     }
 }
 
-/// Until Books 2 has landed, the Freigabe is refused for Istversteuerung and for a
-/// Kleinunternehmer: the payments that decide their periods are not recorded yet.
-/// BOOKS 2: remove this function and its two calls (`freigabe_fehlt`, `befehle::Freigeben`).
-pub(crate) fn books2_sperre(st: regeln::Status) -> Option<(String, String)> {
-    if st.ist {
-        Some((
-            "Istversteuerung: the tax arises with the payment (§ 13 Abs. 1 Nr. 1 Buchst. b UStG); payments are recorded from Books 2 on, so this Meldung cannot be released yet".into(),
-            "Istversteuerung: Die Steuer entsteht mit der Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b UStG). Zahlungen werden erst mit dem Zahlungsabgleich erfasst; bis dahin ist keine Freigabe möglich.".into(),
-        ))
-    } else if st.kleinunternehmer {
-        Some((
-            "Kleinunternehmer: whether and what this Mandant declares depends on records that arrive with Books 2; no Freigabe yet".into(),
-            "Kleinunternehmer: Ob und was dieser Mandant anmeldet, hängt von Angaben ab, die erst mit dem Zahlungsabgleich kommen; bis dahin ist keine Freigabe möglich.".into(),
-        ))
-    } else {
-        None
-    }
-}
-
 /// Everything known about one Meldung now.
 pub(crate) struct Stand {
     pub meldung: String,
     pub z: Zeitraum,
     pub vaz: Option<Voranmeldungszeitraum>,
     pub status: regeln::Status,
-    pub sperre: Option<(String, String)>,
     pub steuernummer: Option<String>,
     pub nummer: i32,
     pub b: Berechnet,
@@ -560,14 +557,23 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
     let abzug = abzug(ctx, meldung).await?;
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
-    let mut b = berechnen(ctx, &z, nummer, &steuernummer, status.ist, abzug).await?;
+    let fest = gesendet.last().map(|g| g.ist);
+    let mut b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
     let mut abweichend = false;
     if let Some(g) = gesendet.last() {
         abweichend = kennzahlwerte(&b.def, &g.werte) != kennzahlwerte(&b.def, &b.werte);
         if !abweichend {
             nummer = letzte;
-            b = berechnen(ctx, &z, nummer, &steuernummer, status.ist, abzug).await?;
+            b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
         }
+    }
+    if gesendet.is_empty() && !kleinunternehmer_meldet(ctx, &z, &b.zeilen).await? {
+        return Err(validation(
+            format!("as a Kleinunternehmer you file no Voranmeldung for {meldung}: no tax as recipient of a service or for an Erwerb lies in it (§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG)"),
+            format!("Als Kleinunternehmer gibst du für {meldung} keine Voranmeldung ab: darin liegt keine Steuer als Leistungsempfänger oder für einen Erwerb (§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG)."),
+        )
+        .next("Nothing to file; the status is in Steuern > Einstellungen (kleinunternehmer.status).")
+        .next_de("Nichts abzugeben; den Status siehst du unter Steuern > Einstellungen."));
     }
     let freigabe = freigabe(ctx, meldung, Some(nummer)).await?;
     let freigabe_zustand = freigabe.as_ref().map(|f| {
@@ -585,7 +591,6 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         meldung: meldung.into(),
         z,
         vaz: v.vaz(z.von),
-        sperre: books2_sperre(status),
         status,
         steuernummer,
         nummer,
@@ -597,6 +602,21 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         organkreis,
         frist,
     })
+}
+
+/// Whether a period is due at all for the Kleinunternehmer status: not a Kleinunternehmer on its
+/// first day, or lines of a key a Kleinunternehmer declares too (§ 18 Abs. 4a UStG) lie in it.
+pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen: &[Zeile]) -> Result<bool, Error> {
+    if !regeln::status(ctx, z.von).await?.kleinunternehmer {
+        return Ok(true);
+    }
+    let (_, keys) = regeln::schluessel(ctx, z.von).await?;
+    Ok(zeilen.iter().any(|l| {
+        l.meldedatum.is_some_and(|d| d >= z.von && d <= z.bis)
+            && keys
+                .iter()
+                .any(|k| k.erklaerung_auch_kleinunternehmer && l.steuerschluessel.as_deref() == Some(k.schluessel.as_str()))
+    }))
 }
 
 /// Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day

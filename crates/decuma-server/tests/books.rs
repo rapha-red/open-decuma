@@ -920,6 +920,10 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         .q(&t, &m, "steuerschluessel.gueltig", json!({ "datum": "2026-03-01" }))
         .await;
     for s in alle["eintraege"].as_array().unwrap() {
+        // A GmbH that is no Kleinunternehmer cannot use KLEINUNTERNEHMER (Books 2 tests it).
+        if s["schluessel"] == "KLEINUNTERNEHMER" {
+            continue;
+        }
         assert!(
             keys.contains(s["schluessel"].as_str().unwrap()),
             "the seed uses {}",
@@ -1190,6 +1194,19 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
             "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
+        )
+        .await;
+    assert_eq!(s, 200, "Books 2: taxed revenue under Ist is booked, due at payment: {r}");
+    // Tax-free or non-taxable own turnover has no documented period under Ist: refused.
+    let b = i.beleg(&t, &m, "Ist frei").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "zeilen": [{ "kategorie": "erloes_eu_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");
