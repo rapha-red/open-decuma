@@ -609,7 +609,7 @@ pub struct ObjekteLoeschen(pub Arc<dyn Fn(MandantId) -> BoxFuture<'static, Resul
 /// procedure (tombstone), then the Account's reference to it.
 /// ponytail: objects go before the commit; a failed commit leaves a Mandant without Belege
 /// files. Upgrade: delete objects after commit from an Event.
-pub(crate) async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> Result<Uuid, Error> {
+pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> Result<Uuid, Error> {
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
         .execute(ctx.db())

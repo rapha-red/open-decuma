@@ -226,6 +226,12 @@ impl From<sqlx::Error> for Error {
         {
             return Error::new(Code::Conflict, "a value that must be unique is already in use");
         }
+        // A check constraint or a rule trigger of the schema: the message is the schema's own.
+        if let sqlx::Error::Database(d) = &e
+            && d.code().as_deref() == Some("23514")
+        {
+            return Error::new(Code::Validation, d.message().to_string());
+        }
         Error::new(Code::Internal, e.to_string())
     }
 }
