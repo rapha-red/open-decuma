@@ -1680,6 +1680,14 @@ impl Command for ExternErfassen {
                 "Das Transferticket ist leer.",
             ));
         }
+        if p.uebermittelt_am > ctx.heute() {
+            return Err(validation(
+                format!("uebermittelt_am {} lies in the future; a Meldung filed elsewhere was transmitted on a past day or today", p.uebermittelt_am),
+                format!("Das Übermittlungsdatum {} liegt in der Zukunft; eine woanders abgegebene Meldung ist schon übermittelt.", p.uebermittelt_am.format("%d.%m.%Y")),
+            )
+            .next("Enter the date of the transmission as the portal's confirmation shows it.")
+            .next_de("Trag das Datum der Übermittlung ein, wie es die Bestätigung des Portals zeigt."));
+        }
         let s = stand(ctx, &p.meldung).await?;
         if !s.gesendet.is_empty() {
             return Err(conflict(
@@ -1897,6 +1905,17 @@ impl Command for Sondervorauszahlung {
             )
             .next("Check the Voranmeldungszeitraum in Steuern > Einstellungen; letzter_zeitraum must be a month of that year.")
             .next_de("Prüfe den Voranmeldungszeitraum unter Steuern > Einstellungen; letzter_zeitraum muss ein Monat dieses Jahres sein."));
+        }
+        // Only with a Dauerfristverlängerung is a Sondervorauszahlung anmeldet (§ 47 Abs. 1 UStDV,
+        // kb umsatzsteuer/dauerfristverlaengerung.md); the master data say whether the deducting
+        // period has one.
+        if z.and_then(|z| v.am::<bool>("dauerfristverlaengerung", z.von)) != Some(true) {
+            return Err(validation(
+                "the master data record no Dauerfristverlängerung for this period; a Sondervorauszahlung exists only with one",
+                "Für diesen Zeitraum ist in den Stammdaten keine Dauerfristverlängerung eingetragen; eine Sondervorauszahlung gibt es nur mit ihr.",
+            )
+            .next("Enter the Dauerfristverlängerung in Steuern > Einstellungen.")
+            .next_de("Dauerfristverlängerung in Steuern > Einstellungen eintragen"));
         }
         let id = Uuid::new_v4();
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;

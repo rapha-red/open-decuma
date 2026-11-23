@@ -893,7 +893,35 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
         "the period is festgeschrieben"
     );
 
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": "ustva-2026-04", "uebermittelt_am": "2026-12-21",
+        "transferticket": "et-zukunft", "werte": { "83": "0.00" } }),
+        )
+        .await;
+    assert_eq!(
+        (st, r["code"].as_str()),
+        (422, Some("validation")),
+        "a day after today: {r}"
+    );
+
     let svz = json!({ "jahr": 2026, "betrag": "3000", "angemeldet_am": "2026-02-10" });
+    let (st, r) = i.cmd(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (422, Some("Dauerfristverlängerung in Steuern > Einstellungen eintragen")),
+        "no Dauerfristverlängerung in the master data: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "dauerfristverlaengerung": true }),
+    )
+    .await;
     let r = i.ok(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
     assert_eq!(r["abzug_in"], "ustva-2026-12");
     for (meldung, kz39) in [("ustva-2026-11", "0"), ("ustva-2026-12", "3000.00")] {
