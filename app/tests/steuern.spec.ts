@@ -239,6 +239,7 @@ test('Organkreis: Ja lässt die Meldung ohne Freigabe und "entfällt" in Liste u
   await page.goto(`/#/steuern/${M}`)
   await page.getByRole('button', { name: 'Antwort ändern' }).click()
   await page.getByRole('button', { name: 'Nein', exact: true }).click()
+  await expect(page.locator('.toast')).toContainText('Notiert: kein Organkreis.')
   await page.reload()
   await expect(page.getByTestId('ergebnis')).toBeVisible()
   await expect(page.getByText('Gehört das Unternehmen zu einem Organkreis?')).toHaveCount(0)
