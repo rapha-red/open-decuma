@@ -820,6 +820,12 @@ td.first {
 td.act {
   text-align: right;
 }
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .pager {
   display: flex;
   gap: var(--s3);

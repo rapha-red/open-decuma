@@ -6,7 +6,7 @@
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
   import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen } from './lib/app.svelte'
-  import { BARE, PUBLIC, REDIRECTS, known } from './lib/routes'
+  import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
   import Auth from './screens/Auth.svelte'
@@ -18,9 +18,12 @@
   import Eingang from './screens/Eingang.svelte'
   import Belege from './screens/Belege.svelte'
   import Auswertungen from './screens/Auswertungen.svelte'
+  import Steuern from './screens/Steuern.svelte'
+  import Freigabe from './screens/Freigabe.svelte'
+  import Druck from './screens/Druck.svelte'
 
   const s = $derived(seg())
-  const bare = $derived(BARE.includes(s[0]))
+  const bare = $derived(BARE.includes(s[0]) || vollbild(s))
   const offen = $derived(PUBLIC.includes(s[0]))
   let bereit = $state(false)
 
@@ -66,6 +69,7 @@
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
+          ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
         ]) as [string, IconName, string, string][],
   )
   // The count of open Vorgänge, renewed on every route change (a Command may have changed it).
@@ -102,7 +106,9 @@
 
 {#if bare}
   <div class="bare">
-    {#if s[0] === 'start'}
+    {#if vollbild(s)}
+      {#if bereit}{#key route.path}{#if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
+    {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
     {:else}
       {#key route.path + (route.query.token ?? "")}<Auth />{/key}
@@ -153,6 +159,7 @@
         {:else if s[0] === 'eingang'}<Eingang />
         {:else if s[0] === 'belege'}<Belege />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
+        {:else if s[0] === 'steuern'}<Steuern />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
         {/if}
@@ -167,6 +174,7 @@
         <a href="#/eingang" aria-current={isActive('/eingang') ? 'page' : undefined}><span class="badge-wrap"><Icon name="eingang" />{#if zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}</span>{/if}</span><span>{t('nav.eingang')}</span></a>
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
+      {#if !privat()}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
       <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>

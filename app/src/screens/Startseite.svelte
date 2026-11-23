@@ -4,9 +4,9 @@
   // placeholder for it. A Mandant "Privat" sees the Einkommensteuererklärung as "kommt bald".
   import { query } from '../lib/api'
   import { app, privat, zaehler } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
-  import { bereitschaft, gruppe, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
+  import { bereitschaft, gruppe, heute, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Bald from '../lib/Bald.svelte'
@@ -14,6 +14,7 @@
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
+  import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -25,6 +26,28 @@
       (e) => (error = e),
     )
   const erste = $derived(bereit.find((b) => !b.bereit) ?? bereit[0])
+
+  // The next three Fristen with the state of their Meldung, and the most urgent Meldung as the
+  // "Nächster Schritt". A transmitted Meldung is no longer named here.
+  let fristen = $state<{ f: Frist; z?: Meldungszeile }[]>([])
+  let meldungSchritt = $state<Schritt | null>(null)
+  if (app.mandant && !privat()) {
+    const j = Number(heute().slice(0, 4))
+    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('fristen.liste', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
+      ([l, ...fs]) => {
+        const zeilen = l.zeilen
+        meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) ? l.naechster_schritt : null
+        fristen = fs
+          .flat()
+          .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
+          .filter(({ f, z }) => z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
+          .slice(0, 3)
+      },
+      () => {},
+    )
+  }
+  const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const name = $derived(app.account?.anzeigename?.split(' ')[0])
 </script>
 
@@ -52,7 +75,9 @@
     {:else if info && erste?.naechster_schritt}
       {#if erste.fehlend.length}
         <Naechster text={erste.naechster_schritt} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erste.fehlend[0].feld, gruppe(info))}`} attn />
+      {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
       {:else}<Naechster text={erste.naechster_schritt} />{/if}
+    {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
     {/if}
     {#if app.mandant && !privat()}
       <a class="chip" href="#/startseite/erledigen">
@@ -61,6 +86,45 @@
         {#if zaehler.erledigen}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.erledigen}</span>{/if}
       </a>
     {/if}
+    {#if fristen.length}
+      <section class="naechste-fristen" aria-labelledby="fristen-h">
+        <h2 id="fristen-h" class="list-head"><span>{t('start.fristen')}</span><a class="link-btn" href="#/steuern/fristen">{t('start.fristen.alle')}</a></h2>
+        <ul class="rows">
+          {#each fristen as { f, z } (f.zeitraum.kennung)}
+            <li class="row frist" data-testid="start-frist">
+              <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}{fristTitel(f)}{/if}</span>
+              <span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>
+              <strong class="row-value">{datum(f.abgabe_bis)}</strong>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
     {#if info && gruppe(info) === 'privat'}<Bald id="einkommensteuer" />{/if}
   {/if}
 </section>
+
+<style>
+  .naechste-fristen {
+    margin-top: var(--s5);
+  }
+  .naechste-fristen h2 {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+  .frist {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--s1) var(--s4);
+    align-items: center;
+  }
+  @media (max-width: 760px) {
+    .frist {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .frist .status {
+      grid-row: 2;
+    }
+  }
+</style>

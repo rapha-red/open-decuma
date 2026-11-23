@@ -76,6 +76,16 @@ async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
 
 impl I {
     async fn post(&self, path: &str, token: &str, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        self.post_in("de", path, token, mandant, payload).await
+    }
+    async fn post_in(
+        &self,
+        lang: &str,
+        path: &str,
+        token: &str,
+        mandant: Option<&str>,
+        payload: Value,
+    ) -> (u16, Value) {
         let mut r = self
             .http
             .post(format!("{}{path}", self.url))
@@ -84,7 +94,7 @@ impl I {
         if let Some(m) = mandant {
             r = r.header("decuma-mandant", m);
         }
-        let r = r.header("accept-language", "de").send().await.unwrap();
+        let r = r.header("accept-language", lang).send().await.unwrap();
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
@@ -97,6 +107,11 @@ impl I {
     }
     async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
         let (s, r) = self.post(&format!("/v1/queries/{name}"), t, Some(m), p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn q_en(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.post_in("en", &format!("/v1/queries/{name}"), t, Some(m), p).await;
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -563,7 +578,8 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     .unwrap();
     assert_eq!(res["result"]["structuredContent"]["code"], "conflict", "{res}");
 
-    // An open Vorgang of the period.
+    // An open Vorgang of the period (an Entwurf, not a Buchung) changes no value.
+    let vorher = i.q(&t, &m, "meldung.lesen", mel.clone()).await["stand"]["hash"].clone();
     let (_, d) = i.post("/v1/queries/mandant.lesen", &t, Some(&m), json!({})).await;
     assert_eq!(d["steuernummer"], "Muster-Steuernummer");
     let rd = i
@@ -586,6 +602,10 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     );
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(l["offene_vorgaenge"][0]["vorgang_id"], offen["vorgang_id"]);
+    assert_eq!(
+        l["stand"]["hash"], vorher,
+        "an open Vorgang must not change the Meldungsstand"
+    );
     let ok = i
         .ok(
             &t,
@@ -883,7 +903,35 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
         "the period is festgeschrieben"
     );
 
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": "ustva-2026-04", "uebermittelt_am": "2026-12-21",
+        "transferticket": "et-zukunft", "werte": { "83": "0.00" } }),
+        )
+        .await;
+    assert_eq!(
+        (st, r["code"].as_str()),
+        (422, Some("validation")),
+        "a day after today: {r}"
+    );
+
     let svz = json!({ "jahr": 2026, "betrag": "3000", "angemeldet_am": "2026-02-10" });
+    let (st, r) = i.cmd(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (422, Some("Dauerfristverlängerung in Steuern > Einstellungen eintragen")),
+        "no Dauerfristverlängerung in the master data: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "dauerfristverlaengerung": true }),
+    )
+    .await;
     let r = i.ok(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
     assert_eq!(r["abzug_in"], "ustva-2026-12");
     for (meldung, kz39) in [("ustva-2026-11", "0"), ("ustva-2026-12", "3000.00")] {
@@ -1158,5 +1206,127 @@ async fn master_data_change_leaves_a_transmitted_meldung_alone() {
         "{liste}"
     );
 
+    i.ende().await;
+}
+
+/// Integration of #114: the texts of the Meldung follow the caller's language (English here, the
+/// harness asks in German elsewhere); after the Übermittlung of a late period the late
+/// consequence is gone and a Berichtigung reads "without delay"; the Organkreis "ja" sentence
+/// covers Organgesellschaft and Organträger.
+#[tokio::test]
+async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
+    let i = start("2026-12-20T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("en@example.com").await;
+    i.rechnung(&t, &m, "AR-1", "2026-11-10", "erloes_inland_19", "1000.00")
+        .await;
+    let mel = json!({ "meldung": "ustva-2026-11" });
+    let l = i.q_en(&t, &m, "meldung.lesen", mel.clone()).await;
+    assert_eq!(l["bezeichnung"], "Voranmeldung November 2026");
+    assert_eq!(l["naechster_schritt"]["code"], "freigeben");
+    assert!(
+        l["naechster_schritt"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ready for the Freigabe"),
+        "{l}"
+    );
+    assert!(
+        l["frist"]["folge"]
+            .as_str()
+            .unwrap()
+            .starts_with("The Frist has passed"),
+        "{l}"
+    );
+    assert_eq!(l["hinweise"][0]["code"], "rundung_nicht_verifiziert");
+    assert!(l["hinweise"][0]["text"].as_str().unwrap().starts_with("The rounding"));
+    let liste = i.q_en(&t, &m, "meldung.liste", json!({})).await;
+    assert!(
+        liste["naechster_schritt"]["text"].as_str().unwrap().contains(": "),
+        "{liste}"
+    );
+    assert!(!liste.to_string().contains("Dezember") && !liste.to_string().contains("Bereit zur Freigabe"));
+
+    let (st, r) = i.freigeben(&t, &m, "ustva-2026-11").await;
+    assert_eq!((st, codes(&r)), (200, vec!["frist_abgelaufen".to_string()]), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-11", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-11", "transferticket": "et-en-11" }),
+    )
+    .await;
+    i.rechnung(&t, &m, "AR-2", "2026-11-20", "erloes_inland_19", "100.00")
+        .await;
+    let l = i.q_en(&t, &m, "meldung.lesen", mel.clone()).await;
+    assert_eq!(l["zustand"], "berichtigung_noetig");
+    assert!(
+        l["frist"]["folge"].is_null(),
+        "a filed period is not late: {}",
+        l["frist"]
+    );
+    let text = l["naechster_schritt"]["text"].as_str().unwrap();
+    assert!(text.contains("EUR 19.00") && text.contains("without delay"), "{text}");
+    let liste = i.q(&t, &m, "meldung.liste", json!({})).await;
+    let zeile = liste["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["meldung"] == "ustva-2026-11")
+        .unwrap();
+    assert!(zeile["frist"]["folge"].is_null(), "{zeile}");
+
+    let (t2, m2) = i.gmbh("organ-en@example.com").await;
+    i.ok(&t2, &m2, "organkreis.beantworten", json!({ "antwort": "ja" }))
+        .await;
+    let l = i.q_en(&t2, &m2, "meldung.lesen", mel).await;
+    let text = l["naechster_schritt"]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Organgesellschaft") && text.contains("Organträger itself"),
+        "{text}"
+    );
+    i.ende().await;
+}
+
+/// Integration of #114: § 13b tax computed as rate times the exact sum and the booked Vorsteuer
+/// differ by a cent (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99); no rule is guessed, the
+/// Meldung names both Kennzahlen and the difference (kb rundung-und-berechnung-voranmeldung.md,
+/// example of three invoices of 333.33).
+#[tokio::test]
+async fn a_cent_between_13b_tax_and_its_vorsteuer_is_shown() {
+    let i = start("2026-12-05T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("rundung@example.com").await;
+    for n in ["ER-1", "ER-2", "ER-3"] {
+        i.rechnung(&t, &m, n, "2026-11-10", "software_eu", "333.33").await;
+    }
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-11" }))
+        .await;
+    assert_eq!(
+        (
+            &kz(&l, "46")["gemeldet"],
+            &kz(&l, "47")["gemeldet"],
+            &kz(&l, "67")["gemeldet"]
+        ),
+        (&json!("1000"), &json!("190.00"), &json!("189.99"))
+    );
+    assert_eq!(l["ergebnis"]["gemeldet"], "0.01");
+    let h = l["hinweise"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["code"] == "rundung_13b_vorsteuer")
+        .unwrap_or_else(|| panic!("{}", l["hinweise"]));
+    let text = h["text"].as_str().unwrap();
+    assert!(
+        text.contains("Kennzahl 67") && text.contains("0,01 €") && text.contains("nicht verifiziert"),
+        "{text}"
+    );
     i.ende().await;
 }

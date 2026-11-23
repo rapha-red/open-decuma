@@ -1,0 +1,65 @@
+// What the Steuern screens share: the shapes of Filing 1 (docs/app-contract.md, sections
+// "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
+import { command, query, type QueryName, type Schemas } from './api'
+import { t, monat } from './i18n.svelte'
+import type { Key } from './strings'
+
+type S = Schemas
+export type Frist = S['Frist']
+export type Fundstelle = S['Fundstelle']
+export type Schritt = S['Schritt2']
+export type Zustand = 'entwurf' | 'freigegeben' | 'uebermittelt' | 'berichtigung_noetig' | 'entfaellt'
+export type Kennzahlwert = S['Kennzahlwert']
+export type Beitrag = S['Beitrag']
+export type Rundungsparameter = S['Rundungsparameter']
+/** The generated shape, with the few fields the OpenAPI document leaves open narrowed. */
+export type Meldung = Omit<S['Meldung'], 'stand' | 'zustand' | 'organkreis'> & { stand: { werte: Record<string, string> }; zustand: Zustand; organkreis: 'offen' | 'ja' | 'nein' }
+export type Meldungszeile = Omit<S['Meldungszeile'], 'zustand'> & { zustand: Zustand }
+export type Eingabeblatt = Omit<S['EingabeblattAusgabe'], 'zeitraum'> & { zeitraum: { von: string; bis: string; bezeichnung: string } }
+export type Einstellungen = S['EinstellungenAusgabe']
+export type Formular = S['FormularAusgabe']
+
+/** A query of Filing 1 read as the narrowed shape above. */
+export const lesen = <T>(name: QueryName, payload: unknown) => query(name, payload as never) as Promise<T>
+export const ausfuehren = command
+
+export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
+export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
+
+/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`. */
+export const meldungVon = (f: Frist) => 'ustva-' + f.zeitraum.kennung
+
+/** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
+export function fristTitel(f: Frist) {
+  const [j, p] = f.zeitraum.kennung.split('-')
+  return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
+}
+
+/** How a state reads, on the Meldung, in the list, in the Fristen and on the Startseite. */
+export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? t('zustand.bereit') : z ? t(`zustand.${z}` as Key) : t('zustand.offen'))
+/** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
+export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
+
+/** The action label of a step code; the text of the step comes from the instance. */
+export const aktion = (s: Schritt | null | undefined) => (s && s.href ? t(`schritt.${s.code}` as Key) : '')
+
+/** A plain label of a Kennzahl (the key the Formulardefinition names), else the official wording. */
+export function labelVon(k: { label: string; bezeichnung: string }) {
+  try {
+    return t(k.label as Key)
+  } catch {
+    return k.bezeichnung
+  }
+}
+
+/** A rounding parameter in words: "Bemessungsgrundlage in vollen Euro: kaufmännisch gerundet". */
+export function rundung(r: Rundungsparameter) {
+  const w = (k: string, fallback: string) => {
+    try {
+      return t(k as Key)
+    } catch {
+      return fallback
+    }
+  }
+  return t('meldung.rundung', { name: w(`rundung.${r.name}`, r.name), wert: w(`rundung.wert.${r.wert}`, r.wert) })
+}

@@ -155,6 +155,7 @@ impl Fix {
                 datum_wechsel: None,
                 berichtigt,
                 sondervorauszahlung: svz.map(b),
+                sprache: decuma_commands::Sprache::De,
             },
         )
     }

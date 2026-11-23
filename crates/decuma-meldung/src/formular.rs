@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
+use decuma_commands::Sprache;
 use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
@@ -234,6 +235,8 @@ pub struct Eingabe<'a> {
     pub berichtigt: bool,
     /// The Sondervorauszahlung this Meldung deducts.
     pub sondervorauszahlung: Option<Betrag>,
+    /// The language of the texts of the checks.
+    pub sprache: Sprache,
 }
 
 /// The value of one field: exact sum and reported value, with the lines behind it (index into
@@ -374,10 +377,13 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 code: p.code.clone(),
                 kennzahl: w.feld.kennzahl.clone(),
                 ok,
-                text: if ok {
-                    format!("{}: in Ordnung ({})", w.feld.bezeichnung, p.fundstelle)
-                } else {
-                    format!("{}: darf nicht negativ sein ({})", w.feld.bezeichnung, p.fundstelle)
+                text: match (ok, e.sprache) {
+                    (true, Sprache::De) => format!("{}: in Ordnung ({})", w.feld.bezeichnung, p.fundstelle),
+                    (true, Sprache::En) => format!("{}: fine ({})", w.feld.bezeichnung, p.fundstelle),
+                    (false, Sprache::De) => {
+                        format!("{}: darf nicht negativ sein ({})", w.feld.bezeichnung, p.fundstelle)
+                    }
+                    (false, Sprache::En) => format!("{}: must not be negative ({})", w.feld.bezeichnung, p.fundstelle),
                 },
             });
         }
@@ -403,10 +409,17 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 code: "zeitraum_nicht_belegt".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
-                text: format!(
-                    "Kennzahl {}: {offen} Buchungszeile(n) in diesem Zeitraum ohne maßgeblichen Tag; in welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln die Quellen nicht [nicht verifiziert]. Kläre das mit deinem Steuerberater; bis dahin ist keine Freigabe möglich.",
-                    f.kennzahl.as_deref().unwrap_or(&f.schluessel)
-                ),
+                text: {
+                    let k = f.kennzahl.as_deref().unwrap_or(&f.schluessel);
+                    match e.sprache {
+                        Sprache::De => format!(
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in diesem Zeitraum ohne maßgeblichen Tag; in welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln die Quellen nicht [nicht verifiziert]. Kläre das mit deinem Steuerberater; bis dahin ist keine Freigabe möglich."
+                        ),
+                        Sprache::En => format!(
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in this period without a deciding day; in which Voranmeldungszeitraum the turnover is declared, the sources do not settle [nicht verifiziert]. Clear it with your Steuerberater; until then no Freigabe is possible."
+                        ),
+                    }
+                },
             });
         }
     }
@@ -589,6 +602,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             datum_wechsel: None,
             berichtigt: false,
             sondervorauszahlung: None,
+            sprache: Sprache::De,
         }
     }
 

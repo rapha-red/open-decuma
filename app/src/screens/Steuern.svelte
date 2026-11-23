@@ -1,0 +1,273 @@
+<script lang="ts">
+  // Steuern with the tabs Fristen (a time axis of the Meldezeiträume with Frist, state and next
+  // step), Meldungen (every Meldung grouped by year, filters by year and state, the most important
+  // step above) and Einstellungen (sentences). Any other segment is one Meldung.
+  import { untrack } from 'svelte'
+  import { query } from '../lib/api'
+  import { t, datum } from '../lib/i18n.svelte'
+  import { route, seg, setQuery } from '../lib/router.svelte'
+  import { tip } from '../lib/tip'
+  import { geld } from '../lib/buch'
+  import { heute } from '../lib/mandant'
+  import type { Key } from '../lib/strings'
+  import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import Naechster from '../lib/Naechster.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Meldung from './Meldung.svelte'
+  import Extern from './Extern.svelte'
+  import Einstellungen from './SteuernEinstellungen.svelte'
+
+  const TABS = ['fristen', 'meldungen', 'einstellungen'] as const
+  const s = $derived(seg())
+  const tab = $derived(TABS.find((x) => x === s[1]))
+
+  let zeilen = $state<Meldungszeile[]>([])
+  let zuerst = $state<Schritt | null>(null)
+  let fristen = $state<Frist[]>([])
+  let error = $state<unknown>(null)
+  const jahr = Number(heute().slice(0, 4))
+  let neu = $state(0)
+  $effect(() => {
+    void neu
+    if (tab === 'einstellungen' || !tab) return
+    meldungListe().then((r) => ((zeilen = r.zeilen), (zuerst = r.naechster_schritt), (error = null)), (e) => (error = e))
+  })
+  $effect(() => {
+    if (tab !== 'fristen') return
+    // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
+    Promise.all([jahr - 1, jahr].map((j) => query('fristen.liste', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => (fristen = fs.flat()))
+  })
+  // Back from the sheet "extern abgegeben": the list shows the new state.
+  $effect(() => {
+    if (tab === 'meldungen' && !s[2]) untrack(() => neu++)
+  })
+
+  const zeile = (f: Frist) => zeilen.find((z) => z.meldung === meldungVon(f))
+  /** Upcoming, plus what is passed and still waits on the person; the next twelve. */
+  const kommende = $derived(
+    fristen
+      .filter((f) => f.lage !== 'abgelaufen' || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
+      .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis))
+      .slice(0, 12),
+  )
+  /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
+  const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.aktion.code)
+  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.aktion.code)
+  const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
+  const wann = (f: Frist) => (f.tage === 0 ? t('frist.heute') : f.tage === 1 ? t('frist.morgen') : f.tage > 0 ? t('frist.in_tagen', { n: f.tage }) : t('frist.vor_tagen', { n: -f.tage }))
+
+  // Meldungen: grouped by year, filtered in the URL.
+  const fJahr = $derived(route.query['f.jahr'] ?? '')
+  const fZustand = $derived(route.query['f.zustand'] ?? '')
+  const jahre = $derived([...new Set(zeilen.map((z) => z.jahr))].sort((a, b) => b.localeCompare(a)))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
+  const gruppen = $derived(jahre.map((j) => [j, gefiltert.filter((z) => z.jahr === j)] as const).filter(([, g]) => g.length))
+  const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
+</script>
+
+{#if !tab}
+  {#key s[1]}<Meldung id={s[1]} />{/key}
+{:else}
+  <section class="page">
+    <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
+    <nav class="tabs" aria-label={t('nav.steuern')}>
+      {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
+    </nav>
+    <Refusal {error} />
+
+    {#if tab === 'fristen'}
+      <ol class="achse" aria-label={t('steuern.fristen')}>
+        {#each kommende as f, i (f.zeitraum.kennung)}
+          {@const z = zeile(f)}
+          <li data-testid="frist-{meldungVon(f)}">
+            <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
+            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.zustand !== 'uebermittelt' && z.zustand !== 'entfaellt'}></div>
+            <div class="was">
+              <div>
+                {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
+                <p>
+                  <span class="status {klasse(z)}">{stand(z)}</span>
+                  {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(String(z.betrag).replace('-', ''))}</span>{/if}
+                </p>
+                <p class="quiet klein">
+                  {#if f.dauerfristverlaengerung}{t('frist.dfv')} · {/if}
+                  <button type="button" class="mark term" use:tip={f.hinweis}>{t(f.feiertagspruefung === 'ohne_feiertagspruefung' ? 'frist.ohne_feiertage' : 'frist.mit_feiertagen')}</button>
+                </p>
+                {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
+              </div>
+              {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
+                <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
+              {:else if z}
+                <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
+              {/if}
+            </div>
+          </li>
+        {/each}
+      </ol>
+    {:else if tab === 'meldungen'}
+      {#if zuerst && zuerst.code !== 'keiner'}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
+      <div class="toolbar">
+        <label class="field inline"><span>{t('meldungen.jahr')}</span>
+          <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
+            <option value="">{t('meldungen.alle')}</option>
+            {#each jahre as j}<option value={String(j)}>{j}</option>{/each}
+          </select>
+        </label>
+        <label class="field inline"><span>{t('meldungen.zustand')}</span>
+          <select value={fZustand} onchange={(e) => setQuery({ 'f.zustand': e.currentTarget.value || undefined })}>
+            <option value="">{t('meldungen.alle')}</option>
+            {#each ZUSTAENDE as z}<option value={z}>{zustandText(z)}</option>{/each}
+          </select>
+        </label>
+      </div>
+      {#if gruppen.length}
+        <div class="table">
+          <table aria-label={t('steuern.meldungen')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('meldungen.meldung')}</th>
+                <th scope="col">{t('meldungen.frist')}</th>
+                <th scope="col">{t('meldungen.zustand')}</th>
+                <th scope="col" class="num"><span class="term" use:tip={t('meldungen.betrag.tip')}>{t('meldungen.betrag')}</span></th>
+                <th scope="col">{t('meldungen.schritt')}</th>
+              </tr>
+            </thead>
+            {#each gruppen as [j, g] (j)}
+              <tbody>
+                <tr class="gruppe"><th scope="rowgroup" colspan="5">{t('meldungen.gruppe', { jahr: j })}</th></tr>
+                {#each g as z (z.meldung)}
+                  <tr data-testid="zeile-{z.meldung}">
+                    <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a></td>
+                    <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.abgabe_bis) : ''}</td>
+                    <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
+                    <td class="num" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
+                    <td class="act">
+                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            {/each}
+          </table>
+        </div>
+      {:else}
+        <p class="quiet">{zeilen.length ? t('meldungen.leer') : t('steuern.leer')}</p>
+      {/if}
+      <p class="actions left extern"><a class="btn" href="#/steuern/meldungen/extern">{t('extern.knopf')}</a><span class="quiet">{t('extern.wozu')}</span></p>
+    {:else}
+      <Einstellungen />
+    {/if}
+  </section>
+  {#if tab === 'meldungen' && s[2] === 'extern'}<Extern {zeilen} />{/if}
+{/if}
+
+<style>
+  .achse {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-width: 920px;
+  }
+  .achse > li {
+    display: grid;
+    grid-template-columns: 130px 13px minmax(0, 1fr);
+    gap: 0 var(--s4);
+    position: relative;
+  }
+  .achse > li::before {
+    content: '';
+    position: absolute;
+    left: calc(130px + var(--s4) + 6px);
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--line);
+  }
+  .wann {
+    display: grid;
+    align-content: start;
+    padding-top: var(--s4);
+    text-align: right;
+  }
+  .punkt {
+    position: relative;
+    z-index: 1;
+    width: 13px;
+    height: 13px;
+    margin-top: 21px;
+    border-radius: 50%;
+    background: var(--dot);
+    box-shadow: 0 0 0 4px var(--bg);
+  }
+  .punkt.attn {
+    background: var(--attn);
+  }
+  .punkt.an {
+    background: var(--accent);
+  }
+  .punkt.hollow {
+    background: var(--bg);
+    box-shadow:
+      inset 0 0 0 1.5px var(--ink-2),
+      0 0 0 4px var(--bg);
+  }
+  .was {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s4);
+    padding: var(--s3) 0 var(--s5);
+    min-width: 0;
+  }
+  .was p {
+    margin: var(--s1) 0 0;
+  }
+  .name {
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-semibold);
+  }
+  .klein {
+    font-size: var(--fs-xs);
+  }
+  .extern {
+    margin-top: var(--s5);
+    align-items: center;
+  }
+  tr.gruppe th {
+    padding-top: var(--s5);
+    text-align: left;
+    font-weight: var(--fw-bold);
+  }
+  @media (max-width: 760px) {
+    .achse > li {
+      grid-template-columns: 13px minmax(0, 1fr);
+      gap: 0 var(--s3);
+    }
+    .achse > li::before {
+      left: 6px;
+    }
+    .wann {
+      grid-column: 2;
+      grid-row: 1;
+      display: flex;
+      gap: var(--s2);
+      align-items: baseline;
+      text-align: left;
+      padding-top: var(--s3);
+    }
+    .punkt {
+      grid-row: 1;
+      grid-column: 1;
+      margin-top: 17px;
+    }
+    .was {
+      grid-column: 2;
+      grid-row: 2;
+      flex-wrap: wrap;
+      padding-top: var(--s1);
+    }
+    tr.gruppe {
+      min-height: 0;
+    }
+  }
+</style>

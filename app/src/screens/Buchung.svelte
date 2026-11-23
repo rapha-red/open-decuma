@@ -48,7 +48,7 @@
       <tbody>
         {#each b.zeilen as z (z.pos)}
           <tr>
-            <td>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</td>
+            <td><a href={dorthin(`/auswertungen/kontenplan/${z.konto}`)}>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</a></td>
             {#if app.profi}<td class="mono">{z.steuerschluessel ?? ''}</td>{/if}
             <td>{z.meldedatum ? datum(z.meldedatum) : ''}</td>
             <td class="betrag">{z.seite === 'soll' ? geld(z.betrag) : ''}</td>
