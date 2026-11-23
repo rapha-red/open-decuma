@@ -706,7 +706,7 @@ export const S = {
   'zustand.uebermittelt': { de: 'übermittelt', en: 'transmitted' },
   'zustand.berichtigung_noetig': { de: 'Berichtigung nötig', en: 'Berichtigung needed' },
   'zustand.entfaellt': { de: 'entfällt', en: 'not applicable' },
-  'zustand.entfaellt.tip': { de: 'Entfällt für dieses Unternehmen: Der Organträger meldet für den ganzen Organkreis.', en: 'Does not apply to this Unternehmen: the Organträger files for the whole Organkreis.' },
+  'zustand.entfaellt.tip': { de: 'Keine Freigabe hier: Eine Organgesellschaft gibt keine Voranmeldung ab; der Organträger meldet für den ganzen Organkreis in Mein ELSTER, das rechnet Decuma nicht.', en: 'No Freigabe here: an Organgesellschaft files no Voranmeldung; the Organträger files for the whole Organkreis in Mein ELSTER, which Decuma does not compute.' },
   'zustand.berichtigt': { de: 'berichtigt', en: 'corrected' },
   'zustand.extern': { de: 'extern abgegeben', en: 'extern abgegeben (filed elsewhere)' },
 
@@ -860,7 +860,7 @@ export const S = {
   'organ.ja': { de: 'Ja', en: 'Yes' },
   'organ.nein.toast': { de: 'Notiert: kein Organkreis.', en: 'Noted: no Organkreis.' },
   'organ.entfaellt': { de: 'Entfällt für dieses Unternehmen', en: 'Does not apply to this Unternehmen' },
-  'organ.ja.satz': { de: 'Der Organträger meldet die Umsatzsteuer für den ganzen Organkreis; die Zahlen dieses Unternehmens bleiben hier sichtbar.', en: 'The Organträger files the Umsatzsteuer for the whole Organkreis; the figures of this Unternehmen stay visible here.' },
+  'organ.ja.satz': { de: 'Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet Decuma nicht. Die Zahlen dieses Unternehmens bleiben hier sichtbar.', en: 'As an Organgesellschaft this Unternehmen files no Voranmeldung; the Organträger files. If it is the Organträger itself, it files the turnover of the whole Organkreis in Mein ELSTER; Decuma does not compute that. The figures of this Unternehmen stay visible here.' },
   'organ.aendern': { de: 'Antwort ändern', en: 'Change the answer' },
 
   'fr.titel': { de: 'Prüfen und freigeben', en: 'Review and release' },
