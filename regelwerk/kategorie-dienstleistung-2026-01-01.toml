@@ -192,12 +192,12 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
-# Konto 4100 is the tax-free turnover without Vorsteuerabzug of this subset of SKR04; whether the
-# publisher's list has a Konto of its own for § 19 UStG is not checked [nicht verifiziert].
+# Konto 4184: the publisher's SKR04 list for 2026 has a Konto of its own for the tax-free
+# revenue of a Kleinunternehmer under § 19 Abs. 1 UStG (4100 is § 4 Nr. 8 ff. UStG there).
 schluessel = "erloes_kleinunternehmer"
 satz = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)"
 richtung = "einnahme"
-konto = "4100"
+konto = "4184"
 steuerschluessel = { "0" = "KLEINUNTERNEHMER" }
 kb = "umsatzsteuer/kleinunternehmer-19-ustg.md"
 [eintrag.quelle]

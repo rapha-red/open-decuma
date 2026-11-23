@@ -310,6 +310,19 @@ url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "4184"
+bezeichnung = "Umsatzerlöse eines Kleinunternehmers, steuerfrei nach § 19 Abs. 1 UStG"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 19 Abs. 1 UStG"
+steuerschluessel = "KLEINUNTERNEHMER"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
 schluessel = "4120"
 bezeichnung = "Umsatzerlöse, steuerfrei mit Vorsteuerabzug (Ausfuhr)"
 klasse = 4
