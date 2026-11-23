@@ -5,12 +5,11 @@ use std::path::PathBuf;
 
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
-    let app = manifest.join("../../app");
-    let dist = app.join("dist");
+    let dist = manifest.join("../../app/dist");
     println!("cargo:rerun-if-env-changed=DECUMA_REQUIRE_APP");
-    // Watches all of app/, so a new build of the app is picked up. While app/ does not exist,
-    // cargo reruns this script on every build (a missing path counts as changed).
-    println!("cargo:rerun-if-changed={}", app.display());
+    // Watches the build output only (not node_modules or test results), so a new build of the
+    // app is picked up and nothing else reruns this script.
+    println!("cargo:rerun-if-changed={}", dist.display());
     let dir = if dist.join("index.html").is_file() {
         dist
     } else {
