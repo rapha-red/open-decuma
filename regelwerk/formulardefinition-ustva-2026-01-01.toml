@@ -17,7 +17,7 @@
 #   booked tax of `auswahl` is its exact value), `plus` and `minus` (a sum of reported values),
 #   `quelle_wert` (berichtigte_anmeldung: 1 on a Berichtigung; sondervorauszahlung: the record of
 #   the year in the Meldung that deducts it).
-# - pruefung: a check over fields (`code` nicht_negativ or pflicht, `felder`), run on every
+# - pruefung: a check over fields (`code` vorzeichen: not negative, or pflicht: always filled; `felder`), run on every
 #   computation; a failed check blocks the Freigabe.
 # - vordruck: every Kennzahl of the official form with its line(s), so that the lines this
 #   definition does not cover are listed (`grund`).
@@ -141,7 +141,7 @@ zeile = 22
 art = "bemessungsgrundlage"
 einheit = "euro"
 label = "ustva.kz43"
-bezeichnung = "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen, Umsätze nach § 4 Nummer 2 bis 7 UStG)"
+bezeichnung = "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen, Umsätze nach § 4 Nummer 2 bis 7 UStG, Umsätze nach Verordnungen der EU)"
 auswahl = [{ schluessel = ["FREI_MIT_VST"], rolle = "basis", plus = "haben" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 22"
 
@@ -153,7 +153,7 @@ zeile = 23
 art = "bemessungsgrundlage"
 einheit = "euro"
 label = "ustva.kz48"
-bezeichnung = "Steuerfreie Umsätze ohne Vorsteuerabzug (z. B. Umsätze nach § 4 Nummer 8 bis 29 UStG)"
+bezeichnung = "Steuerfreie Umsätze ohne Vorsteuerabzug (z. B. Umsätze nach § 4 Nummer 8 bis 29 oder § 19 Absatz 1 UStG)"
 auswahl = [{ schluessel = ["FREI_OHNE_VST"], rolle = "basis", plus = "haben" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 23"
 
@@ -165,7 +165,7 @@ zeile = 24
 art = "bemessungsgrundlage"
 einheit = "euro"
 label = "ustva.kz91"
-bezeichnung = "Steuerfreie innergemeinschaftliche Erwerbe"
+bezeichnung = "Steuerfreie innergemeinschaftliche Erwerbe von bestimmten Gegenständen und Anlagegold (§§ 4b und 25c UStG)"
 auswahl = [{ schluessel = ["IGE_FREI"], rolle = "basis", plus = "soll" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 24; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
@@ -349,7 +349,7 @@ zeile = 38
 art = "vorsteuer"
 einheit = "cent"
 label = "ustva.kz66"
-bezeichnung = "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)"
+bezeichnung = "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), aus Leistungen im Sinne des § 27 Abs. 40a UStG und aus innergemeinschaftlichen Dreiecksgeschäften (§ 25b Abs. 5 UStG)"
 auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "soll" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 38; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42"
 
@@ -454,34 +454,35 @@ fundstelle = "Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen (kb u
 kennzahlen = [
   { kennzahl = "10", zeilen = "10" },
   { kennzahl = "22", zeilen = "11", grund = "Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten" },
+  { kennzahl = "70", zeilen = "12", grund = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung: Kleinunternehmer erst mit Books 2 (kb umsatzsteuer/kleinunternehmer-19-ustg.md)" },
   { kennzahl = "81", zeilen = "13" },
   { kennzahl = "86", zeilen = "14" },
   { kennzahl = "87", zeilen = "15", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk" },
   { kennzahl = "35", zeilen = "16", grund = "Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk" },
   { kennzahl = "36", zeilen = "16", grund = "Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk" },
-  { kennzahl = "77", zeilen = "13 bis 18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
-  { kennzahl = "76", zeilen = "13 bis 18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
   { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
   { kennzahl = "41", zeilen = "19" },
-  { kennzahl = "44", zeilen = "19 bis 23", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
-  { kennzahl = "49", zeilen = "19 bis 23", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
   { kennzahl = "43", zeilen = "22" },
   { kennzahl = "48", zeilen = "23" },
   { kennzahl = "91", zeilen = "24" },
   { kennzahl = "89", zeilen = "25" },
   { kennzahl = "93", zeilen = "26" },
   { kennzahl = "90", zeilen = "27", grund = "Erwerb zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" },
-  { kennzahl = "95", zeilen = "24 bis 29", grund = "im kb ohne Steuerschlüssel" },
-  { kennzahl = "98", zeilen = "28 und 29", grund = "im kb ohne Steuerschlüssel" },
-  { kennzahl = "94", zeilen = "24 bis 29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
-  { kennzahl = "96", zeilen = "28 und 29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "95", zeilen = "28", grund = "im kb ohne Steuerschlüssel" },
+  { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: im kb ohne Steuerschlüssel" },
+  { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
   { kennzahl = "46", zeilen = "30" },
   { kennzahl = "47", zeilen = "30" },
   { kennzahl = "73", zeilen = "31" },
   { kennzahl = "74", zeilen = "31" },
   { kennzahl = "84", zeilen = "32" },
   { kennzahl = "85", zeilen = "32" },
-  { kennzahl = "42", zeilen = "33 bis 36", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
   { kennzahl = "60", zeilen = "34" },
   { kennzahl = "21", zeilen = "35" },
   { kennzahl = "45", zeilen = "36" },
@@ -489,8 +490,8 @@ kennzahlen = [
   { kennzahl = "61", zeilen = "39" },
   { kennzahl = "62", zeilen = "40", grund = "Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg)" },
   { kennzahl = "67", zeilen = "41" },
-  { kennzahl = "63", zeilen = "38 bis 44", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
-  { kennzahl = "59", zeilen = "38 bis 44", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
+  { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
   { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
   { kennzahl = "65", zeilen = "46", grund = "Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt" },
   { kennzahl = "69", zeilen = "47", grund = "Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt" },

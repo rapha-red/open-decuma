@@ -313,12 +313,15 @@ pub(crate) struct Gesendet {
     pub uebermittelt_am: NaiveDate,
     pub werte: BTreeMap<String, String>,
     pub protokoll: Option<Vec<u8>>,
+    /// Transmitted under Istversteuerung (the master data stored with it).
+    pub ist: bool,
 }
 
 pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(i32, String, String, NaiveDate, Value, Option<Vec<u8>>)> = sqlx::query_as(
-        "select u.version, u.weg, e.transferticket, e.uebermittelt_am, u.stand -> 'werte', e.protokoll_datei
+    let rows: Vec<(i32, String, String, NaiveDate, Value, Option<Vec<u8>>, bool)> = sqlx::query_as(
+        "select u.version, u.weg, e.transferticket, e.uebermittelt_am, u.stand -> 'werte', e.protokoll_datei,
+                coalesce(u.stammdaten ->> 'besteuerungsart' = 'ist', false)
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
          join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
          where t.meldung = $1 order by u.version",
@@ -335,6 +338,7 @@ pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesende
                 uebermittelt_am: r.3,
                 werte: serde_json::from_value(r.4).map_err(internal)?,
                 protokoll: r.5,
+                ist: r.6,
             })
         })
         .collect()
@@ -517,9 +521,26 @@ pub(crate) fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTr
         .collect()
 }
 
+/// The period of a Meldung by the master data; a transmitted period keeps the bounds it was
+/// transmitted with when the Voranmeldungszeitraum changed since (#114: a change never recomputes
+/// a transmitted Meldung).
+pub(crate) async fn zeitraum_der_meldung(ctx: &mut Ctx, v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
+    let e = match zeitraum(v, meldung) {
+        Ok(z) => return Ok(z),
+        Err(e) => e,
+    };
+    let alt: Option<(NaiveDate, NaiveDate)> = sqlx::query_as(
+        "select u.von, u.bis from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where t.meldung = $1 limit 1",
+    )
+    .bind(meldung)
+    .fetch_optional(ctx.db())
+    .await?;
+    alt.map(|(von, bis)| Zeitraum { von, bis }).ok_or(e)
+}
+
 pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     let v = Verlauf::laden(ctx).await?;
-    let z = zeitraum(&v, meldung)?;
+    let z = zeitraum_der_meldung(ctx, &v, meldung).await?;
     ein_unternehmer(ctx).await?;
     let mut status = regeln::status(ctx, z.von).await?;
     let ende = regeln::status(ctx, z.bis).await?;
@@ -530,6 +551,12 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         .await?;
     let steuernummer = steuernummer.filter(|s| !s.trim().is_empty());
     let gesendet = gesendet(ctx, meldung).await?;
+    // A transmitted period stays under the Besteuerungsart it was transmitted with; a later change
+    // is listed on Steuern > Einstellungen for the person to judge (Abschnitt 13.6 Abs. 3 UStAE:
+    // a Soll-taxed turnover is not taxed again on a change to Ist).
+    if let Some(g) = gesendet.last() {
+        status.ist = g.ist;
+    }
     let abzug = abzug(ctx, meldung).await?;
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
