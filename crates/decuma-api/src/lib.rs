@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use decuma_commands::{Actor, BoxFuture, Call, Code, Entry, Error, Executor, Kind, Registry, Scope, Target};
+use decuma_commands::{Actor, BoxFuture, Call, Code, Entry, Error, Executor, Kind, Registry, Scope, Sprache, Target};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -18,25 +18,64 @@ use serde_json::{Map, Value, json};
 pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
 /// Header naming the Mandant a session acts on (an API-Schlüssel is bound to its own).
 pub const MANDANT_HEADER: &str = "decuma-mandant";
+/// Header the web app sends with every request; the session cookie counts only with it, so a
+/// foreign page cannot make the browser send a Command with the cookie (CSRF).
+pub const CLIENT_HEADER: &str = "x-decuma-client";
+/// The session cookie of the web app.
+pub const SESSION_COOKIE: &str = "decuma_sitzung";
 
-/// Who calls, on what, with which session, from where.
+/// Whether the request comes from the web app (`X-Decuma-Client: web`).
+pub fn is_web(headers: &HeaderMap) -> bool {
+    headers.get(CLIENT_HEADER).is_some_and(|v| v == "web")
+}
+
+/// The session cookie, if the request comes from the web app.
+pub fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+    if !is_web(headers) {
+        return None;
+    }
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix(SESSION_COOKIE)?.strip_prefix('='))
+}
+
+/// The language the request asks for with `Accept-Language`.
+pub fn accept_language(headers: &HeaderMap) -> Option<Sprache> {
+    headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(Sprache::from_accept_language)
+}
+
+/// Who calls, on what, with which session, from where, in which stored language.
 pub struct Caller {
     pub actor: Actor,
     pub target: Target,
     pub session: Option<decuma_core::Uuid>,
     pub address: Option<String>,
+    /// The language stored for the Account, used when the request names none.
+    pub sprache: Option<Sprache>,
 }
 
-/// Turns a request into a [`Caller`]: sessions and API-Schlüssel in the binary, a test hook in tests.
+/// Turns a request into a [`Caller`] for a call in `scope`: sessions and API-Schlüssel in the
+/// binary, a test hook in tests. `public` admits a call without credentials.
 pub trait Authenticate: Send + Sync {
-    fn authenticate<'a>(&'a self, headers: &'a HeaderMap, entry: &'a Entry) -> BoxFuture<'a, Result<Caller, Error>>;
+    fn authenticate<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        scope: Scope,
+        public: bool,
+    ) -> BoxFuture<'a, Result<Caller, Error>>;
 }
 
 /// Accepts nobody: every call that needs credentials is answered `not_authenticated`.
 pub struct Nobody;
 
 impl Authenticate for Nobody {
-    fn authenticate<'a>(&'a self, _: &'a HeaderMap, _: &'a Entry) -> BoxFuture<'a, Result<Caller, Error>> {
+    fn authenticate<'a>(&'a self, _: &'a HeaderMap, _: Scope, _: bool) -> BoxFuture<'a, Result<Caller, Error>> {
         Box::pin(async { Err(Error::new(Code::NotAuthenticated, "no credentials")) })
     }
 }
@@ -45,6 +84,9 @@ impl Authenticate for Nobody {
 pub struct Api {
     pub exec: Executor,
     pub auth: Arc<dyn Authenticate>,
+    /// The `Secure` attribute of the session cookie; off only under `decuma dev`, which serves
+    /// plain http on 127.0.0.1.
+    pub secure_cookie: bool,
 }
 
 pub fn router(api: Api) -> Router {
@@ -81,16 +123,16 @@ pub fn status(code: Code) -> StatusCode {
     }
 }
 
-/// RFC 9457 problem details with the stable code.
-pub fn problem(e: &Error) -> Response {
+/// RFC 9457 problem details with the stable code, in the caller's language.
+pub fn problem(e: &Error, sprache: Sprache) -> Response {
     let s = status(e.code);
     let body = json!({
         "type": format!("urn:decuma:problem:{}", e.code.as_str()),
         "title": e.code.as_str().replace('_', " "),
         "status": s.as_u16(),
         "code": e.code.as_str(),
-        "detail": e.message,
-        "next_step": e.next_step(),
+        "detail": e.detail(sprache),
+        "next_step": e.next_step(sprache),
     });
     (
         s,
@@ -108,57 +150,104 @@ async fn query(State(api): State<Api>, Path(name): Path<String>, headers: Header
     handle(api, Kind::Query, name, headers, body).await
 }
 
-async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: Bytes) -> Response {
-    match call(&api, kind, name, &headers, &body).await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => problem(&e),
-    }
+/// Commands after which the session of a browser is gone: the cookie is cleared.
+const ENDS_SESSION: &[&str] = &[
+    "sitzung.abmelden",
+    "sitzung.alle_beenden",
+    "account.loeschen",
+    "account.passwort_zuruecksetzen",
+];
+
+fn cookie(api: &Api, value: &str, max_age: i64) -> HeaderValue {
+    let secure = if api.secure_cookie { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"
+    ))
+    .expect("cookie is visible ASCII")
 }
 
-async fn call(api: &Api, kind: Kind, name: String, headers: &HeaderMap, body: &[u8]) -> Result<Value, Error> {
-    let entry = api
-        .exec
-        .registry
-        .get(&name)
-        .filter(|e| e.kind == kind)
-        .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown: {name}")))?;
-    let envelope: Envelope = if body.is_empty() {
-        Envelope {
-            payload: empty(),
-            begruendung: None,
+async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: Bytes) -> Response {
+    let (result, sprache) = call(&api, kind, &name, &headers, &body).await;
+    let mut v = match result {
+        Ok(v) => v,
+        Err(e) => return problem(&e, sprache),
+    };
+    let mut set_cookie = None;
+    if kind == Kind::Command && is_web(&headers) {
+        if name == "sitzung.anmelden"
+            && let Some(Value::String(token)) = v.as_object_mut().and_then(|m| m.remove("token"))
+        {
+            // The browser keeps the token where scripts cannot read it.
+            let bis = v["laeuft_ab_am"]
+                .as_str()
+                .and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok());
+            let max_age = bis.map_or(0, |b| (b - api.exec.clock.now()).num_seconds().max(0));
+            set_cookie = Some(cookie(&api, &token, max_age));
+        } else if ENDS_SESSION.contains(&name.as_str()) {
+            set_cookie = Some(cookie(&api, "", 0));
         }
-    } else {
-        serde_json::from_slice(body).map_err(|e| Error::new(Code::Validation, format!("request body: {e}")))?
-    };
-    let caller = if entry.scope == Scope::Installation {
-        Caller {
-            actor: Actor::Anonymous,
-            target: Target::Installation,
-            session: None,
-            address: None,
-        }
-    } else {
-        api.auth.authenticate(headers, entry).await?
-    };
-    let idempotency_key = headers
-        .get(IDEMPOTENCY_KEY)
-        .map(|v| v.to_str().map(str::to_string))
-        .transpose()
-        .map_err(|_| Error::new(Code::Validation, "idempotency key is not visible ASCII"))?;
-    let call = Call {
-        actor: caller.actor,
-        session: caller.session,
-        address: caller.address,
-        target: caller.target,
-        name,
-        payload: envelope.payload,
-        idempotency_key,
-        begruendung: envelope.begruendung,
-    };
-    match kind {
-        Kind::Command => api.exec.execute(call).await,
-        Kind::Query => api.exec.query(call).await,
     }
+    let mut response = Json(v).into_response();
+    if let Some(c) = set_cookie {
+        response.headers_mut().insert(header::SET_COOKIE, c);
+    }
+    response
+}
+
+/// Runs the call; returns its result and the language to answer in.
+async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8]) -> (Result<Value, Error>, Sprache) {
+    let asked = accept_language(headers);
+    let mut sprache = asked.unwrap_or_default();
+    let result = async {
+        let entry = api
+            .exec
+            .registry
+            .get(name)
+            .filter(|e| e.kind == kind)
+            .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown: {name}")))?;
+        let envelope: Envelope = if body.is_empty() {
+            Envelope {
+                payload: empty(),
+                begruendung: None,
+            }
+        } else {
+            serde_json::from_slice(body).map_err(|e| Error::new(Code::Validation, format!("request body: {e}")))?
+        };
+        let caller = if entry.scope == Scope::Installation {
+            Caller {
+                actor: Actor::Anonymous,
+                target: Target::Installation,
+                session: None,
+                address: None,
+                sprache: None,
+            }
+        } else {
+            api.auth.authenticate(headers, entry.scope, entry.public).await?
+        };
+        sprache = asked.or(caller.sprache).unwrap_or_default();
+        let idempotency_key = headers
+            .get(IDEMPOTENCY_KEY)
+            .map(|v| v.to_str().map(str::to_string))
+            .transpose()
+            .map_err(|_| Error::new(Code::Validation, "idempotency key is not visible ASCII"))?;
+        let call = Call {
+            actor: caller.actor,
+            session: caller.session,
+            address: caller.address,
+            sprache,
+            target: caller.target,
+            name: name.to_string(),
+            payload: envelope.payload,
+            idempotency_key,
+            begruendung: envelope.begruendung,
+        };
+        match kind {
+            Kind::Command => api.exec.execute(call).await,
+            Kind::Query => api.exec.query(call).await,
+        }
+    }
+    .await;
+    (result, sprache)
 }
 
 async fn openapi_route(State(api): State<Api>) -> Json<Value> {
@@ -195,9 +284,9 @@ pub fn openapi(registry: &Registry) -> Value {
             }));
         }
         let security = if e.scope == Scope::Installation || e.public {
-            json!([{}, { "bearer": [] }])
+            json!([{}, { "bearer": [] }, { "cookie": [] }])
         } else {
-            json!([{ "bearer": [] }])
+            json!([{ "bearer": [] }, { "cookie": [] }])
         };
         let op = json!({
             "operationId": e.name,
@@ -224,6 +313,24 @@ pub fn openapi(registry: &Registry) -> Value {
         });
         paths.insert(path(e), json!({ "post": op }));
     }
+    paths.insert(
+        "/v1/dateien/{ref}".into(),
+        json!({ "get": {
+            "operationId": "dateien.laden",
+            "summary": "Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it.",
+            "tags": ["dateien"],
+            "security": [{ "bearer": [] }, { "cookie": [] }],
+            "parameters": [
+                { "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } },
+                { "name": "Decuma-Mandant", "in": "header", "required": false, "schema": { "type": "string", "format": "uuid" },
+                  "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own." }
+            ],
+            "responses": {
+                "200": { "description": "The file, streamed", "content": { "application/octet-stream": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
+                "default": { "description": "Problem", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+            }
+        } }),
+    );
     let mut schemas = g.take_definitions(true);
     schemas.insert(
         "Problem".into(),
@@ -244,12 +351,15 @@ pub fn openapi(registry: &Registry) -> Value {
             "title": "Decuma API",
             "version": env!("CARGO_PKG_VERSION"),
             "license": { "name": "Apache-2.0", "identifier": "Apache-2.0" },
-            "description": "Generated from the command registry. Every change of state is a Command; queries read. Errors are problem details with a stable code."
+            "description": "Generated from the command registry. Every change of state is a Command; queries read. Errors are problem details with a stable code. Accept-Language (de or en) chooses the language of detail, next_step and warnings."
         },
         "paths": paths,
         "components": {
             "schemas": schemas,
-            "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer", "description": "A session token or an API-Schlüssel." } }
+            "securitySchemes": {
+                "bearer": { "type": "http", "scheme": "bearer", "description": "A session token or an API-Schlüssel." },
+                "cookie": { "type": "apiKey", "in": "cookie", "name": SESSION_COOKIE, "description": "The session of the web app, set by sitzung.anmelden with the header X-Decuma-Client: web; counts only on requests that carry that header." }
+            }
         }
     })
 }

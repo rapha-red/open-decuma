@@ -45,7 +45,11 @@ impl Command for Buchen {
     type Output = Echo;
     async fn handle(p: BuchenPayload, ctx: &mut Ctx) -> Result<Echo, Error> {
         if p.betrag >= decuma_core::Betrag::from(1000) {
-            ctx.warn("beispiel.hoher_betrag", "Der Betrag ist ungewöhnlich hoch; prüfe ihn.");
+            ctx.warn(
+                "beispiel.hoher_betrag",
+                "The amount is unusually high; check it.",
+                "Der Betrag ist ungewöhnlich hoch; prüfe ihn.",
+            );
         }
         Ok(Echo {
             betrag: p.betrag,
@@ -98,7 +102,8 @@ impl Authenticate for TestAuth {
     fn authenticate<'a>(
         &'a self,
         headers: &'a axum::http::HeaderMap,
-        entry: &'a Entry,
+        scope: Scope,
+        _public: bool,
     ) -> BoxFuture<'a, Result<decuma_api::Caller, Error>> {
         Box::pin(async move {
             let token = headers
@@ -108,7 +113,7 @@ impl Authenticate for TestAuth {
                 .ok_or_else(|| Error::new(Code::NotAuthenticated, "no test token"))?;
             let actor: Actor =
                 serde_json::from_str(token).map_err(|e| Error::new(Code::NotAuthenticated, e.to_string()))?;
-            let target = match entry.scope {
+            let target = match scope {
                 Scope::Mandant => Target::Mandant(MUSTER),
                 Scope::Account => Target::Account(AccountId(Uuid::from_u128(7))),
                 Scope::Installation => Target::Installation,
@@ -118,6 +123,7 @@ impl Authenticate for TestAuth {
                 target,
                 session: None,
                 address: None,
+                sprache: None,
             })
         })
     }
@@ -204,6 +210,7 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .as_object()
             .unwrap()
             .keys()
+            .filter(|p| !p.starts_with("/v1/dateien/"))
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();

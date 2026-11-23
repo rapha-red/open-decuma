@@ -1,0 +1,152 @@
+//! Ports: the small traits through which an installation reaches outside itself, each with an
+//! open provider (ADR 0008). So far the mail port, for the two Account messages.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+use lettre::message::Mailbox;
+use lettre::message::header::ContentType;
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// One outgoing message, plain text.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Nachricht {
+    pub an: String,
+    pub betreff: String,
+    pub text: String,
+    /// The one link the message carries, for the dev sink and the operator's log.
+    pub link: Option<String>,
+}
+
+/// Sends mail.
+pub trait Post: Send + Sync {
+    fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>>;
+}
+
+/// The mail port of the installation, as a service of the command layer.
+#[derive(Clone)]
+pub struct Postausgang(pub Arc<dyn Post>);
+
+/// Plain SMTP with any mail account.
+pub struct Smtp {
+    transport: AsyncSmtpTransport<Tokio1Executor>,
+    von: Mailbox,
+}
+
+impl Smtp {
+    /// From the environment: `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION`
+    /// (`tls`, `starttls` (default) or `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`,
+    /// `DECUMA_SMTP_FROM`. None when no host is set.
+    pub fn from_env() -> Result<Option<Self>, String> {
+        Self::from_vars(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    }
+
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
+        let Some(host) = var("DECUMA_SMTP_HOST") else {
+            return Ok(None);
+        };
+        let err = |e: lettre::transport::smtp::Error| format!("DECUMA_SMTP_HOST: {e}");
+        let mut b = match var("DECUMA_SMTP_ENCRYPTION").as_deref().unwrap_or("starttls") {
+            "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(err)?,
+            "starttls" => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host).map_err(err)?,
+            "none" => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host),
+            other => {
+                return Err(format!(
+                    "DECUMA_SMTP_ENCRYPTION is tls, starttls or none, not {other:?}"
+                ));
+            }
+        };
+        if let Some(port) = var("DECUMA_SMTP_PORT") {
+            b = b.port(
+                port.parse()
+                    .map_err(|_| format!("DECUMA_SMTP_PORT: {port:?} is no port"))?,
+            );
+        }
+        if let Some(user) = var("DECUMA_SMTP_USER") {
+            b = b.credentials(Credentials::new(user, var("DECUMA_SMTP_PASSWORD").unwrap_or_default()));
+        }
+        let von = var("DECUMA_SMTP_FROM").ok_or("DECUMA_SMTP_FROM is required with DECUMA_SMTP_HOST")?;
+        let von = von.parse().map_err(|e| format!("DECUMA_SMTP_FROM: {e}"))?;
+        Ok(Some(Self {
+            transport: b.build(),
+            von,
+        }))
+    }
+}
+
+impl Post for Smtp {
+    fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let an: Mailbox = n.an.parse().map_err(|e| format!("recipient: {e}"))?;
+            let m = Message::builder()
+                .from(self.von.clone())
+                .to(an)
+                .subject(&n.betreff)
+                .header(ContentType::TEXT_PLAIN)
+                .body(n.text.clone())
+                .map_err(|e| e.to_string())?;
+            self.transport.send(m).await.map(|_| ()).map_err(|e| e.to_string())
+        })
+    }
+}
+
+/// Without an SMTP server: the link goes to the operator's log (a self-hosted single user).
+pub struct Protokoll;
+
+impl Post for Protokoll {
+    fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
+        tracing::warn!(an = %n.an, betreff = %n.betreff, link = n.link.as_deref().unwrap_or("-"), "no SMTP server configured; mail not sent");
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The sink of `decuma dev` and the tests: keeps every message, listed by `GET /dev/post`.
+#[derive(Default)]
+pub struct Sammler(Mutex<Vec<Nachricht>>);
+
+impl Sammler {
+    pub fn liste(&self) -> Vec<Nachricht> {
+        self.0.lock().expect("sink lock").clone()
+    }
+}
+
+impl Post for Sammler {
+    fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
+        self.0.lock().expect("sink lock").push(n.clone());
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Smtp;
+
+    #[test]
+    fn smtp_configuration_from_the_environment() {
+        let vars = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+        };
+        assert!(Smtp::from_vars(vars(&[])).unwrap().is_none(), "no host, no SMTP");
+        assert!(
+            Smtp::from_vars(vars(&[("DECUMA_SMTP_HOST", "mail.example.com")])).is_err(),
+            "sender required"
+        );
+        let bad = Smtp::from_vars(vars(&[
+            ("DECUMA_SMTP_HOST", "mail.example.com"),
+            ("DECUMA_SMTP_ENCRYPTION", "ssl"),
+        ]));
+        assert!(bad.is_err());
+        let ok = Smtp::from_vars(vars(&[
+            ("DECUMA_SMTP_HOST", "mail.example.com"),
+            ("DECUMA_SMTP_ENCRYPTION", "tls"),
+            ("DECUMA_SMTP_PORT", "2465"),
+            ("DECUMA_SMTP_USER", "decuma"),
+            ("DECUMA_SMTP_FROM", "Decuma <noreply@example.com>"),
+        ]));
+        assert!(ok.unwrap().is_some());
+    }
+}

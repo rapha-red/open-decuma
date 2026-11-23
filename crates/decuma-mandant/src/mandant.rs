@@ -126,6 +126,20 @@ impl Command for Anlegen {
     type Output = Angelegt;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Angelegt, Error> {
         let account = human(&ctx.actor)?;
+        let bestaetigt: bool =
+            sqlx::query_scalar("select email_bestaetigt_am is not null from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        if !bestaetigt {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "confirm your e-mail address before you create a Mandant",
+            )
+            .de("Bestätige zuerst deine E-Mail-Adresse, dann kannst du einen Mandanten anlegen.")
+            .next("Confirm the e-mail address; send the link again with account.email_bestaetigung_anfordern.")
+            .next_de("E-Mail-Adresse bestätigen; Link erneut senden"));
+        }
         let natuerlich = p.mandantenart == Mandantenart::NatuerlichePerson;
         if natuerlich && !(1..=2).contains(&p.personen.len()) {
             return Err(Error::new(
@@ -444,8 +458,14 @@ impl Command for StammdatenAbSetzen {
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
         ];
         let mut any = false;
+        let mut frueher_geaendert = false;
         for (feld, wert) in felder.into_iter().filter(|(_, w)| !w.is_null()) {
             any = true;
+            let hat_wert: bool = sqlx::query_scalar("select exists(select 1 from stammdaten_verlauf where feld = $1)")
+                .bind(feld)
+                .fetch_one(ctx.db())
+                .await?;
+            frueher_geaendert |= hat_wert && p.gueltig_ab < ctx.now.date_naive();
             let res = sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
             )
@@ -470,11 +490,92 @@ impl Command for StammdatenAbSetzen {
             res?;
         }
         if !any {
-            return Err(Error::new(Code::Validation, "give at least one field"));
+            return Err(Error::new(Code::Validation, "give at least one field").de("Gib mindestens ein Feld an."));
+        }
+        if frueher_geaendert {
+            ctx.warn(
+                "gilt_ab_in_der_vergangenheit",
+                "The change applies from a date in the past; check the periods since then, especially those already filed.",
+                "Die Änderung gilt ab einem Tag in der Vergangenheit; prüfe die Zeiträume seitdem, besonders die schon gemeldeten.",
+            );
         }
         ctx.emit("stammdaten.geaendert", json!({ "gueltig_ab": p.gueltig_ab }));
         Ok(p)
     }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Verlaufseintrag {
+    pub feld: String,
+    pub gueltig_ab: NaiveDate,
+    pub wert: Value,
+    pub erfasst_am: chrono::DateTime<chrono::Utc>,
+}
+
+/// The values with a valid-from date as they were set, so a sheet can show the earlier ones.
+pub struct StammdatenVerlauf;
+
+impl Command for StammdatenVerlauf {
+    const NAME: &'static str = "stammdaten.verlauf";
+    const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<Verlaufseintrag>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Verlaufseintrag>, Error> {
+        let rows: Vec<(String, NaiveDate, Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+            "select feld, gueltig_ab, wert, erfasst_am from stammdaten_verlauf order by feld, gueltig_ab desc",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(feld, gueltig_ab, wert, erfasst_am)| Verlaufseintrag {
+                feld,
+                gueltig_ab,
+                wert,
+                erfasst_am,
+            })
+            .collect())
+    }
+}
+
+/// The name of a Mandant; sets the Mandant setting for the lookup.
+pub(crate) async fn anzeigename(ctx: &mut Ctx, mandant: MandantId) -> Result<String, Error> {
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(ctx.db())
+        .await?;
+    Ok(
+        sqlx::query_scalar("select anzeigename from mandant where mandant_id = $1")
+            .bind(mandant.0)
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// Whether the Mandant has an export from today (instance clock, UTC date).
+/// ponytail: UTC day; the Berlin day when a Frist first needs local dates.
+pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bool, Error> {
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(ctx.db())
+        .await?;
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.exportieren'
+           and (at at time zone 'UTC')::date = $2)",
+    )
+    .bind(mandant.0)
+    .bind(ctx.now.date_naive())
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+pub(crate) fn kein_export(ctx: &mut Ctx, mandant: &str) {
+    ctx.warn(
+        "kein_export",
+        &format!("There is no export of {mandant} from today; keeping the records is your duty."),
+        &format!("Von {mandant} gibt es keinen Export von heute; die Aufbewahrung der Unterlagen ist deine Pflicht."),
+    );
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -656,6 +757,10 @@ impl Command for MandantLoeschen {
         let account = human(&ctx.actor)?;
         let mandant = MandantId(ctx.target.id());
         passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        if !export_heute(ctx, mandant).await? {
+            let name = anzeigename(ctx, mandant).await?;
+            kein_export(ctx, &name);
+        }
         let tombstone = loeschen(ctx, mandant, account).await?;
         ctx.set_target(Target::Account(account)).await?;
         Ok(MandantGeloescht {

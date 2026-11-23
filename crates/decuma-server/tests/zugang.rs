@@ -120,7 +120,7 @@ async fn start() -> I {
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), registry(), ablage);
+    let app = App::open(pool, clock.clone(), registry(), ablage, true).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -172,6 +172,13 @@ impl I {
                 None,
                 json!({ "email": email, "passwort": PASSWORT }),
             )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        let token = link.split("token=").nth(1).unwrap();
+        let (s, r) = self
+            .cmd("account.email_bestaetigen", None, None, json!({ "token": token }))
             .await;
         assert_eq!(s, 200, "{r}");
         let (s, r) = self
@@ -325,6 +332,56 @@ async fn cli_path_from_registration_to_a_key_query() {
             "cli@example.com",
             "--passwort",
             PASSWORT,
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    );
+    run(
+        &["login", "--email", "cli@example.com", "--password-stdin"],
+        Some(&format!("{PASSWORT}\n")),
+        None,
+    );
+    // Unconfirmed: refused with the next step, in German under a German LANG.
+    let refused = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args([
+            "mandant.anlegen",
+            "--anzeigename",
+            "Beispiel UG",
+            "--mandantenart",
+            "juristische_person",
+        ])
+        .args(["--output", "text"])
+        .env("DECUMA_URL", &url)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("LANG", "de_DE.UTF-8")
+        .env_remove("DECUMA_API_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(5), "not allowed");
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("next: E-Mail-Adresse bestätigen; Link erneut senden"),
+        "{stderr}"
+    );
+    // The confirmation link from the mail sink of the dev instance.
+    let post: Value = reqwest::get(format!("{url}/dev/post"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let link = post[0]["link"].as_str().unwrap();
+    assert!(
+        link.starts_with(&format!("{url}/#/registrieren/bestaetigen?token=")),
+        "{link}"
+    );
+    run(
+        &[
+            "account.email_bestaetigen",
+            "--token",
+            link.split("token=").nth(1).unwrap(),
             "--output",
             "json",
         ],
@@ -677,6 +734,7 @@ async fn exec(i: &I, actor: Actor, m: MandantId, name: &str) -> Result<Value, Er
         actor,
         session: None,
         address: None,
+        sprache: Default::default(),
         target: Target::Mandant(m),
         name: name.into(),
         payload: json!({}),
@@ -890,5 +948,496 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     .await
     .unwrap();
     assert_eq!(left, 0);
+    i.db.drop().await.unwrap();
+}
+
+// ---------- App 1 ----------
+
+/// A request with free headers: (status, headers, body).
+async fn raw(i: &I, path: &str, headers: &[(&str, &str)], payload: Value) -> (u16, reqwest::header::HeaderMap, Value) {
+    let mut r = i
+        .http
+        .post(format!("{}{path}", i.url))
+        .json(&json!({ "payload": payload }));
+    for (k, v) in headers {
+        r = r.header(*k, *v);
+    }
+    let r = r.send().await.unwrap();
+    let (s, h) = (r.status().as_u16(), r.headers().clone());
+    (s, h, r.json().await.unwrap_or(Value::Null))
+}
+
+fn post(i: &I) -> Vec<decuma_ports::Nachricht> {
+    i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste()
+}
+
+fn token_of(n: &decuma_ports::Nachricht) -> String {
+    n.link.as_ref().unwrap().split("token=").nth(1).unwrap().to_string()
+}
+
+#[tokio::test]
+async fn refusals_and_warnings_come_in_the_callers_language() {
+    let i = start().await;
+    let falsch = json!({ "email": "niemand@example.com", "passwort": "falsch-falsch-falsch" });
+    let (s, _, de) = raw(
+        &i,
+        "/v1/commands/sitzung.anmelden",
+        &[("accept-language", "de-DE,de;q=0.9")],
+        falsch.clone(),
+    )
+    .await;
+    assert_eq!(
+        (s, de["detail"].as_str()),
+        (401, Some("E-Mail oder Passwort stimmt nicht."))
+    );
+    let (_, _, en) = raw(
+        &i,
+        "/v1/commands/sitzung.anmelden",
+        &[("accept-language", "en")],
+        falsch,
+    )
+    .await;
+    assert_eq!(en["detail"], "e-mail or password wrong");
+    assert!(en["next_step"].as_str().unwrap().contains("passwort_vergessen"));
+    // The password rule names what is missing.
+    for (weak, missing) in [
+        ("Kurz-Passwo", "weniger als 12 Zeichen"),
+        ("Langes1Passwort", "Sonderzeichen"),
+    ] {
+        let (s, _, r) = raw(
+            &i,
+            "/v1/commands/account.registrieren",
+            &[("accept-language", "de")],
+            json!({ "email": "neu@example.com", "passwort": weak }),
+        )
+        .await;
+        assert_eq!(s, 422);
+        assert!(r["detail"].as_str().unwrap().contains(missing), "{r}");
+    }
+    // An unconfirmed address may not create a Mandant; the next step leads to a new link.
+    i.cmd(
+        "account.registrieren",
+        None,
+        None,
+        json!({ "email": "offen@example.com", "passwort": PASSWORT }),
+    )
+    .await;
+    let (_, r) = i
+        .cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "offen@example.com", "passwort": PASSWORT }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let anlegen = json!({ "anzeigename": "Offen GmbH", "mandantenart": "juristische_person" });
+    let bearer = format!("Bearer {t}");
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/mandant.anlegen",
+        &[("authorization", &bearer), ("accept-language", "de")],
+        anlegen.clone(),
+    )
+    .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
+    assert_eq!(r["next_step"], "E-Mail-Adresse bestätigen; Link erneut senden");
+    // Without Accept-Language the Account's stored language applies.
+    let (s, _) = i
+        .cmd("account.daten_setzen", Some(&t), None, json!({ "sprache": "de" }))
+        .await;
+    assert_eq!(s, 200);
+    let (_, r) = i.cmd("mandant.anlegen", Some(&t), None, anlegen).await;
+    assert_eq!(
+        r["detail"],
+        "Bestätige zuerst deine E-Mail-Adresse, dann kannst du einen Mandanten anlegen."
+    );
+
+    // gilt_ab_in_der_vergangenheit: only when a value that exists is changed from a past date.
+    let (_, t) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let ab = |datum: &str, vz: &str| json!({ "gueltig_ab": datum, "voranmeldungszeitraum": vz });
+    let (_, r) = i
+        .cmd("stammdaten.ab_setzen", Some(&t), Some(&m), ab("2026-01-01", "quartal"))
+        .await;
+    assert!(r.get("warnungen").is_none(), "the first value warns of nothing: {r}");
+    let (_, r) = i
+        .cmd("stammdaten.ab_setzen", Some(&t), Some(&m), ab("2026-04-01", "monat"))
+        .await;
+    assert!(r.get("warnungen").is_none(), "a later date warns of nothing: {r}");
+    let (_, _, r) = raw(
+        &i,
+        "/v1/commands/stammdaten.ab_setzen",
+        &[
+            ("authorization", &format!("Bearer {t}")),
+            ("decuma-mandant", &m),
+            ("accept-language", "de"),
+        ],
+        ab("2026-02-01", "monat"),
+    )
+    .await;
+    assert_eq!(r["warnungen"][0]["code"], "gilt_ab_in_der_vergangenheit", "{r}");
+    assert!(
+        r["warnungen"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Die Änderung gilt ab")
+    );
+    let (_, v) = i.query("stammdaten.verlauf", Some(&t), Some(&m), json!({})).await;
+    let dates: Vec<&str> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["gueltig_ab"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        dates,
+        ["2026-04-01", "2026-02-01", "2026-01-01"],
+        "the earlier values stay"
+    );
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber@example.com").await;
+    assert_eq!(post(&i).len(), 1, "registration sent the confirmation");
+    // Known and unknown addresses get the same answer; only the known one gets mail.
+    for kind in ["account.email_bestaetigung_anfordern", "account.passwort_vergessen"] {
+        let known = i.cmd(kind, None, None, json!({ "email": "inhaber@example.com" })).await;
+        let unknown = i
+            .cmd(kind, None, None, json!({ "email": "unbekannt@example.com" }))
+            .await;
+        assert_eq!(known, unknown);
+        assert_eq!(known, (200, json!({ "ok": true })));
+    }
+    let mail = post(&i);
+    assert_eq!(
+        mail.len(),
+        2,
+        "no new confirmation for a confirmed address, one reset mail"
+    );
+    let reset = mail.last().unwrap();
+    assert_eq!(reset.an, "inhaber@example.com");
+    assert!(reset.link.as_ref().unwrap().contains("/#/anmelden/passwort/neu?token="));
+    let neu = "Neues-Passwort-0815";
+    let einloesen = json!({ "token": token_of(reset), "neues_passwort": neu });
+    let (s, r) = i
+        .cmd("account.passwort_zuruecksetzen", None, None, einloesen.clone())
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, _) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    assert_eq!(s, 401, "the reset ended every session");
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.passwort_zuruecksetzen",
+        &[("accept-language", "de")],
+        einloesen,
+    )
+    .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "a link works once");
+    assert_eq!(r["next_step"], "neuen Link anfordern");
+    let (s, _) = i
+        .cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "inhaber@example.com", "passwort": neu }),
+        )
+        .await;
+    assert_eq!(s, 200);
+
+    // A confirmation link expires after 24 hours by the instance clock.
+    i.cmd(
+        "account.registrieren",
+        None,
+        None,
+        json!({ "email": "spaet@example.com", "passwort": PASSWORT }),
+    )
+    .await;
+    let link = token_of(post(&i).last().unwrap());
+    i.clock.set(i.clock.now() + chrono::Duration::hours(25));
+    let (s, _) = i
+        .cmd("account.email_bestaetigen", None, None, json!({ "token": link }))
+        .await;
+    assert_eq!(s, 409, "expired");
+    // Requests are throttled per Account without a different answer.
+    for _ in 0..7 {
+        let r = i
+            .cmd(
+                "account.email_bestaetigung_anfordern",
+                None,
+                None,
+                json!({ "email": "spaet@example.com" }),
+            )
+            .await;
+        assert_eq!(r, (200, json!({ "ok": true })));
+    }
+    let n = post(&i).iter().filter(|n| n.an == "spaet@example.com").count();
+    assert_eq!(n, 1 + decuma_mandant::email::ANFRAGEN_PRO_STUNDE as usize);
+    let (s, _) = i
+        .cmd(
+            "account.email_bestaetigen",
+            None,
+            None,
+            json!({ "token": token_of(post(&i).last().unwrap()) }),
+        )
+        .await;
+    assert_eq!(s, 200, "a new link works");
+    // Only the hash of a link's secret is stored.
+    let mut admin = i.admin().await;
+    let stored: String = sqlx::query_scalar("select string_agg(x::text, '') from email_link x")
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    assert!(!stored.contains(secret_of(&link)));
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber@example.com").await;
+    let (_, r) = i
+        .cmd(
+            "account.zweiter_faktor.einrichten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    let geheimnis = r["geheimnis"].as_str().unwrap().to_string();
+    let code = |at| decuma_mandant::totp_code(&geheimnis, at).unwrap();
+    let (s, _) = i
+        .cmd(
+            "account.zweiter_faktor.bestaetigen",
+            Some(&t),
+            None,
+            json!({ "code": code(i.clock.now()) }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (s, r) = i
+        .cmd(
+            "account.wiederherstellungscodes_erzeugen",
+            Some(&t),
+            None,
+            json!({ "passwort": "falsch-falsch-1" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "a wrong password at a re-confirmation"
+    );
+    let (_, r) = i
+        .cmd(
+            "account.wiederherstellungscodes_erzeugen",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    let codes: Vec<String> = serde_json::from_value(r["codes"].clone()).unwrap();
+    assert_eq!(codes.len(), 8);
+    let anmelden = |code: Option<String>| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "code": code });
+    let (s, r) = i.cmd("sitzung.anmelden", None, None, anmelden(None)).await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "the code is asked for"
+    );
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, anmelden(Some("000000".into())))
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, anmelden(Some(code(i.clock.now()))))
+            .await
+            .0,
+        200
+    );
+    let (s, r) = i
+        .cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].to_uppercase())))
+        .await;
+    assert_eq!(s, 200, "a recovery code works: {r}");
+    let zweite = r["token"].as_str().unwrap().to_string();
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].clone())))
+            .await
+            .0,
+        401,
+        "once"
+    );
+    // New codes invalidate the old ones.
+    i.cmd(
+        "account.wiederherstellungscodes_erzeugen",
+        Some(&t),
+        None,
+        json!({ "passwort": PASSWORT }),
+    )
+    .await;
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, anmelden(Some(codes[1].clone())))
+            .await
+            .0,
+        401
+    );
+    let (_, r) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    assert_eq!(
+        (
+            &r["email"],
+            &r["email_bestaetigt"],
+            &r["zweiter_faktor_aktiv"],
+            &r["sprache"]
+        ),
+        (&json!("inhaber@example.com"), &json!(true), &json!(true), &Value::Null)
+    );
+    let (s, _) = i
+        .cmd(
+            "account.zweiter_faktor.ausschalten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(i.cmd("sitzung.anmelden", None, None, anmelden(None)).await.0, 200);
+    // Überall abmelden: every session, this one too.
+    let (s, r) = i.cmd("sitzung.alle_beenden", Some(&t), None, json!({})).await;
+    assert_eq!((s, r["beendet"].as_u64().unwrap() >= 3), (200, true));
+    for token in [&t, &zweite] {
+        assert_eq!(i.query("account.lesen", Some(token), None, json!({})).await.0, 401);
+    }
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
+    let i = start().await;
+    let (s, r) = i.query("installation.links", None, None, json!({})).await;
+    assert_eq!(
+        (s, r),
+        (200, json!({ "agb": null, "datenschutz": null, "impressum": null }))
+    );
+    i.account("inhaber@example.com").await;
+    let web = ("x-decuma-client", "web");
+    let (s, h, body) = raw(
+        &i,
+        "/v1/commands/sitzung.anmelden",
+        &[web],
+        json!({ "email": "inhaber@example.com", "passwort": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert!(body.get("token").is_none(), "the browser never sees the token");
+    let set = h["set-cookie"].to_str().unwrap().to_string();
+    for attr in ["HttpOnly", "SameSite=Strict", "Path=/", "Secure", "Max-Age=1209600"] {
+        assert!(set.contains(attr), "{set}");
+    }
+    let cookie = set.split(';').next().unwrap().to_string();
+    let lesen = "/v1/queries/account.lesen";
+    assert_eq!(raw(&i, lesen, &[web, ("cookie", &cookie)], json!({})).await.0, 200);
+    assert_eq!(
+        raw(&i, lesen, &[("cookie", &cookie)], json!({})).await.0,
+        401,
+        "a cookie without the header is no credential"
+    );
+    let (s, h, _) = raw(
+        &i,
+        "/v1/commands/sitzung.abmelden",
+        &[web, ("cookie", &cookie)],
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert!(
+        h["set-cookie"].to_str().unwrap().contains("Max-Age=0"),
+        "the cookie is cleared"
+    );
+    assert_eq!(raw(&i, lesen, &[web, ("cookie", &cookie)], json!({})).await.0, 401);
+    // A public Command still works with the cookie of an ended session.
+    let (s, _, _) = raw(
+        &i,
+        "/v1/commands/sitzung.anmelden",
+        &[web, ("cookie", &cookie)],
+        json!({ "email": "inhaber@example.com", "passwort": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let bereit = || async {
+        let (s, _, r) = raw(
+            &i,
+            "/v1/queries/mandant.bereitschaft",
+            &[
+                ("authorization", &format!("Bearer {t}")),
+                ("decuma-mandant", &m),
+                ("accept-language", "de"),
+            ],
+            json!({}),
+        )
+        .await;
+        assert_eq!(s, 200, "{r}");
+        r[0].clone()
+    };
+    let r = bereit().await;
+    let felder: Vec<&str> = r["fehlend"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["feld"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        (r["meldung"].as_str(), r["bereit"].as_bool(), felder),
+        (
+            Some("umsatzsteuer_voranmeldung"),
+            Some(false),
+            vec!["steuernummer", "finanzamt", "besteuerungsart", "voranmeldungszeitraum"]
+        )
+    );
+    assert_eq!(r["naechster_schritt"], "Trag die Steuernummer ein.");
+    i.cmd(
+        "stammdaten.setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "steuernummer": "Muster-Steuernummer", "finanzamt": "Finanzamt Musterstadt" }),
+    )
+    .await;
+    // A value from a later date does not count today.
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
+    assert_eq!(bereit().await["naechster_schritt"], "Wähle die Besteuerungsart.");
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal" }),
+    )
+    .await;
+    let r = bereit().await;
+    assert_eq!(
+        (r["bereit"].as_bool(), r["fehlend"].as_array().unwrap().len()),
+        (Some(true), 0)
+    );
+    assert_eq!(
+        r["naechster_schritt"],
+        "Für die Umsatzsteuer-Voranmeldung fehlt nichts."
+    );
     i.db.drop().await.unwrap();
 }

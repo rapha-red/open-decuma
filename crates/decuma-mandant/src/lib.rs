@@ -8,11 +8,15 @@ use sha2::{Digest, Sha256};
 
 pub mod account;
 pub mod auth;
+pub mod bereitschaft;
+pub mod email;
+pub mod konto;
 pub mod mandant;
 pub mod richtlinie;
 pub mod schluessel;
 
 pub use auth::Zugang;
+pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 
 pub fn commands() -> Vec<Entry> {
@@ -26,12 +30,25 @@ pub fn commands() -> Vec<Entry> {
         entry::<account::ZweiterFaktorEinrichten>(),
         entry::<account::ZweiterFaktorBestaetigen>(),
         entry::<account::AccountLoeschen>(),
+        entry::<email::BestaetigungAnfordern>(),
+        entry::<email::Bestaetigen>(),
+        entry::<email::PasswortVergessen>(),
+        entry::<email::PasswortZuruecksetzen>(),
+        entry::<email::BestaetigtMarkieren>(),
+        entry::<email::InstallationLinks>(),
+        entry::<konto::Lesen>(),
+        entry::<konto::DatenSetzen>(),
+        entry::<konto::CodesErzeugen>(),
+        entry::<konto::FaktorAusschalten>(),
+        entry::<konto::AlleBeenden>(),
         entry::<mandant::Anlegen>(),
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),
+        entry::<bereitschaft::Abfrage>(),
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),
+        entry::<mandant::StammdatenVerlauf>(),
         entry::<mandant::PersonAnlegen>(),
         entry::<mandant::BetriebAnlegen>(),
         entry::<mandant::MandantLoeschen>(),
@@ -98,6 +115,12 @@ pub(crate) fn totp(secret: &[u8], at: DateTime<Utc>) -> u32 {
     let o = (h[19] & 0x0f) as usize;
     let bin = u32::from_be_bytes([h[o] & 0x7f, h[o + 1], h[o + 2], h[o + 3]]);
     bin % 1_000_000
+}
+
+/// The code an authenticator app shows for a base32 secret at a time (tests, scripted sign-in).
+pub fn totp_code(secret_b32: &str, at: DateTime<Utc>) -> Option<String> {
+    let secret = data_encoding::BASE32_NOPAD.decode(secret_b32.as_bytes()).ok()?;
+    Some(format!("{:06}", totp(&secret, at)))
 }
 
 /// Accepts the code of the current step and of one step before or after (clock drift).
