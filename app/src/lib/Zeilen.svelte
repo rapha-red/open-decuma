@@ -1,0 +1,82 @@
+<script lang="ts" module>
+  /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string }
+  export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
+</script>
+
+<script lang="ts">
+  // Kategorie and amounts per tax rate. Net, rate, tax and gross keep each other consistent while
+  // typing; the sums stand below. Konto and Steuerschlüssel only in the Profi-Ansicht.
+  import { t } from './i18n.svelte'
+  import { app } from './app.svelte'
+  import { cent, eingabe, geld, steuerVon, nettoVon, type Kategorie } from './buch'
+  import Icon from './Icon.svelte'
+
+  let { zeilen = $bindable(), liste, id }: { zeilen: Zeile[]; liste: Kategorie[]; id: string } = $props()
+
+  const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
+  function kategorie(z: Zeile) {
+    const s = saetze(z.kategorie)
+    if (!s.includes(z.satz)) z.satz = s[0] ?? ''
+    vonNetto(z)
+  }
+  function vonNetto(z: Zeile) {
+    const n = cent(z.netto)
+    if (n === null) return
+    const st = steuerVon(n, z.satz)
+    z.steuer = eingabe(st)
+    z.brutto = eingabe(n + st)
+  }
+  function vonBrutto(z: Zeile) {
+    const b = cent(z.brutto)
+    if (b === null) return
+    const n = nettoVon(b, z.satz)
+    z.netto = eingabe(n)
+    z.steuer = eingabe(b - n)
+  }
+  function vonSteuer(z: Zeile) {
+    const n = cent(z.netto)
+    const st = cent(z.steuer)
+    if (n !== null && st !== null) z.brutto = eingabe(n + st)
+  }
+  const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
+  const kat = (k: string) => liste.find((x) => x.schluessel === k)
+</script>
+
+{#each zeilen as z, i (i)}
+  <fieldset class="zeile">
+    <legend>{zeilen.length > 1 ? t('erfassen.zeile_n', { n: i + 1 }) : t('erfassen.zeile')}</legend>
+    <label class="field">
+      <span>{t('beleg.feld.kategorie')}</span>
+      <select id={`${id}-kat-${i}`} bind:value={z.kategorie} onchange={() => kategorie(z)} required>
+        <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
+        {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
+      </select>
+    </label>
+    {#if app.profi && kat(z.kategorie)}<p class="quiet mono">{kat(z.kategorie)!.konto} · {kat(z.kategorie)!.steuerschluessel[z.satz] ?? ''}</p>{/if}
+    <div class="satz">
+      <label class="field"><span>{t('beleg.feld.netto')}</span><input inputmode="decimal" bind:value={z.netto} oninput={() => vonNetto(z)} /></label>
+      <label class="field">
+        <span>{t('beleg.feld.steuersatz')}</span>
+        <select bind:value={z.satz} onchange={() => vonNetto(z)} disabled={saetze(z.kategorie).length < 2}>
+          {#each saetze(z.kategorie) as s (s)}<option value={s}>{s.replace(/\.0+$/, '')} %</option>{/each}
+          {#if !saetze(z.kategorie).length}<option value="">–</option>{/if}
+        </select>
+      </label>
+      <label class="field"><span>{t('beleg.feld.steuer')}</span><input inputmode="decimal" bind:value={z.steuer} oninput={() => vonSteuer(z)} /></label>
+      <label class="field"><span>{t('beleg.feld.brutto')}</span><input inputmode="decimal" bind:value={z.brutto} oninput={() => vonBrutto(z)} /></label>
+    </div>
+    {#if zeilen.length > 1}
+      <button type="button" class="link-btn" onclick={() => zeilen.splice(i, 1)}><Icon name="close" size={14} />{t('erfassen.zeile.entfernen', { n: i + 1 })}</button>
+    {/if}
+  </fieldset>
+{/each}
+<p><button type="button" class="link-btn" onclick={() => {
+        zeilen.push({ ...leereZeile(), kategorie: zeilen.at(-1)?.kategorie ?? '' })
+        kategorie(zeilen[zeilen.length - 1])
+      }}>{t('erfassen.zeile.hinzu')}</button></p>
+<dl class="summen">
+  <div><dt>{t('beleg.feld.netto')}</dt><dd>{geld(summe('netto'))}</dd></div>
+  <div><dt>{t('beleg.feld.steuer')}</dt><dd>{geld(summe('steuer'))}</dd></div>
+  <div><dt>{t('beleg.feld.brutto')}</dt><dd><strong>{geld(summe('brutto'))}</strong></dd></div>
+</dl>

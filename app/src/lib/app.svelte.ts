@@ -102,5 +102,10 @@ export const istProblem = (e: unknown): e is Problem => e instanceof Problem
 export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false })
 
 export async function zaehlen() {
-  // filled in once the Eingang query exists
+  if (!app.mandant || privat()) return
+  const z = await query('eingang.zaehler', {}).catch(() => null)
+  if (!z) return
+  zaehler.eingang = z.offen
+  zaehler.erledigen = z.offen
+  zaehler.rueckfrage = z.rueckfragen > 0
 }

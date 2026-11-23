@@ -1,0 +1,114 @@
+<script lang="ts">
+  // The capture form (`#/eingang/neu`): Belegdaten typed with the document beside the fields, one
+  // line per tax rate, "Das ist eine Erstattung" and "Wie bezahlt?". Without a document the
+  // product writes an Eigenbeleg with the Begründung. "Passt, buchen" books through
+  // `buchung.erfassen`; the toast offers "Rückgängig" (a Storno) for 10 seconds.
+  import { command, query, type Warnung } from '../lib/api'
+  import { zaehlen } from '../lib/app.svelte'
+  import { t } from '../lib/i18n.svelte'
+  import { go, route } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { heute } from '../lib/mandant'
+  import { kategorien, cent, dezimal, zurueck, BEZAHLT, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import type { Key } from '../lib/strings'
+  import Sheet from '../lib/Sheet.svelte'
+  import Dokument from '../lib/Dokument.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
+  import Zeilen, { leereZeile, type Zeile } from '../lib/Zeilen.svelte'
+
+  const belegId = route.query.beleg
+  const vorgangId = route.query.vorgang
+  const schliessen = zurueck('/eingang')
+  let beleg = $state<Beleg | null>(null)
+  let liste = $state<Kategorie[]>([])
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', rechnungsnummer: '', erstattung: false, bezahlt: 'noch_offen' as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
+  let zeilen = $state<Zeile[]>([leereZeile()])
+  let error = $state<unknown>(null)
+  let warnungen = $state<Warnung[]>([])
+  let busy = $state(false)
+
+  if (belegId) query('beleg.lesen', { beleg_id: belegId }).then((b) => (beleg = b), (e) => (error = e))
+  $effect(() => {
+    kategorien(f.belegdatum || undefined).then((k) => (liste = k), (e) => (error = e))
+  })
+
+  async function buchen(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    error = null
+    warnungen = []
+    try {
+      const betrag = (v: string) => (cent(v) === null ? undefined : dezimal(cent(v)!))
+      const r = await command('buchung.erfassen', {
+        beleg_id: belegId,
+        vorgang_id: vorgangId,
+        eigenbeleg: belegId ? undefined : { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
+        belegdaten: {
+          aussteller: f.aussteller.trim() || undefined,
+          belegdatum: f.belegdatum,
+          leistungsdatum: f.leistungsdatum || undefined,
+          rechnungsnummer: f.rechnungsnummer.trim() || undefined,
+          zeilen: zeilen.map((z) => ({ kategorie: z.kategorie, netto: betrag(z.netto), steuersatz: z.satz || undefined, steuer: betrag(z.steuer), brutto: betrag(z.brutto) })),
+        },
+        erstattung: f.erstattung,
+        bezahlt: f.bezahlt,
+      })
+      zaehlen()
+      // The warnings of the Command come with the confirmation, as they arrived.
+      toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '), async () => {
+        try {
+          await command('buchung.stornieren', { buchung_id: r.buchung_id }, { begruendung: t('rueckgaengig.begruendung') })
+          zaehlen()
+          toast(t('toast.rueckgaengig.ok'))
+        } catch (err) {
+          toast(err instanceof Error ? err.message : String(err))
+        }
+      })
+      if (r.warnungen?.length) warnungen = r.warnungen
+      go(schliessen.slice(1))
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+<Sheet title={t('erfassen.titel')} sub={belegId ? t('erfassen.sub.beleg') : t('erfassen.sub.eigenbeleg')} close={schliessen} trail={[[t('nav.eingang'), schliessen]]} wide>
+  <form id="erfassen" class="vorgang" onsubmit={buchen}>
+    {#if belegId}
+      {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{:else}<div class="dokument"></div>{/if}
+    {/if}
+    <div class:breit={!belegId}>
+      <label class="field"><span>{t('beleg.feld.aussteller')}</span><input bind:value={f.aussteller} autocomplete="off" /></label>
+      <div class="satz zwei">
+        <label class="field"><span>{t('beleg.feld.belegdatum')}</span><input type="date" bind:value={f.belegdatum} required /></label>
+        <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={f.leistungsdatum} /></label>
+      </div>
+      <label class="field"><span>{t('beleg.feld.rechnungsnummer')}</span><input bind:value={f.rechnungsnummer} autocomplete="off" /></label>
+      <Zeilen bind:zeilen {liste} id="erf" />
+      <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>
+      <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
+      <label class="field">
+        <span>{t('bezahlt.frage')}</span>
+        <select bind:value={f.bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
+      </label>
+      <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
+      {#if !belegId}
+        <fieldset>
+          <legend>{t('eigenbeleg.titel')}</legend>
+          <p class="quiet">{t('eigenbeleg.zeile')}</p>
+          <label class="field"><span>{t('eigenbeleg.empfaenger')}</span><input bind:value={f.empfaenger} required /></label>
+          <label class="field"><span>{t('eigenbeleg.zweck')}</span><input bind:value={f.zweck} required /></label>
+          <label class="field"><span>{t('eigenbeleg.begruendung')}</span><textarea bind:value={f.begruendung} required rows="2"></textarea></label>
+        </fieldset>
+      {/if}
+      <Warnungen {warnungen} />
+      <Refusal {error} />
+    </div>
+  </form>
+  {#snippet foot()}
+    <button type="submit" form="erfassen" class="btn primary" disabled={busy}>{t('karte.passt')}</button>
+  {/snippet}
+</Sheet>

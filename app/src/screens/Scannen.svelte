@@ -13,7 +13,7 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { t } from '../lib/i18n.svelte'
   import { privat } from '../lib/app.svelte'
-  import { einreichen, ARTEN } from '../lib/belege.svelte'
+  import { liefern, neueKarte, ARTEN } from '../lib/belege.svelte'
   import Icon from '../lib/Icon.svelte'
   import Ergebnis from './Ergebnis.svelte'
 
@@ -82,16 +82,18 @@
   const voll = $derived(belege.filter((b) => b.length))
   const seiten = $derived(voll.reduce((n, b) => n + b.length, 0))
 
+  /** Submits every Beleg of the strip; the cards follow each one. */
   async function fertig() {
     busy = true
     const auftrag = voll.map((b) => b.map((s) => s.file))
     belege = []
     gewaehlt = null
-    try {
-      await einreichen(auftrag, (k) => karten.unshift(k))
-    } finally {
-      busy = false
-    }
+    const laeufe = auftrag.map((seiten) => {
+      karten.unshift(neueKarte(seiten[0].name, seiten.length))
+      return liefern(karten[0], seiten)
+    })
+    await Promise.all(laeufe)
+    busy = false
   }
 </script>
 

@@ -8,6 +8,10 @@
     options?: [string, string][]
     /** The column holds the date the time range filters on. */
     date?: boolean
+    /** A filter over many values: a text field with the values as suggestions (combobox). */
+    combo?: boolean
+    /** A filter only, without a column of its own. */
+    hidden?: boolean
     value: (row: T) => string
   }
   /** The one parameter schema of list queries: text, time range, categorical filters, sorting, paging. */
@@ -20,7 +24,8 @@
     seite: number
     pro: number
   }
-  export type Page<T> = { rows: T[]; gesamt: number; gefiltert: number }
+  /** `roh` is the answer as it came, for what a list adds (the sums of the Journal). */
+  export type Page<T> = { rows: T[]; gesamt: number; gefiltert: number; roh?: unknown }
 </script>
 
 <script lang="ts" generics="T">
@@ -42,6 +47,9 @@
     cell,
     reload = 0,
     onpage,
+    fest = {},
+    exporte = [],
+    foot,
   }: {
     label: string
     columns: Col<T>[]
@@ -53,10 +61,17 @@
     cell?: Snippet<[T, Col<T>]>
     reload?: number
     onpage?: (p: Page<T>) => void
+    /** Filters the screen sets itself (a tab), on top of those in the URL. */
+    fest?: Record<string, string>
+    /** Further entries of the export menu (label, action). */
+    exporte?: [string, () => Promise<unknown>][]
+    /** A footer row over everything the filters show (sums), with the answer of the list. */
+    foot?: Snippet<[Page<T>]>
   } = $props()
 
   const q = $derived(route.query)
   const dateCol = $derived(columns.find((c) => c.date))
+  const shown = $derived(columns.filter((c) => !c.hidden))
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   function range(zeit: string | undefined): [string?, string?] {
     const now = new Date()
@@ -73,12 +88,12 @@
     q: q.q || undefined,
     von: range(q.zeit)[0],
     bis: range(q.zeit)[1],
-    filter: Object.fromEntries(Object.entries(q).filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v])),
+    filter: { ...Object.fromEntries(Object.entries(q).filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v])), ...fest },
     sort: q.sort || undefined,
     seite: Math.max(1, Number(q.seite) || 1),
     pro: [25, 50, 100].includes(Number(q.pro)) ? Number(q.pro) : 25,
   })
-  const active = $derived(Object.keys(params.filter).length + (params.q ? 1 : 0) + (q.zeit ? 1 : 0))
+  const active = $derived(Object.keys(params.filter).length - Object.keys(fest).length + (params.q ? 1 : 0) + (q.zeit ? 1 : 0))
 
   let page = $state<Page<T> | null>(null)
   let error = $state<unknown>(null)
@@ -124,10 +139,15 @@
   {#each columns.filter((c) => c.options) as c (c.key)}
     <label class="field inline">
       <span>{c.label}</span>
-      <select id={`${prefix}-f-${c.key}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value || undefined })}>
-        <option value="">{t('tabelle.alle')}</option>
-        {#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}
-      </select>
+      {#if c.combo}
+        <input id={`${prefix}-f-${c.key}`} list={`${prefix}-l-${c.key}`} placeholder={t('tabelle.alle')} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value.split(' ')[0] || undefined })} />
+        <datalist id={`${prefix}-l-${c.key}`}>{#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}</datalist>
+      {:else}
+        <select id={`${prefix}-f-${c.key}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value || undefined })}>
+          <option value="">{t('tabelle.alle')}</option>
+          {#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}
+        </select>
+      {/if}
     </label>
   {/each}
 {/snippet}
@@ -147,6 +167,7 @@
         {#if menu}
           <div class="menu-items">
             <button type="button" onclick={() => ((menu = false), exportieren(liste, params, csv!).catch((e) => (error = e)))}>CSV</button>
+            {#each exporte as [label, fn] (label)}<button type="button" onclick={() => ((menu = false), fn().catch((e) => (error = e)))}>{label}</button>{/each}
           </div>
         {/if}
       </div>
@@ -159,7 +180,7 @@
     <table aria-label={label}>
       <thead>
         <tr>
-          {#each columns as c (c.key)}
+          {#each shown as c (c.key)}
             <th scope="col" aria-sort={ariaSort(c.key)}>
               {#if c.sort}
                 <button type="button" class="th-btn" onclick={() => sortBy(c.key)} use:tip={c.tip}>
@@ -174,13 +195,14 @@
       <tbody>
         {#each page.rows as row, i (i)}
           <tr>
-            {#each columns as c, j (c.key)}
+            {#each shown as c, j (c.key)}
               <td data-label={c.label} class:first={j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>
         {/each}
       </tbody>
+      {#if foot}<tfoot>{@render foot(page)}</tfoot>{/if}
     </table>
     {#if page.gefiltert > 25}
       <div class="pager">

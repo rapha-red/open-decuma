@@ -61,6 +61,20 @@ export async function datei(url: string): Promise<Blob> {
   return res.blob()
 }
 
+/** Stores one file in the Belegablage (the file route next to the registry); returns its hash. */
+export async function hochladen(f: File): Promise<{ hash: string; groesse: number; medientyp: string }> {
+  // A HEIC picture often arrives without a media type; the instance checks the content anyway.
+  const typ = f.type || (/\.hei[cf]$/i.test(f.name) ? 'image/heic' : 'application/octet-stream')
+  let res: Response
+  try {
+    res = await fetch('/v1/dateien', { method: 'POST', headers: { ...headers(), 'Content-Type': typ }, body: f, credentials: 'same-origin' })
+  } catch {
+    throw new Problem({ code: 'offline' })
+  }
+  if (!res.ok) throw await problem(res, 'datei.ablegen')
+  return res.json()
+}
+
 async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string } = {}) {
   const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
   if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey

@@ -13,6 +13,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
+  import Vorgang from './Vorgang.svelte'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -39,8 +40,10 @@
   {/if}
   {#if s[1] === 'scannen' && app.mandant}
     <Scannen />
+    {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/scannen" trail={[[t('start.tab.scannen'), '#/startseite/scannen']]} />{/key}{/if}
   {:else if s[1] === 'erledigen' && app.mandant}
     <Erledigen />
+    {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/erledigen" trail={[[t('start.tab.erledigen'), '#/startseite/erledigen']]} />{/key}{/if}
   {:else}
     <h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1>
     <Refusal {error} />

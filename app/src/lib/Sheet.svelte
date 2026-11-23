@@ -15,7 +15,8 @@
     trail,
     children,
     foot,
-  }: { title: string; sub?: string; close: string; trail: [string, string][]; children: Snippet; foot?: Snippet } = $props()
+    wide = false,
+  }: { title: string; sub?: string; close: string; trail: [string, string][]; children: Snippet; foot?: Snippet; wide?: boolean } = $props()
 
   let dialog: HTMLDialogElement
   onMount(() => {
@@ -28,6 +29,7 @@
 
 <dialog
   class="sheet"
+  class:wide
   bind:this={dialog}
   aria-labelledby="sheet-title"
   oncancel={(e) => {

@@ -3,7 +3,7 @@
 import { query, type Schemas } from './api'
 import type { ListParams, Page } from './Table.svelte'
 
-export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste'
+export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste' | 'eingang.liste' | 'belege.liste' | 'journal.liste'
 type Liste<T> = { zeilen: T[]; gesamt: number; alle: number; seite: number; pro_seite: number; csv: string | null }
 
 export function abfrage(p: Partial<ListParams>, format?: 'csv'): Schemas['Listenabfrage'] {
@@ -21,7 +21,7 @@ export function abfrage(p: Partial<ListParams>, format?: 'csv'): Schemas['Listen
 
 export async function liste<T>(name: ListName, p: Partial<ListParams>): Promise<Page<T>> {
   const r = (await query(name, abfrage(p))) as unknown as Liste<T>
-  return { rows: r.zeilen, gesamt: r.alle, gefiltert: r.gesamt }
+  return { rows: r.zeilen, gesamt: r.alle, gefiltert: r.gesamt, roh: r }
 }
 
 /** Every row of the list as the instance builds the CSV, saved as a file. */

@@ -1,0 +1,283 @@
+<script lang="ts">
+  // The Vorgang sheet, also the Beleg detail: the document (pages, zoom, original), the Belegdaten
+  // as fields ("gelesen", "bitte prüfen", "korrigiert" with who, when and the earlier value), the
+  // Vorschlag as a sentence, the Rückfrage with its typed answers, and "Nächster Schritt" per state.
+  // A Mandant without a Betrieb sees the Beleg and its original only.
+  import { command, query, type Warnung } from '../lib/api'
+  import { app, privat, zaehlen } from '../lib/app.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
+  import { go, href } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { kategorien, cent, dezimal, eingabe, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { wer } from '../lib/wer'
+  import type { Key } from '../lib/strings'
+  import Sheet from '../lib/Sheet.svelte'
+  import Dokument from '../lib/Dokument.svelte'
+  import Naechster from '../lib/Naechster.svelte'
+  import Confirm from '../lib/Confirm.svelte'
+  import NichtRelevant from '../lib/NichtRelevant.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
+  import Zeilen, { type Zeile } from '../lib/Zeilen.svelte'
+
+  let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
+
+  let v = $state<Vorgang | null>(null)
+  let beleg = $state<Beleg | null>(null)
+  let andere = $state<Beleg | null>(null)
+  let liste = $state<Kategorie[]>([])
+  let error = $state<unknown>(null)
+  let warnungen = $state<Warnung[]>([])
+  let busy = $state(false)
+
+  async function laden() {
+    try {
+      if (vorgangId) {
+        v = await query('vorgang.lesen', { vorgang_id: vorgangId })
+        beleg = v.belege[0] ?? null
+      } else if (belegId) {
+        beleg = await query('beleg.lesen', { beleg_id: belegId })
+        v = beleg.vorgang_id && !privat() ? await query('vorgang.lesen', { vorgang_id: beleg.vorgang_id }) : null
+      }
+      const r = v?.rueckfragen.find((x) => x.zustand === 'offen' && x.andere_beleg_id)
+      andere = r ? await query('beleg.lesen', { beleg_id: r.andere_beleg_id! }) : null
+      fuellen()
+    } catch (e) {
+      error = e
+    }
+  }
+  laden()
+
+  // The form of the Belegdaten: the current record, as fields.
+  const f = $state({ aussteller: '', belegdatum: '', leistungsdatum: '', rechnungsnummer: '', bezahlt: 'noch_offen' as Bezahlt, begruendung: '' })
+  let zeilen = $state<Zeile[]>([])
+  const bestaetigt = $state<Record<string, boolean>>({})
+  let korrigieren = $state(false)
+  const bd = $derived(beleg?.belegdaten ?? null)
+  const fe = $derived((bd?.felder ?? {}) as Record<string, Feld<string> | undefined>)
+  const text = (x: Feld<unknown> | undefined) => (x?.wert == null ? '' : String(x.wert))
+
+  function fuellen() {
+    const fd = beleg?.belegdaten?.felder
+    f.aussteller = text(fd?.aussteller)
+    f.belegdatum = text(fd?.belegdatum)
+    f.leistungsdatum = text(fd?.leistungsdatum)
+    f.rechnungsnummer = text(fd?.rechnungsnummer)
+    f.bezahlt = (v?.vorschlag?.bezahlt as Bezahlt) ?? 'noch_offen'
+    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))) }))
+    if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
+    kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
+  }
+
+  const gebucht = $derived(v?.zustand === 'gebucht')
+  const offen = $derived(v?.rueckfragen.find((r) => r.zustand === 'offen') ?? null)
+  const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.zustand !== 'erledigt_ohne_buchung')
+  // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
+  const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
+  const pruefen = $derived(KOPF.filter((k) => fe[k]?.zustand === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
+  const zeilenPruefen = $derived((bd?.felder.zeilen ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
+
+  /** The record before the current one, for "korrigiert" and the earlier value. */
+  const vorher = $derived<Belegdaten | null>(bd?.ersetzt ? (beleg?.verlauf.find((x) => x.id === bd.ersetzt) ?? null) : null)
+  function korrigiert(k: string): string | null {
+    if (!vorher || !bd) return null
+    const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
+    return alt !== text(fe[k]) ? alt || '–' : null
+  }
+  const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []) ? vorher.felder.zeilen ?? [] : null)
+
+  function eingabeDaten() {
+    const betrag = (s: string) => (cent(s) === null ? undefined : dezimal(cent(s)!))
+    return {
+      aussteller: f.aussteller.trim() || undefined,
+      belegdatum: f.belegdatum || undefined,
+      leistungsdatum: f.leistungsdatum || undefined,
+      rechnungsnummer: f.rechnungsnummer.trim() || undefined,
+      zeilen: zeilen.map((z) => ({ kategorie: z.kategorie || undefined, netto: betrag(z.netto), steuersatz: z.satz || undefined, steuer: betrag(z.steuer), brutto: betrag(z.brutto) })),
+    }
+  }
+
+  async function tun(fn: () => Promise<unknown>) {
+    busy = true
+    error = null
+    try {
+      await fn()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
+
+  /** "Rückgängig" after a Buchung: a Storno; the Vorgang returns to its state before. */
+  const rueckgaengig = (buchungId: string) => async () => {
+    try {
+      await command('buchung.stornieren', { buchung_id: buchungId }, { begruendung: t('rueckgaengig.begruendung') })
+      toast(t('toast.rueckgaengig.ok'))
+    } catch (e) {
+      error = e
+    }
+    zaehlen()
+    await laden()
+  }
+
+  const buchen = () =>
+    tun(async () => {
+      const r = await command('buchung.erfassen', { vorgang_id: v!.vorgang_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), bezahlt: f.bezahlt })
+      warnungen = r.warnungen ?? []
+      toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
+      zaehlen()
+      await laden()
+    })
+
+  const antworten = (code: string) =>
+    tun(async () => {
+      const r = await command('rueckfrage.beantworten', { rueckfrage_id: offen!.rueckfrage_id, antwort: code })
+      zaehlen()
+      if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
+      await laden()
+    })
+
+  let korrekturFrage = $state(false)
+  const speichern = (buchenAuch = false) =>
+    tun(async () => {
+      const r = await command('belegdaten.korrigieren', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
+      warnungen = r.warnungen ?? []
+      toast(t(r.buchung_id ? 'toast.korrektur_gebucht' : 'toast.korrektur'))
+      korrigieren = false
+      f.begruendung = ''
+      zaehlen()
+      await laden()
+    })
+
+  let erledigenFrage = $state(false)
+
+  const titel = $derived(f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.nummer }) : t('vorgang.titel')))
+  const zustand = $derived(v ? t(`zustand.${v.zustand}` as Key) : '')
+</script>
+
+<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v ? wer(v.erstellt_von) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+  <Refusal {error} />
+  <div class="vorgang">
+    <div>
+      {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{/if}
+      {#if beleg?.eigenbeleg}
+        <dl class="facts eigen">
+          <div class="fact"><dt>{t('eigenbeleg.titel')}</dt><dd>{beleg.eigenbeleg.nummer}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{beleg.eigenbeleg.empfaenger}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{beleg.eigenbeleg.zweck}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{beleg.eigenbeleg.begruendung}</dd></div>
+        </dl>
+      {/if}
+      {#if andere}
+        <h3>{t('vorgang.anderer_beleg', { n: andere.nummer })}</h3>
+        <Dokument seiten={andere.seiten} name={`beleg-${andere.nummer}`} />
+      {/if}
+    </div>
+
+    <div>
+      {#if v}
+        {#if offen}
+          <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
+            <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
+            <div class="actions left">
+              {#each offen.antworten as a (a.code)}<button type="button" class="btn" disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+            </div>
+          </div>
+        {:else if v.naechster_schritt.code === 'erfassen'}
+          <Naechster text={v.naechster_schritt.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.vorgang_id, von: location.hash.slice(1) })} attn />
+        {:else if v.naechster_schritt.code !== 'keiner'}
+          <Naechster text={v.naechster_schritt.text} attn={v.naechster_schritt.code !== 'korrigieren'} />
+        {/if}
+
+        {#if v.vorschlag && !gebucht}
+          <p class="lead">{v.vorschlag.satz}</p>
+          {#if app.profi}
+            <ul class="plain mono">{#each v.vorschlag.zeilen as z, i (i)}<li>{z.konto} · {z.steuerschluessel} · {geld(z.brutto)}</li>{/each}</ul>
+          {/if}
+        {/if}
+
+        {#if gebucht}
+          <p>{t('vorgang.gebucht_von', { wer: v.gebucht_von ? wer(v.gebucht_von) : '', datum: datum(v.gebucht_am ?? '', true) })}</p>
+          <ul class="plain">
+            {#each v.buchungen as b (b.buchung_id)}
+              <li><a href={dorthin(`/auswertungen/journal/${b.buchung_id}`)}>{t('buchung.nummer', { n: b.nummer })}</a>{#if b.storno_id}{' · '}{t('buchung.storniert')}{/if}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if v.erledigt}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
+      {/if}
+
+      {#if bd || bearbeitbar}
+        <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
+          <h3>{t('vorgang.belegdaten')}</h3>
+          {#each KOPF as k (k)}
+            {@const alt = korrigiert(k)}
+            <div class="feldzeile">
+              <label class="field" for={`vg-${k}`}>
+                <span>
+                  {t(`beleg.feld.${k}` as Key)}
+                  {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}</span>
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                </span>
+                <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
+              </label>
+              {#if pruefen.includes(k) && bearbeitbar}<button type="button" class="btn" onclick={() => (bestaetigt[k] = true)}>{t('karte.stimmt')}<span class="sr"> {t(`beleg.feld.${k}` as Key)}</span></button>{/if}
+              {#if alt !== null}<p class="quiet">{t('mark.vorher', { wert: alt })}</p>{/if}
+            </div>
+          {/each}
+          {#if bearbeitbar}
+            <Zeilen bind:zeilen {liste} id="vg" />
+            {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}
+          {:else}
+            <table class="zeilen" aria-label={t('vorgang.betraege')}>
+              <thead><tr><th scope="col">{t('beleg.feld.kategorie')}</th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
+              <tbody>
+                {#each zeilen as z, i (i)}
+                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{geld(cent(z.netto))}</td><td class="betrag">{geld(cent(z.steuer))}</td><td class="betrag">{geld(cent(z.brutto))}</td></tr>
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+          {#if zeilenAlt}
+            <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => geld(text(z.brutto))).join(', ') })}</p>
+          {/if}
+          {#if bearbeitbar && !gebucht}
+            <label class="field">
+              <span>{t('bezahlt.frage')}</span>
+              <select bind:value={f.bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
+            </label>
+            <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
+          {/if}
+          {#if bearbeitbar && bd}
+            <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={f.begruendung} /></label>
+          {/if}
+          <Warnungen {warnungen} />
+        </form>
+      {/if}
+    </div>
+  </div>
+
+  {#snippet foot()}
+    {#if v && !privat()}
+      {#if gebucht && !korrigieren}
+        <button type="button" class="btn" onclick={() => (korrigieren = true)}>{t('vorgang.korrigieren')}</button>
+      {/if}
+      {#if !gebucht && v.zustand !== 'erledigt_ohne_buchung'}
+        <button type="button" class="btn" onclick={() => (erledigenFrage = true)}>{t('vorgang.ohne_buchung')}</button>
+      {/if}
+      {#if bearbeitbar && bd}
+        <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t('vorgang.korrektur_speichern')}</button>
+      {/if}
+      {#if bearbeitbar && !gebucht && zeilen.length && !offen}
+        <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen} onclick={buchen}>{t('karte.passt')}</button>
+      {/if}
+    {/if}
+  {/snippet}
+</Sheet>
+
+<Confirm bind:open={korrekturFrage} title={t('korrektur.frage')} action={t('korrektur.aktion')} onconfirm={() => speichern(true)}>
+  <p>{t('korrektur.was')}</p>
+</Confirm>
+
+<NichtRelevant bind:open={erledigenFrage} vorgangId={v?.vorgang_id ?? ''} titel={t('erledigen.frage')} ondone={() => (toast(t('toast.erledigt')), zaehlen(), go(close.slice(1)))} />

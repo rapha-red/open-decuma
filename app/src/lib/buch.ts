@@ -1,0 +1,92 @@
+// What the Books screens share: amounts as decimal strings, the Kategorien of the day, files of
+// a Beleg, and the return path of a sheet (closing goes back to where it was opened from).
+import { datei, query, type Schemas } from './api'
+import { lang } from './i18n.svelte'
+import { speichern } from './liste'
+import { route, href } from './router.svelte'
+import { heute } from './mandant'
+
+export type Feld<T> = { wert: T; zustand: 'gelesen' | 'bitte_pruefen' }
+export type Vorgang = Schemas['Vorgang']
+export type Beleg = Schemas['Beleg']
+export type Belegdaten = Schemas['Belegdaten']
+export type Buchung = Schemas['Buchung']
+export type Kategorie = Schemas['Kategorie']
+export type Bezahlt = 'noch_offen' | 'bank' | 'bar' | 'privat_ausgelegt'
+export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgelegt']
+
+/** Cents of a decimal string ("119.00", "119,00", "1.234,56"); null when it is no amount. */
+export function cent(v: string | null | undefined): number | null {
+  if (v == null) return null
+  let s = String(v).trim().replace(/\s|€/g, '')
+  if (!s) return null
+  // A comma is the decimal separator when present; dots are then thousands.
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return null
+  const neg = s.startsWith('-')
+  const [g, f = ''] = s.replace('-', '').split('.')
+  const c = Number(g) * 100 + Number((f + '00').slice(0, 2))
+  return neg ? -c : c
+}
+/** Cents as the decimal string of the API. */
+export const dezimal = (c: number) => (c < 0 ? '-' : '') + `${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`
+/** Tax of a net amount at a rate in percent, to the cent, half away from zero (kaufmännisch). */
+export function steuerVon(netto: number, satz: string): number {
+  const p = cent(satz)
+  if (p === null) return 0
+  // netto (cents) * rate (hundredths of a percent) / 10000, rounded half up on integers.
+  const x = netto * p
+  return Math.sign(x) * Math.floor((Math.abs(x) + 5000) / 10000)
+}
+/** Net of a gross amount at a rate in percent, to the cent. */
+export function nettoVon(brutto: number, satz: string): number {
+  const p = cent(satz) ?? 0
+  const x = brutto * 10000
+  const d = 10000 + p
+  return Math.sign(x) * Math.floor((Math.abs(x) * 2 + d) / (2 * d))
+}
+
+/** An amount for reading: "1.234,56 €". */
+export function geld(v: string | number | null | undefined): string {
+  const c = typeof v === 'number' ? v : cent(v)
+  if (c === null) return ''
+  const s = dezimal(c)
+  const [g, f] = s.replace('-', '').split('.')
+  const de = lang() === 'de'
+  const gruppiert = g.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',')
+  return `${c < 0 ? '-' : ''}${gruppiert}${de ? ',' : '.'}${f} €`
+}
+/** An amount for a field: "1234,56" in German, "1234.56" in English. */
+export const eingabe = (c: number | null) => (c === null ? '' : lang() === 'de' ? dezimal(c).replace('.', ',') : dezimal(c))
+
+/** The Kategorien valid on a day, cached per day. */
+const kat = new Map<string, Promise<Kategorie[]>>()
+export function kategorien(datum = heute()): Promise<Kategorie[]> {
+  if (!kat.has(datum)) kat.set(datum, query('kategorie.liste', { datum }).then((r) => r.eintraege))
+  return kat.get(datum)!
+}
+
+/** The original file of a page, saved under its hash. */
+export async function original(seite: { hash: string; medientyp: string }, name: string) {
+  const ext = seite.medientyp.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin'
+  speichern(await datei(`/v1/dateien/${seite.hash}`), `${name}.${ext}`)
+}
+/** A page as a data URL for an <img>, since the instance allows no blob: images; null for a PDF. */
+export async function bild(seite: { hash: string; medientyp: string }): Promise<string | null> {
+  if (!seite.medientyp.startsWith('image/') || seite.medientyp === 'image/heic') return null
+  const b = await datei(`/v1/dateien/${seite.hash}`)
+  return new Promise((ok) => {
+    const r = new FileReader()
+    r.onload = () => ok(r.result as string)
+    r.onerror = () => ok(null)
+    r.readAsDataURL(b)
+  })
+}
+
+/** Opens a detail below the current place: the place (with its filters) is where it closes to. */
+export const dorthin = (path: string) => href(path, { von: location.hash.slice(1) })
+/** Where a sheet closes to: the place it was opened from, else its own list with its filters. */
+export function zurueck(liste: string): string {
+  if (route.query.von) return '#' + route.query.von
+  return href(liste, { ...route.query, von: undefined })
+}
