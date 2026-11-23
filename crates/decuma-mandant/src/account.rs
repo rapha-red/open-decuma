@@ -2,6 +2,7 @@
 //! sessions as server-side rows, throttling of failed sign-ins, re-confirmation of the password.
 
 use chrono::{DateTime, Duration, Utc};
+use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use serde::{Deserialize, Serialize};
@@ -376,12 +377,12 @@ pub struct Sitzungen;
 
 impl Command for Sitzungen {
     const NAME: &'static str = "sitzung.liste";
-    const DESCRIPTION: &'static str = "List the open sessions of your Account.";
+    const DESCRIPTION: &'static str = "List the open sessions of your Account: filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
-    type Payload = Leer;
-    type Output = Vec<SitzungInfo>;
-    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<SitzungInfo>, Error> {
+    type Payload = Listenabfrage;
+    type Output = Liste<SitzungInfo>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<SitzungInfo>, Error> {
         type Row = (Uuid, DateTime<Utc>, DateTime<Utc>, Option<String>);
         let rows: Vec<Row> = sqlx::query_as(
             "select id, erstellt_am, laeuft_ab_am, adresse from sitzung
@@ -390,7 +391,7 @@ impl Command for Sitzungen {
         .bind(ctx.now)
         .fetch_all(ctx.db())
         .await?;
-        Ok(rows
+        let rows = rows
             .into_iter()
             .map(|(id, erstellt_am, laeuft_ab_am, adresse)| SitzungInfo {
                 sitzung_id: id,
@@ -399,9 +400,18 @@ impl Command for Sitzungen {
                 adresse,
                 diese: ctx.session == Some(id),
             })
-            .collect())
+            .collect();
+        q.anwenden(rows, &SITZUNGEN)
     }
 }
+
+const SITZUNGEN: Spalten = Spalten {
+    text: &["adresse"],
+    datum: Some("erstellt_am"),
+    kategorien: &[],
+    sortierbar: &["erstellt_am", "laeuft_ab_am"],
+    csv: None,
+};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

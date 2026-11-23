@@ -641,7 +641,7 @@ async fn mandant_of_another_account_looks_like_one_that_does_not_exist() {
     let ma = i.gmbh(&a, "A GmbH").await;
     i.gmbh(&b, "B GmbH").await;
     let (_, list) = i.query("mandant.liste", Some(&b), None, json!({})).await;
-    let names: Vec<&str> = list
+    let names: Vec<&str> = list["zeilen"]
         .as_array()
         .unwrap()
         .iter()
@@ -928,7 +928,7 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     let (_, v) = i.query("verlauf.pruefen", Some(&t), Some(&bleibt), json!({})).await;
     assert_eq!(v, json!({ "entries": 3, "fault": null }));
     let (_, list) = i.query("mandant.liste", Some(&t), None, json!({})).await;
-    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list["zeilen"].as_array().unwrap().len(), 1);
     let (_, v) = i.query("account.verlauf.pruefen", Some(&t), None, json!({})).await;
     assert_eq!(v["fault"], Value::Null);
 
@@ -1439,5 +1439,64 @@ async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() 
         r["naechster_schritt"],
         "Für die Umsatzsteuer-Voranmeldung fehlt nichts."
     );
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&t, "Alpha GmbH").await;
+    i.gmbh(&t, "Beta UG").await;
+    i.mandant(
+        &t,
+        json!({ "anzeigename": "Gamma Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+    )
+    .await;
+    let q =
+        json!({ "filter": { "mandantenart": ["juristische_person"] }, "sortierung": "-anzeigename", "pro_seite": 1 });
+    let (s, r) = i.query("mandant.liste", Some(&t), None, q).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        (
+            r["gesamt"].as_u64(),
+            r["alle"].as_u64(),
+            r["zeilen"][0]["anzeigename"].as_str()
+        ),
+        (Some(2), Some(3), Some("Beta UG"))
+    );
+    let (_, r) = i
+        .query(
+            "mandant.liste",
+            Some(&t),
+            None,
+            json!({ "text": "gmbh", "format": "csv" }),
+        )
+        .await;
+    let csv = r["csv"].as_str().unwrap();
+    assert_eq!(csv.lines().count(), 2, "header and exactly the filtered row: {csv}");
+    assert!(csv.starts_with("mandant_id,anzeigename,mandantenart,erstellt_am\r\n") && csv.contains(&m));
+    // Technical lists take the same parameters but have no export.
+    let (_, r) = i
+        .query("sitzung.liste", Some(&t), None, json!({ "sortierung": "-erstellt_am" }))
+        .await;
+    assert_eq!(r["zeilen"][0]["diese"], true);
+    let (s, _) = i
+        .query("sitzung.liste", Some(&t), None, json!({ "format": "csv" }))
+        .await;
+    assert_eq!(s, 422);
+    let (s, r) = i
+        .query(
+            "api_schluessel.liste",
+            Some(&t),
+            Some(&m),
+            json!({ "filter": { "status": ["aktiv"] } }),
+        )
+        .await;
+    assert_eq!((s, r["gesamt"].as_u64()), (200, Some(0)));
+    let (s, _) = i
+        .query("api_schluessel.liste", Some(&t), Some(&m), json!({ "format": "csv" }))
+        .await;
+    assert_eq!(s, 422);
     i.db.drop().await.unwrap();
 }

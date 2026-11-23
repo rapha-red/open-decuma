@@ -50,7 +50,7 @@ Commands:
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
-          List the API-Schlüssel of this Mandant (without secrets).
+          List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
   api_schluessel.widerrufen
           Revoke an API-Schlüssel; it is refused from now on.
   beispiel.buchen
@@ -80,7 +80,7 @@ Commands:
   mandant.lesen
           Read the Mandant: master data, Personen and Betriebe.
   mandant.liste
-          List the Mandanten of your Account.
+          List the Mandanten of your Account: filter, sort, page, or export as CSV.
   mandant.loeschen
           Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.
   person.anlegen
@@ -98,7 +98,7 @@ Commands:
   sitzung.beenden
           End one of your sessions, for example on a lost device.
   sitzung.liste
-          List the open sessions of your Account.
+          List the open sessions of your Account: filter, sort, page; no CSV export.
   stammdaten.ab_setzen
           Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.
   stammdaten.gueltig

@@ -15,6 +15,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub mod chain;
+pub mod liste;
 pub mod outbox;
 pub mod surface;
 

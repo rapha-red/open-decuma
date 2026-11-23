@@ -542,6 +542,13 @@
         ],
         "type": "object"
       },
+      "Format": {
+        "enum": [
+          "json",
+          "csv"
+        ],
+        "type": "string"
+      },
       "Freigabeklasse": {
         "description": "How much consent a Command needs.",
         "enum": [
@@ -721,6 +728,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "status": {
+            "description": "aktiv, widerrufen or abgelaufen.",
+            "type": "string"
+          },
           "widerrufen_am": {
             "format": "date-time",
             "type": [
@@ -733,7 +744,8 @@
           "id",
           "bezeichnung",
           "freigabeklassen",
-          "erstellt_am"
+          "erstellt_am",
+          "status"
         ],
         "type": "object"
       },
@@ -754,10 +766,6 @@
         "type": "object"
       },
       "Leer5": {
-        "additionalProperties": false,
-        "type": "object"
-      },
-      "Leer6": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -787,6 +795,226 @@
       },
       "LinksPayload": {
         "additionalProperties": false,
+        "type": "object"
+      },
+      "Liste": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Info"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste2": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/MandantKurz"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste3": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/SitzungInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Listenabfrage": {
+        "additionalProperties": false,
+        "description": "The parameters of a list query; every field is optional.",
+        "properties": {
+          "bis": {
+            "default": null,
+            "description": "Up to this day (inclusive).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "description": "Categorical filters: column -> the values to keep.",
+            "type": "object"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format",
+            "description": "json, or csv for every filtered row as CSV in `csv`."
+          },
+          "pro_seite": {
+            "default": null,
+            "description": "Rows per page, 1 to 500 (default 50).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seite": {
+            "default": null,
+            "description": "The page, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sortierung": {
+            "default": null,
+            "description": "A sortable column, ascending, or with a leading `-` descending.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "default": null,
+            "description": "Rows whose text columns contain this, ignoring case.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "von": {
+            "default": null,
+            "description": "From this day on (inclusive), over the list's date column.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "MandantGeloescht": {
@@ -875,6 +1103,10 @@
           "anzeigename": {
             "type": "string"
           },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
           "mandant_id": {
             "format": "uuid",
             "type": "string"
@@ -886,7 +1118,8 @@
         "required": [
           "mandant_id",
           "anzeigename",
-          "mandantenart"
+          "mandantenart",
+          "erstellt_am"
         ],
         "type": "object"
       },
@@ -3599,7 +3832,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Listenabfrage"
                   }
                 },
                 "type": "object"
@@ -3613,10 +3846,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Info"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/Liste"
                 }
               }
             },
@@ -3641,7 +3871,7 @@
             "cookie": []
           }
         ],
-        "summary": "List the API-Schlüssel of this Mandant (without secrets).",
+        "summary": "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.",
         "tags": [
           "api_schluessel"
         ],
@@ -3842,7 +4072,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer4"
                   }
                 },
                 "type": "object"
@@ -4065,7 +4295,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -4147,7 +4377,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -4215,7 +4445,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Listenabfrage"
                   }
                 },
                 "type": "object"
@@ -4229,10 +4459,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/MandantKurz"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/Liste2"
                 }
               }
             },
@@ -4257,7 +4484,7 @@
             "cookie": []
           }
         ],
-        "summary": "List the Mandanten of your Account.",
+        "summary": "List the Mandanten of your Account: filter, sort, page, or export as CSV.",
         "tags": [
           "mandant"
         ],
@@ -4427,7 +4654,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer2"
+                    "$ref": "#/components/schemas/Listenabfrage"
                   }
                 },
                 "type": "object"
@@ -4441,10 +4668,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/SitzungInfo"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/Liste3"
                 }
               }
             },
@@ -4469,7 +4693,7 @@
             "cookie": []
           }
         ],
-        "summary": "List the open sessions of your Account.",
+        "summary": "List the open sessions of your Account: filter, sort, page; no CSV export.",
         "tags": [
           "sitzung"
         ],
@@ -4588,7 +4812,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"

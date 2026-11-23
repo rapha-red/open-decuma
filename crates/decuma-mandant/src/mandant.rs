@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
 use decuma_commands::{Actor, BoxFuture, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use serde::{Deserialize, Serialize};
@@ -218,19 +219,28 @@ pub struct MandantKurz {
     pub mandant_id: MandantId,
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
+    pub erstellt_am: chrono::DateTime<chrono::Utc>,
 }
 
-/// The Mandanten of this Account, as a switcher shows them.
+/// The Mandanten of this Account, as a switcher and the table of Mandanten show them.
 pub struct Liste;
+
+const SPALTEN: Spalten = Spalten {
+    text: &["anzeigename"],
+    datum: Some("erstellt_am"),
+    kategorien: &["mandantenart"],
+    sortierbar: &["anzeigename", "mandantenart", "erstellt_am"],
+    csv: Some(&["mandant_id", "anzeigename", "mandantenart", "erstellt_am"]),
+};
 
 impl Command for Liste {
     const NAME: &'static str = "mandant.liste";
-    const DESCRIPTION: &'static str = "List the Mandanten of your Account.";
+    const DESCRIPTION: &'static str = "List the Mandanten of your Account: filter, sort, page, or export as CSV.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
-    type Payload = Leer;
-    type Output = Vec<MandantKurz>;
-    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<MandantKurz>, Error> {
+    type Payload = Listenabfrage;
+    type Output = Liste_<MandantKurz>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<MandantKurz>, Error> {
         let ids: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant order by mandant")
             .fetch_all(ctx.db())
             .await?;
@@ -240,20 +250,21 @@ impl Command for Liste {
                 .bind(id.to_string())
                 .execute(ctx.db())
                 .await?;
-            let row: Option<(String, String)> =
-                sqlx::query_as("select anzeigename, mandantenart from mandant where mandant_id = $1")
+            let row: Option<(String, String, chrono::DateTime<chrono::Utc>)> =
+                sqlx::query_as("select anzeigename, mandantenart, erstellt_am from mandant where mandant_id = $1")
                     .bind(id)
                     .fetch_optional(ctx.db())
                     .await?;
-            if let Some((anzeigename, art)) = row {
+            if let Some((anzeigename, art, erstellt_am)) = row {
                 out.push(MandantKurz {
                     mandant_id: MandantId(id),
                     anzeigename,
                     mandantenart: Mandantenart::parse(&art)?,
+                    erstellt_am,
                 });
             }
         }
-        Ok(out)
+        q.anwenden(out, &SPALTEN)
     }
 }
 
