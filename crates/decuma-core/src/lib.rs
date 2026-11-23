@@ -23,6 +23,7 @@ macro_rules! id {
             Ord,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(pub Uuid);

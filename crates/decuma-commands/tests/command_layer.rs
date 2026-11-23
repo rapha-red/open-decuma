@@ -1,0 +1,633 @@
+//! Foundation 2: command layer against a local instance. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use decuma_commands::outbox::{Consumer, Dispatcher, Event};
+use decuma_commands::*;
+use decuma_core::{AccountId, Betrag, Clock, MandantId, SettableClock, Uuid};
+use decuma_store::DevDatabase;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{Connection, Executor as _, PgConnection};
+
+const SECRET: &str = "Geheim-4711-Muster";
+
+// ---------- sample Commands ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Buchen {
+    betrag: Betrag,
+    text: String,
+    #[serde(default)]
+    scheitern: bool,
+    #[serde(default)]
+    geheimnis: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct Gebucht {
+    nummer: i64,
+    geheimnis: Option<String>,
+}
+
+struct BeispielBuchen;
+impl Command for BeispielBuchen {
+    const NAME: &'static str = "beispiel.buchen";
+    const DESCRIPTION: &'static str = "Sample ledger write.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    const SECRET: &'static [&'static str] = &["geheimnis"];
+    type Payload = Buchen;
+    type Output = Gebucht;
+    async fn handle(p: Buchen, ctx: &mut Ctx) -> Result<Gebucht, Error> {
+        let mandant = ctx.target.id();
+        let nummer: i64 = sqlx::query_scalar("insert into beispiel_buchung (mandant_id, betrag, text) values ($1, $2, $3) returning nummer")
+            .bind(mandant)
+            .bind(p.betrag)
+            .bind(&p.text)
+            .fetch_one(ctx.db())
+            .await?;
+        ctx.emit("beispiel.gebucht", json!({ "nummer": nummer }));
+        if p.scheitern {
+            return Err(Error::new(Code::Conflict, "handler failed on purpose"));
+        }
+        Ok(Gebucht {
+            nummer,
+            geheimnis: p.geheimnis,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Leer {}
+
+struct BeispielVertraulich;
+impl Command for BeispielVertraulich {
+    const NAME: &'static str = "beispiel.vertraulich";
+    const DESCRIPTION: &'static str = "Sample Command for the human Inhaber only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({}))
+    }
+}
+
+struct BeispielKonto;
+impl Command for BeispielKonto {
+    const NAME: &'static str = "beispiel.konto";
+    const DESCRIPTION: &'static str = "Sample Command in Account scope.";
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
+/// Allows everything for everyone; only a human is the Inhaber.
+struct AllowAll;
+impl Policy for AllowAll {
+    fn admit<'a>(
+        &'a self,
+        d: &'a mut PgConnection,
+        a: &'a Actor,
+        t: Target,
+    ) -> BoxFuture<'a, Result<Access, Error>> {
+        HumansOnly.admit(d, a, t)
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        Box::pin(async { Ok(Decision::Allow) })
+    }
+}
+
+// ---------- harness ----------
+
+static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+
+struct Buf(Arc<Mutex<Vec<u8>>>);
+impl Write for Buf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Captures the server log of the whole test run at the most verbose level.
+fn server_log() -> Arc<Mutex<Vec<u8>>> {
+    LOG.get_or_init(|| {
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let b = buf.clone();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || Buf(b.clone()))
+            .init();
+        buf
+    })
+    .clone()
+}
+
+const A: MandantId = MandantId(Uuid::from_u128(0xa));
+const B: MandantId = MandantId(Uuid::from_u128(0xb));
+const KONTO: AccountId = AccountId(Uuid::from_u128(0xc));
+
+struct H {
+    db: DevDatabase,
+    exec: Executor,
+    clock: Arc<SettableClock>,
+    admin: PgConnection,
+}
+
+async fn setup(policy: Arc<dyn Policy>) -> H {
+    server_log();
+    let db = DevDatabase::create(
+        &std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"),
+    )
+    .await
+    .unwrap();
+    let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
+    admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "set role decuma_owner;
+             create table beispiel_buchung (nummer bigserial primary key, mandant_id uuid not null references mandant, betrag numeric not null, text text not null);
+             select decuma_mandant_table('beispiel_buchung');
+             grant usage on sequence beispiel_buchung_nummer_seq to decuma_app;
+             reset role;
+             insert into mandant values ('{}', 'Muster GmbH', now()), ('{}', 'Beispiel KG', now());",
+            A, B
+        )))
+        .await
+        .unwrap();
+    let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
+    let mut entries = commands();
+    entries.extend([
+        entry::<BeispielBuchen>(),
+        entry::<BeispielVertraulich>(),
+        entry::<BeispielKonto>(),
+    ]);
+    let exec = Executor {
+        registry: Arc::new(Registry::new(entries)),
+        pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
+        clock: clock.clone(),
+        policy,
+    };
+    H {
+        db,
+        exec,
+        clock,
+        admin,
+    }
+}
+
+fn human() -> Actor {
+    Actor::Human { account_id: KONTO }
+}
+
+fn call(actor: Actor, target: Target, name: &str, payload: Value) -> Call {
+    Call {
+        actor,
+        target,
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: Some("Test".into()),
+    }
+}
+
+fn buchen(mandant: MandantId, betrag: &str) -> Call {
+    call(
+        human(),
+        Target::Mandant(mandant),
+        "beispiel.buchen",
+        json!({ "betrag": betrag, "text": "Büromaterial" }),
+    )
+}
+
+async fn count(h: &mut H, sql: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
+        .fetch_one(&mut h.admin)
+        .await
+        .unwrap()
+}
+
+async fn verify(h: &H, target: Target) -> Value {
+    h.exec
+        .query(call(
+            human(),
+            target,
+            if matches!(target, Target::Mandant(_)) {
+                "verlauf.pruefen"
+            } else {
+                "account.verlauf.pruefen"
+            },
+            json!({}),
+        ))
+        .await
+        .unwrap()
+}
+
+// ---------- tests ----------
+
+#[tokio::test]
+async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let mut c = buchen(A, "100.00");
+    c.idempotency_key = Some("k1".into());
+    let first = h.exec.execute(c.clone()).await.unwrap();
+    let second = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(first, second);
+    assert_eq!(
+        count(&mut h, "select count(*) from beispiel_buchung").await,
+        1
+    );
+    c.payload = json!({ "betrag": "200.00", "text": "Büromaterial" });
+    assert_eq!(
+        h.exec.execute(c).await.unwrap_err().code,
+        Code::IdempotencyConflict
+    );
+    assert_eq!(
+        count(&mut h, "select count(*) from beispiel_buchung").await,
+        1
+    );
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn failing_handler_leaves_only_an_attempt() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let mut c = buchen(A, "100.00");
+    c.payload["scheitern"] = json!(true);
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::Conflict);
+    for t in ["beispiel_buchung", "command_log", "event", "pending_event"] {
+        assert_eq!(
+            count(&mut h, &format!("select count(*) from {t}")).await,
+            0,
+            "{t}"
+        );
+    }
+    assert_eq!(
+        count(
+            &mut h,
+            "select count(*) from command_attempt where code = 'conflict'"
+        )
+        .await,
+        1
+    );
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_allows() {
+    let mut h = setup(Arc::new(AllowAll)).await;
+    let id = Uuid::new_v4();
+    for actor in [
+        Actor::ApiSchluessel { id },
+        Actor::Regel { id },
+        Actor::Agent { id },
+    ] {
+        let e = h
+            .exec
+            .execute(call(
+                actor,
+                Target::Mandant(A),
+                "beispiel.vertraulich",
+                json!({}),
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, Code::NotAllowed);
+    }
+    h.exec
+        .execute(call(
+            human(),
+            Target::Mandant(A),
+            "beispiel.vertraulich",
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(count(&mut h, "select count(*) from command_log").await, 1);
+    assert_eq!(
+        count(&mut h, "select count(*) from command_attempt").await,
+        3
+    );
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn regel_refused_by_the_policy_needs_a_human_and_leaves_its_attempt() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let mut c = buchen(A, "100.00");
+    c.actor = Actor::Regel { id: Uuid::new_v4() };
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    assert_eq!(
+        count(&mut h, "select count(*) from beispiel_buchung").await,
+        0
+    );
+    assert_eq!(count(&mut h, "select count(*) from command_log").await, 0);
+    let p: Value =
+        sqlx::query_scalar("select payload from command_attempt where code = 'needs_human'")
+            .fetch_one(&mut h.admin)
+            .await
+            .unwrap();
+    assert_eq!(p, json!({ "betrag": "100.00", "text": "Büromaterial" }));
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn secret_field_is_in_no_log_no_attempt_and_no_server_log() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let mut c = buchen(A, "100.00");
+    c.payload["geheimnis"] = json!(SECRET);
+    let out = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(
+        out["geheimnis"], SECRET,
+        "the caller gets the result itself"
+    );
+    c.payload["scheitern"] = json!(true);
+    h.exec.execute(c).await.unwrap_err();
+    let stored: String = sqlx::query_scalar(
+        "select (select coalesce(string_agg(l::text, ''), '') from command_log l) || (select string_agg(a::text, '') from command_attempt a)",
+    )
+    .fetch_one(&mut h.admin)
+    .await
+    .unwrap();
+    assert!(
+        stored.contains("[secret]") && !stored.contains(SECRET),
+        "{stored}"
+    );
+    let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
+    assert!(log.contains("beispiel.buchen") && !log.contains(SECRET));
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn log_is_insert_only_and_a_change_by_the_owner_is_found() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    for b in ["100.00", "200.00", "300.00"] {
+        h.exec.execute(buchen(A, b)).await.unwrap();
+    }
+    assert_eq!(
+        verify(&h, Target::Mandant(A)).await,
+        json!({ "entries": 3, "fault": null })
+    );
+    let mut app = PgConnection::connect_with(&h.db.app).await.unwrap();
+    app.execute(sqlx::AssertSqlSafe(format!(
+        "select set_config('decuma.mandant_id', '{A}', false)"
+    )))
+    .await
+    .unwrap();
+    for sql in [
+        "update command_log set begruendung = 'x'",
+        "delete from command_log",
+    ] {
+        let e = app.execute(sql).await.unwrap_err();
+        assert_eq!(
+            e.as_database_error().unwrap().code().as_deref(),
+            Some("42501"),
+            "{sql}"
+        );
+    }
+    h.admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "set role decuma_owner; select set_config('decuma.mandant_id', '{A}', false);
+             alter table command_log disable trigger insert_only;
+             update command_log set payload = jsonb_set(payload, '{{betrag}}', '\"999.00\"') where seq = 2;
+             alter table command_log enable trigger insert_only; reset role;"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(
+        verify(&h, Target::Mandant(A)).await,
+        json!({ "entries": 3, "fault": { "seq": 2, "kind": "content" } })
+    );
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn chains_are_independent_per_mandant_and_account_and_match_the_independent_script() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    for (m, b) in [(A, "100.00"), (B, "50.00"), (A, "200.00")] {
+        h.exec.execute(buchen(m, b)).await.unwrap();
+    }
+    h.exec
+        .execute(call(
+            human(),
+            Target::Account(KONTO),
+            "beispiel.konto",
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(verify(&h, Target::Mandant(A)).await["entries"], 2);
+    assert_eq!(verify(&h, Target::Mandant(B)).await["entries"], 1);
+    assert_eq!(
+        verify(&h, Target::Account(KONTO)).await,
+        json!({ "entries": 1, "fault": null })
+    );
+    assert_eq!(
+        count(
+            &mut h,
+            "select count(*) from command_log where command = 'beispiel.konto'"
+        )
+        .await,
+        0
+    );
+    // Under B's setting A's entries are invisible.
+    let mut app = PgConnection::connect_with(&h.db.app).await.unwrap();
+    app.execute(sqlx::AssertSqlSafe(format!(
+        "select set_config('decuma.mandant_id', '{B}', false)"
+    )))
+    .await
+    .unwrap();
+    let seen: i64 = sqlx::query_scalar("select count(*) from command_log")
+        .fetch_one(&mut app)
+        .await
+        .unwrap();
+    assert_eq!(seen, 1);
+
+    // The independent script recomputes every stored hash.
+    let lines: Vec<String> = sqlx::query_scalar(
+        "select json_build_object('mandant_id', mandant_id, 'seq', seq, 'at', at, 'actor', actor, 'command', command,
+           'payload', payload, 'result', result, 'freigabeklasse', freigabeklasse, 'begruendung', begruendung,
+           'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'))::text
+         from command_log where mandant_id = $1 order by seq",
+    )
+    .bind(A.0)
+    .fetch_all(&mut h.admin)
+    .await
+    .unwrap();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_chain.py");
+    let mut child = std::process::Command::new("python3")
+        .arg(root)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(lines.join("\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "{text}");
+    let stored: Vec<String> = sqlx::query_scalar(
+        "select encode(hash, 'hex') from command_log where mandant_id = $1 order by seq",
+    )
+    .bind(A.0)
+    .fetch_all(&mut h.admin)
+    .await
+    .unwrap();
+    let computed: Vec<String> = text
+        .lines()
+        .map(|l| l.split(' ').nth(1).unwrap().to_string())
+        .collect();
+    assert_eq!(computed, stored);
+    h.db.drop().await.unwrap();
+}
+
+/// Records deliveries; deduplicates by event id.
+#[derive(Default)]
+struct Sammler {
+    seen: Mutex<Vec<(Uuid, i64)>>,
+    ids: Mutex<BTreeSet<Uuid>>,
+    deliveries: Mutex<usize>,
+    block_first: Mutex<bool>,
+}
+
+impl Consumer for Sammler {
+    fn name(&self) -> &'static str {
+        "sammler"
+    }
+    fn deliver<'a>(&'a self, e: &'a Event) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            *self.deliveries.lock().unwrap() += 1;
+            if self.ids.lock().unwrap().insert(e.id) {
+                self.seen.lock().unwrap().push((e.target.id(), e.seq));
+            }
+            let block = std::mem::take(&mut *self.block_first.lock().unwrap());
+            if block {
+                std::future::pending::<()>().await; // stopped here: delivered, not acknowledged
+            }
+            Ok(())
+        })
+    }
+}
+
+struct Kaputt;
+impl Consumer for Kaputt {
+    fn name(&self) -> &'static str {
+        "kaputt"
+    }
+    fn deliver<'a>(&'a self, _: &'a Event) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async { Err("endpoint down".to_string()) })
+    }
+}
+
+#[tokio::test]
+async fn events_arrive_in_commit_order_per_mandant_also_after_a_stop_between_delivery_and_ack() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    for (m, b) in [
+        (A, "1.00"),
+        (B, "2.00"),
+        (A, "3.00"),
+        (B, "4.00"),
+        (A, "5.00"),
+    ] {
+        h.exec.execute(buchen(m, b)).await.unwrap();
+    }
+    let sammler = Arc::new(Sammler {
+        block_first: Mutex::new(true),
+        ..Default::default()
+    });
+    let d = Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), vec![sammler.clone()]);
+    let stopped = tokio::spawn(async move { d.run_once().await });
+    while *sammler.deliveries.lock().unwrap() == 0 {
+        tokio::task::yield_now().await;
+    }
+    stopped.abort();
+    let _ = stopped.await;
+    // Restart: the first Event is delivered again and deduplicated.
+    let d = Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), vec![sammler.clone()]);
+    d.run_once().await.unwrap();
+    assert_eq!(*sammler.deliveries.lock().unwrap(), 6);
+    let seen = sammler.seen.lock().unwrap().clone();
+    for m in [A, B] {
+        let seqs: Vec<i64> = seen
+            .iter()
+            .filter(|(t, _)| *t == m.0)
+            .map(|(_, s)| *s)
+            .collect();
+        let n = seqs.len() as i64;
+        assert_eq!(seqs, (1..=n).collect::<Vec<_>>());
+    }
+    assert_eq!(seen.len(), 5);
+    let pending: i64 = sqlx::query_scalar("select count(*) from pending_event")
+        .fetch_one(&h.exec.pool)
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    h.exec.execute(buchen(A, "1.00")).await.unwrap();
+    h.exec.execute(buchen(A, "2.00")).await.unwrap();
+    let sammler = Arc::new(Sammler::default());
+    let mut d = Dispatcher::new(
+        h.exec.pool.clone(),
+        h.clock.clone(),
+        vec![Arc::new(Kaputt), sammler.clone()],
+    );
+    d.max_failures = 3;
+    d.run_once().await.unwrap();
+    assert_eq!(
+        sammler.seen.lock().unwrap().len(),
+        2,
+        "the second consumer is not blocked"
+    );
+    // Each run without moving the clock finds the failing consumer in backoff.
+    d.run_once().await.unwrap();
+    for _ in 0..10 {
+        let t = h.clock.now() + chrono::Duration::hours(1);
+        h.clock.set(t);
+        d.run_once().await.unwrap();
+    }
+    let dead = h
+        .exec
+        .query(call(
+            human(),
+            Target::Mandant(A),
+            "events.unzustellbar",
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    let dead = dead.as_array().unwrap();
+    assert_eq!(dead.len(), 2);
+    assert_eq!(dead[0]["consumer"], "kaputt");
+    assert_eq!(dead[0]["event_type"], "beispiel.gebucht");
+    let pending: i64 = sqlx::query_scalar("select count(*) from pending_event")
+        .fetch_one(&h.exec.pool)
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    h.db.drop().await.unwrap();
+}

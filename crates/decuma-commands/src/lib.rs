@@ -1,0 +1,586 @@
+//! The command layer: every change of state is a typed Command from one registry, executed in
+//! one transaction with a policy check, recorded in the hash-chained Command-Log and followed by
+//! Events in the outbox. Queries are defined the same way, without Freigabeklasse and log entry.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use decuma_core::{AccountId, Clock, MandantId, Uuid};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+
+pub mod chain;
+pub mod outbox;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// How much consent a Command needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Freigabeklasse {
+    LedgerWrite,
+    Filing,
+    Money,
+    ExternalCommunication,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Mandant,
+    Account,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Command,
+    Query,
+}
+
+/// Who issues a Command.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Actor {
+    Human { account_id: AccountId },
+    ApiSchluessel { id: Uuid },
+    Regel { id: Uuid },
+    Agent { id: Uuid },
+}
+
+impl Actor {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Actor::Human { .. } => "human",
+            Actor::ApiSchluessel { .. } => "api_schluessel",
+            Actor::Regel { .. } => "regel",
+            Actor::Agent { .. } => "agent",
+        }
+    }
+}
+
+/// The Mandant or Account a call acts for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Mandant(MandantId),
+    Account(AccountId),
+}
+
+impl Target {
+    pub fn scope(self) -> Scope {
+        match self {
+            Target::Mandant(_) => Scope::Mandant,
+            Target::Account(_) => Scope::Account,
+        }
+    }
+    pub fn id(self) -> Uuid {
+        match self {
+            Target::Mandant(m) => m.0,
+            Target::Account(a) => a.0,
+        }
+    }
+    /// Table prefix, id column and row-level security setting of this scope.
+    pub(crate) fn sql(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Target::Mandant(_) => ("", "mandant_id", "decuma.mandant_id"),
+            Target::Account(_) => ("account_", "account_id", "decuma.account_id"),
+        }
+    }
+    pub(crate) fn scope_name(self) -> &'static str {
+        match self {
+            Target::Mandant(_) => "mandant",
+            Target::Account(_) => "account",
+        }
+    }
+}
+
+/// Stable error codes; the REST, CLI and MCP surfaces map them one to one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    Validation,
+    NotAuthenticated,
+    NotAllowed,
+    NeedsHuman,
+    UnknownCommand,
+    IdempotencyConflict,
+    NotFound,
+    Conflict,
+    Internal,
+}
+
+impl Code {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Code::Validation => "validation",
+            Code::NotAuthenticated => "not_authenticated",
+            Code::NotAllowed => "not_allowed",
+            Code::NeedsHuman => "needs_human",
+            Code::UnknownCommand => "unknown_command",
+            Code::IdempotencyConflict => "idempotency_conflict",
+            Code::NotFound => "not_found",
+            Code::Conflict => "conflict",
+            Code::Internal => "internal",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub code: Code,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(code: Code, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code.as_str(), self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        Error::new(Code::Internal, e.to_string())
+    }
+}
+
+/// A Command or query. Implement it on a unit struct and register it with [`entry`].
+pub trait Command: Send + Sync + 'static {
+    /// Stable name, `bereich.verb` (for example `buchung.korrigieren`).
+    const NAME: &'static str;
+    const DESCRIPTION: &'static str;
+    const KIND: Kind = Kind::Command;
+    const SCOPE: Scope = Scope::Mandant;
+    /// None for administration; queries have none.
+    const FREIGABEKLASSE: Option<Freigabeklasse> = None;
+    /// Accepts an idempotency key; a repeated key returns the first result.
+    const IDEMPOTENT: bool = false;
+    /// Only a human who is the Inhaber may execute it, whatever the Freigaberichtlinie says.
+    const HUMAN_INHABER_ONLY: bool = false;
+    /// The feature flag that must be on for the Command to exist.
+    const FLAG: Option<&'static str> = None;
+    /// Top-level payload and result fields replaced by a placeholder before logging or hashing.
+    const SECRET: &'static [&'static str] = &[];
+
+    type Payload: DeserializeOwned + schemars::JsonSchema;
+    type Output: Serialize + schemars::JsonSchema;
+
+    fn handle(
+        payload: Self::Payload,
+        ctx: &mut Ctx,
+    ) -> impl Future<Output = Result<Self::Output, Error>> + Send;
+}
+
+type Run = for<'a> fn(Value, &'a mut Ctx) -> BoxFuture<'a, Result<Value, Error>>;
+
+/// A registered Command or query with its metadata, type-erased.
+pub struct Entry {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub kind: Kind,
+    pub scope: Scope,
+    pub freigabeklasse: Option<Freigabeklasse>,
+    pub idempotent: bool,
+    pub human_inhaber_only: bool,
+    pub flag: Option<&'static str>,
+    pub secret: &'static [&'static str],
+    pub payload_schema: fn() -> schemars::Schema,
+    pub output_schema: fn() -> schemars::Schema,
+    validate: fn(&Value) -> Result<(), Error>,
+    run: Run,
+}
+
+fn validation(e: serde_json::Error) -> Error {
+    Error::new(Code::Validation, e.to_string())
+}
+
+pub fn entry<C: Command>() -> Entry {
+    fn validate<C: Command>(v: &Value) -> Result<(), Error> {
+        C::Payload::deserialize(v).map(|_| ()).map_err(validation)
+    }
+    fn run<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
+        Box::pin(async move {
+            let payload: C::Payload = serde_json::from_value(v).map_err(validation)?;
+            let out = C::handle(payload, ctx).await?;
+            serde_json::to_value(out).map_err(|e| Error::new(Code::Internal, e.to_string()))
+        })
+    }
+    Entry {
+        name: C::NAME,
+        description: C::DESCRIPTION,
+        kind: C::KIND,
+        scope: C::SCOPE,
+        freigabeklasse: C::FREIGABEKLASSE,
+        idempotent: C::IDEMPOTENT,
+        human_inhaber_only: C::HUMAN_INHABER_ONLY,
+        flag: C::FLAG,
+        secret: C::SECRET,
+        payload_schema: || schemars::schema_for!(C::Payload),
+        output_schema: || schemars::schema_for!(C::Output),
+        validate: validate::<C>,
+        run: run::<C>,
+    }
+}
+
+/// All Commands and queries of a build, assembled at compile time from the lists of its crates.
+pub struct Registry {
+    entries: BTreeMap<&'static str, Entry>,
+}
+
+impl Registry {
+    /// Panics on a duplicate name: a build with two Commands of one name must not start.
+    pub fn new(entries: impl IntoIterator<Item = Entry>) -> Self {
+        let mut map = BTreeMap::new();
+        for e in entries {
+            assert!(map.insert(e.name, e).is_none(), "Command registered twice");
+        }
+        Self { entries: map }
+    }
+    pub fn get(&self, name: &str) -> Option<&Entry> {
+        self.entries.get(name)
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.values()
+    }
+}
+
+/// The Commands and queries of this crate: verification of a chain, the dead-letter list.
+pub fn commands() -> Vec<Entry> {
+    vec![
+        entry::<chain::VerlaufPruefen>(),
+        entry::<chain::KontoVerlaufPruefen>(),
+        entry::<outbox::UnzustellbareEvents>(),
+    ]
+}
+
+/// What a handler works with: the open transaction (row-level security set to the target),
+/// the Actor, the target, the instance time, and the Events it emits.
+pub struct Ctx {
+    pub tx: Transaction<'static, Postgres>,
+    pub actor: Actor,
+    pub target: Target,
+    pub now: DateTime<Utc>,
+    events: Vec<(String, Value)>,
+}
+
+impl Ctx {
+    pub fn db(&mut self) -> &mut PgConnection {
+        &mut self.tx
+    }
+    /// Emits an Event, written to the outbox with the log entry.
+    pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
+        let v = serde_json::to_value(payload).expect("event payload serialises");
+        self.events.push((event_type.to_string(), v));
+    }
+}
+
+/// Whether an admitted Actor is the human Inhaber of the target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    Inhaber,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    AskHuman,
+}
+
+/// Step 1 (who may act on the target) and step 4 (the Freigaberichtlinie) of execution.
+pub trait Policy: Send + Sync {
+    /// Refuse with `not_found` when the Actor has no access, so a foreign target looks absent.
+    fn admit<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<Access, Error>>;
+    fn decide<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, Result<Decision, Error>>;
+}
+
+/// Until sessions and the Freigaberichtlinie as data exist: a human is taken as the Inhaber and
+/// allowed; every other Actor is asked.
+pub struct HumansOnly;
+
+impl Policy for HumansOnly {
+    fn admit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        actor: &'a Actor,
+        _: Target,
+    ) -> BoxFuture<'a, Result<Access, Error>> {
+        let access = if matches!(actor, Actor::Human { .. }) {
+            Access::Inhaber
+        } else {
+            Access::Other
+        };
+        Box::pin(async move { Ok(access) })
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        actor: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        let d = if matches!(actor, Actor::Human { .. }) {
+            Decision::Allow
+        } else {
+            Decision::AskHuman
+        };
+        Box::pin(async move { Ok(d) })
+    }
+}
+
+/// One call of a Command or query.
+#[derive(Clone, Debug)]
+pub struct Call {
+    pub actor: Actor,
+    pub target: Target,
+    pub name: String,
+    pub payload: Value,
+    pub idempotency_key: Option<String>,
+    pub begruendung: Option<String>,
+}
+
+pub const SECRET_PLACEHOLDER: &str = "[secret]";
+
+/// Replaces the named top-level fields unless they are null.
+pub fn redact(v: &Value, secret: &[&str]) -> Value {
+    let mut v = v.clone();
+    if let Value::Object(map) = &mut v {
+        for f in secret {
+            if let Some(x) = map.get_mut(*f).filter(|x| !x.is_null()) {
+                *x = Value::String(SECRET_PLACEHOLDER.into());
+            }
+        }
+    }
+    v
+}
+
+/// Opens a transaction with the row-level security setting of the target.
+pub async fn begin(pool: &PgPool, target: Target) -> Result<Transaction<'static, Postgres>, Error> {
+    match target {
+        Target::Mandant(m) => decuma_store::begin_mandant(pool, m).await,
+        Target::Account(a) => decuma_store::begin_account(pool, a).await,
+    }
+    .map_err(|e| Error::new(Code::Internal, e.to_string()))
+}
+
+#[derive(Clone)]
+pub struct Executor {
+    pub registry: Arc<Registry>,
+    pub pool: PgPool,
+    pub clock: Arc<dyn Clock>,
+    pub policy: Arc<dyn Policy>,
+}
+
+impl Executor {
+    fn lookup(&self, call: &Call, kind: Kind) -> Result<&Entry, Error> {
+        let entry = self
+            .registry
+            .get(&call.name)
+            .filter(|e| e.kind == kind)
+            .ok_or_else(|| {
+                Error::new(
+                    Code::UnknownCommand,
+                    format!("unknown {kind:?}: {}", call.name).to_lowercase(),
+                )
+            })?;
+        if entry.scope != call.target.scope() {
+            return Err(Error::new(
+                Code::Validation,
+                format!("{} acts on a {:?}", entry.name, entry.scope).to_lowercase(),
+            ));
+        }
+        Ok(entry)
+    }
+
+    /// Executes a Command: admit, lock the chain, idempotency, validate, policy, handler,
+    /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
+    pub async fn execute(&self, call: Call) -> Result<Value, Error> {
+        let entry = self.lookup(&call, Kind::Command)?;
+        let now = truncate(self.clock.now());
+        let result = self.try_execute(entry, &call, now).await;
+        let outcome = match &result {
+            Ok(_) => "ok",
+            Err(e) => e.code.as_str(),
+        };
+        tracing::info!(
+            command = entry.name,
+            actor = call.actor.kind(),
+            outcome,
+            "command"
+        );
+        if let Err(e) = &result
+            && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
+        {
+            self.record_attempt(entry, &call, now, e).await;
+        }
+        result
+    }
+
+    async fn try_execute(
+        &self,
+        entry: &Entry,
+        call: &Call,
+        now: DateTime<Utc>,
+    ) -> Result<Value, Error> {
+        let (prefix, col, _) = call.target.sql();
+        let mut tx = begin(&self.pool, call.target).await?;
+        let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        chain::lock(&mut tx, call.target).await?;
+        let payload = redact(&call.payload, entry.secret);
+        if let Some(key) = &call.idempotency_key {
+            if !entry.idempotent {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("{} takes no idempotency key", entry.name),
+                ));
+            }
+            let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "select payload, result from {prefix}command_log
+                 where {col} = $1 and command = $2 and idempotency_key = $3 and actor = $4"
+            )))
+            .bind(call.target.id())
+            .bind(entry.name)
+            .bind(key)
+            .bind(sqlx::types::Json(&call.actor))
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some((first_payload, result)) = first {
+                return if first_payload == payload {
+                    Ok(result)
+                } else {
+                    Err(Error::new(
+                        Code::IdempotencyConflict,
+                        "the idempotency key was used with another payload",
+                    ))
+                };
+            }
+        }
+        (entry.validate)(&call.payload)?;
+        if entry.human_inhaber_only
+            && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber)
+        {
+            return Err(Error::new(
+                Code::NotAllowed,
+                format!("{} is for the human Inhaber only", entry.name),
+            ));
+        }
+        if self
+            .policy
+            .decide(&mut tx, &call.actor, call.target, entry)
+            .await?
+            == Decision::AskHuman
+        {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                format!("{} needs the confirmation of a human", entry.name),
+            ));
+        }
+        let mut ctx = Ctx {
+            tx,
+            actor: call.actor.clone(),
+            target: call.target,
+            now,
+            events: Vec::new(),
+        };
+        let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
+        let Ctx { mut tx, events, .. } = ctx;
+        let log_seq = chain::append(
+            &mut tx,
+            call.target,
+            &chain::Fields {
+                at: now,
+                actor: &call.actor,
+                command: entry.name,
+                payload: &payload,
+                result: &redact(&out, entry.secret),
+                freigabeklasse: entry.freigabeklasse,
+                begruendung: call.begruendung.as_deref(),
+            },
+            call.idempotency_key.as_deref(),
+        )
+        .await?;
+        outbox::insert(&mut tx, call.target, log_seq, now, events).await?;
+        tx.commit().await?;
+        Ok(out)
+    }
+
+    async fn record_attempt(&self, entry: &Entry, call: &Call, now: DateTime<Utc>, e: &Error) {
+        let (prefix, col, _) = call.target.sql();
+        let res = async {
+            let mut tx = begin(&self.pool, call.target).await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "insert into {prefix}command_attempt (id, {col}, at, actor, command, payload, begruendung, code, message)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)"
+            )))
+            .bind(Uuid::new_v4())
+            .bind(call.target.id())
+            .bind(now)
+            .bind(sqlx::types::Json(&call.actor))
+            .bind(entry.name)
+            .bind(redact(&call.payload, entry.secret))
+            .bind(&call.begruendung)
+            .bind(e.code.as_str())
+            .bind(&e.message)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            Ok::<_, Error>(())
+        }
+        .await;
+        if let Err(err) = res {
+            tracing::warn!(command = entry.name, error = %err, "attempt not recorded");
+        }
+    }
+
+    /// Runs a query: admit, validate, handler, in a read-only transaction; nothing is logged.
+    pub async fn query(&self, call: Call) -> Result<Value, Error> {
+        let entry = self.lookup(&call, Kind::Query)?;
+        let mut tx = begin(&self.pool, call.target).await?;
+        sqlx::query("set transaction read only")
+            .execute(&mut *tx)
+            .await?;
+        self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        (entry.validate)(&call.payload)?;
+        let mut ctx = Ctx {
+            tx,
+            actor: call.actor,
+            target: call.target,
+            now: self.clock.now(),
+            events: Vec::new(),
+        };
+        let out = (entry.run)(call.payload, &mut ctx).await;
+        ctx.tx.rollback().await?;
+        out
+    }
+}
+
+/// The log stores microseconds; the hash is computed over the stored time.
+fn truncate(t: DateTime<Utc>) -> DateTime<Utc> {
+    DateTime::from_timestamp_micros(t.timestamp_micros()).expect("time in range")
+}

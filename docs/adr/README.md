@@ -20,3 +20,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0014 | [E-mail: a receiver inside the binary, sending through plain SMTP](0014-email.md) | accepted |
 | 0015 | [Filing without the official library is first-class; capabilities that depend on a grant sit behind feature flags](0015-portal-ways-and-feature-flags.md) | accepted |
 | 0016 | [Foundation stack, database roles and local instances](0016-foundation-stack.md) | accepted |
+| 0017 | [Mechanics of the command layer](0017-command-layer-mechanics.md) | accepted |

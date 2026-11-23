@@ -1,0 +1,288 @@
+//! Events in the outbox and the dispatcher that delivers them per consumer and Mandant in order,
+//! at least once. Consumers deduplicate by event id.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use decuma_core::{AccountId, Clock, MandantId, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::{PgConnection, PgPool};
+
+use crate::{BoxFuture, Command, Ctx, Error, Kind, Target, begin, chain::Leer};
+
+pub(crate) async fn insert(
+    db: &mut PgConnection,
+    target: Target,
+    log_seq: i64,
+    at: DateTime<Utc>,
+    events: Vec<(String, Value)>,
+) -> Result<(), Error> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let (prefix, col, _) = target.sql();
+    let mut seq: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select coalesce(max(seq), 0) from {prefix}event where {col} = $1"
+    )))
+    .bind(target.id())
+    .fetch_one(&mut *db)
+    .await?;
+    for (event_type, payload) in events {
+        seq += 1;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "insert into {prefix}event ({col}, seq, id, type, payload, at, log_seq) values ($1, $2, $3, $4, $5, $6, $7)"
+        )))
+        .bind(target.id())
+        .bind(seq)
+        .bind(Uuid::new_v4())
+        .bind(event_type)
+        .bind(payload)
+        .bind(at)
+        .bind(log_seq)
+        .execute(&mut *db)
+        .await?;
+    }
+    sqlx::query(
+        "insert into pending_event (scope, id) values ($1, $2)
+         on conflict (scope, id) do update set version = pending_event.version + 1",
+    )
+    .bind(target.scope_name())
+    .bind(target.id())
+    .execute(&mut *db)
+    .await?;
+    Ok(())
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Event {
+    #[serde(skip)]
+    pub target: Target,
+    pub seq: i64,
+    pub id: Uuid,
+    #[serde(rename = "type")]
+    pub event_type: String,
+    pub payload: Value,
+    pub at: DateTime<Utc>,
+}
+
+/// A receiver of Events (Regel engine, webhooks, notifications). Delivery is at least once.
+pub trait Consumer: Send + Sync {
+    /// Stable name; the delivery state is kept under it.
+    fn name(&self) -> &'static str;
+    fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>>;
+}
+
+pub struct Dispatcher {
+    pub pool: PgPool,
+    pub clock: Arc<dyn Clock>,
+    pub consumers: Vec<Arc<dyn Consumer>>,
+    /// After this many failed deliveries of one Event it goes to the dead letters of the consumer.
+    pub max_failures: i32,
+    /// Wait after the first failure; doubled after each further one.
+    pub backoff: chrono::Duration,
+}
+
+impl Dispatcher {
+    pub fn new(pool: PgPool, clock: Arc<dyn Clock>, consumers: Vec<Arc<dyn Consumer>>) -> Self {
+        Self {
+            pool,
+            clock,
+            consumers,
+            max_failures: 5,
+            backoff: chrono::Duration::seconds(30),
+        }
+    }
+
+    /// Polls for pending Events until the task is dropped.
+    pub async fn run(self, poll: Duration) {
+        loop {
+            if let Err(e) = self.run_once().await {
+                tracing::warn!(error = %e, "dispatcher");
+            }
+            tokio::time::sleep(poll).await;
+        }
+    }
+
+    /// Delivers everything that is due now; returns the number of deliveries attempted.
+    pub async fn run_once(&self) -> Result<usize, Error> {
+        let pending: Vec<(String, Uuid, i64)> =
+            sqlx::query_as("select scope, id, version from pending_event")
+                .fetch_all(&self.pool)
+                .await?;
+        let mut attempted = 0;
+        for (scope, id, version) in pending {
+            let target = if scope == "mandant" {
+                Target::Mandant(MandantId(id))
+            } else {
+                Target::Account(AccountId(id))
+            };
+            let mut done = true;
+            for c in &self.consumers {
+                let (n, caught_up) = self.drain(target, c.as_ref()).await?;
+                attempted += n;
+                done &= caught_up;
+            }
+            if done {
+                sqlx::query(
+                    "delete from pending_event where scope = $1 and id = $2 and version = $3",
+                )
+                .bind(&scope)
+                .bind(id)
+                .bind(version)
+                .execute(&self.pool)
+                .await?;
+            }
+        }
+        Ok(attempted)
+    }
+
+    /// Delivers the Events of one target to one consumer in order, one transaction per Event,
+    /// holding the consumer's cursor row so that a second dispatcher skips it.
+    async fn drain(&self, target: Target, consumer: &dyn Consumer) -> Result<(usize, bool), Error> {
+        let (prefix, col, _) = target.sql();
+        let mut attempted = 0;
+        loop {
+            let mut tx = begin(&self.pool, target).await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "insert into {prefix}consumer_cursor ({col}, consumer) values ($1, $2) on conflict do nothing"
+            )))
+            .bind(target.id())
+            .bind(consumer.name())
+            .execute(&mut *tx)
+            .await?;
+            let cursor: Option<(i64, i32, Option<DateTime<Utc>>)> =
+                sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                    "select delivered_seq, failures, next_attempt_at from {prefix}consumer_cursor
+                 where {col} = $1 and consumer = $2 for update skip locked"
+                )))
+                .bind(target.id())
+                .bind(consumer.name())
+                .fetch_optional(&mut *tx)
+                .await?;
+            let Some((delivered, failures, next_at)) = cursor else {
+                return Ok((attempted, false));
+            };
+            let now = self.clock.now();
+            if next_at.is_some_and(|t| t > now) {
+                return Ok((attempted, false));
+            }
+            let row: Option<(i64, Uuid, String, Value, DateTime<Utc>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "select seq, id, type, payload, at from {prefix}event where {col} = $1 and seq > $2 order by seq limit 1"
+            )))
+            .bind(target.id())
+            .bind(delivered)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some((seq, id, event_type, payload, at)) = row else {
+                tx.commit().await?;
+                return Ok((attempted, true));
+            };
+            let event = Event {
+                target,
+                seq,
+                id,
+                event_type,
+                payload,
+                at,
+            };
+            attempted += 1;
+            let update = format!(
+                "update {prefix}consumer_cursor set delivered_seq = $3, failures = $4, next_attempt_at = $5
+                 where {col} = $1 and consumer = $2"
+            );
+            match consumer.deliver(&event).await {
+                Ok(()) => {
+                    sqlx::query(sqlx::AssertSqlSafe(update))
+                        .bind(target.id())
+                        .bind(consumer.name())
+                        .bind(seq)
+                        .bind(0)
+                        .bind(None::<DateTime<Utc>>)
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                }
+                Err(error) if failures + 1 >= self.max_failures => {
+                    tracing::warn!(
+                        consumer = consumer.name(),
+                        seq,
+                        "event moved to dead letters"
+                    );
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "insert into {prefix}dead_letter ({col}, consumer, event_seq, at, error) values ($1, $2, $3, $4, $5)"
+                    )))
+                    .bind(target.id())
+                    .bind(consumer.name())
+                    .bind(seq)
+                    .bind(now)
+                    .bind(&error)
+                    .execute(&mut *tx)
+                    .await?;
+                    sqlx::query(sqlx::AssertSqlSafe(update))
+                        .bind(target.id())
+                        .bind(consumer.name())
+                        .bind(seq)
+                        .bind(0)
+                        .bind(None::<DateTime<Utc>>)
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                }
+                Err(_) => {
+                    let wait = self.backoff * 2i32.pow(failures.min(16) as u32);
+                    sqlx::query(sqlx::AssertSqlSafe(update))
+                        .bind(target.id())
+                        .bind(consumer.name())
+                        .bind(delivered)
+                        .bind(failures + 1)
+                        .bind(Some(now + wait))
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                    return Ok((attempted, false));
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeadLetter {
+    pub consumer: String,
+    pub event_seq: i64,
+    pub event_type: String,
+    pub at: DateTime<Utc>,
+    pub error: String,
+}
+
+/// Query: Events of the Mandant a consumer gave up on.
+pub struct UnzustellbareEvents;
+
+impl Command for UnzustellbareEvents {
+    const NAME: &'static str = "events.unzustellbar";
+    const DESCRIPTION: &'static str =
+        "List the Events of the Mandant that a consumer gave up on after repeated failures.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<DeadLetter>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<DeadLetter>, Error> {
+        let rows: Vec<(String, i64, String, DateTime<Utc>, String)> = sqlx::query_as(
+            "select d.consumer, d.event_seq, e.type, d.at, d.error from dead_letter d
+             join event e on e.mandant_id = d.mandant_id and e.seq = d.event_seq order by d.at, d.event_seq",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(consumer, event_seq, event_type, at, error)| DeadLetter {
+                consumer,
+                event_seq,
+                event_type,
+                at,
+                error,
+            })
+            .collect())
+    }
+}

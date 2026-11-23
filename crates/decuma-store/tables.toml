@@ -4,11 +4,30 @@
 # Truly global tables: no Mandant or Account data. Keep this list short.
 [global]
 _sqlx_migrations = "migration bookkeeping"
+pending_event = "ids of Mandanten and Accounts with Events to deliver, no content"
 tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no content"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
 tombstone = "a deletion is a fact"
+command_log = "the Command-Log"
+account_command_log = "the Command-Log of an Account"
+command_attempt = "refused and failed attempts"
+account_command_attempt = "refused and failed attempts of an Account"
+event = "Events"
+account_event = "Events of an Account"
+dead_letter = "Events a consumer gave up on"
+account_dead_letter = "Events of an Account a consumer gave up on"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
+command_log = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+account_command_log = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+command_attempt = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+account_command_attempt = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+event = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+account_event = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+consumer_cursor = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+account_consumer_cursor = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"
+account_dead_letter = "written only by Commands; the seed becomes a script of Commands in Foundation 4"

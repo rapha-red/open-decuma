@@ -214,8 +214,11 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
             .await
             .unwrap();
     assert_eq!(scope, "mandant");
+    // Every table with mandant_id is counted; the nonzero ones are what this Mandant had.
+    let mut deleted = counts.as_object().unwrap().clone();
+    deleted.retain(|_, n| n.as_i64() != Some(0));
     assert_eq!(
-        counts,
+        serde_json::Value::Object(deleted),
         serde_json::json!({"mandant": 1, "probe_journal": 2})
     );
     db.drop().await.unwrap();

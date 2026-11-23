@@ -1,0 +1,25 @@
+[package]
+name = "decuma-commands"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.45", features = ["serde"] }
+decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-store = { version = "0.1.0", path = "../decuma-store" }
+hex = "0.4.3"
+schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_jcs = "0.4.0"
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+rust_decimal = { version = "1.43.0", features = ["serde-str"] }
+tracing-subscriber = "0.3.23"
