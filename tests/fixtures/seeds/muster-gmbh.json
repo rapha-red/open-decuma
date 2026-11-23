@@ -1,11 +1,17 @@
 {
-  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock. Obviously synthetic; never real data.",
+  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Obviously synthetic; never real data.",
   "zeit": "2026-01-02T09:00:00Z",
   "schritte": [
     {
       "command": "account.registrieren",
-      "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026", "anzeigename": "Erika Muster" },
-      "merke": { "account": "account_id" }
+      "payload": {
+        "email": "erika.muster@example.com",
+        "passwort": "muster-passwort-2026",
+        "anzeigename": "Erika Muster"
+      },
+      "merke": {
+        "account": "account_id"
+      }
     },
     {
       "als": "system",
@@ -15,31 +21,1406 @@
     },
     {
       "command": "sitzung.anmelden",
-      "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }
+      "payload": {
+        "email": "erika.muster@example.com",
+        "passwort": "muster-passwort-2026"
+      }
     },
     {
       "als": "account",
       "command": "mandant.anlegen",
-      "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" },
-      "merke": { "mandant": "mandant_id" }
+      "payload": {
+        "anzeigename": "Muster GmbH",
+        "mandantenart": "juristische_person"
+      },
+      "merke": {
+        "mandant": "mandant_id"
+      }
     },
     {
       "als": "account",
       "auf": "mandant",
       "command": "stammdaten.setzen",
-      "payload": { "finanzamt": "Finanzamt Musterstadt", "registergericht": "Amtsgericht Musterstadt", "registernummer": "HRB 0000" }
+      "payload": {
+        "finanzamt": "Finanzamt Musterstadt",
+        "registergericht": "Amtsgericht Musterstadt",
+        "registernummer": "HRB 0000"
+      }
     },
     {
       "als": "account",
       "auf": "mandant",
       "command": "stammdaten.ab_setzen",
-      "payload": { "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal", "kleinunternehmer": false, "wirtschaftsjahr_beginn_monat": 1 }
+      "payload": {
+        "gueltig_ab": "2026-01-01",
+        "besteuerungsart": "soll",
+        "voranmeldungszeitraum": "quartal",
+        "kleinunternehmer": false,
+        "wirtschaftsjahr_beginn_monat": 1
+      }
     },
     {
       "als": "account",
       "auf": "mandant",
       "command": "api_schluessel.anlegen",
-      "payload": { "bezeichnung": "Buchhaltungsskript", "freigabeklassen": ["ledger_write"] }
+      "payload": {
+        "bezeichnung": "Buchhaltungsskript",
+        "freigabeklassen": [
+          "ledger_write"
+        ]
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "eingang.einstellungen_setzen",
+      "payload": {
+        "dubletten": "ablehnen"
+      },
+      "zeit": "2026-01-05T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "konto.anlegen",
+      "payload": {
+        "nummer": "0210",
+        "art": "aktiv",
+        "bezeichnung": "Lagerfläche (eigenes Konto)"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "konto.anlegen",
+      "payload": {
+        "nummer": "4590",
+        "art": "ertrag",
+        "bezeichnung": "Innenumsätze (eigenes Konto)"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRWluemFobHVuZyBTdGFtbWthcGl0YWwKJSVFT0YK"
+      },
+      "zeit": "2026-01-05T10:00:00Z",
+      "merke": {
+        "h1": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h1"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b1": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-01-05",
+        "text": "Einzahlung Stammkapital",
+        "zeilen": [
+          {
+            "konto": "1800",
+            "seite": "soll",
+            "betrag": "25000.00"
+          },
+          {
+            "konto": "2900",
+            "seite": "haben",
+            "betrag": "25000.00"
+          }
+        ],
+        "belege": [
+          "$b1"
+        ]
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-01-06",
+        "text": "Bargeld von der Bank in die Kasse",
+        "zeilen": [
+          {
+            "konto": "1600",
+            "seite": "soll",
+            "betrag": "200.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "200.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Umbuchung zwischen eigenen Konten, kein fremder Beleg",
+          "empfaenger": "Kasse der Muster GmbH",
+          "zweck": "Wechselgeld"
+        }
+      },
+      "zeit": "2026-01-06T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMQolJUVPRgo="
+      },
+      "zeit": "2026-01-15T09:00:00Z",
+      "merke": {
+        "h2": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h2"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b2": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b2",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-01-15",
+          "leistungsdatum": "2026-01-15",
+          "rechnungsnummer": "AR-2026-001",
+          "zeilen": [
+            {
+              "kategorie": "erloes_inland_19",
+              "netto": "1000.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMgolJUVPRgo="
+      },
+      "zeit": "2026-01-20T09:00:00Z",
+      "merke": {
+        "h3": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h3"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b3": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b3",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-01-20",
+          "leistungsdatum": "2026-01-20",
+          "rechnungsnummer": "AR-2026-002",
+          "zeilen": [
+            {
+              "kategorie": "erloes_inland_7",
+              "netto": "100.00",
+              "steuersatz": "7"
+            }
+          ]
+        },
+        "bezahlt": "noch_offen"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQsO8cm9iZWRhcmYgdW5kIEZhY2hidWNoCiUlRU9GCg=="
+      },
+      "zeit": "2026-01-22T09:00:00Z",
+      "merke": {
+        "h4": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h4"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b4": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b4",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Papier Muster KG",
+          "belegdatum": "2026-01-22",
+          "leistungsdatum": "2026-01-22",
+          "rechnungsnummer": "PM-1",
+          "zeilen": [
+            {
+              "kategorie": "buerobedarf",
+              "netto": "100.00",
+              "steuersatz": "19"
+            },
+            {
+              "kategorie": "fachliteratur",
+              "netto": "50.00",
+              "steuersatz": "7"
+            }
+          ],
+          "brutto": "172.50"
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nIDIwMjYKJSVFT0YK"
+      },
+      "zeit": "2026-01-28T09:00:00Z",
+      "merke": {
+        "h5": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h5"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b5": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b5",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Versicherung Muster AG",
+          "belegdatum": "2026-01-28",
+          "leistungsdatum": "2026-01-28",
+          "rechnungsnummer": "V-2026",
+          "zeilen": [
+            {
+              "kategorie": "versicherung",
+              "brutto": "300.00"
+            }
+          ],
+          "brutto": "300.00"
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMwolJUVPRgo="
+      },
+      "zeit": "2026-02-05T09:00:00Z",
+      "merke": {
+        "h6": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h6"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b6": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b6",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-02-05",
+          "leistungsdatum": "2026-02-05",
+          "rechnungsnummer": "AR-2026-003",
+          "zeilen": [
+            {
+              "kategorie": "erloes_eu_unternehmer",
+              "netto": "2000.00"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNAolJUVPRgo="
+      },
+      "zeit": "2026-02-10T09:00:00Z",
+      "merke": {
+        "h7": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h7"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b7": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b7",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-02-10",
+          "leistungsdatum": "2026-02-10",
+          "rechnungsnummer": "AR-2026-004",
+          "zeilen": [
+            {
+              "kategorie": "erloes_drittland_unternehmer",
+              "netto": "1500.00"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNQolJUVPRgo="
+      },
+      "zeit": "2026-02-12T09:00:00Z",
+      "merke": {
+        "h8": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h8"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b8": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b8",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-02-12",
+          "leistungsdatum": "2026-02-12",
+          "rechnungsnummer": "AR-2026-005",
+          "zeilen": [
+            {
+              "kategorie": "erloes_igl",
+              "netto": "800.00"
+            }
+          ]
+        },
+        "bezahlt": "noch_offen"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQ2xvdWQtRGllbnN0IEVVCiUlRU9GCg=="
+      },
+      "zeit": "2026-02-14T09:00:00Z",
+      "merke": {
+        "h9": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h9"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b9": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b9",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Cloud Muster SARL",
+          "belegdatum": "2026-02-14",
+          "leistungsdatum": "2026-02-14",
+          "rechnungsnummer": "C-100",
+          "zeilen": [
+            {
+              "kategorie": "software_eu",
+              "netto": "200.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBFVQolJUVPRgo="
+      },
+      "zeit": "2026-02-16T09:00:00Z",
+      "merke": {
+        "h10": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h10"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b10": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b10",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Verlag Muster BV",
+          "belegdatum": "2026-02-16",
+          "leistungsdatum": "2026-02-16",
+          "rechnungsnummer": "E-7",
+          "zeilen": [
+            {
+              "kategorie": "fachliteratur",
+              "netto": "100.00",
+              "steuersatz": "7",
+              "steuerschluessel": "RC_EU_7"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogU29mdHdhcmUgRHJpdHRsYW5kCiUlRU9GCg=="
+      },
+      "zeit": "2026-02-18T09:00:00Z",
+      "merke": {
+        "h11": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h11"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b11": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b11",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Software Muster Inc.",
+          "belegdatum": "2026-02-18",
+          "leistungsdatum": "2026-02-18",
+          "rechnungsnummer": "INV-400",
+          "zeilen": [
+            {
+              "kategorie": "software_drittland",
+              "netto": "400.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgMTkgUHJvemVudAolJUVPRgo="
+      },
+      "zeit": "2026-02-20T09:00:00Z",
+      "merke": {
+        "h12": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h12"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b12": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-02-20",
+        "text": "Waren aus der EU, 19 Prozent",
+        "zeilen": [
+          {
+            "konto": "5000",
+            "seite": "soll",
+            "betrag": "1000.00",
+            "steuerschluessel": "IGE_19"
+          },
+          {
+            "konto": "3300",
+            "seite": "haben",
+            "betrag": "1000.00"
+          }
+        ],
+        "belege": [
+          "$b12"
+        ],
+        "leistungsdatum": "2026-02-19"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgNyBQcm96ZW50CiUlRU9GCg=="
+      },
+      "zeit": "2026-02-24T09:00:00Z",
+      "merke": {
+        "h13": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h13"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b13": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-02-24",
+        "text": "Waren aus der EU, 7 Prozent",
+        "zeilen": [
+          {
+            "konto": "5000",
+            "seite": "soll",
+            "betrag": "200.00",
+            "steuerschluessel": "IGE_7"
+          },
+          {
+            "konto": "3300",
+            "seite": "haben",
+            "betrag": "200.00"
+          }
+        ],
+        "belege": [
+          "$b13"
+        ],
+        "leistungsdatum": "2026-02-23"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNgolJUVPRgo="
+      },
+      "zeit": "2026-03-02T09:00:00Z",
+      "merke": {
+        "h14": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h14"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b14": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b14",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-03-02",
+          "leistungsdatum": "2026-03-02",
+          "rechnungsnummer": "AR-2026-006",
+          "zeilen": [
+            {
+              "kategorie": "erloes_ausfuhr",
+              "netto": "600.00"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNwolJUVPRgo="
+      },
+      "zeit": "2026-03-04T09:00:00Z",
+      "merke": {
+        "h15": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h15"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b15": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b15",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-03-04",
+          "leistungsdatum": "2026-03-04",
+          "rechnungsnummer": "AR-2026-007",
+          "zeilen": [
+            {
+              "kategorie": "erloes_steuerfrei",
+              "netto": "500.00"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwOAolJUVPRgo="
+      },
+      "zeit": "2026-03-06T09:00:00Z",
+      "merke": {
+        "h16": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h16"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b16": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b16",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster GmbH",
+          "belegdatum": "2026-03-06",
+          "leistungsdatum": "2026-03-06",
+          "rechnungsnummer": "AR-2026-008",
+          "zeilen": [
+            {
+              "kategorie": "erloes_kunde_schuldet_steuer",
+              "netto": "3000.00"
+            }
+          ]
+        },
+        "bezahlt": "noch_offen"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBEcml0dGxhbmQKJSVFT0YK"
+      },
+      "zeit": "2026-03-08T09:00:00Z",
+      "merke": {
+        "h17": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h17"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b17": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b17",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Books Muster Ltd.",
+          "belegdatum": "2026-03-08",
+          "leistungsdatum": "2026-03-08",
+          "rechnungsnummer": "BK-9",
+          "zeilen": [
+            {
+              "kategorie": "fachliteratur",
+              "netto": "100.00",
+              "steuersatz": "7",
+              "steuerschluessel": "RC_AUSLAND_7"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVGVsZWZvbiBNw6RyegolJUVPRgo="
+      },
+      "zeit": "2026-03-10T09:00:00Z",
+      "merke": {
+        "h18": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h18"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b18": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b18",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Telefon Muster AG",
+          "belegdatum": "2026-03-10",
+          "leistungsdatum": "2026-03-10",
+          "rechnungsnummer": "T-3",
+          "zeilen": [
+            {
+              "kategorie": "telefon_internet",
+              "netto": "50.00",
+              "steuersatz": "19"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgc3RldWVyZnJlaQolJUVPRgo="
+      },
+      "zeit": "2026-03-12T09:00:00Z",
+      "merke": {
+        "h19": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h19"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b19": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-12",
+        "text": "Waren aus der EU, steuerfrei",
+        "zeilen": [
+          {
+            "konto": "5000",
+            "seite": "soll",
+            "betrag": "300.00",
+            "steuerschluessel": "IGE_FREI"
+          },
+          {
+            "konto": "3300",
+            "seite": "haben",
+            "betrag": "300.00"
+          }
+        ],
+        "belege": [
+          "$b19"
+        ],
+        "leistungsdatum": "2026-03-11"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmF1bGVpc3R1bmcgYW4gZGVyIExhZ2VyZmzDpGNoZQolJUVPRgo="
+      },
+      "zeit": "2026-03-14T09:00:00Z",
+      "merke": {
+        "h20": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h20"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b20": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-14",
+        "text": "Bauleistung an der Lagerfläche",
+        "zeilen": [
+          {
+            "konto": "5900",
+            "seite": "soll",
+            "betrag": "1000.00",
+            "steuerschluessel": "RC_INLAND_SONST"
+          },
+          {
+            "konto": "3300",
+            "seite": "haben",
+            "betrag": "1000.00"
+          }
+        ],
+        "belege": [
+          "$b20"
+        ],
+        "leistungsdatum": "2026-03-13"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogS2F1ZiBlaW5lciBMYWdlcmZsw6RjaGUgbWl0IE9wdGlvbiB6dXIgU3RldWVycGZsaWNodAolJUVPRgo="
+      },
+      "zeit": "2026-03-16T09:00:00Z",
+      "merke": {
+        "h21": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h21"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b21": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-16",
+        "text": "Kauf einer Lagerfläche mit Option zur Steuerpflicht",
+        "zeilen": [
+          {
+            "konto": "0210",
+            "seite": "soll",
+            "betrag": "10000.00",
+            "steuerschluessel": "RC_GRESTG"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "10000.00"
+          }
+        ],
+        "belege": [
+          "$b21"
+        ],
+        "leistungsdatum": "2026-03-16"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogSW5uZW51bXNhdHogYW4gZGVuIGVpZ2VuZW4gQmV0cmllYnN0ZWlsCiUlRU9GCg=="
+      },
+      "zeit": "2026-03-18T09:00:00Z",
+      "merke": {
+        "h22": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h22"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b22": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-18",
+        "text": "Innenumsatz an den eigenen Betriebsteil",
+        "zeilen": [
+          {
+            "konto": "1200",
+            "seite": "soll",
+            "betrag": "500.00"
+          },
+          {
+            "konto": "4590",
+            "seite": "haben",
+            "betrag": "500.00",
+            "steuerschluessel": "NSTB_INLAND"
+          }
+        ],
+        "belege": [
+          "$b22"
+        ]
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "eigenbeleg": {
+          "begruendung": "Parkscheinautomat ohne Quittung",
+          "empfaenger": "Parkhaus Musterstadt",
+          "zweck": "Parken beim Kunden"
+        },
+        "bezahlt": "bar",
+        "belegdaten": {
+          "belegdatum": "2026-03-19",
+          "zeilen": [
+            {
+              "kategorie": "ohne_steuerausweis",
+              "brutto": "10.00"
+            }
+          ]
+        }
+      },
+      "zeit": "2026-03-19T17:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnoKJSVFT0YK"
+      },
+      "zeit": "2026-03-20T09:00:00Z",
+      "merke": {
+        "h23": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h23"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b23": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b23",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Beratung Muster",
+          "belegdatum": "2026-03-20",
+          "leistungsdatum": "2026-03-20",
+          "rechnungsnummer": "B-1",
+          "zeilen": [
+            {
+              "kategorie": "beratung",
+              "netto": "200.00",
+              "steuersatz": "19"
+            }
+          ],
+          "brutto": "238.00"
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnogKEZvdG8pCiUlRU9GCg=="
+      },
+      "zeit": "2026-03-21T09:00:00Z",
+      "merke": {
+        "h24": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h24"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b24": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b24",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Beratung Muster",
+          "belegdatum": "2026-03-20",
+          "leistungsdatum": "2026-03-20",
+          "rechnungsnummer": "B-1",
+          "zeilen": [
+            {
+              "kategorie": "beratung",
+              "netto": "200.00",
+              "steuersatz": "19"
+            }
+          ],
+          "brutto": "238.00"
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGllZmVyc2NoZWluIG9obmUgUmVjaG51bmcKJSVFT0YK"
+      },
+      "zeit": "2026-03-25T09:00:00Z",
+      "merke": {
+        "h25": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h25"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b25": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "belegdaten.korrigieren",
+      "payload": {
+        "beleg_id": "$b5",
+        "korrektur_buchen": true,
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Versicherung Muster AG",
+          "belegdatum": "2026-01-28",
+          "leistungsdatum": "2026-01-28",
+          "rechnungsnummer": "V-2026",
+          "brutto": "320.00",
+          "zeilen": [
+            {
+              "kategorie": "versicherung",
+              "brutto": "320.00"
+            }
+          ]
+        }
+      },
+      "zeit": "2026-03-30T09:00:00Z",
+      "begruendung": "Betrag falsch abgelesen: 320,00 statt 300,00"
     }
   ]
 }

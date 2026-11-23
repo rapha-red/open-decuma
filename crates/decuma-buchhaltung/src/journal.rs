@@ -1072,8 +1072,14 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
         let p = plan(ctx, b, heute, false).await?;
         namen.insert(b, p.konten.into_iter().map(|(k, v)| (k, v.bezeichnung)).collect());
     }
-    let storniert: BTreeMap<Uuid, Uuid> = rows.iter().filter_map(|r| r.5.map(|s| (s, r.0))).collect();
-    let korrigiert: BTreeMap<Uuid, Uuid> = rows.iter().filter_map(|r| r.6.map(|k| (k, r.0))).collect();
+    // Over every Buchung, not only those read: the Storno of one Buchung is another row.
+    let verweise: Vec<(Option<Uuid>, Option<Uuid>, Uuid)> = sqlx::query_as(
+        "select storno_von, korrektur_von, id from buchung where storno_von is not null or korrektur_von is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let storniert: BTreeMap<Uuid, Uuid> = verweise.iter().filter_map(|(s, _, id)| s.map(|s| (s, *id))).collect();
+    let korrigiert: BTreeMap<Uuid, Uuid> = verweise.iter().filter_map(|(_, k, id)| k.map(|k| (k, *id))).collect();
     let mut out = Vec::new();
     for (id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor) in rows {
         let z: Vec<Buchungszeile> = zeilen
@@ -1151,8 +1157,8 @@ impl Command for Lesen {
 pub struct JournalZeile {
     #[serde(flatten)]
     pub buchung: Buchung,
-    /// The Konten of its lines (the filter `konto`).
-    pub konten: Vec<String>,
+    /// The Konten of its lines (the filter `konto` matches any of them).
+    pub konto: Vec<String>,
     /// Amounts, Beleg numbers and Rechnungsnummern, for the text search.
     pub suchtext: String,
 }
@@ -1229,7 +1235,7 @@ impl Command for JournalListe {
                 such.extend(b.belege.iter().map(|x| x.nummer.to_string()));
                 such.extend(b.belege.iter().filter_map(|x| x.rechnungsnummer.clone()));
                 JournalZeile {
-                    konten: b.zeilen.iter().map(|z| z.konto.clone()).collect(),
+                    konto: b.zeilen.iter().map(|z| z.konto.clone()).collect(),
                     suchtext: such.join(" "),
                     buchung: b,
                 }

@@ -2,12 +2,12 @@
 
 Rule data of the build: Kontenrahmen, Steuerschlüssel, Formulardefinitionen and Fristen. Every `*.toml` file in this folder is one version of one rule set. The files are embedded in the `decuma` binary and loaded into the table `regelwerk_version` when `decuma serve` or `decuma dev` starts (crate `decuma-regelwerk`, ADR 0019).
 
-This folder holds no rule content yet. Every real entry needs its documented primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) and arrives with the ticket that delivers the content (Kontenrahmen, Steuerschlüssel, Meldung). A synthetic example lives in `tests/fixtures/regelwerk/beispiel/`.
+Every entry needs its documented primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) and arrives with the ticket that delivers the content. Books 1 (ADR 0024) delivers the Kontenrahmen (`kontenrahmen-skr04`), the Steuerschlüssel (`steuerschluessel-standard`) and the Kategorien (`kategorie-dienstleistung`); the schema of their entries is described at the top of each file and checked by `crates/decuma-buchhaltung/tests/regelwerk.rs`. A synthetic example lives in `tests/fixtures/regelwerk/beispiel/`.
 
 ## Format
 
 ```toml
-art = "frist"                  # kontenrahmen | steuerschluessel | formulardefinition | frist
+art = "frist"                  # kontenrahmen | steuerschluessel | kategorie | formulardefinition | frist
 kennung = "beispiel"           # identifies the rule set within its art
 gueltig_ab = 2026-01-01        # required
 gueltig_bis = 2026-12-31       # optional, inclusive; absent means open-ended

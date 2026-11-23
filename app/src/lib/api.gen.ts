@@ -1941,8 +1941,8 @@ export interface components {
             /** Format: date-time */
             erstellt_am: string;
             haben: string | number;
-            /** @description The Konten of its lines (the filter `konto`). */
-            konten: string[];
+            /** @description The Konten of its lines (the filter `konto` matches any of them). */
+            konto: string[];
             /** Format: uuid */
             korrektur_von?: string | null;
             /** Format: uuid */

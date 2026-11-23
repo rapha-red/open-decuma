@@ -2230,8 +2230,8 @@
               "number"
             ]
           },
-          "konten": {
-            "description": "The Konten of its lines (the filter `konto`).",
+          "konto": {
+            "description": "The Konten of its lines (the filter `konto` matches any of them).",
             "items": {
               "type": "string"
             },
@@ -2310,7 +2310,7 @@
           "actor",
           "soll",
           "haben",
-          "konten",
+          "konto",
           "suchtext"
         ],
         "type": "object"
