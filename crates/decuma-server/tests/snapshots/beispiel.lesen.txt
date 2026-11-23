@@ -1,0 +1,13 @@
+Sample query.
+
+Usage: beispiel.lesen [OPTIONS]
+
+Options:
+      --payload <JSON>       The whole payload as JSON
+      --payload-file <PATH>  Read the payload from a JSON file
+      --url <url>            Address of the instance [env: DECUMA_URL] [default: http://127.0.0.1:8080]
+      --output <output>      json for scripts, text for people (default: text on a terminal) [possible values: json, text]
+      --mandant <mandant>    The Mandant a session acts on (an API-Schlüssel is bound to its own) [env: DECUMA_MANDANT]
+  -h, --help                 Print help
+
+Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, 6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict.

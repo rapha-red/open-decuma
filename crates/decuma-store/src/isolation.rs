@@ -129,13 +129,7 @@ pub async fn findings(conn: &mut PgConnection, tables_toml: &str) -> Result<Vec<
     Ok(out)
 }
 
-async fn probe(
-    conn: &mut PgConnection,
-    t: &str,
-    s: &Scope,
-    unseeded_ok: bool,
-    out: &mut Vec<String>,
-) -> Result<()> {
+async fn probe(conn: &mut PgConnection, t: &str, s: &Scope, unseeded_ok: bool, out: &mut Vec<String>) -> Result<()> {
     // Exactly the standard policy: an additional permissive policy would widen it.
     let policies: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
         "select policyname::text, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = $1",
@@ -156,10 +150,7 @@ async fn probe(
         ));
     }
 
-    let q = |sql: String| {
-        sql.replace("{t}", &format!("\"{t}\""))
-            .replace("{c}", s.column)
-    };
+    let q = |sql: String| sql.replace("{t}", &format!("\"{t}\"")).replace("{c}", s.column);
     // A row of some first Mandant or Account, as the superuser sees it.
     let first: Option<(String, serde_json::Value)> = sqlx::query_as(sqlx::AssertSqlSafe(q(
         "select {c}::text, to_jsonb(decuma_probe_row) from {t} decuma_probe_row limit 1".into(),
@@ -168,9 +159,7 @@ async fn probe(
     .await?;
     let Some((first_id, row)) = first else {
         if !unseeded_ok {
-            out.push(format!(
-                "{t}: no seeded row and not listed under not_seeded"
-            ));
+            out.push(format!("{t}: no seeded row and not listed under not_seeded"));
         }
         return Ok(());
     };
@@ -183,26 +172,20 @@ async fn probe(
         .fetch_one(&mut *sp)
         .await?;
     if unset != 0 {
-        out.push(format!(
-            "{t}: {unset} rows visible without a {} setting",
-            s.setting
-        ));
+        out.push(format!("{t}: {unset} rows visible without a {} setting", s.setting));
     }
     sqlx::query("select set_config($1, gen_random_uuid()::text, true)")
         .bind(s.setting)
         .execute(&mut *sp)
         .await?;
     let seen: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(q(
-        "select count(*) from {t} where {c}::text = $1".into(),
+        "select count(*) from {t} where {c}::text = $1".into()
     )))
     .bind(&first_id)
     .fetch_one(&mut *sp)
     .await?;
     if seen != 0 {
-        out.push(format!(
-            "{t}: a second {} reads {seen} rows of the first",
-            s.column
-        ));
+        out.push(format!("{t}: a second {} reads {seen} rows of the first", s.column));
     }
     let mut ins = sp.begin().await?;
     let res = sqlx::query(sqlx::AssertSqlSafe(q(
@@ -213,10 +196,7 @@ async fn probe(
     .await;
     match res {
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501") => {}
-        Ok(_) => out.push(format!(
-            "{t}: a second {} inserted a row of the first",
-            s.column
-        )),
+        Ok(_) => out.push(format!("{t}: a second {} inserted a row of the first", s.column)),
         Err(e) => out.push(format!(
             "{t}: insert for the first {} refused for another reason: {e}",
             s.column

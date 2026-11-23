@@ -44,12 +44,14 @@ impl Command for BeispielBuchen {
     type Output = Gebucht;
     async fn handle(p: Buchen, ctx: &mut Ctx) -> Result<Gebucht, Error> {
         let mandant = ctx.target.id();
-        let nummer: i64 = sqlx::query_scalar("insert into beispiel_buchung (mandant_id, betrag, text) values ($1, $2, $3) returning nummer")
-            .bind(mandant)
-            .bind(p.betrag)
-            .bind(&p.text)
-            .fetch_one(ctx.db())
-            .await?;
+        let nummer: i64 = sqlx::query_scalar(
+            "insert into beispiel_buchung (mandant_id, betrag, text) values ($1, $2, $3) returning nummer",
+        )
+        .bind(mandant)
+        .bind(p.betrag)
+        .bind(&p.text)
+        .fetch_one(ctx.db())
+        .await?;
         ctx.emit("beispiel.gebucht", json!({ "nummer": nummer }));
         if p.scheitern {
             return Err(Error::new(Code::Conflict, "handler failed on purpose"));
@@ -92,12 +94,7 @@ impl Command for BeispielKonto {
 /// Allows everything for everyone; only a human is the Inhaber.
 struct AllowAll;
 impl Policy for AllowAll {
-    fn admit<'a>(
-        &'a self,
-        d: &'a mut PgConnection,
-        a: &'a Actor,
-        t: Target,
-    ) -> BoxFuture<'a, Result<Access, Error>> {
+    fn admit<'a>(&'a self, d: &'a mut PgConnection, a: &'a Actor, t: Target) -> BoxFuture<'a, Result<Access, Error>> {
         HumansOnly.admit(d, a, t)
     }
     fn decide<'a>(
@@ -153,11 +150,9 @@ struct H {
 
 async fn setup(policy: Arc<dyn Policy>) -> H {
     server_log();
-    let db = DevDatabase::create(
-        &std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"),
-    )
-    .await
-    .unwrap();
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"))
+        .await
+        .unwrap();
     let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
     admin
         .execute(sqlx::AssertSqlSafe(format!(
@@ -179,17 +174,12 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielKonto>(),
     ]);
     let exec = Executor {
-        registry: Arc::new(Registry::new(entries)),
+        registry: Arc::new(Registry::new(entries, &[], &[])),
         pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
         clock: clock.clone(),
         policy,
     };
-    H {
-        db,
-        exec,
-        clock,
-        admin,
-    }
+    H { db, exec, clock, admin }
 }
 
 fn human() -> Actor {
@@ -249,19 +239,10 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
     let first = h.exec.execute(c.clone()).await.unwrap();
     let second = h.exec.execute(c.clone()).await.unwrap();
     assert_eq!(first, second);
-    assert_eq!(
-        count(&mut h, "select count(*) from beispiel_buchung").await,
-        1
-    );
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
     c.payload = json!({ "betrag": "200.00", "text": "Büromaterial" });
-    assert_eq!(
-        h.exec.execute(c).await.unwrap_err().code,
-        Code::IdempotencyConflict
-    );
-    assert_eq!(
-        count(&mut h, "select count(*) from beispiel_buchung").await,
-        1
-    );
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::IdempotencyConflict);
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
     h.db.drop().await.unwrap();
 }
 
@@ -272,18 +253,10 @@ async fn failing_handler_leaves_only_an_attempt() {
     c.payload["scheitern"] = json!(true);
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::Conflict);
     for t in ["beispiel_buchung", "command_log", "event", "pending_event"] {
-        assert_eq!(
-            count(&mut h, &format!("select count(*) from {t}")).await,
-            0,
-            "{t}"
-        );
+        assert_eq!(count(&mut h, &format!("select count(*) from {t}")).await, 0, "{t}");
     }
     assert_eq!(
-        count(
-            &mut h,
-            "select count(*) from command_attempt where code = 'conflict'"
-        )
-        .await,
+        count(&mut h, "select count(*) from command_attempt where code = 'conflict'").await,
         1
     );
     h.db.drop().await.unwrap();
@@ -293,37 +266,20 @@ async fn failing_handler_leaves_only_an_attempt() {
 async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_allows() {
     let mut h = setup(Arc::new(AllowAll)).await;
     let id = Uuid::new_v4();
-    for actor in [
-        Actor::ApiSchluessel { id },
-        Actor::Regel { id },
-        Actor::Agent { id },
-    ] {
+    for actor in [Actor::ApiSchluessel { id }, Actor::Regel { id }, Actor::Agent { id }] {
         let e = h
             .exec
-            .execute(call(
-                actor,
-                Target::Mandant(A),
-                "beispiel.vertraulich",
-                json!({}),
-            ))
+            .execute(call(actor, Target::Mandant(A), "beispiel.vertraulich", json!({})))
             .await
             .unwrap_err();
         assert_eq!(e.code, Code::NotAllowed);
     }
     h.exec
-        .execute(call(
-            human(),
-            Target::Mandant(A),
-            "beispiel.vertraulich",
-            json!({}),
-        ))
+        .execute(call(human(), Target::Mandant(A), "beispiel.vertraulich", json!({})))
         .await
         .unwrap();
     assert_eq!(count(&mut h, "select count(*) from command_log").await, 1);
-    assert_eq!(
-        count(&mut h, "select count(*) from command_attempt").await,
-        3
-    );
+    assert_eq!(count(&mut h, "select count(*) from command_attempt").await, 3);
     h.db.drop().await.unwrap();
 }
 
@@ -333,16 +289,12 @@ async fn regel_refused_by_the_policy_needs_a_human_and_leaves_its_attempt() {
     let mut c = buchen(A, "100.00");
     c.actor = Actor::Regel { id: Uuid::new_v4() };
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
-    assert_eq!(
-        count(&mut h, "select count(*) from beispiel_buchung").await,
-        0
-    );
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 0);
     assert_eq!(count(&mut h, "select count(*) from command_log").await, 0);
-    let p: Value =
-        sqlx::query_scalar("select payload from command_attempt where code = 'needs_human'")
-            .fetch_one(&mut h.admin)
-            .await
-            .unwrap();
+    let p: Value = sqlx::query_scalar("select payload from command_attempt where code = 'needs_human'")
+        .fetch_one(&mut h.admin)
+        .await
+        .unwrap();
     assert_eq!(p, json!({ "betrag": "100.00", "text": "Büromaterial" }));
     h.db.drop().await.unwrap();
 }
@@ -353,10 +305,7 @@ async fn secret_field_is_in_no_log_no_attempt_and_no_server_log() {
     let mut c = buchen(A, "100.00");
     c.payload["geheimnis"] = json!(SECRET);
     let out = h.exec.execute(c.clone()).await.unwrap();
-    assert_eq!(
-        out["geheimnis"], SECRET,
-        "the caller gets the result itself"
-    );
+    assert_eq!(out["geheimnis"], SECRET, "the caller gets the result itself");
     c.payload["scheitern"] = json!(true);
     h.exec.execute(c).await.unwrap_err();
     let stored: String = sqlx::query_scalar(
@@ -365,10 +314,7 @@ async fn secret_field_is_in_no_log_no_attempt_and_no_server_log() {
     .fetch_one(&mut h.admin)
     .await
     .unwrap();
-    assert!(
-        stored.contains("[secret]") && !stored.contains(SECRET),
-        "{stored}"
-    );
+    assert!(stored.contains("[secret]") && !stored.contains(SECRET), "{stored}");
     let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
     assert!(log.contains("beispiel.buchen") && !log.contains(SECRET));
     h.db.drop().await.unwrap();
@@ -390,16 +336,9 @@ async fn log_is_insert_only_and_a_change_by_the_owner_is_found() {
     )))
     .await
     .unwrap();
-    for sql in [
-        "update command_log set begruendung = 'x'",
-        "delete from command_log",
-    ] {
+    for sql in ["update command_log set begruendung = 'x'", "delete from command_log"] {
         let e = app.execute(sql).await.unwrap_err();
-        assert_eq!(
-            e.as_database_error().unwrap().code().as_deref(),
-            Some("42501"),
-            "{sql}"
-        );
+        assert_eq!(e.as_database_error().unwrap().code().as_deref(), Some("42501"), "{sql}");
     }
     h.admin
         .execute(sqlx::AssertSqlSafe(format!(
@@ -424,12 +363,7 @@ async fn chains_are_independent_per_mandant_and_account_and_match_the_independen
         h.exec.execute(buchen(m, b)).await.unwrap();
     }
     h.exec
-        .execute(call(
-            human(),
-            Target::Account(KONTO),
-            "beispiel.konto",
-            json!({}),
-        ))
+        .execute(call(human(), Target::Account(KONTO), "beispiel.konto", json!({})))
         .await
         .unwrap();
     assert_eq!(verify(&h, Target::Mandant(A)).await["entries"], 2);
@@ -486,17 +420,13 @@ async fn chains_are_independent_per_mandant_and_account_and_match_the_independen
     let out = child.wait_with_output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(out.status.success(), "{text}");
-    let stored: Vec<String> = sqlx::query_scalar(
-        "select encode(hash, 'hex') from command_log where mandant_id = $1 order by seq",
-    )
-    .bind(A.0)
-    .fetch_all(&mut h.admin)
-    .await
-    .unwrap();
-    let computed: Vec<String> = text
-        .lines()
-        .map(|l| l.split(' ').nth(1).unwrap().to_string())
-        .collect();
+    let stored: Vec<String> =
+        sqlx::query_scalar("select encode(hash, 'hex') from command_log where mandant_id = $1 order by seq")
+            .bind(A.0)
+            .fetch_all(&mut h.admin)
+            .await
+            .unwrap();
+    let computed: Vec<String> = text.lines().map(|l| l.split(' ').nth(1).unwrap().to_string()).collect();
     assert_eq!(computed, stored);
     h.db.drop().await.unwrap();
 }
@@ -542,13 +472,7 @@ impl Consumer for Kaputt {
 #[tokio::test]
 async fn events_arrive_in_commit_order_per_mandant_also_after_a_stop_between_delivery_and_ack() {
     let h = setup(Arc::new(HumansOnly)).await;
-    for (m, b) in [
-        (A, "1.00"),
-        (B, "2.00"),
-        (A, "3.00"),
-        (B, "4.00"),
-        (A, "5.00"),
-    ] {
+    for (m, b) in [(A, "1.00"), (B, "2.00"), (A, "3.00"), (B, "4.00"), (A, "5.00")] {
         h.exec.execute(buchen(m, b)).await.unwrap();
     }
     let sammler = Arc::new(Sammler {
@@ -568,11 +492,7 @@ async fn events_arrive_in_commit_order_per_mandant_also_after_a_stop_between_del
     assert_eq!(*sammler.deliveries.lock().unwrap(), 6);
     let seen = sammler.seen.lock().unwrap().clone();
     for m in [A, B] {
-        let seqs: Vec<i64> = seen
-            .iter()
-            .filter(|(t, _)| *t == m.0)
-            .map(|(_, s)| *s)
-            .collect();
+        let seqs: Vec<i64> = seen.iter().filter(|(t, _)| *t == m.0).map(|(_, s)| *s).collect();
         let n = seqs.len() as i64;
         assert_eq!(seqs, (1..=n).collect::<Vec<_>>());
     }
@@ -612,12 +532,7 @@ async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
     }
     let dead = h
         .exec
-        .query(call(
-            human(),
-            Target::Mandant(A),
-            "events.unzustellbar",
-            json!({}),
-        ))
+        .query(call(human(), Target::Mandant(A), "events.unzustellbar", json!({})))
         .await
         .unwrap();
     let dead = dead.as_array().unwrap();

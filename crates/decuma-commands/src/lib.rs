@@ -16,6 +16,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub mod chain;
 pub mod outbox;
+pub mod surface;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -34,6 +35,8 @@ pub enum Freigabeklasse {
 pub enum Scope {
     Mandant,
     Account,
+    /// Queries about the installation itself (feature flags); no Mandant or Account.
+    Installation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -47,10 +50,20 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Actor {
-    Human { account_id: AccountId },
-    ApiSchluessel { id: Uuid },
-    Regel { id: Uuid },
-    Agent { id: Uuid },
+    Human {
+        account_id: AccountId,
+    },
+    ApiSchluessel {
+        id: Uuid,
+    },
+    Regel {
+        id: Uuid,
+    },
+    Agent {
+        id: Uuid,
+    },
+    /// A caller without credentials; admitted only to Commands and queries marked public.
+    Anonymous,
 }
 
 impl Actor {
@@ -60,6 +73,7 @@ impl Actor {
             Actor::ApiSchluessel { .. } => "api_schluessel",
             Actor::Regel { .. } => "regel",
             Actor::Agent { .. } => "agent",
+            Actor::Anonymous => "anonymous",
         }
     }
 }
@@ -69,6 +83,7 @@ impl Actor {
 pub enum Target {
     Mandant(MandantId),
     Account(AccountId),
+    Installation,
 }
 
 impl Target {
@@ -76,12 +91,14 @@ impl Target {
         match self {
             Target::Mandant(_) => Scope::Mandant,
             Target::Account(_) => Scope::Account,
+            Target::Installation => Scope::Installation,
         }
     }
     pub fn id(self) -> Uuid {
         match self {
             Target::Mandant(m) => m.0,
             Target::Account(a) => a.0,
+            Target::Installation => Uuid::nil(),
         }
     }
     /// Table prefix, id column and row-level security setting of this scope.
@@ -89,12 +106,14 @@ impl Target {
         match self {
             Target::Mandant(_) => ("", "mandant_id", "decuma.mandant_id"),
             Target::Account(_) => ("account_", "account_id", "decuma.account_id"),
+            Target::Installation => unreachable!("the installation has no chain, log or Events"),
         }
     }
     pub(crate) fn scope_name(self) -> &'static str {
         match self {
             Target::Mandant(_) => "mandant",
             Target::Account(_) => "account",
+            Target::Installation => "installation",
         }
     }
 }
@@ -176,14 +195,13 @@ pub trait Command: Send + Sync + 'static {
     const FLAG: Option<&'static str> = None;
     /// Top-level payload and result fields replaced by a placeholder before logging or hashing.
     const SECRET: &'static [&'static str] = &[];
+    /// Callable without credentials (registration, sign-in, the installation's flags).
+    const PUBLIC: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
 
-    fn handle(
-        payload: Self::Payload,
-        ctx: &mut Ctx,
-    ) -> impl Future<Output = Result<Self::Output, Error>> + Send;
+    fn handle(payload: Self::Payload, ctx: &mut Ctx) -> impl Future<Output = Result<Self::Output, Error>> + Send;
 }
 
 type Run = for<'a> fn(Value, &'a mut Ctx) -> BoxFuture<'a, Result<Value, Error>>;
@@ -199,8 +217,9 @@ pub struct Entry {
     pub human_inhaber_only: bool,
     pub flag: Option<&'static str>,
     pub secret: &'static [&'static str],
-    pub payload_schema: fn() -> schemars::Schema,
-    pub output_schema: fn() -> schemars::Schema,
+    pub public: bool,
+    pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
+    pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
     run: Run,
 }
@@ -230,26 +249,52 @@ pub fn entry<C: Command>() -> Entry {
         human_inhaber_only: C::HUMAN_INHABER_ONLY,
         flag: C::FLAG,
         secret: C::SECRET,
-        payload_schema: || schemars::schema_for!(C::Payload),
-        output_schema: || schemars::schema_for!(C::Output),
+        public: C::PUBLIC,
+        payload_schema: |g| g.subschema_for::<C::Payload>(),
+        output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
         run: run::<C>,
     }
 }
 
-/// All Commands and queries of a build, assembled at compile time from the lists of its crates.
+/// A feature flag: a capability that depends on an outside grant. Declared in code by the crate
+/// that owns the capability; switched on by the configuration of the installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Flag {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+/// All Commands and queries of a build, assembled at compile time from the lists of its crates,
+/// without the ones behind a flag that is off.
 pub struct Registry {
     entries: BTreeMap<&'static str, Entry>,
+    flags: Vec<(Flag, bool)>,
 }
 
 impl Registry {
-    /// Panics on a duplicate name: a build with two Commands of one name must not start.
-    pub fn new(entries: impl IntoIterator<Item = Entry>) -> Self {
+    /// Panics on a duplicate name, an installation-scoped Command or an undeclared flag:
+    /// such a build must not start.
+    pub fn new(entries: impl IntoIterator<Item = Entry>, declared: &[Flag], on: &[&str]) -> Self {
         let mut map = BTreeMap::new();
         for e in entries {
+            assert!(
+                !(e.scope == Scope::Installation && e.kind == Kind::Command),
+                "Command {} in installation scope",
+                e.name
+            );
+            assert!(
+                e.flag.is_none_or(|f| declared.iter().any(|d| d.name == f)),
+                "Command {} names an undeclared flag",
+                e.name
+            );
+            if e.flag.is_some_and(|f| !on.contains(&f)) {
+                continue;
+            }
             assert!(map.insert(e.name, e).is_none(), "Command registered twice");
         }
-        Self { entries: map }
+        let flags = declared.iter().map(|f| (*f, on.contains(&f.name))).collect();
+        Self { entries: map, flags }
     }
     pub fn get(&self, name: &str) -> Option<&Entry> {
         self.entries.get(name)
@@ -257,6 +302,28 @@ impl Registry {
     pub fn iter(&self) -> impl Iterator<Item = &Entry> {
         self.entries.values()
     }
+    /// The declared flags with their state in this installation.
+    pub fn flags(&self) -> &[(Flag, bool)] {
+        &self.flags
+    }
+}
+
+/// Reads the flags that are on from a comma-separated list (environment `DECUMA_FLAGS`);
+/// an unknown name is an error that stops the start.
+pub fn parse_flags(list: &str, declared: &[Flag]) -> Result<Vec<&'static str>, String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| {
+            declared.iter().find(|f| f.name == n).map(|f| f.name).ok_or_else(|| {
+                let known: Vec<_> = declared.iter().map(|f| f.name).collect();
+                format!(
+                    "unknown feature flag {n:?} in DECUMA_FLAGS; known flags: {}",
+                    known.join(", ")
+                )
+            })
+        })
+        .collect()
 }
 
 /// The Commands and queries of this crate: verification of a chain, the dead-letter list.
@@ -265,6 +332,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<chain::VerlaufPruefen>(),
         entry::<chain::KontoVerlaufPruefen>(),
         entry::<outbox::UnzustellbareEvents>(),
+        entry::<surface::Flags>(),
+        entry::<surface::Befehle>(),
     ]
 }
 
@@ -272,6 +341,8 @@ pub fn commands() -> Vec<Entry> {
 /// the Actor, the target, the instance time, and the Events it emits.
 pub struct Ctx {
     pub tx: Transaction<'static, Postgres>,
+    pub registry: Arc<Registry>,
+    pub policy: Arc<dyn Policy>,
     pub actor: Actor,
     pub target: Target,
     pub now: DateTime<Utc>,
@@ -318,6 +389,19 @@ pub trait Policy: Send + Sync {
         target: Target,
         entry: &'a Entry,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
+    /// Whether the Actor could ever execute the entry on the target; a Command that only needs
+    /// a human's confirmation stays visible. Filters the MCP tools.
+    fn visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, bool> {
+        let _ = (db, target);
+        let v = !entry.human_inhaber_only || matches!(actor, Actor::Human { .. });
+        Box::pin(async move { v })
+    }
 }
 
 /// Until sessions and the Freigaberichtlinie as data exist: a human is taken as the Inhaber and
@@ -385,6 +469,7 @@ pub async fn begin(pool: &PgPool, target: Target) -> Result<Transaction<'static,
     match target {
         Target::Mandant(m) => decuma_store::begin_mandant(pool, m).await,
         Target::Account(a) => decuma_store::begin_account(pool, a).await,
+        Target::Installation => pool.begin().await.map_err(Into::into),
     }
     .map_err(|e| Error::new(Code::Internal, e.to_string()))
 }
@@ -409,6 +494,9 @@ impl Executor {
                     format!("unknown {kind:?}: {}", call.name).to_lowercase(),
                 )
             })?;
+        if matches!(call.actor, Actor::Anonymous) && !entry.public {
+            return Err(Error::new(Code::NotAuthenticated, "sign in or give an API-Schlüssel"));
+        }
         if entry.scope != call.target.scope() {
             return Err(Error::new(
                 Code::Validation,
@@ -428,12 +516,7 @@ impl Executor {
             Ok(_) => "ok",
             Err(e) => e.code.as_str(),
         };
-        tracing::info!(
-            command = entry.name,
-            actor = call.actor.kind(),
-            outcome,
-            "command"
-        );
+        tracing::info!(command = entry.name, actor = call.actor.kind(), outcome, "command");
         if let Err(e) = &result
             && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
         {
@@ -442,12 +525,7 @@ impl Executor {
         result
     }
 
-    async fn try_execute(
-        &self,
-        entry: &Entry,
-        call: &Call,
-        now: DateTime<Utc>,
-    ) -> Result<Value, Error> {
+    async fn try_execute(&self, entry: &Entry, call: &Call, now: DateTime<Utc>) -> Result<Value, Error> {
         let (prefix, col, _) = call.target.sql();
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
@@ -482,20 +560,13 @@ impl Executor {
             }
         }
         (entry.validate)(&call.payload)?;
-        if entry.human_inhaber_only
-            && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber)
-        {
+        if entry.human_inhaber_only && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber) {
             return Err(Error::new(
                 Code::NotAllowed,
                 format!("{} is for the human Inhaber only", entry.name),
             ));
         }
-        if self
-            .policy
-            .decide(&mut tx, &call.actor, call.target, entry)
-            .await?
-            == Decision::AskHuman
-        {
+        if self.policy.decide(&mut tx, &call.actor, call.target, entry).await? == Decision::AskHuman {
             return Err(Error::new(
                 Code::NeedsHuman,
                 format!("{} needs the confirmation of a human", entry.name),
@@ -503,6 +574,8 @@ impl Executor {
         }
         let mut ctx = Ctx {
             tx,
+            registry: self.registry.clone(),
+            policy: self.policy.clone(),
             actor: call.actor.clone(),
             target: call.target,
             now,
@@ -562,13 +635,13 @@ impl Executor {
     pub async fn query(&self, call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
         let mut tx = begin(&self.pool, call.target).await?;
-        sqlx::query("set transaction read only")
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
         (entry.validate)(&call.payload)?;
         let mut ctx = Ctx {
             tx,
+            registry: self.registry.clone(),
+            policy: self.policy.clone(),
             actor: call.actor,
             target: call.target,
             now: self.clock.now(),

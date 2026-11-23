@@ -1,0 +1,361 @@
+//! The command line client, generated from the registry: one subcommand per Command and query,
+//! arguments from the payload schema. It talks to the REST API only.
+//!
+//! Exit codes: 0 ok, 1 transport or internal error, 2 usage, then one per problem code
+//! (see [`exit_code`]).
+
+use std::io::IsTerminal;
+use std::path::PathBuf;
+
+use clap::{Arg, ArgAction, ArgMatches};
+use decuma_commands::{Kind, Registry, Scope};
+use serde_json::{Map, Value, json};
+
+/// Exit code per problem code; stable, documented in `--help`.
+pub fn exit_code(code: &str) -> u8 {
+    match code {
+        "validation" => 3,
+        "not_authenticated" => 4,
+        "not_allowed" => 5,
+        "needs_human" => 6,
+        "unknown_command" => 7,
+        "idempotency_conflict" => 8,
+        "not_found" => 9,
+        "conflict" => 10,
+        _ => 1,
+    }
+}
+
+const EXIT_CODES: &str = "Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, \
+6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict.";
+
+/// Where credentials live when not in the environment: `<config dir>/decuma/`.
+pub fn config_dir() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("decuma"))
+}
+
+/// A problem returned by the API, or a transport error as `internal`.
+#[derive(Debug)]
+pub struct Problem {
+    pub code: String,
+    pub detail: String,
+    pub body: Value,
+}
+
+#[derive(Clone)]
+pub struct Client {
+    pub url: String,
+    pub token: Option<String>,
+    pub mandant: Option<String>,
+    http: reqwest::Client,
+}
+
+impl Client {
+    pub fn new(url: &str, token: Option<String>, mandant: Option<String>) -> Self {
+        Self {
+            url: url.trim_end_matches('/').to_string(),
+            token,
+            mandant,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    /// The token from `DECUMA_API_KEY`, else the API-Schlüssel file, else the session of `login`.
+    pub fn token_from_env_or_config() -> Option<String> {
+        if let Ok(k) = std::env::var("DECUMA_API_KEY")
+            && !k.is_empty()
+        {
+            return Some(k);
+        }
+        let dir = config_dir()?;
+        ["api-key", "session"]
+            .iter()
+            .find_map(|f| std::fs::read_to_string(dir.join(f)).ok())
+            .map(|s| s.trim().to_string())
+    }
+
+    pub async fn call(
+        &self,
+        kind: Kind,
+        name: &str,
+        payload: Value,
+        begruendung: Option<String>,
+        idempotency_key: Option<String>,
+    ) -> Result<Value, Problem> {
+        let path = if kind == Kind::Command { "commands" } else { "queries" };
+        let mut req = self
+            .http
+            .post(format!("{}/v1/{path}/{name}", self.url))
+            .json(&json!({ "payload": payload, "begruendung": begruendung }));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        if let Some(m) = &self.mandant {
+            req = req.header("decuma-mandant", m);
+        }
+        if let Some(k) = idempotency_key {
+            req = req.header("idempotency-key", k);
+        }
+        let transport = |e: reqwest::Error| Problem {
+            code: "internal".into(),
+            detail: e.to_string(),
+            body: Value::Null,
+        };
+        let resp = req.send().await.map_err(transport)?;
+        let ok = resp.status().is_success();
+        let body: Value = resp.json().await.map_err(transport)?;
+        if ok {
+            Ok(body)
+        } else {
+            Err(Problem {
+                code: body["code"].as_str().unwrap_or("internal").into(),
+                detail: body["detail"].as_str().unwrap_or_default().into(),
+                body,
+            })
+        }
+    }
+
+    /// Names of the flags that are on, asked from the instance; empty when it is not reachable.
+    pub async fn flags_on(&self) -> Vec<String> {
+        match self
+            .call(Kind::Query, "installation.flags", json!({}), None, None)
+            .await
+        {
+            Ok(Value::Array(flags)) => flags
+                .iter()
+                .filter(|f| f["on"] == true)
+                .filter_map(|f| f["name"].as_str().map(String::from))
+                .collect(),
+            _ => vec![],
+        }
+    }
+}
+
+/// The payload schema with every definition inlined, as CLI and MCP need it.
+pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) -> Value {
+    let mut g = schemars::generate::SchemaSettings::draft2020_12()
+        .with(|s| s.inline_subschemas = true)
+        .into_generator();
+    f(&mut g).to_value()
+}
+
+const RESERVED: &[&str] = &[
+    "payload",
+    "payload-file",
+    "begruendung",
+    "idempotency-key",
+    "mandant",
+    "output",
+    "url",
+    "help",
+];
+
+fn property_type(schema: &Value) -> &str {
+    match &schema["type"] {
+        Value::String(t) => t,
+        Value::Array(ts) => ts
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|t| *t != "null")
+            .unwrap_or("object"),
+        _ => "object",
+    }
+}
+
+/// One subcommand per Command and query of the registry.
+pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
+    registry
+        .iter()
+        .map(|e| {
+            let schema = inline_schema(e.payload_schema);
+            let required: Vec<&str> = schema["required"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let mut cmd = clap::Command::new(e.name)
+                .about(e.description)
+                .after_help(EXIT_CODES)
+                .arg(
+                    Arg::new("payload")
+                        .long("payload")
+                        .value_name("JSON")
+                        .help("The whole payload as JSON"),
+                )
+                .arg(
+                    Arg::new("payload-file")
+                        .long("payload-file")
+                        .value_name("PATH")
+                        .help("Read the payload from a JSON file"),
+                )
+                .arg(
+                    Arg::new("url")
+                        .long("url")
+                        .env("DECUMA_URL")
+                        .hide_env_values(true)
+                        .default_value("http://127.0.0.1:8080")
+                        .help("Address of the instance"),
+                )
+                .arg(
+                    Arg::new("output")
+                        .long("output")
+                        .value_parser(["json", "text"])
+                        .help("json for scripts, text for people (default: text on a terminal)"),
+                );
+            if e.kind == Kind::Command {
+                cmd = cmd.arg(
+                    Arg::new("begruendung")
+                        .long("begruendung")
+                        .help("Why you issue this Command; stored in the Verlauf"),
+                );
+            }
+            if e.idempotent {
+                cmd = cmd.arg(
+                    Arg::new("idempotency-key")
+                        .long("idempotency-key")
+                        .help("A repeated key runs the Command once"),
+                );
+            }
+            if e.scope == Scope::Mandant {
+                cmd = cmd.arg(
+                    Arg::new("mandant")
+                        .long("mandant")
+                        .env("DECUMA_MANDANT")
+                        .hide_env_values(true)
+                        .help("The Mandant a session acts on (an API-Schlüssel is bound to its own)"),
+                );
+            }
+            for (name, prop) in schema["properties"].as_object().into_iter().flatten() {
+                let flag = name.replace('_', "-");
+                if RESERVED.contains(&flag.as_str()) {
+                    continue;
+                }
+                let mut help = prop["description"].as_str().unwrap_or_default().to_string();
+                if required.contains(&name.as_str()) {
+                    help = format!("{help} (required)").trim().to_string();
+                }
+                let arg = Arg::new(name.clone()).long(flag).help(help);
+                cmd = cmd.arg(if property_type(prop) == "boolean" {
+                    arg.action(ArgAction::SetTrue)
+                } else {
+                    arg.value_name(property_type(prop).to_uppercase())
+                });
+            }
+            cmd
+        })
+        .collect()
+}
+
+/// Builds the payload: `--payload` or `--payload-file` first, then the field arguments over it.
+pub fn payload(registry: &Registry, name: &str, m: &ArgMatches) -> Result<Value, String> {
+    let entry = registry.get(name).ok_or("unknown command")?;
+    let mut map = match (m.get_one::<String>("payload"), m.get_one::<String>("payload-file")) {
+        (Some(json), _) => serde_json::from_str(json).map_err(|e| format!("--payload: {e}"))?,
+        (None, Some(path)) => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("--payload-file: {e}"))?;
+            serde_json::from_str(&text).map_err(|e| format!("--payload-file: {e}"))?
+        }
+        (None, None) => Value::Object(Map::new()),
+    };
+    let schema = inline_schema(entry.payload_schema);
+    let obj = map.as_object_mut().ok_or("the payload must be a JSON object")?;
+    for (name, prop) in schema["properties"].as_object().into_iter().flatten() {
+        if RESERVED.contains(&name.replace('_', "-").as_str()) {
+            continue;
+        }
+        if property_type(prop) == "boolean" {
+            if m.get_flag(name) {
+                obj.insert(name.clone(), Value::Bool(true));
+            }
+        } else if let Some(v) = m.get_one::<String>(name) {
+            let value = if property_type(prop) == "string" {
+                Value::String(v.clone())
+            } else {
+                serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.clone()))
+            };
+            obj.insert(name.clone(), value);
+        }
+    }
+    Ok(map)
+}
+
+/// Runs a generated subcommand and returns the exit code.
+pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<String>) -> u8 {
+    let entry = registry.get(name).expect("subcommand comes from the registry");
+    let json_out = match m.get_one::<String>("output").map(String::as_str) {
+        Some("json") => true,
+        Some(_) => false,
+        None => !std::io::stdout().is_terminal(),
+    };
+    let payload = match payload(registry, name, m) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
+    };
+    let mandant = if entry.scope == Scope::Mandant {
+        m.get_one::<String>("mandant").cloned()
+    } else {
+        None
+    };
+    let client = Client::new(m.get_one::<String>("url").unwrap(), token, mandant);
+    let begruendung = m.try_get_one::<String>("begruendung").ok().flatten().cloned();
+    let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
+    match client.call(entry.kind, name, payload, begruendung, key).await {
+        Ok(v) => {
+            println!("{}", if json_out { v.to_string() } else { text(&v, 0) });
+            0
+        }
+        Err(p) => {
+            if json_out {
+                println!(
+                    "{}",
+                    if p.body.is_null() {
+                        json!({ "code": p.code, "detail": p.detail })
+                    } else {
+                        p.body
+                    }
+                );
+            } else {
+                eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+            }
+            exit_code(&p.code)
+        }
+    }
+}
+
+/// Readable output: one `key: value` per line, nested values indented.
+pub fn text(v: &Value, indent: usize) -> String {
+    let pad = "  ".repeat(indent);
+    match v {
+        Value::Object(map) if map.is_empty() => format!("{pad}(empty)"),
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, x)| match x {
+                Value::Object(_) | Value::Array(_) => format!("{pad}{k}:\n{}", text(x, indent + 1)),
+                _ => format!("{pad}{k}: {}", scalar(x)),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Value::Array(xs) if xs.is_empty() => format!("{pad}(none)"),
+        Value::Array(xs) => xs
+            .iter()
+            .map(|x| match x {
+                Value::Object(_) | Value::Array(_) => format!("{pad}-\n{}", text(x, indent + 1)),
+                _ => format!("{pad}- {}", scalar(x)),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => format!("{pad}{}", scalar(v)),
+    }
+}
+
+fn scalar(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "-".into(),
+        other => other.to_string(),
+    }
+}

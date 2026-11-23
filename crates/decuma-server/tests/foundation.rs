@@ -52,10 +52,7 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
          select decuma_mandant_table('probe_empty');",
     )
     .await;
-    assert_eq!(
-        f,
-        ["probe_empty: no seeded row and not listed under not_seeded"]
-    );
+    assert_eq!(f, ["probe_empty: no seeded row and not listed under not_seeded"]);
 
     let f = findings_after(&db, "create table rogue (x int)").await;
     assert_eq!(
@@ -70,15 +67,9 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
     );
 
     // A widened policy is caught by the structure check and by the probes with real rows.
-    let f = findings_after(
-        &db,
-        "create policy wide on mandant using (true) with check (true)",
-    )
-    .await;
+    let f = findings_after(&db, "create policy wide on mandant using (true) with check (true)").await;
     assert!(
-        f.contains(
-            &"mandant: policies are not exactly the standard mandant_isolation policy".into()
-        ),
+        f.contains(&"mandant: policies are not exactly the standard mandant_isolation policy".into()),
         "{f:?}"
     );
     assert!(
@@ -86,8 +77,8 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
         "{f:?}"
     );
     assert!(
-        f.iter().any(|x| x
-            .starts_with("mandant: insert for the first mandant_id refused for another reason")),
+        f.iter()
+            .any(|x| x.starts_with("mandant: insert for the first mandant_id refused for another reason")),
         "{f:?}"
     );
     db.drop().await.unwrap();
@@ -161,13 +152,11 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query(
-        "select decuma_delete('mandant', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')",
-    )
-    .bind(MUSTER)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
+    sqlx::query("select decuma_delete('mandant', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')")
+        .bind(MUSTER)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     let mut tx = app.begin().await.unwrap();
@@ -176,13 +165,11 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query(
-        "select decuma_delete('account', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')",
-    )
-    .bind(account)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
+    sqlx::query("select decuma_delete('account', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')")
+        .bind(account)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
@@ -229,10 +216,12 @@ async fn clock_moves_on_dev_and_serve_has_no_dev_routes() {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
-    let app = App {
-        db: pool.clone(),
-        clock: clock.clone(),
-    };
+    let app = App::new(
+        pool.clone(),
+        clock.clone(),
+        decuma_server::registry("").unwrap(),
+        Arc::new(decuma_api::Nobody),
+    );
     let base = spawn(decuma_server::dev_router(app.clone(), clock)).await;
     let http = reqwest::Client::new();
     let time = |b: String| {
@@ -314,11 +303,10 @@ async fn two_instances_run_side_by_side_and_drop_their_database_on_exit() {
         .unwrap();
     conn_a.close().await.unwrap();
     let mut conn_b = PgConnection::connect(&url(&db_b)).await.unwrap();
-    let n: i64 =
-        sqlx::query_scalar("select count(*) from mandant where anzeigename = 'Nur in A GmbH'")
-            .fetch_one(&mut conn_b)
-            .await
-            .unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from mandant where anzeigename = 'Nur in A GmbH'")
+        .fetch_one(&mut conn_b)
+        .await
+        .unwrap();
     assert_eq!(n, 0);
     conn_b.close().await.unwrap();
 

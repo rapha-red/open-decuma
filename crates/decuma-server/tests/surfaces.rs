@@ -1,0 +1,411 @@
+//! Foundation 3: REST with OpenAPI, CLI and MCP generated from the registry; feature flags.
+//! Needs DECUMA_DEV_POSTGRES_URL; no network.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use decuma_api::Authenticate;
+use decuma_cli::Client;
+use decuma_commands::{
+    Actor, BoxFuture, Code, Command, Ctx, Entry, Error, Flag, Freigabeklasse, Kind, Registry, Scope, Target, entry,
+};
+use decuma_core::{AccountId, MandantId, SettableClock, Uuid};
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const MUSTER: MandantId = MandantId(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
+
+// ---------- sample Commands ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct BuchenPayload {
+    /// Amount in euro, as a decimal string.
+    betrag: decuma_core::Betrag,
+    /// Booking text.
+    text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct Echo {
+    betrag: decuma_core::Betrag,
+    text: String,
+}
+
+struct Buchen;
+impl Command for Buchen {
+    const NAME: &'static str = "beispiel.buchen";
+    const DESCRIPTION: &'static str = "Sample ledger write.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = BuchenPayload;
+    type Output = Echo;
+    async fn handle(p: BuchenPayload, _: &mut Ctx) -> Result<Echo, Error> {
+        Ok(Echo {
+            betrag: p.betrag,
+            text: p.text,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Leer {}
+
+struct Markiert;
+impl Command for Markiert {
+    const NAME: &'static str = "beispiel.markiert";
+    const DESCRIPTION: &'static str = "Sample Command behind the flag beispiel.";
+    const FLAG: Option<&'static str> = Some("beispiel");
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({}))
+    }
+}
+
+struct Lesen;
+impl Command for Lesen {
+    const NAME: &'static str = "beispiel.lesen";
+    const DESCRIPTION: &'static str = "Sample query.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "gelesen": true }))
+    }
+}
+
+const BEISPIEL: Flag = Flag {
+    name: "beispiel",
+    description: "Sample flag.",
+};
+
+fn registry(on: &[&str]) -> Registry {
+    let mut entries: Vec<Entry> = decuma_server::entries();
+    entries.extend([entry::<Buchen>(), entry::<Markiert>(), entry::<Lesen>()]);
+    Registry::new(entries, &[decuma_server::ERIC, BEISPIEL], on)
+}
+
+/// Test-only authentication: the bearer token is `test:<Actor as JSON>`; the Mandant is the seed's.
+struct TestAuth;
+impl Authenticate for TestAuth {
+    fn authenticate<'a>(
+        &'a self,
+        headers: &'a axum::http::HeaderMap,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, Result<(Actor, Target), Error>> {
+        Box::pin(async move {
+            let token = headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer test:"))
+                .ok_or_else(|| Error::new(Code::NotAuthenticated, "no test token"))?;
+            let actor: Actor =
+                serde_json::from_str(token).map_err(|e| Error::new(Code::NotAuthenticated, e.to_string()))?;
+            let target = match entry.scope {
+                Scope::Mandant => Target::Mandant(MUSTER),
+                Scope::Account => Target::Account(AccountId(Uuid::from_u128(7))),
+                Scope::Installation => Target::Installation,
+            };
+            Ok((actor, target))
+        })
+    }
+}
+
+fn token(actor: Actor) -> String {
+    format!("test:{}", serde_json::to_string(&actor).unwrap())
+}
+
+fn human() -> String {
+    token(Actor::Human {
+        account_id: AccountId(Uuid::from_u128(7)),
+    })
+}
+
+struct Instance {
+    db: DevDatabase,
+    url: String,
+    pool: sqlx::PgPool,
+}
+
+async fn start(db: Option<DevDatabase>, on: &[&str]) -> Instance {
+    let db = match db {
+        Some(db) => db,
+        None => {
+            let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL"))
+                .await
+                .unwrap();
+            let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+            decuma_server::seed(&pool, "muster-gmbh").await.unwrap();
+            db
+        }
+    };
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
+    let app = App::new(pool.clone(), clock, registry(on), Arc::new(TestAuth));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app);
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    Instance { db, url, pool }
+}
+
+async fn post(url: &str, path: &str, token: &str, body: Value, key: Option<&str>) -> (u16, Value) {
+    let mut req = reqwest::Client::new()
+        .post(format!("{url}{path}"))
+        .bearer_auth(token)
+        .json(&body);
+    if let Some(k) = key {
+        req = req.header("idempotency-key", k);
+    }
+    let r = req.send().await.unwrap();
+    (r.status().as_u16(), r.json().await.unwrap())
+}
+
+fn names(it: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+    it.into_iter().collect()
+}
+
+/// The four surfaces of an instance: OpenAPI paths, REST routes that answer, CLI subcommands, MCP tools.
+async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
+    let doc: Value = reqwest::get(format!("{}/v1/openapi.json", i.url))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let openapi = names(
+        doc["paths"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|p| p.rsplit('/').next().unwrap().to_string()),
+    );
+    let mut rest = BTreeSet::new();
+    for e in registry(&["beispiel"]).iter() {
+        let kind = if e.kind == Kind::Command { "commands" } else { "queries" };
+        let (_, body) = post(&i.url, &format!("/v1/{kind}/{}", e.name), &human(), json!({}), None).await;
+        if body["code"] != "unknown_command" {
+            rest.insert(e.name.to_string());
+        }
+    }
+    let cli = names(decuma_cli::subcommands(r).iter().map(|c| c.get_name().to_string()));
+    let client = Client::new(&i.url, Some(human()), None);
+    let listed = decuma_mcp::handle(
+        r,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await
+    .unwrap();
+    let mcp = names(
+        listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap().to_string()),
+    );
+    for t in listed["result"]["tools"].as_array().unwrap() {
+        let name = t["name"].as_str().unwrap();
+        assert!(
+            r.iter().any(|e| decuma_mcp::tool_name(e.name) == name),
+            "MCP tool {name} is not in the registry"
+        );
+    }
+    [openapi, rest, cli, mcp]
+}
+
+#[tokio::test]
+async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_everywhere() {
+    let off = start(None, &[]).await;
+    let r = registry(&[]);
+    let all = names(r.iter().map(|e| e.name.to_string()));
+    let mandant = names(
+        r.iter()
+            .filter(|e| e.scope == Scope::Mandant)
+            .map(|e| e.name.to_string()),
+    );
+    let [openapi, rest, cli, mcp] = surfaces(&off, &r).await;
+    assert_eq!(openapi, all);
+    assert_eq!(rest, all);
+    assert_eq!(cli, all);
+    assert_eq!(mcp, mandant);
+    assert!(!all.contains("beispiel.markiert"));
+    // A call to the flagged Command is answered exactly like a call to an unknown one.
+    let (s1, b1) = post(&off.url, "/v1/commands/beispiel.markiert", &human(), json!({}), None).await;
+    let (s2, b2) = post(&off.url, "/v1/commands/beispiel.unbekannt", &human(), json!({}), None).await;
+    assert_eq!(
+        (s1, b1["code"].clone(), b1["type"].clone()),
+        (s2, b2["code"].clone(), b2["type"].clone())
+    );
+    assert_eq!(
+        b1["detail"].as_str().unwrap().replace("markiert", "X"),
+        b2["detail"].as_str().unwrap().replace("unbekannt", "X")
+    );
+    let r_help = decuma_server::cli(&r).render_long_help().to_string();
+    assert!(!r_help.contains("beispiel.markiert"));
+
+    // Same build, configuration changed, restarted.
+    let on = start(Some(off.db), &["beispiel"]).await;
+    let r = registry(&["beispiel"]);
+    let [openapi, rest, cli, mcp] = surfaces(&on, &r).await;
+    for set in [&openapi, &rest, &cli, &mcp] {
+        assert!(set.contains("beispiel.markiert"), "{set:?}");
+    }
+    assert!(
+        decuma_server::cli(&r)
+            .render_long_help()
+            .to_string()
+            .contains("beispiel.markiert")
+    );
+    on.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn unknown_flag_stops_the_start() {
+    let err = decuma_server::registry("eric,nonsense").err().unwrap().to_string();
+    assert!(
+        err.contains("unknown feature flag \"nonsense\"") && err.contains("eric"),
+        "{err}"
+    );
+    assert!(decuma_server::registry("eric").is_ok());
+}
+
+#[tokio::test]
+async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
+    let i = start(None, &[]).await;
+    let r = registry(&[]);
+    let regel = token(Actor::Regel { id: Uuid::from_u128(9) });
+    let payload = json!({ "betrag": "100.00", "text": "Miete" });
+
+    let (status, body) = post(
+        &i.url,
+        "/v1/commands/beispiel.buchen",
+        &regel,
+        json!({ "payload": payload }),
+        None,
+    )
+    .await;
+    assert_eq!((status, body["code"].as_str()), (403, Some("needs_human")));
+
+    let m = decuma_server::cli(&r)
+        .try_get_matches_from([
+            "decuma",
+            "beispiel.buchen",
+            "--url",
+            &i.url,
+            "--betrag",
+            "100.00",
+            "--text",
+            "Miete",
+            "--output",
+            "json",
+        ])
+        .unwrap();
+    let (name, sub) = m.subcommand().unwrap();
+    assert_eq!(decuma_cli::run(&r, name, sub, Some(regel.clone())).await, 6);
+
+    let client = Client::new(&i.url, Some(regel), None);
+    let res = decuma_mcp::handle(
+        &r,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload } } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["result"]["isError"], true);
+    assert_eq!(res["result"]["structuredContent"]["code"], "needs_human");
+
+    let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();
+    let (log, attempts): (i64, i64) = sqlx::query_as(
+        "select (select count(*) from command_log), (select count(*) from command_attempt where code = 'needs_human')",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!((log, attempts), (0, 3));
+    drop(tx);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn idempotency_key_over_rest_runs_once() {
+    let i = start(None, &[]).await;
+    let body = json!({ "payload": { "betrag": "100.00", "text": "Miete" }, "begruendung": "Monatsmiete" });
+    let a = post(
+        &i.url,
+        "/v1/commands/beispiel.buchen",
+        &human(),
+        body.clone(),
+        Some("k-1"),
+    )
+    .await;
+    let b = post(&i.url, "/v1/commands/beispiel.buchen", &human(), body, Some("k-1")).await;
+    assert_eq!(a, (200, json!({ "betrag": "100.00", "text": "Miete" })));
+    assert_eq!(a, b);
+    let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    drop(tx);
+    i.db.drop().await.unwrap();
+}
+
+fn snapshot(name: &str, actual: &str) {
+    let path = format!("{}/tests/snapshots/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+        std::fs::write(&path, actual).unwrap();
+    }
+    let expected = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(
+        actual, expected,
+        "snapshot {name} differs; rerun with UPDATE_SNAPSHOTS=1 and review the diff"
+    );
+}
+
+#[test]
+fn cli_help_snapshots() {
+    let r = registry(&["beispiel"]);
+    let mut root = decuma_server::cli(&r).term_width(100);
+    snapshot("root", &root.render_help().to_string());
+    for name in ["beispiel.buchen", "beispiel.lesen"] {
+        let sub = root.find_subcommand_mut(name).unwrap();
+        snapshot(name, &sub.clone().term_width(100).render_help().to_string());
+    }
+}
+
+#[test]
+fn committed_openapi_document_is_current_and_valid() {
+    // The committed document describes the open build with every flag on.
+    let declared = decuma_server::declared_flags();
+    let on: Vec<&str> = declared.iter().map(|f| f.name).collect();
+    let doc = decuma_api::openapi(&Registry::new(decuma_server::entries(), &declared, &on));
+    let text = serde_json::to_string_pretty(&doc).unwrap() + "\n";
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let path = format!("{root}/openapi/openapi.json");
+    if std::env::var("UPDATE_OPENAPI").is_ok() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        text,
+        "openapi/openapi.json is out of date; run the tests with UPDATE_OPENAPI=1"
+    );
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(format!("{root}/openapi/schema/oas-3.1-2022-10-07.json")).unwrap(),
+    )
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(
+        !validator.is_valid(&json!({ "openapi": "3.1.0", "paths": {} })),
+        "the validator must reject a document without info"
+    );
+    for d in [doc, decuma_api::openapi(&registry(&["beispiel"]))] {
+        let errors: Vec<String> = validator.iter_errors(&d).map(|e| e.to_string()).collect();
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+}

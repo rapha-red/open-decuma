@@ -1,0 +1,13 @@
+[package]
+name = "decuma-mcp"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
+decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["full"] }

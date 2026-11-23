@@ -24,42 +24,30 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
 
 /// Creates the three roles if absent. Needs a superuser (or CREATEROLE) connection.
 /// Run once per PostgreSQL cluster; `decuma dev` does it with the role names as passwords.
-pub async fn bootstrap_roles(
-    admin: &mut PgConnection,
-    owner_password: &str,
-    app_password: &str,
-) -> Result<()> {
+pub async fn bootstrap_roles(admin: &mut PgConnection, owner_password: &str, app_password: &str) -> Result<()> {
     for (role, attrs, password) in [
         (OWNER_ROLE, "login", Some(owner_password)),
-        (
-            APP_ROLE,
-            "login nosuperuser nobypassrls",
-            Some(app_password),
-        ),
+        (APP_ROLE, "login nosuperuser nobypassrls", Some(app_password)),
         (DELETION_ROLE, "nologin nosuperuser nobypassrls", None),
     ] {
-        let exists: bool =
-            sqlx::query_scalar("select exists(select 1 from pg_roles where rolname = $1)")
-                .bind(role)
-                .fetch_one(&mut *admin)
-                .await?;
+        let exists: bool = sqlx::query_scalar("select exists(select 1 from pg_roles where rolname = $1)")
+            .bind(role)
+            .fetch_one(&mut *admin)
+            .await?;
         if exists {
             continue;
         }
-        let sql: String = sqlx::query_scalar(
-            "select format('create role %I %s password %L', $1::text, $2::text, $3::text)",
-        )
-        .bind(role)
-        .bind(attrs)
-        .bind(password)
-        .fetch_one(&mut *admin)
-        .await?;
+        let sql: String =
+            sqlx::query_scalar("select format('create role %I %s password %L', $1::text, $2::text, $3::text)")
+                .bind(role)
+                .bind(attrs)
+                .bind(password)
+                .fetch_one(&mut *admin)
+                .await?;
         admin.execute(sqlx::AssertSqlSafe(sql)).await?;
     }
     admin
-        .execute(sqlx::AssertSqlSafe(format!(
-            "grant {DELETION_ROLE} to {OWNER_ROLE}"
-        )))
+        .execute(sqlx::AssertSqlSafe(format!("grant {DELETION_ROLE} to {OWNER_ROLE}")))
         .await?;
     Ok(())
 }
@@ -74,17 +62,11 @@ pub async fn connect(url: &str) -> Result<PgPool> {
 }
 
 pub async fn connect_with(options: PgConnectOptions) -> Result<PgPool> {
-    Ok(PgPoolOptions::new()
-        .max_connections(10)
-        .connect_with(options)
-        .await?)
+    Ok(PgPoolOptions::new().max_connections(10).connect_with(options).await?)
 }
 
 /// A transaction acting for one Mandant: row-level security shows and accepts only its rows.
-pub async fn begin_mandant(
-    pool: &PgPool,
-    mandant: MandantId,
-) -> Result<Transaction<'static, Postgres>> {
+pub async fn begin_mandant(pool: &PgPool, mandant: MandantId) -> Result<Transaction<'static, Postgres>> {
     let mut tx = pool.begin().await?;
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
@@ -94,10 +76,7 @@ pub async fn begin_mandant(
 }
 
 /// A transaction acting for one Account (Account-scoped tables).
-pub async fn begin_account(
-    pool: &PgPool,
-    account: AccountId,
-) -> Result<Transaction<'static, Postgres>> {
+pub async fn begin_account(pool: &PgPool, account: AccountId) -> Result<Transaction<'static, Postgres>> {
     let mut tx = pool.begin().await?;
     sqlx::query("select set_config('decuma.account_id', $1, true)")
         .bind(account.to_string())
@@ -118,8 +97,7 @@ impl DevDatabase {
     /// Creates the roles if absent, a database with a fresh name, and migrates it.
     /// `admin_url` is a superuser connection to the local PostgreSQL.
     pub async fn create(admin_url: &str) -> Result<Self> {
-        let admin = PgConnectOptions::from_str(admin_url)
-            .context("DECUMA_DEV_POSTGRES_URL is not a valid URL")?;
+        let admin = PgConnectOptions::from_str(admin_url).context("DECUMA_DEV_POSTGRES_URL is not a valid URL")?;
         let mut conn = PgConnection::connect_with(&admin)
             .await
             .context("cannot reach the local PostgreSQL")?;
@@ -135,16 +113,8 @@ impl DevDatabase {
         .await?;
         conn.close().await?;
         let db = Self {
-            owner: admin
-                .clone()
-                .username(OWNER_ROLE)
-                .password(OWNER_ROLE)
-                .database(&name),
-            app: admin
-                .clone()
-                .username(APP_ROLE)
-                .password(APP_ROLE)
-                .database(&name),
+            owner: admin.clone().username(OWNER_ROLE).password(OWNER_ROLE).database(&name),
+            app: admin.clone().username(APP_ROLE).password(APP_ROLE).database(&name),
             admin: admin.database(&name),
             name,
         };

@@ -107,10 +107,9 @@ impl Dispatcher {
 
     /// Delivers everything that is due now; returns the number of deliveries attempted.
     pub async fn run_once(&self) -> Result<usize, Error> {
-        let pending: Vec<(String, Uuid, i64)> =
-            sqlx::query_as("select scope, id, version from pending_event")
-                .fetch_all(&self.pool)
-                .await?;
+        let pending: Vec<(String, Uuid, i64)> = sqlx::query_as("select scope, id, version from pending_event")
+            .fetch_all(&self.pool)
+            .await?;
         let mut attempted = 0;
         for (scope, id, version) in pending {
             let target = if scope == "mandant" {
@@ -125,14 +124,12 @@ impl Dispatcher {
                 done &= caught_up;
             }
             if done {
-                sqlx::query(
-                    "delete from pending_event where scope = $1 and id = $2 and version = $3",
-                )
-                .bind(&scope)
-                .bind(id)
-                .bind(version)
-                .execute(&self.pool)
-                .await?;
+                sqlx::query("delete from pending_event where scope = $1 and id = $2 and version = $3")
+                    .bind(&scope)
+                    .bind(id)
+                    .bind(version)
+                    .execute(&self.pool)
+                    .await?;
             }
         }
         Ok(attempted)
@@ -152,15 +149,14 @@ impl Dispatcher {
             .bind(consumer.name())
             .execute(&mut *tx)
             .await?;
-            let cursor: Option<(i64, i32, Option<DateTime<Utc>>)> =
-                sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                    "select delivered_seq, failures, next_attempt_at from {prefix}consumer_cursor
+            let cursor: Option<(i64, i32, Option<DateTime<Utc>>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "select delivered_seq, failures, next_attempt_at from {prefix}consumer_cursor
                  where {col} = $1 and consumer = $2 for update skip locked"
-                )))
-                .bind(target.id())
-                .bind(consumer.name())
-                .fetch_optional(&mut *tx)
-                .await?;
+            )))
+            .bind(target.id())
+            .bind(consumer.name())
+            .fetch_optional(&mut *tx)
+            .await?;
             let Some((delivered, failures, next_at)) = cursor else {
                 return Ok((attempted, false));
             };
@@ -205,11 +201,7 @@ impl Dispatcher {
                     tx.commit().await?;
                 }
                 Err(error) if failures + 1 >= self.max_failures => {
-                    tracing::warn!(
-                        consumer = consumer.name(),
-                        seq,
-                        "event moved to dead letters"
-                    );
+                    tracing::warn!(consumer = consumer.name(), seq, "event moved to dead letters");
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "insert into {prefix}dead_letter ({col}, consumer, event_seq, at, error) values ($1, $2, $3, $4, $5)"
                     )))
