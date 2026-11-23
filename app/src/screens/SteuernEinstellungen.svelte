@@ -160,7 +160,7 @@
       <p><strong><span class="term" use:tip={t('einst.alt.tip')}>{t('einst.alt')}</span></strong></p>
       <ul class="plain">
         {#each e.unter_altem_wert as a (a.meldung + a.version + a.feld)}
-          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: a.damals, heute: a.heute })}</a></li>
+          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: String(a.damals), heute: String(a.heute) })}</a></li>
         {/each}
       </ul>
     </section>

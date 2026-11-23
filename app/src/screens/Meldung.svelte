@@ -54,7 +54,7 @@
     for (const [k, seite] of [[z.base, 'base'], [z.tax, 'tax']] as const)
       for (const b of k?.buchungen ?? []) {
         const x = by.get(b.buchung_id) ?? { b, base: 0, tax: 0 }
-        x[seite] += cent(b.betrag) ?? 0
+        x[seite] += cent(String(b.betrag)) ?? 0
         by.set(b.buchung_id, x)
       }
     return [...by.values()]
@@ -145,7 +145,7 @@
               <span class="mono quiet">Kz 83</span>
               {#if m.frist && m.zustand !== 'entfaellt'}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}</span>{/if}
             </td>
-            <td class="num"><span class="hero" data-testid="ergebnis">{geld(m.ergebnis.gemeldet.replace('-', ''))}</span></td>
+            <td class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</span></td>
           </tr>
         </tfoot>
       </table>

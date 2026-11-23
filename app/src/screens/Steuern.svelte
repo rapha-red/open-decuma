@@ -87,7 +87,7 @@
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
                   <span class="status {klasse(z)}">{stand(z)}</span>
-                  {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(z.betrag.replace('-', ''))}</span>{/if}
+                  {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
                 <p class="quiet klein">
                   {#if f.dauerfristverlaengerung}{t('frist.dfv')} · {/if}

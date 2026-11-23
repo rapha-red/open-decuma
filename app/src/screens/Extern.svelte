@@ -66,7 +66,7 @@
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
-      const r = await ausfuehren<{ meldung: string }>('meldung.extern_erfassen', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
+      const r = await ausfuehren('meldung.extern_erfassen', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
       toast([t('extern.gespeichert'), ...(r.warnungen ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {
