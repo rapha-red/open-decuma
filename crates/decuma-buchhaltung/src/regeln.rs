@@ -38,7 +38,7 @@ pub struct Version {
 }
 
 impl Version {
-    fn eintraege<T: serde::de::DeserializeOwned>(&self) -> Result<Vec<T>, Error> {
+    pub fn eintraege<T: serde::de::DeserializeOwned>(&self) -> Result<Vec<T>, Error> {
         self.inhalt
             .iter()
             .map(|v| serde_json::from_value(v.clone()).map_err(internal))
@@ -46,7 +46,7 @@ impl Version {
     }
 }
 
-pub(crate) async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) -> Result<Version, Error> {
+pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) -> Result<Version, Error> {
     let row: Option<(NaiveDate, String, NaiveDate, Value, Value)> = sqlx::query_as(
         "select gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
          where art = $1 and kennung = $2 and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
@@ -166,13 +166,13 @@ pub struct KategorieRegel {
 }
 
 /// The keys valid on a day.
-pub(crate) async fn schluessel(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<SchluesselRegel>), Error> {
+pub async fn schluessel(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<SchluesselRegel>), Error> {
     let v = version(ctx, "steuerschluessel", STEUERSCHLUESSEL, datum).await?;
     let e = v.eintraege()?;
     Ok((v, e))
 }
 
-pub(crate) async fn kategorien(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<KategorieRegel>), Error> {
+pub async fn kategorien(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<KategorieRegel>), Error> {
     let v = version(ctx, "kategorie", KATEGORIEN, datum).await?;
     let e = v.eintraege()?;
     Ok((v, e))
@@ -275,7 +275,7 @@ pub struct Status {
     pub ist: bool,
 }
 
-pub(crate) async fn status(ctx: &mut Ctx, tag: NaiveDate) -> Result<Status, Error> {
+pub async fn status(ctx: &mut Ctx, tag: NaiveDate) -> Result<Status, Error> {
     let rows: Vec<(String, Value)> = sqlx::query_as(
         "select distinct on (feld) feld, wert from stammdaten_verlauf
          where gueltig_ab <= $1 and feld in ('kleinunternehmer', 'besteuerungsart') order by feld, gueltig_ab desc",
