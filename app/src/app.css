@@ -969,7 +969,9 @@ th.num {
   color: var(--ink-2);
 }
 .count.attn {
-  color: var(--attn);
+  /* amber text fails AA on the grey of the sidebar; ink on the soft amber passes */
+  color: var(--ink);
+  background: var(--attn-soft);
 }
 .tabs .count {
   margin-left: var(--s1);
