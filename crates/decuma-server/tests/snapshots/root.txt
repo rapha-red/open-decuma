@@ -103,6 +103,8 @@ Commands:
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
   freigaberichtlinie.setzen
           Replace the Freigaberichtlinie of the Mandant (Inhaber only).
+  fristen.liste
+          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
@@ -150,13 +152,13 @@ Commands:
   sitzung.liste
           List the open sessions of your Account: filter, sort, page; no CSV export.
   stammdaten.ab_setzen
-          Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.
+          Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
   stammdaten.gueltig
-          The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.
+          The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
   stammdaten.setzen
           Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
   stammdaten.verlauf
-          Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field.
+          Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
   verlauf.pruefen

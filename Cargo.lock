@@ -704,6 +704,7 @@ dependencies = [
  "decuma-commands",
  "decuma-core",
  "decuma-ports",
+ "decuma-regelwerk",
  "decuma-store",
  "hex",
  "hmac",

@@ -3,7 +3,7 @@
     "schemas": {
       "AbPayload": {
         "additionalProperties": false,
-        "description": "The four master data that change from one year to the next. Each given field is appended\nwith `gueltig_ab`; an earlier value stays for the dates before.",
+        "description": "The master data that change from one year to the next. Each given field is appended with\n`gueltig_ab`; an earlier value stays for the dates before.",
         "properties": {
           "besteuerungsart": {
             "anyOf": [
@@ -15,6 +15,26 @@
               }
             ],
             "default": null
+          },
+          "dauerfristverlaengerung": {
+            "default": null,
+            "description": "Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "finanzamt_land": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Land"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO)."
           },
           "gueltig_ab": {
             "format": "date",
@@ -1692,6 +1712,20 @@
         ],
         "type": "object"
       },
+      "Feiertagspruefung": {
+        "oneOf": [
+          {
+            "const": "landesfeiertage",
+            "description": "The statewide holidays of the Land of the Finanzamt were applied.",
+            "type": "string"
+          },
+          {
+            "const": "ohne_feiertagspruefung",
+            "description": "Only Saturday and Sunday moved the end: no Land, or no holiday data for the date.",
+            "type": "string"
+          }
+        ]
+      },
       "Feld": {
         "additionalProperties": false,
         "properties": {
@@ -1869,6 +1903,98 @@
           "external_communication"
         ],
         "type": "string"
+      },
+      "Frist": {
+        "properties": {
+          "abgabe_bis": {
+            "description": "Last day for filing, after the shift.",
+            "format": "date",
+            "type": "string"
+          },
+          "dauerfristverlaengerung": {
+            "type": "boolean"
+          },
+          "feiertagspruefung": {
+            "$ref": "#/components/schemas/Feiertagspruefung"
+          },
+          "folge": {
+            "description": "The consequence when the Frist is today or passed, in the caller's language.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinweis": {
+            "description": "Tooltip of the mark: what was and was not checked, in the caller's language.",
+            "type": "string"
+          },
+          "lage": {
+            "$ref": "#/components/schemas/Lage"
+          },
+          "meldungsart": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
+          },
+          "tage": {
+            "description": "Days from today to `abgabe_bis`, negative when passed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "verschoben": {
+            "description": "The days the end of the filing Frist moved past.",
+            "items": {
+              "$ref": "#/components/schemas/Verschiebung"
+            },
+            "type": "array"
+          },
+          "zahlung_bis": {
+            "description": "Last day for payment, after the shift.",
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/ZeitraumInfo"
+          }
+        },
+        "required": [
+          "meldungsart",
+          "zeitraum",
+          "dauerfristverlaengerung",
+          "abgabe_bis",
+          "zahlung_bis",
+          "verschoben",
+          "feiertagspruefung",
+          "hinweis",
+          "lage",
+          "tage",
+          "norm",
+          "quelle_url"
+        ],
+        "type": "object"
+      },
+      "FristenListe": {
+        "properties": {
+          "fristen": {
+            "items": {
+              "$ref": "#/components/schemas/Frist"
+            },
+            "type": "array"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "fristen"
+        ],
+        "type": "object"
       },
       "Gebucht": {
         "properties": {
@@ -2676,6 +2802,36 @@
         ],
         "type": "object"
       },
+      "Lage": {
+        "enum": [
+          "offen",
+          "heute",
+          "abgelaufen"
+        ],
+        "type": "string"
+      },
+      "Land": {
+        "description": "The Land of the Finanzamt; its holidays move a Frist.",
+        "enum": [
+          "BW",
+          "BY",
+          "BE",
+          "BB",
+          "HB",
+          "HH",
+          "HE",
+          "MV",
+          "NI",
+          "NW",
+          "RP",
+          "SL",
+          "SN",
+          "ST",
+          "SH",
+          "TH"
+        ],
+        "type": "string"
+      },
       "Leer": {
         "additionalProperties": false,
         "type": "object"
@@ -2970,6 +3126,21 @@
           "seite",
           "pro_seite"
         ],
+        "type": "object"
+      },
+      "ListePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "default": null,
+            "description": "Default: the year of today.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Listenabfrage": {
@@ -3674,6 +3845,22 @@
             "format": "date",
             "type": "string"
           },
+          "dauerfristverlaengerung": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "finanzamt_land": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Land"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kleinunternehmer": {
             "type": [
               "boolean",
@@ -3982,6 +4169,30 @@
           "gueltig_ab",
           "wert",
           "erfasst_am"
+        ],
+        "type": "object"
+      },
+      "Verschiebung": {
+        "properties": {
+          "datum": {
+            "description": "The day the end moved past.",
+            "format": "date",
+            "type": "string"
+          },
+          "feiertag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grund": {
+            "description": "sonnabend, sonntag or feiertag.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum",
+          "grund"
         ],
         "type": "object"
       },
@@ -4454,6 +4665,27 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ZeitraumInfo": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "kennung": {
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis",
+          "kennung"
+        ],
         "type": "object"
       },
       "Zugeordnet": {
@@ -7632,7 +7864,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.",
+        "summary": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.",
         "tags": [
           "stammdaten"
         ],
@@ -8796,6 +9028,85 @@
         }
       }
     },
+    "/v1/queries/fristen.liste": {
+      "post": {
+        "operationId": "fristen.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ListePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FristenListe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.",
+        "tags": [
+          "fristen"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/installation.flags": {
       "post": {
         "operationId": "installation.flags",
@@ -9746,7 +10057,7 @@
             "cookie": []
           }
         ],
-        "summary": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.",
+        "summary": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.",
         "tags": [
           "stammdaten"
         ],
@@ -9828,7 +10139,7 @@
             "cookie": []
           }
         ],
-        "summary": "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field.",
+        "summary": "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.",
         "tags": [
           "stammdaten"
         ],
