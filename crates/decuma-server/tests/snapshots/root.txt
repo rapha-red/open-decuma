@@ -75,6 +75,8 @@ Commands:
           The links to terms, privacy notice and legal notice of this installation; null where unset.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
+  mandant.bereitschaft
+          Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
   mandant.lesen
           Read the Mandant: master data, Personen and Betriebe.
   mandant.liste

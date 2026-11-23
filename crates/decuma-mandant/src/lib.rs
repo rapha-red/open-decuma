@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 pub mod account;
 pub mod auth;
+pub mod bereitschaft;
 pub mod email;
 pub mod konto;
 pub mod mandant;
@@ -43,6 +44,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Anlegen>(),
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),
+        entry::<bereitschaft::Abfrage>(),
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),

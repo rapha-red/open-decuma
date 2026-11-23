@@ -288,6 +288,34 @@
         ],
         "type": "object"
       },
+      "Bereitschaft": {
+        "properties": {
+          "bereit": {
+            "type": "boolean"
+          },
+          "fehlend": {
+            "items": {
+              "$ref": "#/components/schemas/Fehlend"
+            },
+            "type": "array"
+          },
+          "meldung": {
+            "description": "The filing: umsatzsteuer_voranmeldung.",
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "description": "One sentence: the first missing value, or that nothing is missing.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "bereit",
+          "fehlend",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
       "Besteuerungsart": {
         "description": "Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG\n(https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).",
         "enum": [
@@ -477,6 +505,23 @@
             "type": "string"
           }
         ]
+      },
+      "Fehlend": {
+        "properties": {
+          "feld": {
+            "description": "steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.",
+            "type": "string"
+          },
+          "text": {
+            "description": "What is missing and why the filing needs it, in the caller's language.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feld",
+          "text"
+        ],
+        "type": "object"
       },
       "FlagState": {
         "properties": {
@@ -3991,6 +4036,88 @@
           "idempotent": false,
           "kind": "query",
           "scope": "installation"
+        }
+      }
+    },
+    "/v1/queries/mandant.bereitschaft": {
+      "post": {
+        "operationId": "mandant.bereitschaft",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer6"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bereitschaft"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
         }
       }
     },

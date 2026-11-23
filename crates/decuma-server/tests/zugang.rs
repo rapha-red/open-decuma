@@ -1370,3 +1370,74 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     assert_eq!(s, 200);
     i.db.drop().await.unwrap();
 }
+
+#[tokio::test]
+async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let bereit = || async {
+        let (s, _, r) = raw(
+            &i,
+            "/v1/queries/mandant.bereitschaft",
+            &[
+                ("authorization", &format!("Bearer {t}")),
+                ("decuma-mandant", &m),
+                ("accept-language", "de"),
+            ],
+            json!({}),
+        )
+        .await;
+        assert_eq!(s, 200, "{r}");
+        r[0].clone()
+    };
+    let r = bereit().await;
+    let felder: Vec<&str> = r["fehlend"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["feld"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        (r["meldung"].as_str(), r["bereit"].as_bool(), felder),
+        (
+            Some("umsatzsteuer_voranmeldung"),
+            Some(false),
+            vec!["steuernummer", "finanzamt", "besteuerungsart", "voranmeldungszeitraum"]
+        )
+    );
+    assert_eq!(r["naechster_schritt"], "Trag die Steuernummer ein.");
+    i.cmd(
+        "stammdaten.setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "steuernummer": "Muster-Steuernummer", "finanzamt": "Finanzamt Musterstadt" }),
+    )
+    .await;
+    // A value from a later date does not count today.
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
+    assert_eq!(bereit().await["naechster_schritt"], "Wähle die Besteuerungsart.");
+    i.cmd(
+        "stammdaten.ab_setzen",
+        Some(&t),
+        Some(&m),
+        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal" }),
+    )
+    .await;
+    let r = bereit().await;
+    assert_eq!(
+        (r["bereit"].as_bool(), r["fehlend"].as_array().unwrap().len()),
+        (Some(true), 0)
+    );
+    assert_eq!(
+        r["naechster_schritt"],
+        "Für die Umsatzsteuer-Voranmeldung fehlt nichts."
+    );
+    i.db.drop().await.unwrap();
+}
