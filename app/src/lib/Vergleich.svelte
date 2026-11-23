@@ -18,16 +18,16 @@
     <thead>
       <tr>
         <th scope="col"><span class="term" use:tip={t('meldung.vergleich.tip')}>{t('meldung.vergleich')}</span></th>
-        <th scope="col" class="betrag">{t('meldung.vergleich.uebermittelt')}</th>
-        <th scope="col" class="betrag">{t('meldung.vergleich.berechnet')}</th>
+        <th scope="col" class="num">{t('meldung.vergleich.uebermittelt')}</th>
+        <th scope="col" class="num">{t('meldung.vergleich.berechnet')}</th>
       </tr>
     </thead>
     <tbody>
       {#each m.abweichungen as a (a.schluessel)}
         <tr>
           <td class="first">{name(a.schluessel)} {#if a.kennzahl}<span class="mono quiet">Kz {a.kennzahl}</span>{/if}</td>
-          <td class="betrag" data-label={t('meldung.vergleich.uebermittelt')}><span class="m-lab">{t('meldung.vergleich.uebermittelt')}: </span>{geld(a.uebermittelt)}</td>
-          <td class="betrag" data-label={t('meldung.vergleich.berechnet')}><span class="m-lab">{t('meldung.vergleich.berechnet')}: </span><strong>{geld(a.berechnet)}</strong></td>
+          <td class="num" data-label={t('meldung.vergleich.uebermittelt')}><span class="m-lab">{t('meldung.vergleich.uebermittelt')}: </span>{geld(a.uebermittelt)}</td>
+          <td class="num" data-label={t('meldung.vergleich.berechnet')}><span class="m-lab">{t('meldung.vergleich.berechnet')}: </span><strong>{geld(a.berechnet)}</strong></td>
         </tr>
       {/each}
     </tbody>

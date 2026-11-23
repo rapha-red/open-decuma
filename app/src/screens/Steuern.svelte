@@ -2,9 +2,10 @@
   // Steuern with the tabs Fristen (a time axis of the Meldezeiträume with Frist, state and next
   // step), Meldungen (every Meldung grouped by year, filters by year and state, the most important
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
+  import { untrack } from 'svelte'
   import { query } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
-  import { route, seg, setQuery, href } from '../lib/router.svelte'
+  import { route, seg, setQuery } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
@@ -24,8 +25,7 @@
   let zuerst = $state<Schritt | null>(null)
   let fristen = $state<Frist[]>([])
   let error = $state<unknown>(null)
-  const jahrHeute = Number(heute().slice(0, 4))
-  const jahr = $derived(Number(route.query.jahr) || jahrHeute)
+  const jahr = Number(heute().slice(0, 4))
   let neu = $state(0)
   $effect(() => {
     void neu
@@ -34,23 +34,32 @@
   })
   $effect(() => {
     if (tab !== 'fristen') return
-    query('fristen.liste', { jahr }).then((r) => (fristen = r.fristen), (e) => (error = e))
+    // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
+    Promise.all([jahr - 1, jahr].map((j) => query('fristen.liste', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => (fristen = fs.flat()))
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {
-    if (tab === 'meldungen' && !s[2]) neu++
+    if (tab === 'meldungen' && !s[2]) untrack(() => neu++)
   })
 
   const zeile = (f: Frist) => zeilen.find((z) => z.meldung === meldungVon(f))
+  /** Upcoming, plus what is passed and still waits on the person; the next twelve. */
+  const kommende = $derived(
+    fristen
+      .filter((f) => f.lage !== 'abgelaufen' || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
+      .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis))
+      .slice(0, 12),
+  )
   /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
-  const stand = (z: Meldungszeile | undefined) => (z?.zustand === 'entwurf' && z.aktion.code === 'freigeben' ? t('zustand.bereit') : zustandText(z?.zustand))
+  const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.aktion.code)
+  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.aktion.code)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const wann = (f: Frist) => (f.tage === 0 ? t('frist.heute') : f.tage === 1 ? t('frist.morgen') : f.tage > 0 ? t('frist.in_tagen', { n: f.tage }) : t('frist.vor_tagen', { n: -f.tage }))
 
   // Meldungen: grouped by year, filtered in the URL.
   const fJahr = $derived(route.query['f.jahr'] ?? '')
   const fZustand = $derived(route.query['f.zustand'] ?? '')
-  const jahre = $derived([...new Set(zeilen.map((z) => z.jahr))].sort((a, b) => b - a))
+  const jahre = $derived([...new Set(zeilen.map((z) => z.jahr))].sort((a, b) => b.localeCompare(a)))
   const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
   const gruppen = $derived(jahre.map((j) => [j, gefiltert.filter((z) => z.jahr === j)] as const).filter(([, g]) => g.length))
   const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
@@ -67,24 +76,18 @@
     <Refusal {error} />
 
     {#if tab === 'fristen'}
-      <p class="actions left jahre">
-        <a class="btn" href={href('/steuern/fristen', { jahr: String(jahr - 1) })}>{jahr - 1}</a>
-        <strong>{jahr}</strong>
-        <a class="btn" href={href('/steuern/fristen', { jahr: String(jahr + 1) })}>{jahr + 1}</a>
-      </p>
       <ol class="achse" aria-label={t('steuern.fristen')}>
-        {#each fristen as f (f.zeitraum.kennung)}
+        {#each kommende as f, i (f.zeitraum.kennung)}
           {@const z = zeile(f)}
           <li data-testid="frist-{meldungVon(f)}">
             <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
-            <div class="punkt {zustandKlasse(z?.zustand)}" class:attn={f.lage !== 'offen' && z?.zustand !== 'uebermittelt'}></div>
+            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.zustand !== 'uebermittelt' && z.zustand !== 'entfaellt'}></div>
             <div class="was">
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  <span class="status {zustandKlasse(z?.zustand)}">{stand(z)}</span>
-                  {#if z && z.aktion.code !== 'keiner' && z.aktion.text}<span class="quiet"> · {z.aktion.text}</span>{/if}
-                  {#if z?.zustand === 'uebermittelt' || z?.zustand === 'berichtigung_noetig'}<span class="quiet"> · {geld(z.betrag)}</span>{/if}
+                  <span class="status {klasse(z)}">{stand(z)}</span>
+                  {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(z.betrag.replace('-', ''))}</span>{/if}
                 </p>
                 <p class="quiet klein">
                   {#if f.dauerfristverlaengerung}{t('frist.dfv')} · {/if}
@@ -93,9 +96,9 @@
                 {#if f.folge && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
-                <a class="btn" class:primary={z.aktion.code === 'freigeben' || z.aktion.code === 'uebermitteln'} href={ziel(z.aktion.href)}>{aktion(z.aktion)}</a>
+                <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
               {:else if z}
-                <a class="btn" href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
+                <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
               {/if}
             </div>
           </li>
@@ -125,7 +128,7 @@
                 <th scope="col">{t('meldungen.meldung')}</th>
                 <th scope="col">{t('meldungen.frist')}</th>
                 <th scope="col">{t('meldungen.zustand')}</th>
-                <th scope="col" class="betrag"><span class="term" use:tip={t('meldungen.betrag.tip')}>{t('meldungen.betrag')}</span></th>
+                <th scope="col" class="num"><span class="term" use:tip={t('meldungen.betrag.tip')}>{t('meldungen.betrag')}</span></th>
                 <th scope="col">{t('meldungen.schritt')}</th>
               </tr>
             </thead>
@@ -136,8 +139,8 @@
                   <tr data-testid="zeile-{z.meldung}">
                     <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a></td>
                     <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.abgabe_bis) : ''}</td>
-                    <td data-label={t('meldungen.zustand')}><span class="status {zustandKlasse(z.zustand)}">{stand(z)}</span></td>
-                    <td class="betrag" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
+                    <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
+                    <td class="num" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
                     <td class="act">
                       {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
                     </td>
@@ -159,10 +162,6 @@
 {/if}
 
 <style>
-  .jahre {
-    align-items: center;
-    margin-bottom: var(--s4);
-  }
   .achse {
     list-style: none;
     margin: 0;
@@ -203,7 +202,7 @@
   .punkt.attn {
     background: var(--attn);
   }
-  .punkt.accent {
+  .punkt.an {
     background: var(--accent);
   }
   .punkt.hollow {

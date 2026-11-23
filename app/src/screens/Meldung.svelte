@@ -7,15 +7,16 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { route, href, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
-  import { geld } from '../lib/buch'
+  import { cent, geld } from '../lib/buch'
   import type { Key } from '../lib/strings'
-  import { meldungLesen, zustandText, zustandKlasse, aktion, labelVon, type Meldung, type Kennzahlwert } from '../lib/steuern'
+  import { meldungLesen, rundung, zustandText, zustandKlasse, aktion, labelVon, type Meldung, type Kennzahlwert, type Beitrag } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Organkreis from '../lib/Organkreis.svelte'
   import FristZeile from '../lib/FristZeile.svelte'
   import Vergleich from '../lib/Vergleich.svelte'
   import Buchung from './Buchung.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
 
   let { id }: { id: string } = $props()
   const s = $derived(seg())
@@ -38,13 +39,26 @@
     }
     return [...by.values()]
   })
-  const hatWert = (z: Zeile) => [z.base, z.tax].some((k) => k && (Number(k.gemeldet) !== 0 || k.buchungen.length))
+  const hatWert = (z: Zeile) => z.lead.art !== 'summe' && [z.base, z.tax].some((k) => k && (Number(k.gemeldet) !== 0 || k.buchungen.length))
   const alle = $derived(route.query.alle === '1')
   const sichtbar = $derived(alle ? zeilen : zeilen.filter(hatWert))
+  /** Output tax from sales first, then input tax from expenses, then what the form adds. */
+  const GRUPPEN = ['ust', 'vst', 'rest'] as const
+  const gruppe = (z: Zeile) => (z.lead.art === 'vorsteuer' ? 'vst' : z.lead.art === 'summe' || z.lead.art === 'angabe' ? 'rest' : 'ust')
   const offen = $derived(route.query.kz)
   const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.schluessel ? undefined : z.lead.schluessel })
   const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
-  const beitraege = (z: Zeile) => [...(z.base?.buchungen ?? []), ...(z.tax && z.tax !== z.base ? z.tax.buchungen : [])]
+  /** The Buchungen behind a row, one line each, with what they add to the base and to the tax. */
+  function beitraege(z: Zeile) {
+    const by = new Map<string, { b: Beitrag; base: number; tax: number }>()
+    for (const [k, seite] of [[z.base, 'base'], [z.tax, 'tax']] as const)
+      for (const b of k?.buchungen ?? []) {
+        const x = by.get(b.buchung_id) ?? { b, base: 0, tax: 0 }
+        x[seite] += cent(b.betrag) ?? 0
+        by.set(b.buchung_id, x)
+      }
+    return [...by.values()]
+  }
   const tipVon = (k: Kennzahlwert) => `${k.bezeichnung}. ${t('meldung.quelle')}: ${k.quelle.text}${k.hinweis ? '. ' + k.hinweis : ''}`
   const schritt = $derived(m?.naechster_schritt)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
@@ -55,6 +69,7 @@
 <section class="page meldung">
   <Refusal {error} />
   {#if m}
+    <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [t('steuern.meldungen'), '#/steuern/meldungen']]} current={m.bezeichnung} />
     <div class="page-head">
       <div>
         <h1>{m.bezeichnung}</h1>
@@ -85,38 +100,43 @@
         <thead>
           <tr>
             <th scope="col"><span class="sr">{t('meldungen.meldung')}</span></th>
-            <th scope="col" class="betrag"><span class="term" use:tip={t('meldung.col.base.tip')}>{t('meldung.col.base')}</span></th>
-            <th scope="col" class="betrag"><span class="term" use:tip={t('meldung.col.tax.tip')}>{t('meldung.col.tax')}</span></th>
+            <th scope="col" class="num"><span class="term" use:tip={t('meldung.col.base.tip')}>{t('meldung.col.base')}</span></th>
+            <th scope="col" class="num"><span class="term" use:tip={t('meldung.col.tax.tip')}>{t('meldung.col.tax')}</span></th>
           </tr>
         </thead>
+        {#each GRUPPEN as g (g)}
+        {#if sichtbar.some((z) => gruppe(z) === g)}
         <tbody>
-          {#each sichtbar as z (z.zeile)}
+          <tr class="gruppe"><th scope="rowgroup" colspan="3"><span class="term" use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
+          {#each sichtbar.filter((z) => gruppe(z) === g) as z (z.zeile)}
             {@const n = beitraege(z).length}
             <tr class:summe={z.lead.art === 'summe'}>
               <td class="first">
                 <span class="lbl">
-                  <strong><span class="term" use:tip={tipVon(z.lead)}>{labelVon(z.lead)}</span></strong>
+                  <strong use:tip={tipVon(z.lead)}>{labelVon(z.lead)}</strong>
                   <span class="mono quiet"><span use:tip={t('meldung.kz.tip')}>{[z.base?.kennzahl, z.tax?.kennzahl].filter(Boolean).map((k) => 'Kz ' + k).join(' / ') || t('meldung.zeile', { n: z.zeile })}</span></span>
                   {#if n}<a class="link-btn mehr" href={auf(z)} aria-expanded={offen === z.lead.schluessel}>{n === 1 ? t('meldung.buchung') : t('meldung.buchungen', { n })}</a>{/if}
                 </span>
               </td>
-              <td class="betrag" data-label={t('meldung.col.base')}>{wert(z.base)}</td>
-              <td class="betrag" data-label={t('meldung.col.tax')}>{wert(z.tax)}</td>
+              <td class="num" data-label={t('meldung.col.base')}>{wert(z.base)}</td>
+              <td class="num" data-label={t('meldung.col.tax')}>{wert(z.tax)}</td>
             </tr>
             {#if offen === z.lead.schluessel}
               {#each [z.base, z.tax].filter((k) => k && k.betriebe.length > 1) as k}
                 {#each k!.betriebe as b}<tr class="unter"><td colspan="3" class="quiet">{t('meldung.betrieb', { betrieb: b.bezeichnung, betrag: geld(b.exakt) })}</td></tr>{/each}
               {/each}
-              {#each beitraege(z) as b (b.buchung_id + ':' + b.pos)}
+              {#each beitraege(z) as { b, base, tax } (b.buchung_id)}
                 <tr class="unter">
-                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.schluessel })}><span class="quiet datum">{datum(b.datum)}</span> {b.text}</a> <span class="mono quiet">{b.konto}</span></td>
-                  <td class="betrag">{b.rolle === 'basis' ? geld(b.betrag) : ''}</td>
-                  <td class="betrag">{b.rolle === 'basis' ? '' : geld(b.betrag)}</td>
+                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.schluessel })}><span class="quiet datum">{datum(b.datum)}</span> {b.text}</a></td>
+                  <td class="num" data-label={t('meldung.col.base')}>{z.base ? geld(base) : ''}</td>
+                  <td class="num" data-label={t('meldung.col.tax')}>{z.tax ? geld(tax) : ''}</td>
                 </tr>
               {/each}
             {/if}
           {/each}
         </tbody>
+        {/if}
+        {/each}
         <tfoot>
           <tr class="ergebnis">
             <td colspan="2">
@@ -124,7 +144,7 @@
               <span class="mono quiet">Kz 83</span>
               {#if m.frist && m.zustand !== 'entfaellt'}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}</span>{/if}
             </td>
-            <td class="betrag"><span class="hero" data-testid="ergebnis">{geld(m.ergebnis.gemeldet.replace('-', ''))}</span></td>
+            <td class="num"><span class="hero" data-testid="ergebnis">{geld(m.ergebnis.gemeldet.replace('-', ''))}</span></td>
           </tr>
         </tfoot>
       </table>
@@ -153,7 +173,7 @@
           <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
         {#each m.formular.rundung as r}
-          <li><span>{t('meldung.rundung', { name: r.name, wert: r.wert })}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+          <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
         {/each}
       </ul>
     </details>
@@ -211,6 +231,11 @@
     display: inline-block;
     min-width: 7ch;
   }
+  tr.gruppe th {
+    padding-top: var(--s5);
+    text-align: left;
+    font-weight: var(--fw-bold);
+  }
   tr.summe td {
     font-weight: var(--fw-semibold);
   }
@@ -261,6 +286,43 @@
   @media (max-width: 760px) {
     .hero {
       font-size: var(--fs-title);
+      color: var(--ink);
+    }
+    tr.gruppe th {
+      display: block;
+      width: 100%;
+      background: none;
+      padding: var(--s4) 0 0;
+      color: var(--ink);
+      font-size: var(--fs-md);
+    }
+    .kennzahlen tr {
+      min-height: 0;
+    }
+    /* base left, tax right, as the two figures of one line */
+    .kennzahlen td.num:last-child {
+      margin-left: auto;
+      color: var(--ink);
+      font-weight: var(--fw-semibold);
+    }
+    .kennzahlen tfoot,
+    .kennzahlen tfoot tr {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .cta {
+      position: sticky;
+      bottom: calc(56px + env(safe-area-inset-bottom));
+      margin: var(--s5) calc(-1 * var(--s4)) 0;
+      padding: var(--s3) var(--s4);
+      background: var(--bg);
+      border-top: var(--hairline);
+    }
+    .cta .btn {
+      flex: 1;
+      min-height: 48px;
     }
   }
 </style>

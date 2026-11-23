@@ -61,7 +61,7 @@ export type Meldung = {
   ohne_buchungen: boolean
   hinweise: string[]
 }
-export type Meldungszeile = { meldung: string; bezeichnung: string; jahr: number; von: string; bis: string; zustand: Zustand; version: number; betrag: string; frist: Frist | null; transferticket: string | null; uebermittelt_am: string | null; aktion: Schritt }
+export type Meldungszeile = { meldung: string; bezeichnung: string; jahr: string; von: string; bis: string; zustand: Zustand; version: number; betrag: string; frist: Frist | null; transferticket: string | null; uebermittelt_am: string | null; aktion: Schritt }
 export type Eingabeblatt = {
   meldung: string
   version: number
@@ -96,8 +96,8 @@ export const ausfuehren = <T>(name: string, payload: unknown) => command(name as
 export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
 export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
 
-/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-q4`. */
-export const meldungVon = (f: Frist) => 'ustva-' + f.zeitraum.kennung.toLowerCase()
+/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`. */
+export const meldungVon = (f: Frist) => 'ustva-' + f.zeitraum.kennung
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
 export function fristTitel(f: Frist) {
@@ -106,9 +106,9 @@ export function fristTitel(f: Frist) {
 }
 
 /** How a state reads, on the Meldung, in the list, in the Fristen and on the Startseite. */
-export const zustandText = (z: Zustand | undefined) => (z ? t(`zustand.${z}` as Key) : t('zustand.offen'))
-/** The colour class of a state: attention for what waits on the person, accent for done. */
-export const zustandKlasse = (z: Zustand | undefined) => (z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'uebermittelt' ? 'accent' : z === 'entfaellt' ? 'hollow' : '')
+export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? t('zustand.bereit') : z ? t(`zustand.${z}` as Key) : t('zustand.offen'))
+/** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
+export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
 
 /** The action label of a step code; the text of the step comes from the instance. */
 export const aktion = (s: Schritt | null | undefined) => (s && s.href ? t(`schritt.${s.code}` as Key) : '')
@@ -120,4 +120,16 @@ export function labelVon(k: { label: string; bezeichnung: string }) {
   } catch {
     return k.bezeichnung
   }
+}
+
+/** A rounding parameter in words: "Bemessungsgrundlage in vollen Euro: kaufmännisch gerundet". */
+export function rundung(r: Rundungsparameter) {
+  const w = (k: string, fallback: string) => {
+    try {
+      return t(k as Key)
+    } catch {
+      return fallback
+    }
+  }
+  return t('meldung.rundung', { name: w(`rundung.${r.name}`, r.name), wert: w(`rundung.wert.${r.wert}`, r.wert) })
 }

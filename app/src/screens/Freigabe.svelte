@@ -10,7 +10,7 @@
   import { toast } from '../lib/toast.svelte'
   import { geld } from '../lib/buch'
   import type { Key } from '../lib/strings'
-  import { lesen, ausfuehren, meldungLesen, labelVon, type Meldung, type Eingabeblatt } from '../lib/steuern'
+  import { lesen, ausfuehren, meldungLesen, labelVon, rundung, type Meldung, type Eingabeblatt } from '../lib/steuern'
   import Crumbs from '../lib/Crumbs.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -24,8 +24,10 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   async function laden() {
     try {
-      m = await meldungLesen(id)
-      blatt = m.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('meldung.eingabeblatt', { meldung: id }) : null
+      // both at once, so the screen never shows the release form of a Meldung already released
+      const x = await meldungLesen(id)
+      blatt = x.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('meldung.eingabeblatt', { meldung: id }) : null
+      m = x
     } catch (e) {
       error = e
     }
@@ -47,7 +49,8 @@
     return null
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
-  const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
+  /** What goes out: every field with a value; the sums of the form stay on the Meldung. */
+  const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.art !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
   const zeigen = (k: Meldung['ergebnis']) => (k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
   const verifiziert = (v: unknown) => (v && typeof v === 'object' ? Object.values(v).every(Boolean) : v === true || v === 'verifiziert')
   const fehlgeschlagen = $derived(m?.pruefungen.filter((p) => !p.ok) ?? [])
@@ -176,11 +179,12 @@
       <section>
         <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('fr.regeln')}</span></h2>
         <ul class="plain regeln">
-          {#each m.regeln as r}
+          <li><span>{t('meldung.regel.formulardefinition')} {m.formular.kennung}, {datum(m.formular.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(m.formular.verifikation)}>{t(verifiziert(m.formular.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+          {#each m.regeln.filter((r) => r.art !== 'formulardefinition') as r}
             <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(r.verifikation)}>{t(verifiziert(r.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
           {/each}
           {#each m.formular.rundung as r}
-            <li><span use:tip={r.hinweis ?? undefined}>{t('meldung.rundung', { name: r.name, wert: r.wert })}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+            <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
           {/each}
         </ul>
       </section>
@@ -204,7 +208,7 @@
             <label class="opt on">
               <input type="radio" name="weg" value={w.weg} checked />
               <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
-              <span class="quiet side">{t('fr.weg.von_hand.side')}</span>
+              <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
             </label>
           {/each}
         </fieldset>
@@ -212,7 +216,7 @@
         <section class="release">
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
-          <div class="actions">
+          <div class="knopf">
             <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
             <p class="quiet" aria-live="polite" data-testid="fehlt">
               {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t('fr.danach')}{/if}
@@ -321,7 +325,7 @@
     margin: 0;
     accent-color: var(--accent);
   }
-  .opt .side {
+  .opt .weg-zeile {
     text-align: right;
   }
   .release,
@@ -329,7 +333,7 @@
     display: grid;
     gap: var(--s3);
   }
-  .release .actions {
+  .release .knopf {
     display: grid;
     justify-items: start;
     gap: var(--s2);
@@ -389,7 +393,7 @@
       border: var(--hairline);
       border-radius: var(--r);
     }
-    .opt .side {
+    .opt .weg-zeile {
       grid-column: 2;
       text-align: left;
     }
@@ -406,7 +410,7 @@
     .check.big {
       font-size: var(--fs-md);
     }
-    .release .actions {
+    .release .knopf {
       justify-items: stretch;
     }
     .release .btn {

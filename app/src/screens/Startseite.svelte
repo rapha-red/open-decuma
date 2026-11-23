@@ -33,7 +33,7 @@
   let meldungSchritt = $state<Schritt | null>(null)
   if (app.mandant && !privat()) {
     const j = Number(heute().slice(0, 4))
-    Promise.all([meldungListe(), ...[j, j + 1].map((jahr) => query('fristen.liste', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
+    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('fristen.liste', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
       ([l, ...fs]) => {
         const zeilen = l.zeilen
         meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) ? l.naechster_schritt : null
@@ -41,6 +41,7 @@
           .flat()
           .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
           .filter(({ f, z }) => z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
           .slice(0, 3)
       },
       () => {},
@@ -92,7 +93,7 @@
           {#each fristen as { f, z } (f.zeitraum.kennung)}
             <li class="row frist" data-testid="start-frist">
               <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}{fristTitel(f)}{/if}</span>
-              <span class="status {zustandKlasse(z?.zustand)}">{z?.zustand === 'entwurf' && z.aktion.code === 'freigeben' ? t('zustand.bereit') : zustandText(z?.zustand)}</span>
+              <span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>
               <strong class="row-value">{datum(f.abgabe_bis)}</strong>
             </li>
           {/each}
@@ -102,3 +103,28 @@
     {#if info && gruppe(info) === 'privat'}<Bald id="einkommensteuer" />{/if}
   {/if}
 </section>
+
+<style>
+  .naechste-fristen {
+    margin-top: var(--s5);
+  }
+  .naechste-fristen h2 {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+  .frist {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--s1) var(--s4);
+    align-items: center;
+  }
+  @media (max-width: 760px) {
+    .frist {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .frist .status {
+      grid-row: 2;
+    }
+  }
+</style>

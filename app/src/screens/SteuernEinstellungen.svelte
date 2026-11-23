@@ -18,13 +18,17 @@
   let e = $state<Einstellungen | null>(null)
   let stand = $state<Schemas['StammdatenAmTag'] | null>(null)
   let dfvSeit = $state<string | null>(null)
+  /** The first day the Mandant files a Voranmeldung: a Land entered for the first time applies from then. */
+  let erstesVaz = $state<string | null>(null)
   let error = $state<unknown>(null)
   async function laden() {
     try {
       const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('steuern.einstellungen', {}), query('stammdaten.gueltig', { datum: heute() }), query('stammdaten.verlauf', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
-      const eintraege = ((verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]).filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
+      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
+      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
+      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
       dfvSeit = eintraege.sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)?.gueltig_ab.slice(0, 4) ?? null
     } catch (x) {
       error = x
@@ -52,7 +56,7 @@
       busy = false
     }
   }
-  const land = (v: string) => setzen({ gueltig_ab: heute(), finanzamt_land: v })
+  const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
 
   let dfvAuf = $state(false)
   let dfv = $state<'ja' | 'nein'>('nein')
