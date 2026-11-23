@@ -3,7 +3,7 @@
 // acceptance criterion with a screen; every one runs at 390 px and at 1280 px.
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern, lesung } from './hilfe'
+import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, png, pdf, einliefern, lesung } from './hilfe'
 
 type Kat = { schluessel: string; satz: string; richtung: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
@@ -411,4 +411,21 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   await page.locator('.queue .karte', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
   expect((await journal(page, mandant!)).zeilen).toHaveLength(0)
+})
+
+test('Journal der Muster GmbH: die Fußsummen gleich der Summe, die der Test aus den Buchungen des Seeds rechnet', async ({ page }) => {
+  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
+  await expect(page).toHaveURL(/#\/startseite/)
+  const mandant = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Muster GmbH').mandant_id
+  const alle = await journal(page, mandant)
+  expect(alle.zeilen.length).toBeGreaterThan(0)
+  const cents = (v: string | number) => Math.round(Number(v) * 100)
+  const soll = alle.zeilen.reduce((s: number, b: { soll: string }) => s + cents(b.soll), 0)
+  const haben = alle.zeilen.reduce((s: number, b: { haben: string }) => s + cents(b.haben), 0)
+  const euro = (c: number) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`
+  await page.goto('/#/auswertungen/journal?pro=100')
+  await expect(page.getByTestId('summe-soll')).toHaveText(euro(soll))
+  await expect(page.getByTestId('summe-haben')).toHaveText(euro(haben))
+  await a11y(page)
+  await keinQuerscrollen(page)
 })
