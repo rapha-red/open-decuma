@@ -493,7 +493,7 @@ pub fn commands() -> Vec<Entry> {
 
 /// Shared services of the installation that handlers need (object storage, configuration),
 /// looked up by type.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
 
 impl Services {
