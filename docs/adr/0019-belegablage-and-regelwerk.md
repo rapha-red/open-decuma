@@ -1,0 +1,21 @@
+# ADR 0019: Belegablage on object_store; Regelwerk as embedded TOML files
+
+Status: accepted (2026-11-23). Settles the technical choices for the Belegablage and the Regelwerk loader of Foundation 4 (#108), on top of ADR 0013 and ADR 0016.
+
+**Belegablage.** The crate `object_store` (Apache Arrow project) is the one small interface over both back ends: `LocalFileSystem` and `AmazonS3`, so any S3-compatible storage works. The configuration is `DECUMA_ABLAGE` = `file:/absolute/path` or `s3://bucket`; the S3 settings come from the standard `AWS_*` variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`), path-style requests. `decuma serve` requires it; `decuma dev` defaults to a folder in the temporary directory, removed with its database. The `Ablage` is a service of the installation (`ctx.services.get::<Ablage>()`).
+
+- **Key layout** `<mandant uuid>/<hex of SHA-256>`: deduplication within one Mandant only. Nothing is shared across Mandanten, so a hash reveals nothing about another Mandant, and deleting a Mandant deletes its prefix (`mandant_loeschen`) without reference counting.
+- **Metadata** in the insert-only Mandant table `beleg` (hash, size, media type, time of arrival from the instance clock), primary key (Mandant, hash). `ablegen` runs inside the calling Command's transaction: the row if absent, then the object if absent. A rollback after the object was written leaves an object without a row; it is harmless (same content, same key) and goes with the Mandant's prefix.
+- **Retrieval** reads the row through row-level security first (another Mandant's hash is `not_found`), then the object, and verifies the SHA-256; a mismatch is an `internal` error and the bytes are never returned.
+- **Tests** run one conformance function for both back ends. CI starts RustFS (S3-compatible, Apache-2.0) with `docker run` because MinIO no longer publishes images; locally the S3 run is skipped with a notice unless `DECUMA_TEST_S3=s3://<bucket>` and the `AWS_*` variables name a server, and it fails when `CI` is set.
+
+**Regelwerk.** One TOML file per version of a rule set: header `art` (kontenrahmen, steuerschluessel, formulardefinition, frist), `kennung`, `gueltig_ab` (required), `gueltig_bis` (optional, inclusive), `[quelle]` with `url` and `abgerufen_am`, `[verifikation]` (`quelle`, `zweite_ableitung`, `golden_tests`), then `[[eintrag]]` items with `schluessel`, an optional own `[eintrag.quelle]` that replaces the file's source as a whole, and content whose schema each content ticket defines. TOML because it has dates, comments and readable diffs, and the workspace already parses it. Format in `regelwerk/README.md`.
+
+- **Embedding.** The files of `regelwerk/` are embedded with `include_dir` (a build script reruns on changes), so a binary carries exactly the rules it was built and tested with and needs no files at run time.
+- **Loading** at the start of `serve` and `dev` into the global insert-only table `regelwerk_version`, keyed by (art, kennung, gueltig_ab). The hash is the SHA-256 of the RFC 8785 canonical JSON of the whole version (range end, source, Verifikationsstatus, entries). A file whose version is loaded with another hash stops the start: a correction is a new version.
+- **Check** `decuma regelwerk-pruefen <DIR>` (also run by `laden`): source URL and retrieval date for every file and entry, valid-from, no overlapping ranges of the same (art, kennung). CI runs it on `regelwerk/`.
+- **Queries** in installation scope and public: `regelwerk.gueltig` (the version valid on a date) and `regelwerk.versionen` (with source and Verifikationsstatus).
+
+Consequence: closing the range of a loaded open-ended version or raising its Verifikationsstatus is a content change and stops the start. When the first content ticket needs either, an insert-only amendment table (range end, Verifikationsstatus, with time and reason) is added next to `regelwerk_version`.
+
+Considered: a hand-written trait with two implementations (object_store already is that trait, with retries and S3 signing); deduplication across Mandanten (leaks existence, makes deletion unsafe); YAML or JSON for rules (no dates or no comments); reading rule files from disk at run time (the binary and its rules could diverge).
