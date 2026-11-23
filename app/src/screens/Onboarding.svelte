@@ -4,7 +4,7 @@
   import { tick } from 'svelte'
   import { command, mandantHeader } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
   import { heute } from '../lib/mandant'
   import { go } from '../lib/router.svelte'
   import { S, type Key } from '../lib/strings'
@@ -12,7 +12,7 @@
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'vaz' | 'fertig'
+  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'fertig'
   const a = $state({
     art: null as Art | null,
     vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
@@ -23,6 +23,7 @@
     name: '',
     ust: null as 'ja' | 'klein' | null,
     vaz: null as 'monat' | 'quartal' | 'befreit' | null,
+    beginn: '',
   })
   let schritt = $state<Schritt>('art')
   let angelegt = $state(false)
@@ -34,6 +35,7 @@
   const folge = $derived.by((): Schritt[] => {
     const s: Schritt[] = ['art', 'person']
     if (a.art !== 'privat') s.push('name', 'ust')
+    if (a.art !== 'privat' && a.ust === 'klein') s.push('beginn')
     if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
     return [...s, 'fertig']
   })
@@ -60,6 +62,7 @@
     if (s === 'person') return [`${a.vorname} ${a.nachname}`, a.zweite ? `${a.vorname2} ${a.nachname2}` : ''].filter(Boolean).join(', ')
     if (s === 'name') return a.name
     if (s === 'ust') return t(a.ust === 'klein' ? 'antwort.ust.klein' : 'antwort.ust.ja')
+    if (s === 'beginn') return datum(a.beginn)
     if (s === 'vaz') return t(`wert.vaz.${a.vaz}` as Key)
     return ''
   }
@@ -80,6 +83,7 @@
       mandantHeader.id = r.mandant_id
       if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0] })
       if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
+      if (a.ust === 'klein' && a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
@@ -157,6 +161,11 @@
             </button>
           {/each}
         </div>
+      {:else if schritt === 'beginn'}
+        <form onsubmit={(e) => (e.preventDefault(), weiter())}>
+          <div class="field"><label for="ob-beginn">{t('feld.taetigkeit_beginn')}</label><input id="ob-beginn" type="date" bind:value={a.beginn} required /></div>
+          <button class="btn primary">{t('aktion.weiter')}</button>
+        </form>
       {:else if schritt === 'vaz'}
         <div class="cards">
           {#each ['quartal', 'monat', 'befreit'] as const as k (k)}

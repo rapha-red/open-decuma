@@ -47,10 +47,21 @@
   let giltAb = $state(heute())
   // The values of the fields of this sheet by date, newest first: what stays for earlier dates.
   type Eintrag = { feld: string; gueltig_ab: string; wert: unknown; erfasst_am: string }
-  const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
+  const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart', 'taetigkeit_beginn', 'kleinunternehmer_verzicht'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
   let verlauf = $state<Eintrag[]>([])
+  // Tätigkeitsbeginn (it decides the year of foundation and its lower limit) and the Verzicht on
+  // § 19 UStG: master data from a date, read from the history.
+  let beginn = $state('')
+  let beginnVorher = ''
+  let verzicht = $state(false)
+  let verzichtVorher = $state(false)
   const ladeVerlauf = () =>
-    AB[thema] && query('stammdaten.verlauf', {}).then((r: Eintrag[]) => (verlauf = r.filter((e) => AB[thema].includes(e.feld))))
+    AB[thema] &&
+    query('stammdaten.verlauf', {}).then((r: Eintrag[]) => {
+      verlauf = r.filter((e) => AB[thema].includes(e.feld))
+      beginn = beginnVorher = verlauf.filter((e) => e.feld === 'taetigkeit_beginn' && e.wert === true).map((e) => e.gueltig_ab).sort().at(-1) ?? ''
+      verzicht = verzichtVorher = verlauf.some((e) => e.feld === 'kleinunternehmer_verzicht' && e.wert === true)
+    })
   ladeVerlauf()
 
   // master data changed in place
@@ -79,14 +90,22 @@
     try {
       if (thema === 'ust' || thema === 'wirtschaftsjahr') {
         const p: Parameters<typeof command<'stammdaten.ab_setzen'>>[1] = { gueltig_ab: giltAb }
+        let gesendet = false
         if (thema === 'ust') {
-          if ((ust === 'klein') !== !!stand?.kleinunternehmer || stand?.kleinunternehmer == null) p.kleinunternehmer = ust === 'klein'
+          // The start of the activity is a day of its own, so it is set first with that day.
+          if (beginn && beginn !== beginnVorher) {
+            if (beginn === giltAb) p.taetigkeit_beginn = true
+            else await command('stammdaten.ab_setzen', { gueltig_ab: beginn, taetigkeit_beginn: true })
+            beginnVorher = beginn
+            gesendet = true
+          }
+          if (ust === 'ja' && verzicht && !verzichtVorher) p.kleinunternehmer_verzicht = true
+          else if ((ust === 'klein') !== !!stand?.kleinunternehmer || stand?.kleinunternehmer == null) p.kleinunternehmer = ust === 'klein'
           if (ust === 'ja' && vaz && vaz !== stand?.voranmeldungszeitraum) p.voranmeldungszeitraum = vaz as Stand['voranmeldungszeitraum']
           if (ust === 'ja' && art && art !== stand?.besteuerungsart) p.besteuerungsart = art as Stand['besteuerungsart']
         } else if (Number(wjMonat) !== stand?.wirtschaftsjahr_beginn_monat) p.wirtschaftsjahr_beginn_monat = Number(wjMonat)
-        if (Object.keys(p).length === 1) return go(zurueck)
-        const r = await command('stammdaten.ab_setzen', p)
-        warnungen = r.warnungen
+        if (Object.keys(p).length > 1) warnungen = (await command('stammdaten.ab_setzen', p)).warnungen
+        else if (!gesendet) return go(zurueck)
         ladeVerlauf()
         geaendert()
         toast(t('toast.gespeichert'))
@@ -122,6 +141,7 @@
     if (e.feld === 'kleinunternehmer') return e.wert ? t('wert.kleinunternehmer') : t('wert.regelbesteuerung')
     if (e.feld === 'voranmeldungszeitraum') return t(`wert.vaz.${e.wert}` as Key)
     if (e.feld === 'besteuerungsart') return t(`wert.besteuerung.${e.wert}` as Key)
+    if (e.feld === 'taetigkeit_beginn' || e.feld === 'kleinunternehmer_verzicht') return t(e.wert ? 'organ.ja' : 'organ.nein')
     const m = Number(e.wert)
     return m === 1 ? t('wert.kalenderjahr') : t('wert.wj_ab', { monat: monat(m) })
   }
@@ -140,7 +160,14 @@
         ]}
       />
       {#if ust === 'klein'}<Klein immer />{/if}
+      {#if ust === 'klein' || verzicht}
+        <div class="field">
+          <label for="beginn" use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label>
+          <input id="beginn" type="date" bind:value={beginn} required={ust === 'klein'} />
+        </div>
+      {/if}
       {#if ust === 'ja'}
+        <label class="check"><input type="checkbox" bind:checked={verzicht} disabled={verzichtVorher} /><span use:tip={t('feld.verzicht.tip')}>{t('feld.verzicht')}</span></label>
         <Choice
           name="vaz"
           frage={t('frage.vaz')}
@@ -211,7 +238,7 @@
         <h3 id="verlauf-h">{t('verlauf.titel')}</h3>
         <ul class="plain">
           {#each verlauf as e (e.feld + e.gueltig_ab)}
-            <li><span class="quiet">{t('verlauf.ab', { datum: datum(e.gueltig_ab) })}</span> {t(`fakt.${e.feld === 'kleinunternehmer' ? 'kleinunternehmer' : e.feld === 'voranmeldungszeitraum' ? 'vaz' : e.feld === 'besteuerungsart' ? 'besteuerungsart' : 'wirtschaftsjahr'}` as Key)}: {wertText(e)}</li>
+            <li><span class="quiet">{t('verlauf.ab', { datum: datum(e.gueltig_ab) })}</span> {t(e.feld === 'taetigkeit_beginn' ? 'feld.taetigkeit_beginn' : e.feld === 'kleinunternehmer_verzicht' ? 'feld.verzicht' : (`fakt.${e.feld === 'kleinunternehmer' ? 'kleinunternehmer' : e.feld === 'voranmeldungszeitraum' ? 'vaz' : e.feld === 'besteuerungsart' ? 'besteuerungsart' : 'wirtschaftsjahr'}` as Key))}: {wertText(e)}</li>
           {:else}<li class="quiet">{t('verlauf.leer')}</li>{/each}
         </ul>
       </section>

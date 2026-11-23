@@ -92,6 +92,8 @@ test('Passwortregel und unbestätigte Adresse: Ablehnungen mit detail und next_s
   await page.getByLabel('Name des Unternehmens').fill('Muster GmbH')
   await page.getByRole('button', { name: 'Weiter' }).click()
   await page.getByRole('button', { name: 'Nein, ich bin Kleinunternehmer' }).click()
+  await page.getByLabel('Beginn der Tätigkeit').fill('2020-01-01')
+  await page.getByRole('button', { name: 'Weiter' }).click()
   await page.getByRole('button', { name: 'Mandant anlegen' }).click()
   const r = page.locator('.refusal[data-code="not_allowed"]')
   await expect(r.locator('.next')).toBeVisible()

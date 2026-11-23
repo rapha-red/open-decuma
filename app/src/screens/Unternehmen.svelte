@@ -157,6 +157,7 @@
   <Bank />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
-{:else if info && isThema(s[2])}
+{:else if info && stand && isThema(s[2])}
+  <!-- the sheet starts from the values as they are, so it waits for them -->
   {#key s[2]}<ThemaSheet thema={s[2]} {info} {stand} gruppe={g} {geaendert} />{/key}
 {/if}
