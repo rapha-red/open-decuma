@@ -262,6 +262,13 @@ fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
     }
 }
 
+/// The due Bemessungsgrundlage of a line with tax `steuer`: the paid part of the line's gross
+/// minus the rounded tax share, so that the two add up to the paid part (app contract; kb example
+/// 1,000.00 = 840.34 + 159.66).
+fn faellig_basis(basis: Betrag, steuer: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
+    faellig(basis + steuer, bezahlt, brutto) - faellig(steuer, bezahlt, brutto)
+}
+
 /// What a payment Buchung pays: a Posten and the amount (negative returns a payment).
 pub(crate) struct Teil<'a> {
     pub posten: &'a OffenerPosten,
@@ -302,7 +309,14 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
         .filter(|z| !z.storniert)
         .map(|z| z.betrag)
         .sum::<Betrag>();
-    for (konto, seite, b, key, ab, rolle, md) in zeilen {
+    // The tax line that follows a Bemessungsgrundlage line of the same key belongs to it.
+    let steuer_danach: Vec<Option<Betrag>> = (0..zeilen.len())
+        .map(|i| {
+            let n = zeilen.get(i + 1)?;
+            (zeilen[i].5 == "basis" && n.5 == "steuer" && n.3 == zeilen[i].3).then_some(n.2)
+        })
+        .collect();
+    for ((konto, seite, b, key, ab, rolle, md), steuer) in zeilen.into_iter().zip(steuer_danach) {
         let (Some(ab), Some(md)) = (ab, md) else { continue };
         let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
         let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else {
@@ -330,7 +344,10 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
             .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));
         }
-        let anteil = faellig(b, vorher + betrag, p.betrag) - faellig(b, vorher, p.betrag);
+        let anteil = match steuer {
+            Some(t) => faellig_basis(b, t, vorher + betrag, p.betrag) - faellig_basis(b, t, vorher, p.betrag),
+            None => faellig(b, vorher + betrag, p.betrag) - faellig(b, vorher, p.betrag),
+        };
         if anteil <= Betrag::ZERO {
             continue;
         }
@@ -805,6 +822,16 @@ mod tests {
         assert_eq!(
             faellig(b("380.00"), b("2380.00"), b("2380.00")) - b("159.66"),
             b("220.34")
+        );
+        assert_eq!(
+            faellig_basis(b("2000.00"), b("380.00"), b("1000.00"), b("2380.00")),
+            b("840.34")
+        );
+        // Two positions (100.00 + 19.00 and 100.00 + 7.00), 1.00 paid: the first position's part is
+        // 0.53 (0.5265...), its tax 0.08, so its base is 0.45, not 0.44 rounded on its own.
+        assert_eq!(
+            faellig_basis(b("100.00"), b("19.00"), b("1.00"), b("226.00")),
+            b("0.45")
         );
     }
 }
