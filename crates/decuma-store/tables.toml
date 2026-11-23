@@ -35,6 +35,11 @@ buchung_beleg = "the evidence of a Buchung; a further Beleg is added, never remo
 regelwerk_version = "a loaded rule-set version never changes; a correction is a new version"
 # Books 2: bank import
 bankumsatz = "a line of a bank statement is a fact; a known line is skipped, never changed"
+meldung_freigabe = "a Freigabe is a fact bound to one Meldungsstand (ADR 0009, 0025)"
+uebermittlung = "an Übermittlung is a fact; its result is a row of its own"
+uebermittlung_ergebnis = "the result of an Übermittlung with its Transferticket"
+uebermittelt = "the accepted version of a Meldung: the Festschreibung"
+sondervorauszahlung = "a record of what was anmeldet; a later record replaces it for the deduction"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -47,6 +52,7 @@ account_dead_letter = "only a consumer that keeps failing writes it"
 anmeldefehler = "only failed sign-ins write it"
 person = "only a natürliche Person has Personen; the reference seed is a GmbH"
 wiederherstellungscode = "only an Account with a second factor writes it; the reference seed has none"
+sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

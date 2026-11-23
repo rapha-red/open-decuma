@@ -784,7 +784,7 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
                     .await;
                 assert_eq!(s, 200, "{r}");
                 let e = exec(&i, actor.clone(), mid, "beispiel.freigeben").await.unwrap_err();
-                assert_eq!(e.code, Code::NotAllowed, "{} {klasse} {entscheidung}", actor.kind());
+                assert_eq!(e.code, Code::NeedsHuman, "{} {klasse} {entscheidung}", actor.kind());
             }
         }
     }

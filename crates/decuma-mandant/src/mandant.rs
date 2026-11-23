@@ -425,8 +425,8 @@ pub enum Voranmeldungszeitraum {
     Befreit,
 }
 
-/// The four master data that change from one year to the next. Each given field is appended
-/// with `gueltig_ab`; an earlier value stays for the dates before.
+/// The master data that change from one year to the next. Each given field is appended with
+/// `gueltig_ab`; an earlier value stays for the dates before.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbPayload {
@@ -440,13 +440,19 @@ pub struct AbPayload {
     /// First month of the Wirtschaftsjahr, 1 to 12.
     #[serde(default)]
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
+    /// Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
+    #[serde(default)]
+    pub dauerfristverlaengerung: Option<bool>,
+    /// The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
+    #[serde(default)]
+    pub finanzamt_land: Option<crate::fristen::Land>,
 }
 
 pub struct StammdatenAbSetzen;
 
 impl Command for StammdatenAbSetzen {
     const NAME: &'static str = "stammdaten.ab_setzen";
-    const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status or Wirtschaftsjahr from a date on; earlier values stay for earlier dates.";
+    const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.";
     type Payload = AbPayload;
     type Output = AbPayload;
     async fn handle(p: AbPayload, ctx: &mut Ctx) -> Result<AbPayload, Error> {
@@ -467,6 +473,11 @@ impl Command for StammdatenAbSetzen {
             ),
             ("kleinunternehmer", json!(p.kleinunternehmer)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
+            ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
+            (
+                "finanzamt_land",
+                serde_json::to_value(p.finanzamt_land).map_err(internal)?,
+            ),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -528,7 +539,7 @@ pub struct StammdatenVerlauf;
 
 impl Command for StammdatenVerlauf {
     const NAME: &'static str = "stammdaten.verlauf";
-    const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr with its valid-from date, newest first per field.";
+    const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Verlaufseintrag>;
@@ -603,13 +614,15 @@ pub struct StammdatenAmTag {
     pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
     pub kleinunternehmer: Option<bool>,
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
+    pub dauerfristverlaengerung: Option<bool>,
+    pub finanzamt_land: Option<crate::fristen::Land>,
 }
 
 pub struct StammdatenGueltig;
 
 impl Command for StammdatenGueltig {
     const NAME: &'static str = "stammdaten.gueltig";
-    const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status and Wirtschaftsjahr valid on a date.";
+    const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.";
     const KIND: Kind = Kind::Query;
     type Payload = Datum;
     type Output = StammdatenAmTag;
@@ -633,6 +646,8 @@ impl Command for StammdatenGueltig {
             kleinunternehmer: serde_json::from_value(get("kleinunternehmer")).map_err(internal)?,
             wirtschaftsjahr_beginn_monat: serde_json::from_value(get("wirtschaftsjahr_beginn_monat"))
                 .map_err(internal)?,
+            dauerfristverlaengerung: serde_json::from_value(get("dauerfristverlaengerung")).map_err(internal)?,
+            finanzamt_land: serde_json::from_value(get("finanzamt_land")).map_err(internal)?,
         })
     }
 }

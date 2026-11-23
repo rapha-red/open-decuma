@@ -28,4 +28,6 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0022 | [A build with more crates reuses the binary through one trait](0022-builds-with-more-crates.md) | accepted |
 | 0023 | [Backend of the web app: languages, mail, links by e-mail, browser session, lists, export, embedded app](0023-app-backend.md) | accepted |
 | 0024 | [Books 1: Eingang, capture and Journal](0024-books-1.md) | accepted |
+| 0025 | [Filing 1: Meldung engine, Freigabe bound to the hash, Übermittlung through a port](0025-filing-engine.md) | accepted |
+| 0026 | [Fristen computed on read from rule data and master data](0026-fristen.md) | accepted |
 | 0027 | [Books 2: Bankkonto and bank import](0027-books-2-bank-import.md) | accepted |

@@ -612,20 +612,33 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .execute(ctx.db())
         .await?;
     }
-    if neu.zeilen.iter().filter_map(|z| z.meldedatum).any(festgeschrieben) {
+    let tage: Vec<NaiveDate> = neu.zeilen.iter().filter_map(|z| z.meldedatum).collect();
+    for (meldung, ticket) in festgeschrieben(ctx, &tage).await? {
         ctx.warn(
             "zeitraum_bereits_gemeldet",
-            "The day that decides the Meldezeitraum lies in a period already filed; a Berichtigung follows.",
-            "Der maßgebliche Tag liegt in einem schon gemeldeten Zeitraum; eine Berichtigung folgt.",
+            &format!("The day that decides the Meldezeitraum lies in {meldung}, already filed with Transferticket {ticket}; the Meldung now needs a Berichtigung."),
+            &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
     Ok((id, nummer))
 }
 
-/// Whether the Meldezeitraum of a day is festgeschrieben. The hook Filing 1 fills; until a
-/// Meldung can be transmitted no period is.
-fn festgeschrieben(_tag: NaiveDate) -> bool {
-    false
+/// The festgeschriebenen Meldezeiträume (Filing 1: an accepted Übermittlung) that contain one of
+/// the days, with the Transferticket of their newest transmitted version.
+async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
+    if tage.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(sqlx::query_as(
+        "select distinct on (u.meldung) u.meldung, e.transferticket
+         from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+         join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
+         where exists (select 1 from unnest($1::date[]) d where d between u.von and u.bis)
+         order by u.meldung, u.version desc",
+    )
+    .bind(tage)
+    .fetch_all(ctx.db())
+    .await?)
 }
 
 pub(crate) fn ohne_beleg() -> Error {

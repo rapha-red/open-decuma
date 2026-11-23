@@ -204,3 +204,69 @@ mod tests {
         assert!(ok.unwrap().is_some());
     }
 }
+
+/// The result of sending a released Meldungsstand on a way.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sendung {
+    /// The way handed the Meldung to a person (by hand): the Übermittlung waits for the
+    /// Transferticket. `protokoll` is what the way rendered.
+    Begonnen { protokoll: serde_json::Value },
+    Angenommen {
+        transferticket: String,
+        protokoll: serde_json::Value,
+    },
+    Abgelehnt {
+        grund: String,
+        protokoll: serde_json::Value,
+    },
+}
+
+/// A way to transmit a Meldung (ADR 0009, architecture section 7). The Freigabe check, the
+/// storage of Transferticket and protocol and the change to übermittelt live above the port and
+/// are the same for every way.
+pub trait Uebermittlungsweg: Send + Sync {
+    /// Stable name (`von_hand`).
+    fn name(&self) -> &'static str;
+    /// German label for the Freigabe screen.
+    fn bezeichnung(&self) -> &'static str;
+    /// The Meldungsarten it serves.
+    fn meldungsarten(&self) -> &'static [&'static str];
+    /// Dry run on a released Meldungsstand; Err names what the way cannot take.
+    fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> BoxFuture<'a, Result<(), String>>;
+    /// Sends the Meldungsstand with its input sheet.
+    fn senden<'a>(
+        &'a self,
+        stand: &'a serde_json::Value,
+        eingabeblatt: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Sendung>;
+}
+
+/// "Von Hand in Mein ELSTER": sending renders the input sheet; the person types it into the
+/// portal and enters the Transferticket.
+pub struct VonHand;
+
+impl Uebermittlungsweg for VonHand {
+    fn name(&self) -> &'static str {
+        "von_hand"
+    }
+    fn bezeichnung(&self) -> &'static str {
+        "Über Mein ELSTER: von Hand"
+    }
+    fn meldungsarten(&self) -> &'static [&'static str] {
+        &["umsatzsteuer_voranmeldung"]
+    }
+    fn pruefen<'a>(&'a self, _: &'a serde_json::Value) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn senden<'a>(&'a self, _: &'a serde_json::Value, eingabeblatt: &'a serde_json::Value) -> BoxFuture<'a, Sendung> {
+        Box::pin(async move {
+            Sendung::Begonnen {
+                protokoll: eingabeblatt.clone(),
+            }
+        })
+    }
+}
+
+/// The ways of the installation, as a service of the command layer.
+#[derive(Clone)]
+pub struct Uebermittlungswege(pub Vec<Arc<dyn Uebermittlungsweg>>);

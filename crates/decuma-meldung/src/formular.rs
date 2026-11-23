@@ -1,0 +1,676 @@
+//! The Formulardefinition (rule data of art `formulardefinition`, schema at the top of
+//! `regelwerk/formulardefinition-ustva-2026-01-01.toml`) and its interpreter: pure functions from
+//! Buchungszeilen to the values of a Meldung, each with the lines behind it. Money stays exact;
+//! rounding happens once per field by the named parameters of the definition.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::NaiveDate;
+use decuma_core::{Betrag, Uuid};
+use rust_decimal::RoundingStrategy;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Quelle {
+    pub url: String,
+    pub abgerufen_am: NaiveDate,
+}
+
+/// Which Buchungszeilen a field sums: their Steuerschlüssel, their role, and the side that counts
+/// as plus (the other side, as of a Storno, counts as minus).
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Auswahl {
+    pub schluessel: Vec<String>,
+    pub rolle: String,
+    pub plus: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Feld {
+    pub schluessel: String,
+    #[serde(default)]
+    pub kennzahl: Option<String>,
+    pub zeile: u32,
+    /// bemessungsgrundlage, steuer, vorsteuer, summe, angabe.
+    pub art: String,
+    /// euro (full euros), cent, angabe.
+    pub einheit: String,
+    pub label: String,
+    pub bezeichnung: String,
+    pub fundstelle: String,
+    #[serde(default)]
+    pub auswahl: Vec<Auswahl>,
+    /// A tax computed from the Bemessungsgrundlage of this field.
+    #[serde(default)]
+    pub aus: Option<String>,
+    #[serde(default)]
+    pub plus: Vec<String>,
+    #[serde(default)]
+    pub minus: Vec<String>,
+    /// berichtigte_anmeldung or sondervorauszahlung.
+    #[serde(default)]
+    pub quelle_wert: Option<String>,
+    #[serde(default)]
+    pub hinweis: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub quelle: Option<Quelle>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Parameter {
+    pub schluessel: String,
+    pub wert: String,
+    pub verifiziert: bool,
+    pub fundstelle: String,
+    pub hinweis: String,
+    #[serde(default, skip_serializing)]
+    pub quelle: Option<Quelle>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PruefRegel {
+    pub schluessel: String,
+    /// vorzeichen (not negative) or pflicht (always filled).
+    pub code: String,
+    pub felder: Vec<String>,
+    pub fundstelle: String,
+    #[serde(default)]
+    pub quelle: Option<Quelle>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VordruckKz {
+    pub kennzahl: String,
+    pub zeilen: String,
+    #[serde(default)]
+    pub grund: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Vordruck {
+    pub schluessel: String,
+    pub fundstelle: String,
+    pub kennzahlen: Vec<VordruckKz>,
+    #[serde(default)]
+    pub quelle: Option<Quelle>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "typ", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
+enum Eintrag {
+    Parameter(Parameter),
+    Feld(Feld),
+    Pruefung(PruefRegel),
+    Vordruck(Vordruck),
+}
+
+/// A loaded Formulardefinition.
+#[derive(Clone, Debug)]
+pub struct Definition {
+    pub kennung: String,
+    pub gueltig_ab: NaiveDate,
+    pub parameter: Vec<Parameter>,
+    pub felder: Vec<Feld>,
+    pub pruefungen: Vec<PruefRegel>,
+    pub vordruck: Vordruck,
+}
+
+impl Definition {
+    /// From the entries of a loaded version; checks the references between fields.
+    pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
+        let (mut parameter, mut felder, mut pruefungen, mut vordruck) = (vec![], vec![], vec![], None);
+        for v in inhalt {
+            match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["schluessel"]))? {
+                Eintrag::Parameter(p) => parameter.push(p),
+                Eintrag::Feld(f) => felder.push(f),
+                Eintrag::Pruefung(p) => pruefungen.push(p),
+                Eintrag::Vordruck(v) => vordruck = Some(v),
+            }
+        }
+        let d = Definition {
+            kennung: kennung.into(),
+            gueltig_ab,
+            parameter,
+            felder,
+            pruefungen,
+            vordruck: vordruck.ok_or("no entry of typ vordruck")?,
+        };
+        let namen: BTreeSet<&str> = d.felder.iter().map(|f| f.schluessel.as_str()).collect();
+        for f in &d.felder {
+            for r in f.aus.iter().chain(&f.plus).chain(&f.minus) {
+                // A sum may only name fields above it, so one pass in order computes everything.
+                let pos = d.felder.iter().position(|g| &g.schluessel == r);
+                if pos.is_none_or(|p| p >= d.felder.iter().position(|g| g.schluessel == f.schluessel).unwrap()) {
+                    return Err(format!("{} names {r}, which is not a field above it", f.schluessel));
+                }
+            }
+            if !["euro", "cent", "angabe"].contains(&f.einheit.as_str()) {
+                return Err(format!("{}: einheit {}", f.schluessel, f.einheit));
+            }
+        }
+        for p in &d.pruefungen {
+            if let Some(x) = p.felder.iter().find(|x| !namen.contains(x.as_str())) {
+                return Err(format!("{}: unknown field {x}", p.schluessel));
+            }
+        }
+        d.param("bemessungsgrundlage")?;
+        d.param("steuer_basis")?;
+        Ok(d)
+    }
+
+    fn param(&self, name: &str) -> Result<&str, String> {
+        let p = self
+            .parameter
+            .iter()
+            .find(|p| p.schluessel == name)
+            .ok_or(format!("no parameter {name}"))?;
+        match (name, p.wert.as_str()) {
+            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden") | ("steuer_basis", "exakte_summe") => Ok(&p.wert),
+            _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
+        }
+    }
+
+    /// The Kennzahlen of the form this definition does not cover, with the reason.
+    pub fn nicht_unterstuetzt(&self) -> Vec<&VordruckKz> {
+        let da: BTreeSet<&str> = self.felder.iter().filter_map(|f| f.kennzahl.as_deref()).collect();
+        self.vordruck
+            .kennzahlen
+            .iter()
+            .filter(|k| !da.contains(k.kennzahl.as_str()))
+            .collect()
+    }
+}
+
+/// One Buchungszeile as the engine reads it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zeile {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    /// The Buchung date (never decides the period).
+    pub datum: NaiveDate,
+    pub text: String,
+    pub pos: i32,
+    pub konto: String,
+    pub seite: String,
+    pub betrag: Betrag,
+    pub steuerschluessel: Option<String>,
+    pub rolle: Option<String>,
+    pub meldedatum: Option<NaiveDate>,
+    pub betrieb_id: Uuid,
+    pub beleg_ids: Vec<Uuid>,
+    /// Posted at payment (Books 2, Istversteuerung).
+    pub bei_zahlung: bool,
+    /// The rate of the key, from the Steuerschlüssel version the line stores.
+    #[serde(skip)]
+    pub satz: Option<Betrag>,
+    /// Under Istversteuerung this key's tax arises at payment (§ 13 Abs. 1 Nr. 1 Buchst. b UStG):
+    /// own turnover whose tax the Unternehmer owes.
+    #[serde(skip)]
+    pub ist_bei_zahlung: bool,
+}
+
+/// What a computation needs besides the lines.
+pub struct Eingabe<'a> {
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub zeilen: &'a [Zeile],
+    /// Besteuerung nach vereinnahmten Entgelten in this period.
+    pub ist: bool,
+    /// A Berichtigung (version > 1): Kennzahl 10 is 1.
+    pub berichtigt: bool,
+    /// The Sondervorauszahlung this Meldung deducts.
+    pub sondervorauszahlung: Option<Betrag>,
+}
+
+/// The value of one field: exact sum and reported value, with the lines behind it (index into
+/// the lines and the signed amount as it enters).
+#[derive(Clone, Debug)]
+pub struct Wert {
+    pub feld: Feld,
+    pub exakt: Betrag,
+    pub gemeldet: Betrag,
+    pub beitraege: Vec<(usize, Betrag)>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Pruefung {
+    pub code: String,
+    pub kennzahl: Option<String>,
+    pub ok: bool,
+    pub text: String,
+}
+
+pub struct Ergebnis {
+    pub werte: Vec<Wert>,
+    pub pruefungen: Vec<Pruefung>,
+}
+
+impl Ergebnis {
+    pub fn wert(&self, schluessel: &str) -> Option<&Wert> {
+        self.werte.iter().find(|w| w.feld.schluessel == schluessel)
+    }
+}
+
+fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
+    z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
+        && z.rolle.as_deref() == Some(a.rolle.as_str())
+        && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
+        // Under Ist, own output tax counts by the lines Books 2 posts at payment; else never those.
+        && z.bei_zahlung == (e.ist && z.ist_bei_zahlung)
+}
+
+fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
+    if z.seite == a.plus { z.betrag } else { -z.betrag }
+}
+
+fn euro(x: Betrag, regel: &str) -> Betrag {
+    let s = if regel == "abschneiden" {
+        RoundingStrategy::ToZero
+    } else {
+        RoundingStrategy::MidpointAwayFromZero
+    };
+    x.round_dp_with_strategy(0, s)
+}
+
+fn cent(x: Betrag) -> Betrag {
+    x.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+}
+
+/// Computes every field of the definition in order; then runs the checks.
+pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
+    let bmg = d.param("bemessungsgrundlage").unwrap_or("kaufmaennisch");
+    let mut werte: Vec<Wert> = Vec::new();
+    for f in &d.felder {
+        let mut beitraege = Vec::new();
+        for (i, z) in e.zeilen.iter().enumerate() {
+            if let Some(a) = f.auswahl.iter().find(|a| zaehlt(z, a, e)) {
+                beitraege.push((i, vorzeichen(z, a)));
+            }
+        }
+        let summe: Betrag = beitraege.iter().map(|(_, b)| *b).sum();
+        let get = |k: &str| {
+            werte
+                .iter()
+                .find(|w| w.feld.schluessel == k)
+                .map_or(Betrag::ZERO, |w| w.gemeldet)
+        };
+        let (exakt, gemeldet) = if let Some(basis) = &f.aus {
+            // Rate times the exact sum of the Bemessungsgrundlage, per rate (steuer_basis exakte_summe).
+            let b = werte
+                .iter()
+                .find(|w| &w.feld.schluessel == basis)
+                .expect("checked on load");
+            let mut je_satz: BTreeMap<String, (Betrag, Betrag)> = BTreeMap::new();
+            for (i, betrag) in &b.beitraege {
+                let satz = e.zeilen[*i].satz.unwrap_or_default();
+                je_satz
+                    .entry(satz.normalize().to_string())
+                    .or_insert((satz, Betrag::ZERO))
+                    .1 += betrag;
+            }
+            let steuer = je_satz
+                .values()
+                .map(|(satz, s)| cent(*s * *satz / Betrag::ONE_HUNDRED))
+                .sum();
+            (summe, steuer)
+        } else if !f.plus.is_empty() {
+            let s = f.plus.iter().map(|k| get(k)).sum::<Betrag>() - f.minus.iter().map(|k| get(k)).sum::<Betrag>();
+            (s, s)
+        } else {
+            match f.quelle_wert.as_deref() {
+                Some("berichtigte_anmeldung") => {
+                    let v = if e.berichtigt { Betrag::ONE } else { Betrag::ZERO };
+                    (v, v)
+                }
+                Some("sondervorauszahlung") => {
+                    let v = e.sondervorauszahlung.unwrap_or_default();
+                    (v, v)
+                }
+                _ if f.einheit == "euro" => (summe, euro(summe, bmg)),
+                _ => (summe, summe),
+            }
+        };
+        werte.push(Wert {
+            feld: f.clone(),
+            exakt,
+            gemeldet,
+            beitraege,
+        });
+    }
+    let mut pruefungen = Vec::new();
+    for p in &d.pruefungen {
+        for k in &p.felder {
+            let w = werte.iter().find(|w| &w.feld.schluessel == k).expect("checked on load");
+            let ok = p.code != "vorzeichen" || w.gemeldet >= Betrag::ZERO;
+            pruefungen.push(Pruefung {
+                code: p.code.clone(),
+                kennzahl: w.feld.kennzahl.clone(),
+                ok,
+                text: if ok {
+                    format!("{}: in Ordnung ({})", w.feld.bezeichnung, p.fundstelle)
+                } else {
+                    format!("{}: darf nicht negativ sein ({})", w.feld.bezeichnung, p.fundstelle)
+                },
+            });
+        }
+    }
+    // Lines of a key whose Meldezeitraum no source settles carry no deciding day; posted in this
+    // period, they block it rather than being left out silently.
+    for f in &d.felder {
+        let offen = e
+            .zeilen
+            .iter()
+            .filter(|z| {
+                z.meldedatum.is_none()
+                    && z.datum >= e.von
+                    && z.datum <= e.bis
+                    && f.auswahl.iter().any(|a| {
+                        z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
+                            && z.rolle.as_deref() == Some(a.rolle.as_str())
+                    })
+            })
+            .count();
+        if offen > 0 {
+            pruefungen.push(Pruefung {
+                code: "zeitraum_nicht_belegt".into(),
+                kennzahl: f.kennzahl.clone(),
+                ok: false,
+                text: format!(
+                    "Kennzahl {}: {offen} Buchungszeile(n) in diesem Zeitraum ohne maßgeblichen Tag; in welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln die Quellen nicht [nicht verifiziert]. Kläre das mit deinem Steuerberater; bis dahin ist keine Freigabe möglich.",
+                    f.kennzahl.as_deref().unwrap_or(&f.schluessel)
+                ),
+            });
+        }
+    }
+    Ergebnis { werte, pruefungen }
+}
+
+/// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
+pub fn text(w: &Wert) -> String {
+    match w.feld.einheit.as_str() {
+        "euro" | "angabe" => w.gemeldet.round_dp(0).normalize().to_string(),
+        _ => {
+            let mut v = w.gemeldet;
+            v.rescale(2);
+            v.to_string()
+        }
+    }
+}
+
+/// The values of the Meldungsstand: every field with a value, and the required ones always.
+pub fn werte(d: &Definition, r: &Ergebnis) -> BTreeMap<String, String> {
+    let pflicht: BTreeSet<&str> = d
+        .pruefungen
+        .iter()
+        .filter(|p| p.code == "pflicht")
+        .flat_map(|p| p.felder.iter().map(String::as_str))
+        .collect();
+    r.werte
+        .iter()
+        .filter(|w| !w.gemeldet.is_zero() || pflicht.contains(w.feld.schluessel.as_str()))
+        .map(|w| (w.feld.schluessel.clone(), text(w)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn b(s: &str) -> Betrag {
+        s.parse().unwrap()
+    }
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    /// A synthetic definition: one Bemessungsgrundlage in full euros, its computed tax, a
+    /// Vorsteuer and the result.
+    fn synthetisch(rundung: &str) -> Definition {
+        let toml = format!(
+            r#"
+art = "formulardefinition"
+kennung = "beispiel"
+gueltig_ab = 2026-01-01
+[quelle]
+url = "https://example.org/beispiel"
+abgerufen_am = 2026-01-05
+[verifikation]
+quelle = false
+zweite_ableitung = false
+golden_tests = true
+[[eintrag]]
+schluessel = "bemessungsgrundlage"
+typ = "parameter"
+wert = "{rundung}"
+verifiziert = false
+fundstelle = "Beispiel"
+hinweis = "Beispiel"
+[[eintrag]]
+schluessel = "steuer_basis"
+typ = "parameter"
+wert = "exakte_summe"
+verifiziert = false
+fundstelle = "Beispiel"
+hinweis = "Beispiel"
+[[eintrag]]
+schluessel = "1"
+typ = "feld"
+kennzahl = "1"
+zeile = 1
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "b.1"
+bezeichnung = "Umsatz"
+fundstelle = "Beispiel"
+auswahl = [{{ schluessel = ["A"], rolle = "basis", plus = "haben" }}]
+[[eintrag]]
+schluessel = "1.steuer"
+typ = "feld"
+zeile = 1
+art = "steuer"
+einheit = "cent"
+label = "b.1s"
+bezeichnung = "Steuer"
+fundstelle = "Beispiel"
+aus = "1"
+auswahl = [{{ schluessel = ["A"], rolle = "steuer", plus = "haben" }}]
+[[eintrag]]
+schluessel = "2"
+typ = "feld"
+kennzahl = "2"
+zeile = 2
+art = "vorsteuer"
+einheit = "cent"
+label = "b.2"
+bezeichnung = "Vorsteuer"
+fundstelle = "Beispiel"
+auswahl = [{{ schluessel = ["V"], rolle = "vorsteuer", plus = "soll" }}]
+[[eintrag]]
+schluessel = "9"
+typ = "feld"
+kennzahl = "9"
+zeile = 9
+art = "summe"
+einheit = "cent"
+label = "b.9"
+bezeichnung = "Ergebnis"
+fundstelle = "Beispiel"
+plus = ["1.steuer"]
+minus = ["2"]
+[[eintrag]]
+schluessel = "9.pflicht"
+typ = "pruefung"
+code = "pflicht"
+felder = ["9"]
+fundstelle = "Beispiel"
+[[eintrag]]
+schluessel = "vordruck"
+typ = "vordruck"
+fundstelle = "Beispiel"
+kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3", grund = "nicht belegt" }}]
+"#
+        );
+        let datei = decuma_regelwerk::Datei {
+            name: "beispiel.toml".into(),
+            text: toml,
+        };
+        assert_eq!(
+            decuma_regelwerk::pruefen(std::slice::from_ref(&datei)),
+            Vec::<String>::new()
+        );
+        let (_, kennung, ab, inhalt) = decuma_regelwerk::inhalte(&[datei]).remove(0);
+        Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
+    }
+
+    fn zeile(
+        n: i64,
+        key: &str,
+        rolle: &str,
+        seite: &str,
+        betrag: &str,
+        meldedatum: Option<&str>,
+        datum: &str,
+    ) -> Zeile {
+        Zeile {
+            buchung_id: Uuid::from_u128(n as u128),
+            nummer: n,
+            datum: d(datum),
+            text: format!("Buchung {n}"),
+            pos: 1,
+            konto: "0000".into(),
+            seite: seite.into(),
+            betrag: b(betrag),
+            steuerschluessel: Some(key.into()),
+            rolle: Some(rolle.into()),
+            meldedatum: meldedatum.map(d),
+            betrieb_id: Uuid::nil(),
+            beleg_ids: vec![],
+            bei_zahlung: false,
+            satz: Some(b("19")),
+            ist_bei_zahlung: key == "A",
+        }
+    }
+
+    fn eingabe(zeilen: &[Zeile]) -> Eingabe<'_> {
+        Eingabe {
+            von: d("2026-03-01"),
+            bis: d("2026-03-31"),
+            zeilen,
+            ist: false,
+            berichtigt: false,
+            sondervorauszahlung: None,
+        }
+    }
+
+    /// Acceptance: the expected values and, per value, exactly the expected lines; a line whose
+    /// deciding day lies in the next period is absent although its Buchung date lies in this one.
+    /// (Vorschläge and Entwürfe are not Buchungszeilen and cannot reach the engine; the database
+    /// test shows it on the Journal.)
+    #[test]
+    fn values_and_the_lines_behind_them() {
+        let z = vec![
+            zeile(1, "A", "basis", "haben", "333.33", Some("2026-03-05"), "2026-03-05"),
+            zeile(1, "A", "steuer", "haben", "63.33", Some("2026-03-05"), "2026-03-05"),
+            zeile(2, "A", "basis", "haben", "333.33", Some("2026-03-10"), "2026-03-10"),
+            zeile(2, "A", "steuer", "haben", "63.33", Some("2026-03-10"), "2026-03-10"),
+            zeile(3, "A", "basis", "haben", "333.33", Some("2026-03-20"), "2026-03-20"),
+            zeile(3, "A", "steuer", "haben", "63.33", Some("2026-03-20"), "2026-03-20"),
+            // Storno of a revenue line: the other side, minus.
+            zeile(4, "A", "basis", "soll", "100.00", Some("2026-03-21"), "2026-03-25"),
+            zeile(4, "A", "steuer", "soll", "19.00", Some("2026-03-21"), "2026-03-25"),
+            // Vorsteuer.
+            zeile(5, "V", "vorsteuer", "soll", "10.00", Some("2026-03-15"), "2026-03-15"),
+            // Booked in March, deciding day in April.
+            zeile(6, "V", "vorsteuer", "soll", "50.00", Some("2026-04-02"), "2026-03-30"),
+        ];
+        let def = synthetisch("kaufmaennisch");
+        let r = berechnen(&def, &eingabe(&z));
+        let w = |k| r.wert(k).unwrap();
+        assert_eq!((w("1").exakt, w("1").gemeldet), (b("899.99"), b("900")));
+        // 899.99 x 19 % = 170.9981: the tax of the exact sum (Größe 2), not the booked 170.99.
+        assert_eq!(
+            (w("1.steuer").exakt, w("1.steuer").gemeldet),
+            (b("170.99"), b("171.00"))
+        );
+        assert_eq!(w("2").gemeldet, b("10.00"));
+        assert_eq!(w("9").gemeldet, b("161.00"));
+        let zeilen = |k| {
+            w(k).beitraege
+                .iter()
+                .map(|(i, x)| (z[*i].nummer, *x))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            zeilen("1"),
+            [(1, b("333.33")), (2, b("333.33")), (3, b("333.33")), (4, b("-100.00"))]
+        );
+        assert_eq!(zeilen("2"), [(5, b("10.00"))], "line 6 belongs to April");
+        assert_eq!(
+            werte(&def, &r),
+            BTreeMap::from([
+                ("1".into(), "900".into()),
+                ("1.steuer".into(), "171.00".into()),
+                ("2".into(), "10.00".into()),
+                ("9".into(), "161.00".into()),
+            ])
+        );
+        assert!(r.pruefungen.iter().all(|p| p.ok));
+        assert_eq!(def.nicht_unterstuetzt().len(), 1);
+
+        // Changing the rounding parameter changes the reported value, not the exact sum.
+        let ab = berechnen(&synthetisch("abschneiden"), &eingabe(&z[..2]));
+        let ka = berechnen(&def, &eingabe(&z[..2]));
+        assert_eq!(ab.wert("1").unwrap().exakt, ka.wert("1").unwrap().exakt);
+        assert_eq!(
+            (ab.wert("1").unwrap().gemeldet, ka.wert("1").unwrap().gemeldet),
+            (b("333"), b("333"))
+        );
+        let halb = [zeile(
+            1,
+            "A",
+            "basis",
+            "haben",
+            "100.50",
+            Some("2026-03-05"),
+            "2026-03-05",
+        )];
+        assert_eq!(berechnen(&def, &eingabe(&halb)).wert("1").unwrap().gemeldet, b("101"));
+        assert_eq!(
+            berechnen(&synthetisch("abschneiden"), &eingabe(&halb))
+                .wert("1")
+                .unwrap()
+                .gemeldet,
+            b("100")
+        );
+
+        // Istversteuerung: own output tax counts by the lines posted at payment (Books 2).
+        let mut ist = eingabe(&z);
+        ist.ist = true;
+        assert_eq!(berechnen(&def, &ist).wert("1").unwrap().exakt, Betrag::ZERO);
+        let mut bezahlt = z[0].clone();
+        bezahlt.bei_zahlung = true;
+        let bz = [bezahlt];
+        let mut ist = eingabe(&bz);
+        ist.ist = true;
+        assert_eq!(berechnen(&def, &ist).wert("1").unwrap().exakt, b("333.33"));
+        assert_eq!(berechnen(&def, &eingabe(&bz)).wert("1").unwrap().exakt, Betrag::ZERO);
+
+        // A key without a deciding day, booked in the period, fails a check naming the Kennzahl.
+        let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];
+        let r = berechnen(&def, &eingabe(&offen));
+        let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
+        assert_eq!(
+            (p.code.as_str(), p.kennzahl.as_deref()),
+            ("zeitraum_nicht_belegt", Some("1"))
+        );
+    }
+}

@@ -15,7 +15,9 @@ use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Serv
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
-use decuma_ports::{Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp};
+use decuma_ports::{
+    Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp, Uebermittlungsweg, Uebermittlungswege, VonHand,
+};
 use sqlx::PgPool;
 
 mod dateien;
@@ -41,6 +43,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_belege::commands());
     entries.extend(decuma_regelwerk::commands());
     entries.extend(decuma_buchhaltung::commands());
+    entries.extend(decuma_meldung::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
     entries
@@ -286,7 +289,9 @@ impl App {
             );
             Arc::new(Protokoll)
         };
-        let services = services.with(Postausgang(post));
+        let services = services
+            .with(Postausgang(post))
+            .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -320,6 +325,19 @@ impl App {
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
+    }
+
+    /// The installation with one more way of transmission (the scripted way of the tests).
+    pub fn mit_weg(mut self, weg: Arc<dyn Uebermittlungsweg>) -> Self {
+        let mut wege = self
+            .exec
+            .services
+            .get::<Uebermittlungswege>()
+            .map(|w| w.0.clone())
+            .unwrap_or_default();
+        wege.push(weg);
+        self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
+        self
     }
 
     /// The address the links in mail point to, unless `DECUMA_PUBLIC_URL` set one.
@@ -427,12 +445,15 @@ struct Schritt {
     merke: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     begruendung: Option<String>,
+    /// The step is a query (its result only feeds `merke`).
+    #[serde(default)]
+    abfrage: bool,
 }
 
-fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String, String>) -> Result<()> {
+fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String, serde_json::Value>) -> Result<()> {
     match v {
         serde_json::Value::String(s) if s.starts_with('$') => {
-            *s = vars
+            *v = vars
                 .get(&s[1..])
                 .cloned()
                 .with_context(|| format!("seed variable {s} not set"))?;
@@ -447,6 +468,7 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
 /// Replays a named seed as Commands at its fixed clock (moved by steps that name a `zeit`), so
 /// that the Command-Log of the seeded Mandant is complete. Returns the variables it kept.
 pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let mut vars: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
     let text = match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         other => bail!("unknown seed {other}; known: muster-gmbh"),
@@ -457,9 +479,9 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     let mut exec = app.exec.clone();
     let clock = Arc::new(SettableClock::new(seed.zeit));
     exec.clock = clock.clone();
-    let mut vars = std::collections::BTreeMap::new();
-    let id = |vars: &std::collections::BTreeMap<String, String>, n: &String| -> Result<Uuid> {
+    let id = |vars: &std::collections::BTreeMap<String, serde_json::Value>, n: &String| -> Result<Uuid> {
         vars.get(n)
+            .and_then(|v| v.as_str())
             .and_then(|v| v.parse().ok())
             .with_context(|| format!("seed variable {n} not set"))
     };
@@ -492,23 +514,27 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             idempotency_key: None,
             begruendung: Some(s.begruendung.unwrap_or_else(|| format!("Seed {name}"))),
         };
-        let out = exec
-            .execute(call)
-            .await
-            .with_context(|| format!("seed step {}", s.command))?;
+        let out = if s.abfrage {
+            exec.query(call).await
+        } else {
+            exec.execute(call).await
+        }
+        .with_context(|| format!("seed step {}", s.command))?;
         for (var_name, field) in s.merke {
             let v = out
                 .pointer(&format!("/{}", field.replace('.', "/")))
-                .and_then(|v| {
-                    v.as_str()
-                        .map(str::to_string)
-                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                .map(|v| match v.as_i64() {
+                    Some(n) => serde_json::Value::String(n.to_string()),
+                    None => v.clone(),
                 })
                 .with_context(|| format!("seed: no {field} in the result of {}", s.command))?;
             vars.insert(var_name, v);
         }
     }
-    Ok(vars)
+    Ok(vars
+        .into_iter()
+        .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+        .collect())
 }
 
 /// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.

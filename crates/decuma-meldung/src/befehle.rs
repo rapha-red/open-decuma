@@ -1,0 +1,1751 @@
+//! The Commands and queries of Filing 1 (contract: `docs/app-contract.md`, "Filing 1").
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use chrono::{Datelike, NaiveDate};
+use decuma_commands::liste::{Liste as ListeT, Listenabfrage, Spalten};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::fristen::{Frist, Lage as FristLage, Zeitraum};
+use decuma_mandant::mandant::Voranmeldungszeitraum;
+use decuma_ports::{Sendung, Uebermittlungsweg, Uebermittlungswege, VonHand};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::formular::{Definition, Pruefung, Wert};
+use crate::{
+    MELDUNGSART, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur, internal, kennzahlwerte,
+    name, offene_vorgaenge, stand, validation, zeitraeume, zeitraum,
+};
+
+// ---------- shapes ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Fundstelle {
+    pub text: String,
+    pub url: String,
+    pub abgerufen_am: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Beitrag {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub pos: i32,
+    pub konto: String,
+    pub steuerschluessel: Option<String>,
+    pub rolle: Option<String>,
+    pub betrag: Betrag,
+    pub meldedatum: Option<NaiveDate>,
+    pub betrieb_id: Uuid,
+    pub beleg_ids: Vec<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BetriebAnteil {
+    pub betrieb_id: Uuid,
+    pub bezeichnung: String,
+    pub exakt: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Kennzahlwert {
+    pub schluessel: String,
+    pub kennzahl: Option<String>,
+    pub zeile: u32,
+    pub art: String,
+    pub label: String,
+    pub bezeichnung: String,
+    pub quelle: Fundstelle,
+    pub einheit: String,
+    pub exakt: Betrag,
+    pub gemeldet: Betrag,
+    pub differenz: Betrag,
+    pub buchungen: Vec<Beitrag>,
+    pub betriebe: Vec<BetriebAnteil>,
+    pub hinweis: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Rundungsparameter {
+    pub name: String,
+    pub wert: String,
+    pub quelle: Fundstelle,
+    pub verifiziert: bool,
+    pub hinweis: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Formular {
+    pub kennung: String,
+    pub gueltig_ab: NaiveDate,
+    pub quelle_url: String,
+    pub abgerufen_am: NaiveDate,
+    pub verifikation: Value,
+    pub rundung: Vec<Rundungsparameter>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct RegelVersion {
+    pub art: String,
+    pub kennung: String,
+    pub gueltig_ab: NaiveDate,
+    pub quelle_url: String,
+    pub abgerufen_am: NaiveDate,
+    pub verifikation: Value,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Freigabe {
+    pub freigabe_id: Uuid,
+    pub version: i32,
+    pub hash: String,
+    /// gueltig, verbraucht or verfallen.
+    pub zustand: String,
+    pub von: Value,
+    pub am: chrono::DateTime<chrono::Utc>,
+    pub ohne_vorgaenge: Vec<Uuid>,
+    pub uebermittlung: Option<Uebermittlung>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Version {
+    pub version: i32,
+    pub weg: String,
+    pub transferticket: String,
+    pub uebermittelt_am: NaiveDate,
+    /// uebermittelt or berichtigt.
+    pub zustand: String,
+    pub werte: BTreeMap<String, String>,
+    pub protokoll: Option<String>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Abweichung {
+    pub schluessel: String,
+    pub kennzahl: Option<String>,
+    pub uebermittelt: Option<String>,
+    pub berechnet: Option<String>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Schritt {
+    pub code: String,
+    pub text: String,
+    pub href: Option<String>,
+}
+
+fn schritt(code: &str, text: impl Into<String>, href: Option<String>) -> Schritt {
+    Schritt {
+        code: code.into(),
+        text: text.into(),
+        href,
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ZeitraumAusgabe {
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    /// monat or quartal.
+    pub art: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Weg {
+    pub weg: String,
+    pub bezeichnung: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Meldung {
+    pub meldung: String,
+    pub meldungsart: String,
+    pub bezeichnung: String,
+    pub zeitraum: ZeitraumAusgabe,
+    pub besteuerungsart: String,
+    pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
+    pub kleinunternehmer: bool,
+    pub steuernummer: Option<String>,
+    pub zustand: String,
+    pub version: i32,
+    pub berichtigte_anmeldung: bool,
+    pub ergebnis: Kennzahlwert,
+    pub kennzahlen: Vec<Kennzahlwert>,
+    pub pruefungen: Vec<Pruefung>,
+    pub stand: Value,
+    pub stand_hash: String,
+    pub formular: Formular,
+    pub regeln: Vec<RegelVersion>,
+    pub offene_vorgaenge: Vec<OffenerVorgang>,
+    pub freigabe: Option<Freigabe>,
+    pub versionen: Vec<Version>,
+    pub abweichungen: Vec<Abweichung>,
+    pub organkreis: String,
+    pub freigabe_fehlt: Option<Schritt>,
+    pub wege: Vec<Weg>,
+    pub frist: Option<Frist>,
+    pub naechster_schritt: Schritt,
+    pub ohne_buchungen: bool,
+    pub hinweise: Vec<String>,
+}
+
+fn route(meldung: &str) -> String {
+    format!("#/steuern/{meldung}")
+}
+
+fn fundstelle(text: &str, q: &Option<crate::formular::Quelle>, v: &decuma_buchhaltung::regeln::Version) -> Fundstelle {
+    Fundstelle {
+        text: text.into(),
+        url: q.as_ref().map_or(v.quelle_url.clone(), |q| q.url.clone()),
+        abgerufen_am: q.as_ref().map_or(v.abgerufen_am, |q| q.abgerufen_am),
+    }
+}
+
+fn formular(v: &decuma_buchhaltung::regeln::Version, d: &Definition) -> Formular {
+    Formular {
+        kennung: v.kennung.clone(),
+        gueltig_ab: v.gueltig_ab,
+        quelle_url: v.quelle_url.clone(),
+        abgerufen_am: v.abgerufen_am,
+        verifikation: v.verifikation.clone(),
+        rundung: d
+            .parameter
+            .iter()
+            .map(|p| Rundungsparameter {
+                name: p.schluessel.clone(),
+                wert: p.wert.clone(),
+                quelle: fundstelle(&p.fundstelle, &p.quelle, v),
+                verifiziert: p.verifiziert,
+                hinweis: p.hinweis.clone(),
+            })
+            .collect(),
+    }
+}
+
+async fn betriebe(ctx: &mut Ctx) -> Result<BTreeMap<Uuid, String>, Error> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as("select id, bezeichnung from betrieb")
+        .fetch_all(ctx.db())
+        .await?;
+    Ok(rows.into_iter().collect())
+}
+
+fn kennzahlwert(s: &Stand, w: &Wert, betriebe: &BTreeMap<Uuid, String>) -> Kennzahlwert {
+    let zeilen = &s.b.zeilen;
+    let mut anteile: BTreeMap<Uuid, Betrag> = BTreeMap::new();
+    for (i, x) in &w.beitraege {
+        *anteile.entry(zeilen[*i].betrieb_id).or_default() += x;
+    }
+    Kennzahlwert {
+        schluessel: w.feld.schluessel.clone(),
+        kennzahl: w.feld.kennzahl.clone(),
+        zeile: w.feld.zeile,
+        art: w.feld.art.clone(),
+        label: w.feld.label.clone(),
+        bezeichnung: w.feld.bezeichnung.clone(),
+        quelle: fundstelle(&w.feld.fundstelle, &w.feld.quelle, &s.b.version),
+        einheit: w.feld.einheit.clone(),
+        exakt: w.exakt,
+        gemeldet: w.gemeldet,
+        differenz: w.gemeldet - w.exakt,
+        buchungen: w
+            .beitraege
+            .iter()
+            .map(|(i, betrag)| {
+                let z = &zeilen[*i];
+                Beitrag {
+                    buchung_id: z.buchung_id,
+                    nummer: z.nummer,
+                    datum: z.datum,
+                    text: z.text.clone(),
+                    pos: z.pos,
+                    konto: z.konto.clone(),
+                    steuerschluessel: z.steuerschluessel.clone(),
+                    rolle: z.rolle.clone(),
+                    betrag: *betrag,
+                    meldedatum: z.meldedatum,
+                    betrieb_id: z.betrieb_id,
+                    beleg_ids: z.beleg_ids.clone(),
+                }
+            })
+            .collect(),
+        betriebe: anteile
+            .into_iter()
+            .map(|(id, exakt)| BetriebAnteil {
+                betrieb_id: id,
+                bezeichnung: betriebe.get(&id).cloned().unwrap_or_default(),
+                exakt,
+            })
+            .collect(),
+        hinweis: w.feld.hinweis.clone(),
+    }
+}
+
+fn abweichungen(d: &Definition, alt: &BTreeMap<String, String>, neu: &BTreeMap<String, String>) -> Vec<Abweichung> {
+    let (a, n) = (kennzahlwerte(d, alt), kennzahlwerte(d, neu));
+    d.felder
+        .iter()
+        .filter(|f| a.get(&f.schluessel) != n.get(&f.schluessel) && f.kennzahl.is_some() && f.schluessel != "10")
+        .map(|f| Abweichung {
+            schluessel: f.schluessel.clone(),
+            kennzahl: f.kennzahl.clone(),
+            uebermittelt: a.get(&f.schluessel).cloned(),
+            berechnet: n.get(&f.schluessel).cloned(),
+        })
+        .collect()
+}
+
+fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
+    ctx.services
+        .get::<Uebermittlungswege>()
+        .map(|w| w.0.clone())
+        .unwrap_or_else(|_| vec![Arc::new(VonHand)])
+}
+
+/// The one thing that keeps the Freigabe button disabled; `vorgaenge` and `geprueft` are settled
+/// on the screen by the two checkboxes.
+fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
+    let r = route(&s.meldung);
+    if s.organkreis == "offen" {
+        return Some(schritt(
+            "organkreis_beantworten",
+            "Beantworte zuerst: Gehört das Unternehmen zu einem Organkreis?",
+            Some(r),
+        ));
+    }
+    if s.organkreis == "ja" {
+        return Some(schritt(
+            "organkreis_ja",
+            "Als Teil eines Organkreises meldet der Organträger; für dieses Unternehmen entfällt die Voranmeldung.",
+            Some(r),
+        ));
+    }
+    if let Some((_, de)) = &s.sperre {
+        return Some(schritt("books2", de.clone(), None));
+    }
+    if s.steuernummer.is_none() {
+        return Some(schritt(
+            "steuernummer_fehlt",
+            "Steuernummer in Konto > Unternehmen eintragen",
+            Some("#/konto/unternehmen".into()),
+        ));
+    }
+    if let Some(p) = s.b.ergebnis.pruefungen.iter().find(|p| !p.ok) {
+        return Some(schritt("pruefung_fehlgeschlagen", p.text.clone(), Some(r)));
+    }
+    if s.bereits_uebermittelt() {
+        return Some(schritt(
+            "bereits_uebermittelt",
+            "Diese Version ist schon übermittelt.",
+            Some(r),
+        ));
+    }
+    if !offen.is_empty() {
+        return Some(schritt(
+            "vorgaenge_bestaetigen",
+            format!(
+                "{} offene Vorgänge: erst klären oder ohne diese Vorgänge bestätigen",
+                offen.len()
+            ),
+            Some(r),
+        ));
+    }
+    Some(schritt("geprueft", "Bestätige: Ich habe die Werte geprüft.", Some(r)))
+}
+
+fn zahlen_text(betrag: Betrag, frist: &Option<Frist>) -> Schritt {
+    if betrag < Betrag::ZERO {
+        return schritt(
+            "erstattung",
+            format!(
+                "Übermittelt. Das Finanzamt erstattet {} nach seiner Zustimmung (§ 168 AO), ohne gesonderten Antrag.",
+                eur(-betrag)
+            ),
+            None,
+        );
+    }
+    let bis = frist
+        .as_ref()
+        .map(|f| format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")))
+        .unwrap_or_default();
+    schritt(
+        "zahlen",
+        format!("Übermittelt. Zahle {}{bis} an das Finanzamt.", eur(betrag)),
+        None,
+    )
+}
+
+fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
+    let r = route(&s.meldung);
+    let fehlt = freigabe_fehlt(s, offen);
+    if s.organkreis == "ja" && s.gesendet.is_empty() {
+        return schritt(
+            "keiner",
+            "Entfällt für dieses Unternehmen: der Organträger meldet die Umsätze des Organkreises.",
+            None,
+        );
+    }
+    if s.organkreis == "offen" {
+        return fehlt.unwrap();
+    }
+    if s.bereits_uebermittelt() {
+        return zahlen_text(s.zahllast(), &s.frist);
+    }
+    if s.freigabe_zustand == Some("gueltig") {
+        return schritt(
+            "uebermitteln",
+            "Freigegeben, noch nicht übermittelt: Werte aus dem Eingabeblatt in Mein ELSTER eintragen und das Transferticket hier vermerken.",
+            Some(format!("{r}/freigabe")),
+        );
+    }
+    if !offen.is_empty() {
+        let w: Betrag = offen
+            .iter()
+            .filter_map(|v| v.wirkung.as_ref())
+            .map(|w| w.zahllast)
+            .sum();
+        return schritt(
+            "vorgaenge_klaeren",
+            format!(
+                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.",
+                offen.len(),
+                eur(w)
+            ),
+            Some("#/eingang".into()),
+        );
+    }
+    if let Some(f) = &fehlt
+        && matches!(
+            f.code.as_str(),
+            "pruefung_fehlgeschlagen" | "books2" | "steuernummer_fehlt"
+        )
+    {
+        return f.clone();
+    }
+    if let Some(g) = s.gesendet.last() {
+        let alt: Betrag = g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default();
+        let neu = s.zahllast();
+        let text = if neu > alt {
+            format!(
+                "Berichtigung nötig: Die Zahllast steigt um {}. Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1). Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
+                eur(neu - alt)
+            )
+        } else {
+            format!(
+                "Berichtigung nötig: Die Zahllast sinkt um {}. Berichtigung prüfen und freigeben; sie wirkt erst mit Zustimmung des Finanzamts (§ 168 Satz 2 AO).",
+                eur(alt - neu)
+            )
+        };
+        return schritt("berichtigen", text, Some(format!("{r}/freigabe")));
+    }
+    schritt(
+        "freigeben",
+        "Bereit zur Freigabe: Werte prüfen und freigeben.",
+        Some(format!("{r}/freigabe")),
+    )
+}
+
+async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
+    let betriebe = betriebe(ctx).await?;
+    let offen = offene_vorgaenge(ctx, &s.z).await?;
+    let def = &s.b.def;
+    let kennzahlen: Vec<Kennzahlwert> =
+        s.b.ergebnis
+            .werte
+            .iter()
+            .map(|w| kennzahlwert(s, w, &betriebe))
+            .collect();
+    let ergebnis = kennzahlwert(
+        s,
+        s.b.ergebnis.wert("83").ok_or_else(|| internal("no Kennzahl 83"))?,
+        &betriebe,
+    );
+    let mut regeln_used = vec![RegelVersion {
+        art: "formulardefinition".into(),
+        kennung: s.b.version.kennung.clone(),
+        gueltig_ab: s.b.version.gueltig_ab,
+        quelle_url: s.b.version.quelle_url.clone(),
+        abgerufen_am: s.b.version.abgerufen_am,
+        verifikation: s.b.version.verifikation.clone(),
+    }];
+    let rows: Vec<(String, String, NaiveDate, String, NaiveDate, Value)> = sqlx::query_as(
+        "select r.art, r.kennung, r.gueltig_ab, r.quelle_url, r.abgerufen_am, r.verifikation from regelwerk_version r
+         where (r.art = 'steuerschluessel' and r.gueltig_ab in (select distinct steuerschluessel_ab from buchungszeile where buchung_id = any($1)))
+            or (r.art = 'kontenrahmen' and (r.kennung, r.gueltig_ab) in (select kontenrahmen, kontenrahmen_ab from kontenplan))
+         order by r.art, r.gueltig_ab",
+    )
+    .bind(s.b.zeilen.iter().map(|z| z.buchung_id).collect::<Vec<_>>())
+    .fetch_all(ctx.db())
+    .await?;
+    regeln_used.extend(rows.into_iter().map(|r| RegelVersion {
+        art: r.0,
+        kennung: r.1,
+        gueltig_ab: r.2,
+        quelle_url: r.3,
+        abgerufen_am: r.4,
+        verifikation: r.5,
+    }));
+    let freigabe = match &s.freigabe {
+        Some(f) => Some(Freigabe {
+            freigabe_id: f.id,
+            version: f.version,
+            hash: hex::encode(&f.hash),
+            zustand: s.freigabe_zustand.unwrap_or("verfallen").into(),
+            von: f.actor.clone(),
+            am: f.erstellt_am,
+            ohne_vorgaenge: f.ohne_vorgaenge.clone(),
+            uebermittlung: crate::uebermittlung(ctx, f.id).await?,
+        }),
+        None => None,
+    };
+    let n = s.gesendet.len();
+    let versionen = s
+        .gesendet
+        .iter()
+        .enumerate()
+        .map(|(i, g)| Version {
+            version: g.version,
+            weg: g.weg.clone(),
+            transferticket: g.transferticket.clone(),
+            uebermittelt_am: g.uebermittelt_am,
+            zustand: if i + 1 < n { "berichtigt" } else { "uebermittelt" }.into(),
+            werte: g.werte.clone(),
+            protokoll: g.protokoll.as_ref().map(hex::encode),
+        })
+        .collect();
+    let abw = s
+        .gesendet
+        .last()
+        .map(|g| abweichungen(def, &g.werte, &s.b.werte))
+        .unwrap_or_default();
+    let ohne_buchungen = s.b.zeilen.is_empty();
+    let mut hinweise = Vec::new();
+    if ohne_buchungen {
+        hinweise.push("In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach dem Wortlaut des § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz; eine ausdrückliche Aussage der Verwaltung dazu fehlt [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).".into());
+    }
+    if def.parameter.iter().any(|p| !p.verifiziert) {
+        hinweise.push("Die Rundung der Bemessungsgrundlagen und die Basis der berechneten Steuer sind nicht amtlich belegt [nicht verifiziert]; die Werte folgen dem vorläufigen Vorschlag des kb. Exakter und gemeldeter Wert stehen je Kennzahl nebeneinander.".into());
+    }
+    let wege = wege(ctx)
+        .into_iter()
+        .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
+        .map(|w| Weg {
+            weg: w.name().into(),
+            bezeichnung: w.bezeichnung().into(),
+        })
+        .collect();
+    Ok(Meldung {
+        meldung: s.meldung.clone(),
+        meldungsart: MELDUNGSART.into(),
+        bezeichnung: bezeichnung(&s.z),
+        zeitraum: ZeitraumAusgabe {
+            von: s.z.von,
+            bis: s.z.bis,
+            art: if s.z.von.month() == s.z.bis.month() {
+                "monat"
+            } else {
+                "quartal"
+            }
+            .into(),
+        },
+        besteuerungsart: if s.status.ist { "ist" } else { "soll" }.into(),
+        voranmeldungszeitraum: s.vaz,
+        kleinunternehmer: s.status.kleinunternehmer,
+        steuernummer: s.steuernummer.clone(),
+        zustand: s.zustand().into(),
+        version: s.nummer,
+        berichtigte_anmeldung: s.nummer > 1,
+        ergebnis,
+        kennzahlen,
+        pruefungen: s.b.ergebnis.pruefungen.clone(),
+        stand: s.b.stand.clone(),
+        stand_hash: hex::encode(&s.b.hash),
+        formular: formular(&s.b.version, def),
+        regeln: regeln_used,
+        freigabe_fehlt: freigabe_fehlt(s, &offen),
+        naechster_schritt: naechster_schritt(s, &offen),
+        offene_vorgaenge: offen,
+        freigabe,
+        versionen,
+        abweichungen: abw,
+        organkreis: s.organkreis.clone(),
+        wege,
+        frist: s.frist.clone(),
+        ohne_buchungen,
+        hinweise,
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MeldungPayload {
+    /// ustva-2026-12 or ustva-2026-Q4.
+    pub meldung: String,
+}
+
+/// Query: one Meldung, computed now.
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "meldung.lesen";
+    const DESCRIPTION: &'static str = "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = MeldungPayload;
+    type Output = Meldung;
+    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Meldung, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        meldung_ausgeben(ctx, &s).await
+    }
+}
+
+// ---------- list ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Meldungszeile {
+    pub meldung: String,
+    pub bezeichnung: String,
+    pub jahr: String,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub zustand: String,
+    pub version: i32,
+    pub betrag: Betrag,
+    pub frist: Option<Frist>,
+    pub transferticket: Option<String>,
+    pub uebermittelt_am: Option<NaiveDate>,
+    pub aktion: Schritt,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct MeldungsListe {
+    #[serde(flatten)]
+    pub liste: ListeT<Meldungszeile>,
+    pub naechster_schritt: Schritt,
+}
+
+const MELDUNGEN: Spalten = Spalten {
+    text: &["bezeichnung"],
+    datum: Some("bis"),
+    kategorien: &["jahr", "zustand"],
+    sortierbar: &["bis", "betrag"],
+    csv: Some(&[
+        "meldung",
+        "bezeichnung",
+        "von",
+        "bis",
+        "zustand",
+        "version",
+        "betrag",
+        "transferticket",
+        "uebermittelt_am",
+    ]),
+};
+
+/// Query: every Meldung of the Mandant.
+pub struct Liste;
+
+impl Command for Liste {
+    const NAME: &'static str = "meldung.liste";
+    const DESCRIPTION: &'static str = "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = MeldungsListe;
+    async fn handle(p: Listenabfrage, ctx: &mut Ctx) -> Result<MeldungsListe, Error> {
+        let v = Verlauf::laden(ctx).await?;
+        let heute = ctx.heute();
+        let mut namen: Vec<String> = Vec::new();
+        if let Some(erstes) = v.erstes("voranmeldungszeitraum") {
+            for jahr in erstes.year()..=heute.year() {
+                for z in zeitraeume(&v, jahr) {
+                    if z.von <= heute && crate::definition(ctx, z.von).await.is_ok() {
+                        namen.push(name(&z));
+                    }
+                }
+            }
+        }
+        let weitere: Vec<String> =
+            sqlx::query_scalar("select meldung from meldung_freigabe union select meldung from uebermittlung")
+                .fetch_all(ctx.db())
+                .await?;
+        for m in weitere {
+            if !namen.contains(&m) && zeitraum(&v, &m).is_ok() {
+                namen.push(m);
+            }
+        }
+        let mut zeilen = Vec::new();
+        for m in namen {
+            let s = stand(ctx, &m).await?;
+            let offen = offene_vorgaenge(ctx, &s.z).await?;
+            let g = s.gesendet.last();
+            let betrag = match (s.bereits_uebermittelt(), g) {
+                (true, Some(g)) => g.werte.get("83").and_then(|x| x.parse().ok()).unwrap_or_default(),
+                _ => s.zahllast(),
+            };
+            zeilen.push(Meldungszeile {
+                bezeichnung: bezeichnung(&s.z),
+                jahr: s.z.von.year().to_string(),
+                von: s.z.von,
+                bis: s.z.bis,
+                zustand: s.zustand().into(),
+                version: s.nummer,
+                betrag,
+                frist: s.frist.clone(),
+                transferticket: g.map(|g| g.transferticket.clone()),
+                uebermittelt_am: g.map(|g| g.uebermittelt_am),
+                aktion: naechster_schritt(&s, &offen),
+                meldung: m,
+            });
+        }
+        zeilen.sort_by_key(|z| std::cmp::Reverse(z.bis));
+        // The most important step: the oldest Meldung that is not done.
+        let naechster_schritt = zeilen
+            .iter()
+            .rev()
+            .find(|z| !matches!(z.zustand.as_str(), "uebermittelt" | "entfaellt"))
+            .map(|z| {
+                let mut s = z.aktion.clone();
+                s.text = format!("{}: {}", z.bezeichnung, s.text);
+                s.href = s.href.or_else(|| Some(route(&z.meldung)));
+                s
+            })
+            .unwrap_or_else(|| schritt("keiner", "Alle Meldungen sind übermittelt.", None));
+        Ok(MeldungsListe {
+            liste: p.anwenden(zeilen, &MELDUNGEN)?,
+            naechster_schritt,
+        })
+    }
+}
+
+// ---------- input sheet ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Blattzeile {
+    pub zeile: u32,
+    pub kennzahl: Option<String>,
+    pub label: String,
+    pub bezeichnung: String,
+    pub wert: String,
+    pub wert_roh: String,
+    pub art: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EingabeblattAusgabe {
+    pub meldung: String,
+    pub version: i32,
+    pub hash: String,
+    pub freigabe_id: Uuid,
+    pub steuernummer: Option<String>,
+    pub zeitraum: Value,
+    pub berichtigte_anmeldung: bool,
+    pub veraltet: bool,
+    pub zeilen: Vec<Blattzeile>,
+}
+
+/// A value as the form expects it: full euros without cents, else two decimals with a comma.
+fn formatiert(einheit: &str, roh: &str) -> String {
+    if einheit == "cent" {
+        roh.replace('.', ",")
+    } else {
+        roh.to_string()
+    }
+}
+
+fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<EingabeblattAusgabe, Error> {
+    let werte: BTreeMap<String, String> = serde_json::from_value(f.stand["werte"].clone()).map_err(internal)?;
+    let zeilen =
+        s.b.def
+            .felder
+            .iter()
+            .filter_map(|feld| {
+                werte.get(&feld.schluessel).map(|roh| Blattzeile {
+                    zeile: feld.zeile,
+                    kennzahl: feld.kennzahl.clone(),
+                    label: feld.label.clone(),
+                    bezeichnung: feld.bezeichnung.clone(),
+                    wert: formatiert(&feld.einheit, roh),
+                    wert_roh: roh.clone(),
+                    art: feld.art.clone(),
+                })
+            })
+            .collect();
+    Ok(EingabeblattAusgabe {
+        meldung: s.meldung.clone(),
+        version: f.version,
+        hash: hex::encode(&f.hash),
+        freigabe_id: f.id,
+        steuernummer: f.stand["steuernummer"].as_str().map(str::to_string),
+        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "bezeichnung": bezeichnung(&s.z) }),
+        berichtigte_anmeldung: f.version > 1,
+        veraltet,
+        zeilen,
+    })
+}
+
+/// Query: the input sheet of the newest Freigabe.
+pub struct Eingabeblatt;
+
+impl Command for Eingabeblatt {
+    const NAME: &'static str = "meldung.eingabeblatt";
+    const DESCRIPTION: &'static str = "The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since.";
+    const KIND: Kind = Kind::Query;
+    type Payload = MeldungPayload;
+    type Output = EingabeblattAusgabe;
+    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<EingabeblattAusgabe, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        let f = match &s.freigabe {
+            Some(f) => f.clone(),
+            None => crate::freigabe(ctx, &p.meldung, None).await?.ok_or_else(|| {
+                conflict(
+                    "this Meldung has no Freigabe; the input sheet is made only from a released Meldungsstand",
+                    "Diese Meldung ist nicht freigegeben; das Eingabeblatt entsteht nur aus einem freigegebenen Stand.",
+                    "Release the Meldung first.",
+                    "erst freigeben",
+                )
+            })?,
+        };
+        let veraltet = f.hash != s.b.hash && !f.verbraucht;
+        blatt(&s, &f, veraltet)
+    }
+}
+
+// ---------- Formulardefinition ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FormularPayload {
+    pub meldungsart: String,
+    pub datum: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct FormularKennzahl {
+    pub schluessel: String,
+    pub kennzahl: Option<String>,
+    pub zeile: u32,
+    pub art: String,
+    pub einheit: String,
+    pub label: String,
+    pub bezeichnung: String,
+    pub quelle: Fundstelle,
+    pub hinweis: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct NichtUnterstuetzt {
+    pub kennzahl: String,
+    pub zeilen: String,
+    pub grund: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct FormularAusgabe {
+    #[serde(flatten)]
+    pub formular: Formular,
+    pub gueltig_bis: Option<NaiveDate>,
+    pub kennzahlen: Vec<FormularKennzahl>,
+    pub nicht_unterstuetzt: Vec<NichtUnterstuetzt>,
+}
+
+/// Query: the Formulardefinition valid on a day, with the generated list of unsupported lines.
+pub struct FormularLesen;
+
+impl Command for FormularLesen {
+    const NAME: &'static str = "formulardefinition.lesen";
+    const DESCRIPTION: &'static str = "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    type Payload = FormularPayload;
+    type Output = FormularAusgabe;
+    async fn handle(p: FormularPayload, ctx: &mut Ctx) -> Result<FormularAusgabe, Error> {
+        if p.meldungsart != MELDUNGSART {
+            return Err(validation(
+                format!(
+                    "no Formulardefinition for {}; this build has {MELDUNGSART}",
+                    p.meldungsart
+                ),
+                format!(
+                    "Keine Formulardefinition für {}; vorhanden ist {MELDUNGSART}.",
+                    p.meldungsart
+                ),
+            ));
+        }
+        let (v, d) = crate::definition(ctx, p.datum).await?;
+        let gueltig_bis: Option<NaiveDate> = sqlx::query_scalar(
+            "select gueltig_bis from regelwerk_version where art = 'formulardefinition' and kennung = $1 and gueltig_ab = $2",
+        )
+        .bind(&v.kennung)
+        .bind(v.gueltig_ab)
+        .fetch_one(ctx.db())
+        .await?;
+        Ok(FormularAusgabe {
+            gueltig_bis,
+            kennzahlen: d
+                .felder
+                .iter()
+                .map(|f| FormularKennzahl {
+                    schluessel: f.schluessel.clone(),
+                    kennzahl: f.kennzahl.clone(),
+                    zeile: f.zeile,
+                    art: f.art.clone(),
+                    einheit: f.einheit.clone(),
+                    label: f.label.clone(),
+                    bezeichnung: f.bezeichnung.clone(),
+                    quelle: fundstelle(&f.fundstelle, &f.quelle, &v),
+                    hinweis: f.hinweis.clone(),
+                })
+                .collect(),
+            nicht_unterstuetzt: d
+                .nicht_unterstuetzt()
+                .into_iter()
+                .map(|k| NichtUnterstuetzt {
+                    kennzahl: k.kennzahl.clone(),
+                    zeilen: k.zeilen.clone(),
+                    grund: k.grund.clone(),
+                })
+                .collect(),
+            formular: formular(&v, &d),
+        })
+    }
+}
+
+// ---------- Einstellungen ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SvzZeile {
+    pub jahr: i32,
+    pub betrag: Betrag,
+    pub angemeldet_am: NaiveDate,
+    pub abzug_in: String,
+    pub erfasst_am: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AlterWert {
+    pub meldung: String,
+    pub version: i32,
+    pub feld: String,
+    pub damals: Value,
+    pub heute: Value,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EinstellungenAusgabe {
+    pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
+    pub besteuerungsart: Option<String>,
+    pub kleinunternehmer: Option<bool>,
+    pub finanzamt: Option<String>,
+    pub steuernummer: Option<String>,
+    pub weg: String,
+    pub organkreis: String,
+    pub sondervorauszahlungen: Vec<SvzZeile>,
+    pub unter_altem_wert: Vec<AlterWert>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+/// Query: Steuern > Einstellungen.
+pub struct Einstellungen;
+
+impl Command for Einstellungen {
+    const NAME: &'static str = "steuern.einstellungen";
+    const DESCRIPTION: &'static str = "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = EinstellungenAusgabe;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<EinstellungenAusgabe, Error> {
+        let v = Verlauf::laden(ctx).await?;
+        let heute = ctx.heute();
+        let (finanzamt, steuernummer): (Option<String>, Option<String>) =
+            sqlx::query_as("select finanzamt, steuernummer from mandant")
+                .fetch_one(ctx.db())
+                .await?;
+        let svz: Vec<(i32, Betrag, NaiveDate, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+            "select jahr, betrag, angemeldet_am, abzug_in, erfasst_am from sondervorauszahlung order by jahr desc, erfasst_am desc",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let rows: Vec<(String, i32, Value, NaiveDate)> = sqlx::query_as(
+            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id order by u.von, u.version",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let mut alt = Vec::new();
+        for (meldung, version, damals, von) in rows {
+            for feld in ["voranmeldungszeitraum", "besteuerungsart"] {
+                let jetzt = v.am::<Value>(feld, von).unwrap_or(Value::Null);
+                if damals[feld] != jetzt {
+                    alt.push(AlterWert {
+                        meldung: meldung.clone(),
+                        version,
+                        feld: feld.into(),
+                        damals: damals[feld].clone(),
+                        heute: jetzt,
+                    });
+                }
+            }
+        }
+        Ok(EinstellungenAusgabe {
+            voranmeldungszeitraum: v.vaz(heute),
+            besteuerungsart: v.am("besteuerungsart", heute),
+            kleinunternehmer: v.am("kleinunternehmer", heute),
+            finanzamt,
+            steuernummer,
+            weg: "von_hand".into(),
+            organkreis: crate::organkreis(ctx).await?,
+            sondervorauszahlungen: svz
+                .into_iter()
+                .map(|r| SvzZeile {
+                    jahr: r.0,
+                    betrag: r.1,
+                    angemeldet_am: r.2,
+                    abzug_in: r.3,
+                    erfasst_am: r.4,
+                })
+                .collect(),
+            unter_altem_wert: alt,
+        })
+    }
+}
+
+// ---------- Freigabe ----------
+
+fn stammdaten(s: &Stand) -> Value {
+    json!({ "voranmeldungszeitraum": s.vaz, "besteuerungsart": if s.status.ist { "ist" } else { "soll" } })
+}
+
+fn schon_uebermittelt() -> Error {
+    conflict(
+        "this version of the Meldung is already transmitted and its period festgeschrieben; only a Berichtigung follows",
+        "Diese Version der Meldung ist schon übermittelt und ihr Zeitraum festgeschrieben; es folgt nur eine Berichtigung.",
+        "Check and release the Berichtigung.",
+        "Berichtigung prüfen und freigeben",
+    )
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FreigebenPayload {
+    pub meldung: String,
+    /// `stand_hash` of the Meldung the person saw.
+    pub hash: String,
+    /// `stand.werte` of the Meldung the person saw.
+    pub werte: BTreeMap<String, String>,
+    /// "Ich habe die Werte geprüft".
+    pub geprueft: bool,
+    /// Every open Vorgang of the period the person releases without.
+    #[serde(default)]
+    pub ohne_vorgaenge: Vec<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Freigegeben {
+    pub freigabe_id: Uuid,
+    pub meldung: String,
+    pub version: i32,
+    pub hash: String,
+}
+
+/// The Freigabe: only the human Inhaber, for exactly the Meldungsstand computed in this
+/// transaction.
+pub struct Freigeben;
+
+impl Command for Freigeben {
+    const NAME: &'static str = "meldung.freigeben";
+    const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = FreigebenPayload;
+    type Output = Freigegeben;
+    async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        match s.organkreis.as_str() {
+            "offen" => {
+                return Err(conflict(
+                    "the question whether the business belongs to an Organkreis is open",
+                    "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
+                    "Answer the question above the Meldung (organkreis.beantworten).",
+                    "Rückfrage über der Meldung beantworten",
+                ));
+            }
+            "ja" => {
+                return Err(conflict(
+                    "the business belongs to an Organkreis: the Organträger files, no Freigabe here",
+                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet, hier gibt es keine Freigabe.",
+                    "Change the answer if it was wrong.",
+                    "Antwort ändern, falls sie nicht stimmt",
+                ));
+            }
+            _ => {}
+        }
+        // BOOKS 2: remove with `books2_sperre`.
+        if let Some((en, de)) = &s.sperre {
+            return Err(Error::new(Code::NotAllowed, en.clone())
+                .de(de.clone())
+                .next("File this period in Mein ELSTER directly; the product releases it once payments are recorded (Books 2).")
+                .next_de("Gib diesen Zeitraum direkt in Mein ELSTER ab; die Freigabe hier folgt mit dem Zahlungsabgleich."));
+        }
+        if s.steuernummer.is_none() {
+            return Err(conflict(
+                "the Mandant has no Steuernummer; a Meldung cannot be released without it",
+                "Der Mandant hat keine Steuernummer; ohne sie gibt es keine Freigabe.",
+                "Enter the Steuernummer in Konto > Unternehmen.",
+                "Steuernummer in Konto > Unternehmen eintragen",
+            ));
+        }
+        if let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) {
+            return Err(conflict(
+                format!("a check of the Formulardefinition fails: {}", pr.text),
+                format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
+                "Correct the Buchungen behind the Kennzahl, then release.",
+                "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
+            ));
+        }
+        if s.bereits_uebermittelt() {
+            return Err(schon_uebermittelt());
+        }
+        if p.hash != hex::encode(&s.b.hash) {
+            let geaendert: Vec<String> =
+                s.b.def
+                    .felder
+                    .iter()
+                    .filter(|f| p.werte.get(&f.schluessel) != s.b.werte.get(&f.schluessel))
+                    .map(|f| {
+                        f.kennzahl
+                            .clone()
+                            .map_or(format!("Zeile {}", f.zeile), |k| format!("Kennzahl {k}"))
+                    })
+                    .collect();
+            let liste = if geaendert.is_empty() {
+                "Steuernummer oder Version".to_string()
+            } else {
+                geaendert.join(", ")
+            };
+            return Err(conflict(
+                format!("the Meldungsstand changed since it was shown: {liste}"),
+                format!("Die Meldung hat sich geändert, seit sie angezeigt wurde: {liste}."),
+                "Look at the Meldung again and release it again.",
+                "Meldung neu ansehen und erneut freigeben",
+            ));
+        }
+        let offen = offene_vorgaenge(ctx, &s.z).await?;
+        let fehlen: Vec<&OffenerVorgang> = offen
+            .iter()
+            .filter(|v| !p.ohne_vorgaenge.contains(&v.vorgang_id))
+            .collect();
+        if !fehlen.is_empty() {
+            let namen = fehlen.iter().map(|v| v.zeile.clone()).collect::<Vec<_>>().join("; ");
+            return Err(conflict(
+                format!("open Vorgänge of the period are not confirmed: {namen}"),
+                format!("Offene Vorgänge des Zeitraums sind nicht bestätigt: {namen}."),
+                "Clear them first or confirm the Freigabe without these Vorgänge.",
+                "erst klären oder ohne diese Vorgänge bestätigen",
+            ));
+        }
+        if !p.geprueft {
+            return Err(validation(
+                "confirm that you checked the values (geprueft: true)",
+                "Bestätige, dass du die Werte geprüft hast.",
+            ));
+        }
+        let snapshot: BTreeMap<&str, Value> =
+            s.b.ergebnis
+                .werte
+                .iter()
+                .map(|w| {
+                    let zeilen: Vec<Value> = w
+                        .beitraege
+                        .iter()
+                        .map(|(i, b)| json!([s.b.zeilen[*i].buchung_id, s.b.zeilen[*i].pos, b]))
+                        .collect();
+                    (
+                        w.feld.schluessel.as_str(),
+                        json!({ "exakt": w.exakt, "gemeldet": w.gemeldet, "zeilen": zeilen }),
+                    )
+                })
+                .collect();
+        let id = Uuid::new_v4();
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab,
+               stammdaten, ohne_vorgaenge, actor, erstellt_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(&s.meldung)
+        .bind(s.nummer)
+        .bind(&s.b.hash)
+        .bind(&s.b.stand)
+        .bind(sqlx::types::Json(&snapshot))
+        .bind(&s.b.def.kennung)
+        .bind(s.b.def.gueltig_ab)
+        .bind(stammdaten(&s))
+        .bind(&p.ohne_vorgaenge)
+        .bind(actor)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        if let Some(f) = &s.frist
+            && f.lage != FristLage::Offen
+        {
+            let folge = f.folge.clone().unwrap_or_default();
+            ctx.warn("frist_abgelaufen", &folge, &folge);
+        }
+        Ok(Freigegeben {
+            freigabe_id: id,
+            meldung: s.meldung,
+            version: s.nummer,
+            hash: p.hash,
+        })
+    }
+}
+
+// ---------- Übermittlung ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UebermittelnPayload {
+    pub meldung: String,
+    pub weg: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Uebermittelt {
+    pub uebermittlung_id: Uuid,
+    /// begonnen, angenommen or abgelehnt.
+    pub zustand: String,
+    pub transferticket: Option<String>,
+    pub grund: Option<String>,
+    pub eingabeblatt: EingabeblattAusgabe,
+}
+
+fn verfallen() -> Error {
+    conflict(
+        "a value changed since the Freigabe; the Freigabe verfiel and the input sheet is outdated",
+        "Ein Wert hat sich seit der Freigabe geändert; die Freigabe ist verfallen und das Eingabeblatt veraltet.",
+        "Release again and use the new input sheet.",
+        "erneut freigeben, neues Eingabeblatt verwenden",
+    )
+}
+
+/// The layer above the port: the Freigabe check, the record of Transferticket and protocol and the
+/// change to übermittelt are the same for every way.
+#[allow(clippy::too_many_arguments)]
+async fn ergebnis_speichern(
+    ctx: &mut Ctx,
+    s: &Stand,
+    uebermittlung_id: Uuid,
+    angenommen: Option<&str>,
+    grund: Option<&str>,
+    protokoll: Option<&Value>,
+    datei: Option<Vec<u8>>,
+    am: NaiveDate,
+) -> Result<(), Error> {
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    sqlx::query(
+        "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, grund, uebermittelt_am,
+           protokoll, protokoll_datei, actor, erfasst_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(ctx.target.id())
+    .bind(uebermittlung_id)
+    .bind(if angenommen.is_some() { "angenommen" } else { "abgelehnt" })
+    .bind(angenommen)
+    .bind(grund)
+    .bind(angenommen.map(|_| am))
+    .bind(protokoll)
+    .bind(datei)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    if angenommen.is_some() {
+        let r = sqlx::query(
+            "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, $3, $4)",
+        )
+        .bind(ctx.target.id())
+        .bind(&s.meldung)
+        .bind(s.nummer)
+        .bind(uebermittlung_id)
+        .execute(ctx.db())
+        .await;
+        if let Err(sqlx::Error::Database(e)) = &r
+            && e.is_unique_violation()
+        {
+            return Err(schon_uebermittelt());
+        }
+        r?;
+    }
+    Ok(())
+}
+
+async fn uebermittlung_anlegen(
+    ctx: &mut Ctx,
+    s: &Stand,
+    freigabe: Option<Uuid>,
+    weg: &str,
+    stand: &Value,
+    hash: &[u8],
+    protokoll: Option<&Value>,
+) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    sqlx::query(
+        "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, weg, hash, stand,
+           stammdaten, protokoll, actor, begonnen_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(&s.meldung)
+    .bind(MELDUNGSART)
+    .bind(s.z.von)
+    .bind(s.z.bis)
+    .bind(s.nummer)
+    .bind(freigabe)
+    .bind(weg)
+    .bind(hash)
+    .bind(stand)
+    .bind(stammdaten(s))
+    .bind(protokoll)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+/// Sends the released Meldungsstand on a way: by hand it renders the input sheet and waits for
+/// the Transferticket.
+pub struct Uebermitteln;
+
+impl Command for Uebermitteln {
+    const NAME: &'static str = "meldung.uebermitteln";
+    const DESCRIPTION: &'static str = "Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    type Payload = UebermittelnPayload;
+    type Output = Uebermittelt;
+    async fn handle(p: UebermittelnPayload, ctx: &mut Ctx) -> Result<Uebermittelt, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        let weg = wege(ctx)
+            .into_iter()
+            .find(|w| w.name() == p.weg && w.meldungsarten().contains(&MELDUNGSART))
+            .ok_or_else(|| {
+                validation(
+                    format!("no way {} for this Meldung; this installation offers von_hand", p.weg),
+                    format!(
+                        "Den Weg {} gibt es für diese Meldung nicht; angeboten wird von_hand.",
+                        p.weg
+                    ),
+                )
+            })?;
+        if s.bereits_uebermittelt() {
+            return Err(schon_uebermittelt());
+        }
+        let f = match (&s.freigabe, s.freigabe_zustand) {
+            (Some(f), Some("gueltig")) => f.clone(),
+            (Some(_), Some("verfallen")) => return Err(verfallen()),
+            _ => {
+                return Err(conflict(
+                    "this Meldung has no valid Freigabe",
+                    "Diese Meldung hat keine gültige Freigabe.",
+                    "Release the Meldung first.",
+                    "erst freigeben",
+                ));
+            }
+        };
+        let eingabeblatt = blatt(&s, &f, false)?;
+        let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
+        weg.pruefen(&f.stand).await.map_err(|g| {
+            conflict(
+                format!("the way refuses the Meldungsstand: {g}"),
+                format!("Der Weg lehnt den Stand ab: {g}"),
+                "Correct the Meldung and release again.",
+                "Meldung korrigieren und erneut freigeben",
+            )
+        })?;
+        let sendung = weg.senden(&f.stand, &blatt_json).await;
+        let protokoll = match &sendung {
+            Sendung::Begonnen { protokoll }
+            | Sendung::Angenommen { protokoll, .. }
+            | Sendung::Abgelehnt { protokoll, .. } => protokoll.clone(),
+        };
+        let id = uebermittlung_anlegen(ctx, &s, Some(f.id), weg.name(), &f.stand, &f.hash, Some(&protokoll)).await?;
+        let heute = ctx.heute();
+        let (zustand, ticket, grund) = match sendung {
+            Sendung::Begonnen { .. } => ("begonnen", None, None),
+            Sendung::Angenommen { transferticket, .. } => {
+                ergebnis_speichern(ctx, &s, id, Some(&transferticket), None, Some(&protokoll), None, heute).await?;
+                ("angenommen", Some(transferticket), None)
+            }
+            Sendung::Abgelehnt { grund, .. } => {
+                ergebnis_speichern(ctx, &s, id, None, Some(&grund), Some(&protokoll), None, heute).await?;
+                ("abgelehnt", None, Some(grund))
+            }
+        };
+        Ok(Uebermittelt {
+            uebermittlung_id: id,
+            zustand: zustand.into(),
+            transferticket: ticket,
+            grund,
+            eingabeblatt,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VermerkenPayload {
+    pub meldung: String,
+    pub transferticket: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vermerkt {
+    pub uebermittlung_id: Uuid,
+    pub zustand: String,
+    pub transferticket: String,
+    pub uebermittelt_am: NaiveDate,
+}
+
+/// "Als übermittelt vermerken": the Transferticket of the by-hand way.
+pub struct Vermerken;
+
+impl Command for Vermerken {
+    const NAME: &'static str = "meldung.als_uebermittelt_vermerken";
+    const DESCRIPTION: &'static str = "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    type Payload = VermerkenPayload;
+    type Output = Vermerkt;
+    async fn handle(p: VermerkenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
+        let ticket = p.transferticket.trim().to_string();
+        if ticket.is_empty() {
+            return Err(
+                validation("the Transferticket is empty", "Das Transferticket ist leer.")
+                    .next("Copy the Transferticket from the confirmation of Mein ELSTER.")
+                    .next_de("Kopiere das Transferticket aus der Bestätigung von Mein ELSTER."),
+            );
+        }
+        let s = stand(ctx, &p.meldung).await?;
+        if s.bereits_uebermittelt() {
+            return Err(schon_uebermittelt());
+        }
+        let Some(f) = &s.freigabe else {
+            return Err(conflict(
+                "this Meldung has no Freigabe",
+                "Diese Meldung ist nicht freigegeben.",
+                "Release the Meldung first.",
+                "erst freigeben",
+            ));
+        };
+        if s.freigabe_zustand != Some("gueltig") {
+            return Err(verfallen());
+        }
+        let u = crate::uebermittlung(ctx, f.id)
+            .await?
+            .filter(|u| u.zustand == "begonnen")
+            .ok_or_else(|| {
+                conflict(
+                    "no Übermittlung was begun for this Freigabe",
+                    "Für diese Freigabe wurde keine Übermittlung begonnen.",
+                    "Open the input sheet first (meldung.uebermitteln).",
+                    "Eingabeblatt öffnen",
+                )
+            })?;
+        let heute = ctx.heute();
+        ergebnis_speichern(ctx, &s, u.uebermittlung_id, Some(&ticket), None, None, None, heute).await?;
+        Ok(Vermerkt {
+            uebermittlung_id: u.uebermittlung_id,
+            zustand: "angenommen".into(),
+            transferticket: ticket,
+            uebermittelt_am: heute,
+        })
+    }
+}
+
+// ---------- extern abgegeben ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExternPayload {
+    pub meldung: String,
+    pub uebermittelt_am: NaiveDate,
+    pub transferticket: String,
+    /// Kennzahl to value as transmitted: full euros for a Bemessungsgrundlage, cents otherwise.
+    pub werte: BTreeMap<String, String>,
+    /// SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
+    #[serde(default)]
+    pub protokoll: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Extern {
+    pub meldung: String,
+    pub version: i32,
+    pub uebermittlung_id: Uuid,
+    pub abweichungen: Vec<Abweichung>,
+}
+
+/// Records a Meldung filed before or outside the product.
+pub struct ExternErfassen;
+
+impl Command for ExternErfassen {
+    const NAME: &'static str = "meldung.extern_erfassen";
+    const DESCRIPTION: &'static str = "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    type Payload = ExternPayload;
+    type Output = Extern;
+    async fn handle(p: ExternPayload, ctx: &mut Ctx) -> Result<Extern, Error> {
+        let ticket = p.transferticket.trim().to_string();
+        if ticket.is_empty() {
+            return Err(validation(
+                "the Transferticket is empty",
+                "Das Transferticket ist leer.",
+            ));
+        }
+        let s = stand(ctx, &p.meldung).await?;
+        if !s.gesendet.is_empty() {
+            return Err(conflict(
+                "this period is already festgeschrieben; only a Berichtigung follows",
+                "Dieser Zeitraum ist schon festgeschrieben; es folgt nur eine Berichtigung.",
+                "Check and release the Berichtigung.",
+                "Berichtigung prüfen und freigeben",
+            ));
+        }
+        let def = &s.b.def;
+        let mut werte = BTreeMap::new();
+        for (kz, wert) in &p.werte {
+            let f = def
+                .felder
+                .iter()
+                .find(|f| f.kennzahl.as_deref() == Some(kz.as_str()) && f.schluessel != "10")
+                .ok_or_else(|| {
+                    validation(
+                        format!(
+                            "Kennzahl {kz} is not a field of the Formulardefinition {}",
+                            def.gueltig_ab.year()
+                        ),
+                        format!(
+                            "Kennzahl {kz} ist kein Feld der Formulardefinition {}.",
+                            def.gueltig_ab.year()
+                        ),
+                    )
+                    .next("Use the Kennzahlen of formulardefinition.lesen.")
+                    .next_de("Nimm die Kennzahlen aus formulardefinition.lesen.")
+                })?;
+            let b: Betrag = wert
+                .trim()
+                .parse()
+                .ok()
+                .filter(|b: &Betrag| {
+                    if f.einheit == "euro" {
+                        b.fract().is_zero()
+                    } else {
+                        b.scale() <= 2
+                    }
+                })
+                .ok_or_else(|| {
+                    validation(
+                        format!("Kennzahl {kz}: {wert} is not a value of this field ({})", f.einheit),
+                        format!(
+                            "Kennzahl {kz}: {wert} passt nicht ({}).",
+                            if f.einheit == "euro" {
+                                "volle Euro ohne Cent"
+                            } else {
+                                "Euro mit Cent"
+                            }
+                        ),
+                    )
+                })?;
+            if !b.is_zero() || kz == "83" {
+                let mut v = b;
+                let roh = if f.einheit == "euro" {
+                    v.round_dp(0).normalize().to_string()
+                } else {
+                    v.rescale(2);
+                    v.to_string()
+                };
+                werte.insert(f.schluessel.clone(), roh);
+            }
+        }
+        let datei = match &p.protokoll {
+            Some(h) => {
+                let bytes = hex::decode(h)
+                    .map_err(|_| validation("protokoll is not a SHA-256 hex", "protokoll ist kein SHA-256 in Hex."))?;
+                let da: bool = sqlx::query_scalar("select exists(select 1 from datei where hash = $1)")
+                    .bind(&bytes)
+                    .fetch_one(ctx.db())
+                    .await?;
+                if !da {
+                    return Err(Error::new(Code::NotFound, "no stored file with this hash")
+                        .de("Eine Datei mit diesem Hash gibt es nicht.")
+                        .next("Upload the protocol with POST /v1/dateien first.")
+                        .next_de("Lade das Protokoll zuerst hoch."));
+                }
+                Some(bytes)
+            }
+            None => None,
+        };
+        let stand_ext = json!({
+            "v": 1, "meldungsart": MELDUNGSART,
+            "formular": { "kennung": def.kennung, "gueltig_ab": def.gueltig_ab },
+            "steuernummer": s.steuernummer, "zeitraum": s.z.kennung(), "version": s.nummer, "werte": werte,
+        });
+        let h = crate::hash(&stand_ext);
+        let id = uebermittlung_anlegen(ctx, &s, None, "extern", &stand_ext, &h, None).await?;
+        ergebnis_speichern(ctx, &s, id, Some(&ticket), None, None, datei, p.uebermittelt_am).await?;
+        let abw = abweichungen(def, &werte, &s.b.werte);
+        if !abw.is_empty() {
+            let kz = abw
+                .iter()
+                .map(|a| format!("Kennzahl {}", a.kennzahl.as_deref().unwrap_or(&a.schluessel)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            ctx.warn(
+                "extern_weicht_ab",
+                &format!(
+                    "The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due."
+                ),
+                &format!(
+                    "Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."
+                ),
+            );
+        }
+        Ok(Extern {
+            meldung: s.meldung.clone(),
+            version: s.nummer,
+            uebermittlung_id: id,
+            abweichungen: abw,
+        })
+    }
+}
+
+// ---------- Organkreis ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OrgankreisPayload {
+    /// ja or nein.
+    pub antwort: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct OrgankreisAntwort {
+    pub antwort: String,
+    pub beantwortet_am: chrono::DateTime<chrono::Utc>,
+}
+
+/// The answer to "Gehört das Unternehmen zu einem Organkreis?".
+pub struct Organkreis;
+
+impl Command for Organkreis {
+    const NAME: &'static str = "organkreis.beantworten";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja the Voranmeldung entfällt for this business: the Organträger files.";
+    type Payload = OrgankreisPayload;
+    type Output = OrgankreisAntwort;
+    async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {
+        if !["ja", "nein"].contains(&p.antwort.as_str()) {
+            return Err(validation("antwort is ja or nein", "Die Antwort ist ja oder nein."));
+        }
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into organkreis_antwort (mandant_id, antwort, beantwortet_am, actor) values ($1, $2, $3, $4)
+             on conflict (mandant_id) do update set antwort = excluded.antwort, beantwortet_am = excluded.beantwortet_am, actor = excluded.actor",
+        )
+        .bind(ctx.target.id())
+        .bind(&p.antwort)
+        .bind(ctx.now)
+        .bind(actor)
+        .execute(ctx.db())
+        .await?;
+        Ok(OrgankreisAntwort {
+            antwort: p.antwort,
+            beantwortet_am: ctx.now,
+        })
+    }
+}
+
+// ---------- Sondervorauszahlung ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SvzPayload {
+    pub jahr: i32,
+    /// Full euros as anmeldet (Kennzahl 38).
+    pub betrag: Betrag,
+    pub angemeldet_am: NaiveDate,
+    /// The last Meldung with Dauerfristverlängerung when it ended during the year (ustva-<jahr>-<mm>).
+    #[serde(default)]
+    pub letzter_zeitraum: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SvzErfasst {
+    pub id: Uuid,
+    pub jahr: i32,
+    pub betrag: Betrag,
+    pub abzug_in: String,
+}
+
+/// Records the Sondervorauszahlung a monthly filer anmeldet in the portal; the engine deducts it
+/// once, in Kennzahl 39 of December (§ 48 Abs. 4 UStDV, Abschnitt 18.4 Abs. 5 Satz 2 UStAE) or of
+/// the last period with Dauerfristverlängerung (Satz 4 and 5).
+pub struct Sondervorauszahlung;
+
+impl Command for Sondervorauszahlung {
+    const NAME: &'static str = "sondervorauszahlung.erfassen";
+    const DESCRIPTION: &'static str = "Records the Sondervorauszahlung of a year as anmeldet in the portal (full euros). It is deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    type Payload = SvzPayload;
+    type Output = SvzErfasst;
+    async fn handle(p: SvzPayload, ctx: &mut Ctx) -> Result<SvzErfasst, Error> {
+        if p.betrag < Betrag::ZERO || !p.betrag.fract().is_zero() {
+            return Err(validation(
+                "the Sondervorauszahlung is entered in full euros, not negative (Kennzahl 38)",
+                "Die Sondervorauszahlung steht in vollen Euro und ist nicht negativ (Kennzahl 38).",
+            ));
+        }
+        let v = Verlauf::laden(ctx).await?;
+        let abzug_in = p.letzter_zeitraum.clone().unwrap_or(format!("ustva-{}-12", p.jahr));
+        let z: Option<Zeitraum> = zeitraum(&v, &abzug_in).ok();
+        let monatlich = |d: NaiveDate| v.vaz(d) == Some(Voranmeldungszeitraum::Monat);
+        let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1)
+            .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
+        let ok = z.is_some_and(|z| z.von.year() == p.jahr && z.von.month() == z.bis.month() && monatlich(z.von))
+            && monatlich(jan);
+        if !ok {
+            return Err(validation(
+                "only a monthly filer has a Sondervorauszahlung (§ 47 Abs. 1 Satz 1 UStDV); a quarterly filer never has one",
+                "Eine Sondervorauszahlung hat nur, wer monatlich anmeldet (§ 47 Abs. 1 Satz 1 UStDV); wer vierteljährlich anmeldet, hat nie eine.",
+            )
+            .next("Check the Voranmeldungszeitraum in Steuern > Einstellungen; letzter_zeitraum must be a month of that year.")
+            .next_de("Prüfe den Voranmeldungszeitraum unter Steuern > Einstellungen; letzter_zeitraum muss ein Monat dieses Jahres sein."));
+        }
+        let id = Uuid::new_v4();
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into sondervorauszahlung (mandant_id, id, jahr, betrag, angemeldet_am, abzug_in, actor, erfasst_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(p.jahr)
+        .bind(p.betrag)
+        .bind(p.angemeldet_am)
+        .bind(&abzug_in)
+        .bind(actor)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(SvzErfasst {
+            id,
+            jahr: p.jahr,
+            betrag: p.betrag,
+            abzug_in,
+        })
+    }
+}

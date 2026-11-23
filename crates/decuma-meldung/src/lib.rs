@@ -1,0 +1,670 @@
+//! Filing 1 (issue #114, ADR 0025): the Meldung engine for the Umsatzsteuer-Voranmeldung. A Meldung
+//! is computed from the Journal by the Formulardefinition on every read; the Freigabe binds a
+//! human Inhaber to the hash of exactly that Meldungsstand; an Übermittlung goes through a way of
+//! the port `Uebermittlungsweg`; the first accepted one festschreibt the period. Contract:
+//! `docs/app-contract.md`, section "Filing 1".
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, NaiveDate};
+use decuma_buchhaltung::regeln;
+use decuma_commands::{Code, Ctx, Entry, Error, entry};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::fristen::{self, Frist, Zeitraum};
+use decuma_mandant::mandant::Voranmeldungszeitraum;
+use serde::Serialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+pub mod befehle;
+pub mod formular;
+
+use formular::{Definition, Ergebnis, Zeile};
+
+pub const MELDUNGSART: &str = "umsatzsteuer_voranmeldung";
+const FORMULAR: &str = "ustva";
+
+pub fn commands() -> Vec<Entry> {
+    vec![
+        entry::<befehle::Lesen>(),
+        entry::<befehle::Liste>(),
+        entry::<befehle::Eingabeblatt>(),
+        entry::<befehle::FormularLesen>(),
+        entry::<befehle::Einstellungen>(),
+        entry::<befehle::Freigeben>(),
+        entry::<befehle::Uebermitteln>(),
+        entry::<befehle::Vermerken>(),
+        entry::<befehle::ExternErfassen>(),
+        entry::<befehle::Organkreis>(),
+        entry::<befehle::Sondervorauszahlung>(),
+    ]
+}
+
+pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+pub(crate) fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
+    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
+}
+
+pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Validation, en).de(de)
+}
+
+/// An amount as a German text: "3.492,00 €".
+pub(crate) fn eur(b: Betrag) -> String {
+    let mut v = b.abs();
+    v.rescale(2);
+    let s = v.to_string();
+    let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
+    let mut g = String::new();
+    for (i, c) in ganz.chars().enumerate() {
+        if i > 0 && (ganz.len() - i) % 3 == 0 {
+            g.push('.');
+        }
+        g.push(c);
+    }
+    format!("{}{g},{cent} €", if b < Betrag::ZERO { "-" } else { "" })
+}
+
+const MONATE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
+/// The master data with a valid-from date.
+pub(crate) struct Verlauf(Vec<(String, NaiveDate, Value)>);
+
+impl Verlauf {
+    pub(crate) async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
+        Ok(Self(
+            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
+                .fetch_all(ctx.db())
+                .await?,
+        ))
+    }
+    pub(crate) fn am<T: serde::de::DeserializeOwned>(&self, feld: &str, d: NaiveDate) -> Option<T> {
+        self.0
+            .iter()
+            .find(|(f, ab, _)| f == feld && *ab <= d)
+            .and_then(|(_, _, w)| serde_json::from_value(w.clone()).ok())
+    }
+    pub(crate) fn erstes(&self, feld: &str) -> Option<NaiveDate> {
+        self.0.iter().filter(|(f, _, _)| f == feld).map(|(_, ab, _)| *ab).min()
+    }
+    pub(crate) fn vaz(&self, d: NaiveDate) -> Option<Voranmeldungszeitraum> {
+        self.am("voranmeldungszeitraum", d)
+    }
+}
+
+/// The Meldezeiträume of a year by the master data, as the Fristen part computes them.
+pub(crate) fn zeitraeume(v: &Verlauf, jahr: i32) -> Vec<Zeitraum> {
+    fristen::zeitraeume(jahr, |d| v.vaz(d))
+}
+
+pub(crate) fn name(z: &Zeitraum) -> String {
+    format!("ustva-{}", z.kennung())
+}
+
+pub(crate) fn bezeichnung(z: &Zeitraum) -> String {
+    let k = z.kennung();
+    match k.split_once("-Q") {
+        Some((j, q)) => format!("Voranmeldung {q}. Quartal {j}"),
+        None => format!("Voranmeldung {} {}", MONATE[z.von.month0() as usize], z.von.year()),
+    }
+}
+
+/// The period a Meldung names, checked against the master data.
+pub(crate) fn zeitraum(v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
+    let falsch = || {
+        validation(
+            format!("{meldung} is not a Meldung of this Mandant: names are ustva-<year>-<mm> or ustva-<year>-Q<n>, by the Voranmeldungszeitraum of the master data"),
+            format!("{meldung} ist keine Meldung dieses Mandanten: Namen sind ustva-<Jahr>-<MM> oder ustva-<Jahr>-Q<n>, nach dem Voranmeldungszeitraum der Stammdaten."),
+        )
+        .next("List the Meldungen (meldung.liste); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
+        .next_de("Lies die Liste der Meldungen (meldung.liste); den Voranmeldungszeitraum stellst du unter Steuern > Einstellungen ein.")
+    };
+    let jahr: i32 = meldung
+        .strip_prefix("ustva-")
+        .and_then(|r| r.get(..4))
+        .and_then(|j| j.parse().ok())
+        .ok_or_else(falsch)?;
+    zeitraeume(v, jahr)
+        .into_iter()
+        .find(|z| name(z) == meldung)
+        .ok_or_else(falsch)
+}
+
+/// The Formulardefinition valid for a period.
+pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln::Version, Definition), Error> {
+    let v = regeln::version(ctx, "formulardefinition", FORMULAR, tag).await.map_err(|_| {
+        validation(
+            format!("no Formulardefinition of the Umsatzsteuer-Voranmeldung is loaded for {tag}"),
+            format!("Für den {tag} ist keine Formulardefinition der Umsatzsteuer-Voranmeldung geladen."),
+        )
+        .next("The form of that year is not published or not yet in the Regelwerk; file in Mein ELSTER directly.")
+        .next_de("Das Formular dieses Jahres ist nicht veröffentlicht oder noch nicht im Regelwerk; gib die Meldung direkt in Mein ELSTER ab.")
+    })?;
+    let d = Definition::aus_eintraegen(&v.kennung, v.gueltig_ab, &v.inhalt).map_err(internal)?;
+    Ok((v, d))
+}
+
+/// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
+/// without a deciding day booked in it.
+async fn zeilen(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<Zeile>, Error> {
+    type Row = (
+        Uuid,
+        i64,
+        NaiveDate,
+        String,
+        i32,
+        String,
+        String,
+        Betrag,
+        Option<String>,
+        Option<String>,
+        Option<NaiveDate>,
+        Uuid,
+        Vec<Uuid>,
+        bool,
+        Option<NaiveDate>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "select b.id, b.nummer, b.datum, b.text, l.pos, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle,
+                l.meldedatum, b.betrieb_id,
+                coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
+                l.bei_zahlung, l.steuerschluessel_ab
+         from buchungszeile l join buchung b on b.id = l.buchung_id
+         where l.steuerschluessel is not null
+           and (l.meldedatum between $1 and $2 or (l.meldedatum is null and b.datum between $1 and $2))
+         order by b.betrieb_id, b.nummer, l.pos",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut regeln_ab: BTreeMap<NaiveDate, Vec<regeln::SchluesselRegel>> = BTreeMap::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let ab = r.14.unwrap_or(z.von);
+        if let std::collections::btree_map::Entry::Vacant(e) = regeln_ab.entry(ab) {
+            e.insert(regeln::schluessel(ctx, ab).await?.1);
+        }
+        let regel =
+            r.8.as_ref()
+                .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
+        out.push(Zeile {
+            buchung_id: r.0,
+            nummer: r.1,
+            datum: r.2,
+            text: r.3,
+            pos: r.4,
+            konto: r.5,
+            seite: r.6,
+            betrag: r.7,
+            steuerschluessel: r.8.clone(),
+            rolle: r.9,
+            meldedatum: r.10,
+            betrieb_id: r.11,
+            beleg_ids: r.12,
+            bei_zahlung: r.13,
+            satz: regel.and_then(|s| s.satz),
+            ist_bei_zahlung: regel
+                .is_some_and(|s| s.richtung == "ausgang" && s.steuer_schuldet.as_deref() == Some("leistender")),
+        });
+    }
+    Ok(out)
+}
+
+/// One Meldung per Unternehmer: a natürliche Person files over the Betriebe of one Person; a
+/// Mandant whose Betriebe belong to two Personen has one Steuernummer only and is refused.
+async fn ein_unternehmer(ctx: &mut Ctx) -> Result<(), Error> {
+    let personen: i64 = sqlx::query_scalar("select count(distinct person_id) from betrieb where person_id is not null")
+        .fetch_one(ctx.db())
+        .await?;
+    if personen > 1 {
+        return Err(Error::new(
+            Code::NotAllowed,
+            "the Betriebe of this Mandant belong to two Personen, each its own Unternehmer with its own Voranmeldung; one Steuernummer per Person is not built yet",
+        )
+        .de("Die Betriebe dieses Mandanten gehören zwei Personen; jede ist ein eigener Unternehmer mit eigener Voranmeldung. Eine Steuernummer je Person gibt es noch nicht.")
+        .next("Keep each Person's Betriebe in a Mandant of their own.")
+        .next_de("Führe die Betriebe jeder Person in einem eigenen Mandanten."));
+    }
+    Ok(())
+}
+
+/// A computed Meldungsstand of one version.
+pub(crate) struct Berechnet {
+    pub version: regeln::Version,
+    pub def: Definition,
+    pub zeilen: Vec<Zeile>,
+    pub ergebnis: Ergebnis,
+    pub werte: BTreeMap<String, String>,
+    pub stand: Value,
+    pub hash: Vec<u8>,
+}
+
+/// SHA-256 over the RFC 8785 canonical JSON (docs/meldungsstand-format.md).
+pub fn hash(stand: &Value) -> Vec<u8> {
+    Sha256::digest(serde_jcs::to_vec(stand).expect("canonical JSON")).to_vec()
+}
+
+pub(crate) async fn berechnen(
+    ctx: &mut Ctx,
+    z: &Zeitraum,
+    nummer: i32,
+    steuernummer: &Option<String>,
+    ist: bool,
+    abzug: Option<Betrag>,
+) -> Result<Berechnet, Error> {
+    let (version, def) = definition(ctx, z.von).await?;
+    let zeilen = zeilen(ctx, z).await?;
+    let ergebnis = formular::berechnen(
+        &def,
+        &formular::Eingabe {
+            von: z.von,
+            bis: z.bis,
+            zeilen: &zeilen,
+            ist,
+            berichtigt: nummer > 1,
+            sondervorauszahlung: abzug,
+        },
+    );
+    let werte = formular::werte(&def, &ergebnis);
+    let stand = json!({
+        "v": 1,
+        "meldungsart": MELDUNGSART,
+        "formular": { "kennung": def.kennung, "gueltig_ab": def.gueltig_ab },
+        "steuernummer": steuernummer,
+        "zeitraum": z.kennung(),
+        "version": nummer,
+        "werte": werte,
+    });
+    let hash = hash(&stand);
+    Ok(Berechnet {
+        version,
+        def,
+        zeilen,
+        ergebnis,
+        werte,
+        stand,
+        hash,
+    })
+}
+
+/// An accepted Übermittlung of a version.
+#[derive(Clone)]
+pub(crate) struct Gesendet {
+    pub version: i32,
+    pub weg: String,
+    pub transferticket: String,
+    pub uebermittelt_am: NaiveDate,
+    pub werte: BTreeMap<String, String>,
+    pub protokoll: Option<Vec<u8>>,
+}
+
+pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(i32, String, String, NaiveDate, Value, Option<Vec<u8>>)> = sqlx::query_as(
+        "select u.version, u.weg, e.transferticket, e.uebermittelt_am, u.stand -> 'werte', e.protokoll_datei
+         from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+         join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
+         where t.meldung = $1 order by u.version",
+    )
+    .bind(meldung)
+    .fetch_all(ctx.db())
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            Ok(Gesendet {
+                version: r.0,
+                weg: r.1,
+                transferticket: r.2,
+                uebermittelt_am: r.3,
+                werte: serde_json::from_value(r.4).map_err(internal)?,
+                protokoll: r.5,
+            })
+        })
+        .collect()
+}
+
+/// The newest Freigabe of a Meldung and version.
+#[derive(Clone)]
+pub(crate) struct FreigabeRow {
+    pub id: Uuid,
+    pub version: i32,
+    pub hash: Vec<u8>,
+    pub stand: Value,
+    pub actor: Value,
+    pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    pub ohne_vorgaenge: Vec<Uuid>,
+    pub verbraucht: bool,
+}
+
+pub(crate) async fn freigabe(ctx: &mut Ctx, meldung: &str, version: Option<i32>) -> Result<Option<FreigabeRow>, Error> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(Uuid, i32, Vec<u8>, Value, Value, chrono::DateTime<chrono::Utc>, Vec<Uuid>, bool)> = sqlx::query_as(
+        "select f.id, f.version, f.hash, f.stand, f.actor, f.erstellt_am, f.ohne_vorgaenge,
+                exists(select 1 from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where u.freigabe_id = f.id)
+         from meldung_freigabe f where f.meldung = $1 and ($2::int is null or f.version = $2)
+         order by f.erstellt_am desc, f.id limit 1",
+    )
+    .bind(meldung)
+    .bind(version)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(row.map(|r| FreigabeRow {
+        id: r.0,
+        version: r.1,
+        hash: r.2,
+        stand: r.3,
+        actor: r.4,
+        erstellt_am: r.5,
+        ohne_vorgaenge: r.6,
+        verbraucht: r.7,
+    }))
+}
+
+/// The newest Übermittlung of a Freigabe with its result.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Uebermittlung {
+    pub uebermittlung_id: Uuid,
+    pub weg: String,
+    /// begonnen, angenommen or abgelehnt.
+    pub zustand: String,
+    pub begonnen_am: chrono::DateTime<chrono::Utc>,
+    pub transferticket: Option<String>,
+    pub uebermittelt_am: Option<NaiveDate>,
+    pub grund: Option<String>,
+}
+
+pub(crate) async fn uebermittlung(ctx: &mut Ctx, freigabe: Uuid) -> Result<Option<Uebermittlung>, Error> {
+    type Row = (
+        Uuid,
+        String,
+        chrono::DateTime<chrono::Utc>,
+        Option<String>,
+        Option<String>,
+        Option<NaiveDate>,
+        Option<String>,
+    );
+    let r: Option<Row> = sqlx::query_as(
+        "select u.id, u.weg, u.begonnen_am, e.ergebnis, e.transferticket, e.uebermittelt_am, e.grund
+         from uebermittlung u left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
+         where u.freigabe_id = $1 order by u.begonnen_am desc, u.id limit 1",
+    )
+    .bind(freigabe)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(r.map(|r| Uebermittlung {
+        uebermittlung_id: r.0,
+        weg: r.1,
+        zustand: r.3.unwrap_or_else(|| "begonnen".into()),
+        begonnen_am: r.2,
+        transferticket: r.4,
+        uebermittelt_am: r.5,
+        grund: r.6,
+    }))
+}
+
+/// The Sondervorauszahlung a Meldung deducts: the newest record of the year that names it.
+async fn abzug(ctx: &mut Ctx, meldung: &str) -> Result<Option<Betrag>, Error> {
+    Ok(sqlx::query_scalar(
+        "select betrag from sondervorauszahlung s where abzug_in = $1
+           and erfasst_am = (select max(erfasst_am) from sondervorauszahlung t where t.jahr = s.jahr)
+         order by erfasst_am desc limit 1",
+    )
+    .bind(meldung)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<String, Error> {
+    Ok(sqlx::query_scalar("select antwort from organkreis_antwort")
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or_else(|| "offen".into()))
+}
+
+/// The Frist of the period from the Fristen part; none where no Fristen rule data cover it.
+pub(crate) async fn frist(ctx: &mut Ctx, z: &Zeitraum) -> Result<Option<Frist>, Error> {
+    match fristen::frist_der_meldung(ctx, MELDUNGSART, *z).await {
+        Ok(f) => Ok(Some(f)),
+        Err(e) if e.code == Code::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Until Books 2 has landed, the Freigabe is refused for Istversteuerung and for a
+/// Kleinunternehmer: the payments that decide their periods are not recorded yet.
+/// BOOKS 2: remove this function and its two calls (`freigabe_fehlt`, `befehle::Freigeben`).
+pub(crate) fn books2_sperre(st: regeln::Status) -> Option<(String, String)> {
+    if st.ist {
+        Some((
+            "Istversteuerung: the tax arises with the payment (§ 13 Abs. 1 Nr. 1 Buchst. b UStG); payments are recorded from Books 2 on, so this Meldung cannot be released yet".into(),
+            "Istversteuerung: Die Steuer entsteht mit der Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b UStG). Zahlungen werden erst mit dem Zahlungsabgleich erfasst; bis dahin ist keine Freigabe möglich.".into(),
+        ))
+    } else if st.kleinunternehmer {
+        Some((
+            "Kleinunternehmer: whether and what this Mandant declares depends on records that arrive with Books 2; no Freigabe yet".into(),
+            "Kleinunternehmer: Ob und was dieser Mandant anmeldet, hängt von Angaben ab, die erst mit dem Zahlungsabgleich kommen; bis dahin ist keine Freigabe möglich.".into(),
+        ))
+    } else {
+        None
+    }
+}
+
+/// Everything known about one Meldung now.
+pub(crate) struct Stand {
+    pub meldung: String,
+    pub z: Zeitraum,
+    pub vaz: Option<Voranmeldungszeitraum>,
+    pub status: regeln::Status,
+    pub sperre: Option<(String, String)>,
+    pub steuernummer: Option<String>,
+    pub nummer: i32,
+    pub b: Berechnet,
+    pub gesendet: Vec<Gesendet>,
+    /// The values differ from the last transmitted version.
+    pub abweichend: bool,
+    pub freigabe: Option<FreigabeRow>,
+    pub freigabe_zustand: Option<&'static str>,
+    pub organkreis: String,
+    pub frist: Option<Frist>,
+}
+
+impl Stand {
+    pub fn bereits_uebermittelt(&self) -> bool {
+        !self.gesendet.is_empty() && !self.abweichend
+    }
+    pub fn zustand(&self) -> &'static str {
+        if self.bereits_uebermittelt() {
+            "uebermittelt"
+        } else if self.freigabe_zustand == Some("gueltig") {
+            "freigegeben"
+        } else if !self.gesendet.is_empty() {
+            "berichtigung_noetig"
+        } else if self.organkreis == "ja" {
+            "entfaellt"
+        } else {
+            "entwurf"
+        }
+    }
+    /// Kennzahl 83 as reported.
+    pub fn zahllast(&self) -> Betrag {
+        self.b.ergebnis.wert("83").map_or(Betrag::ZERO, |w| w.gemeldet)
+    }
+}
+
+/// Values of the fields with a Kennzahl, except Kennzahl 10: what a Berichtigung compares.
+pub(crate) fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    d.felder
+        .iter()
+        .filter(|f| f.kennzahl.is_some() && f.schluessel != "10")
+        .filter_map(|f| w.get(&f.schluessel).map(|v| (f.schluessel.clone(), v.clone())))
+        .collect()
+}
+
+pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
+    let v = Verlauf::laden(ctx).await?;
+    let z = zeitraum(&v, meldung)?;
+    ein_unternehmer(ctx).await?;
+    let mut status = regeln::status(ctx, z.von).await?;
+    let ende = regeln::status(ctx, z.bis).await?;
+    status.ist |= ende.ist;
+    status.kleinunternehmer |= ende.kleinunternehmer;
+    let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    let steuernummer = steuernummer.filter(|s| !s.trim().is_empty());
+    let gesendet = gesendet(ctx, meldung).await?;
+    let abzug = abzug(ctx, meldung).await?;
+    let letzte = gesendet.last().map_or(0, |g| g.version);
+    let mut nummer = letzte + 1;
+    let mut b = berechnen(ctx, &z, nummer, &steuernummer, status.ist, abzug).await?;
+    let mut abweichend = false;
+    if let Some(g) = gesendet.last() {
+        abweichend = kennzahlwerte(&b.def, &g.werte) != kennzahlwerte(&b.def, &b.werte);
+        if !abweichend {
+            nummer = letzte;
+            b = berechnen(ctx, &z, nummer, &steuernummer, status.ist, abzug).await?;
+        }
+    }
+    let freigabe = freigabe(ctx, meldung, Some(nummer)).await?;
+    let freigabe_zustand = freigabe.as_ref().map(|f| {
+        if f.verbraucht {
+            "verbraucht"
+        } else if f.hash == b.hash {
+            "gueltig"
+        } else {
+            "verfallen"
+        }
+    });
+    let organkreis = organkreis(ctx).await?;
+    let frist = frist(ctx, &z).await?;
+    Ok(Stand {
+        meldung: meldung.into(),
+        z,
+        vaz: v.vaz(z.von),
+        sperre: books2_sperre(status),
+        status,
+        steuernummer,
+        nummer,
+        b,
+        gesendet,
+        abweichend,
+        freigabe,
+        freigabe_zustand,
+        organkreis,
+        frist,
+    })
+}
+
+/// Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day
+/// they arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct OffenerVorgang {
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+    pub zeile: String,
+    pub belegdatum: Option<NaiveDate>,
+    /// Estimated effect on Kennzahl 83, not a value of the Meldung.
+    pub wirkung: Option<Wirkung>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Wirkung {
+    pub zahllast: Betrag,
+}
+
+pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<OffenerVorgang>, Error> {
+    let rows: Vec<(Uuid, String, chrono::DateTime<chrono::Utc>, Option<Value>)> = sqlx::query_as(
+        "select v.id, v.zustand, v.erstellt_am,
+                (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
+                  where b.vorgang_id = v.id order by d.erfasst_am desc limit 1)
+         from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung') order by v.erstellt_am",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let zone = ctx.zeitzone();
+    let mut out = Vec::new();
+    for (id, zustand, erstellt, felder) in rows {
+        let f = felder.unwrap_or(Value::Null);
+        let datum: Option<NaiveDate> = f["belegdatum"]["wert"].as_str().and_then(|s| s.parse().ok());
+        let tag = datum.unwrap_or_else(|| zone.tag(erstellt));
+        if tag < z.von || tag > z.bis {
+            continue;
+        }
+        let aussteller = f["aussteller"]["wert"].as_str().map(str::to_string);
+        let zeile = match (aussteller, datum) {
+            (Some(a), Some(d)) => format!("{a}, {}", d.format("%d.%m.%Y")),
+            _ => format!("Beleg vom {}", zone.tag(erstellt).format("%d.%m.%Y")),
+        };
+        let wirkung = wirkung(ctx, &f, tag).await?;
+        out.push(OffenerVorgang {
+            vorgang_id: id,
+            zustand,
+            zeile,
+            belegdatum: datum,
+            wirkung,
+        });
+    }
+    Ok(out)
+}
+
+async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirkung>, Error> {
+    let Some(zeilen) = f["zeilen"].as_array().filter(|z| !z.is_empty()) else {
+        return Ok(None);
+    };
+    let Ok((_, kategorien)) = regeln::kategorien(ctx, tag).await else {
+        return Ok(None);
+    };
+    let Ok((_, schluessel)) = regeln::schluessel(ctx, tag).await else {
+        return Ok(None);
+    };
+    let dec = |v: &Value| v["wert"].as_str().and_then(|s| s.parse::<Betrag>().ok());
+    let mut summe = Betrag::ZERO;
+    for z in zeilen {
+        let Some(k) = z["kategorie"]["wert"]
+            .as_str()
+            .and_then(|k| kategorien.iter().find(|x| x.schluessel == k))
+        else {
+            return Ok(None);
+        };
+        let satz = dec(&z["steuersatz"]).map(|s| regeln::satz_text(Some(s)));
+        let key = match (satz, k.steuerschluessel.len()) {
+            (Some(s), _) => k.steuerschluessel.get(&s),
+            (None, 1) => k.steuerschluessel.values().next(),
+            _ => None,
+        };
+        let Some(regel) = key.and_then(|key| schluessel.iter().find(|s| &s.schluessel == key)) else {
+            return Ok(None);
+        };
+        let Some(satz) = regel.satz else { continue };
+        let steuer = match (dec(&z["steuer"]), dec(&z["netto"]), dec(&z["brutto"])) {
+            (Some(s), _, _) => s,
+            (None, Some(n), _) => regeln::steuer_aus_netto(n, satz),
+            (None, None, Some(b)) => regeln::steuer_aus_brutto(b, satz),
+            _ => return Ok(None),
+        };
+        let schuldet = regel.konto_steuer.is_some();
+        match (schuldet, regel.vorsteuer()) {
+            (true, false) => summe += steuer,
+            (false, true) => summe -= steuer,
+            _ => {}
+        }
+    }
+    Ok(Some(Wirkung { zahllast: summe }))
+}
