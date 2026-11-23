@@ -1,0 +1,336 @@
+//! Foundation 1: local instances, clock, isolation and immutability, deletion.
+//! Needs DECUMA_DEV_POSTGRES_URL (superuser of a local PostgreSQL); no network.
+
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+
+use decuma_core::SettableClock;
+use decuma_server::App;
+use decuma_store::{DevDatabase, TABLES_TOML, isolation};
+use sqlx::{Connection, Executor, PgConnection};
+
+const MUSTER: &str = "00000000-0000-4000-8000-000000000001";
+
+fn admin_url() -> String {
+    std::env::var("DECUMA_DEV_POSTGRES_URL")
+        .expect("set DECUMA_DEV_POSTGRES_URL to a superuser URL of a local PostgreSQL")
+}
+
+async fn seeded() -> DevDatabase {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    decuma_server::seed(&pool, "muster-gmbh").await.unwrap();
+    pool.close().await;
+    db
+}
+
+async fn findings_after(db: &DevDatabase, ddl: &str) -> Vec<String> {
+    let mut conn = PgConnection::connect_with(&db.admin).await.unwrap();
+    let mut tx = conn.begin().await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(ddl.to_string()))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let f = isolation::findings(&mut tx, TABLES_TOML).await.unwrap();
+    tx.rollback().await.unwrap();
+    f
+}
+
+#[tokio::test]
+async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation() {
+    let db = seeded().await;
+    assert_eq!(findings_after(&db, "select 1").await, Vec::<String>::new());
+
+    // An Account-scoped table with a row passes; a Mandant table without a seeded row does not.
+    let f = findings_after(
+        &db,
+        "create table probe_account (account_id uuid not null, x int);
+         select decuma_account_table('probe_account');
+         insert into probe_account values (gen_random_uuid(), 1);
+         create table probe_empty (mandant_id uuid not null references mandant);
+         select decuma_mandant_table('probe_empty');",
+    )
+    .await;
+    assert_eq!(
+        f,
+        ["probe_empty: no seeded row and not listed under not_seeded"]
+    );
+
+    let f = findings_after(&db, "create table rogue (x int)").await;
+    assert_eq!(
+        f,
+        ["rogue: neither a Mandant table nor an Account-scoped table nor on the allowlist"]
+    );
+
+    let f = findings_after(&db, "grant update on tombstone to decuma_app").await;
+    assert_eq!(
+        f,
+        ["tombstone: insert-only, but decuma_app may update, delete or truncate"]
+    );
+
+    // A widened policy is caught by the structure check and by the probes with real rows.
+    let f = findings_after(
+        &db,
+        "create policy wide on mandant using (true) with check (true)",
+    )
+    .await;
+    assert!(
+        f.contains(
+            &"mandant: policies are not exactly the standard mandant_isolation policy".into()
+        ),
+        "{f:?}"
+    );
+    assert!(
+        f.contains(&"mandant: a second mandant_id reads 1 rows of the first".into()),
+        "{f:?}"
+    );
+    assert!(
+        f.iter().any(|x| x
+            .starts_with("mandant: insert for the first mandant_id refused for another reason")),
+        "{f:?}"
+    );
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
+    let db = seeded().await;
+    let other = "00000000-0000-4000-8000-000000000002";
+    let account = "00000000-0000-4000-8000-0000000000a1";
+    let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
+    // An insert-only Mandant table below mandant, and an Account-scoped table, as later tickets add them.
+    admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "set role decuma_owner;
+             create table probe_journal (id serial, mandant_id uuid not null references mandant, betrag numeric not null);
+             select decuma_mandant_table('probe_journal');
+             select decuma_insert_only('probe_journal');
+             create table probe_session (account_id uuid not null);
+             select decuma_account_table('probe_session');
+             reset role;
+             insert into mandant values ('{other}', 'Beispiel KG', now());
+             insert into probe_journal (mandant_id, betrag) values ('{MUSTER}', 100.00), ('{MUSTER}', 200.00), ('{other}', 300.00);
+             insert into probe_session values ('{account}'), (gen_random_uuid());"
+        )))
+        .await
+        .unwrap();
+
+    let mut app = PgConnection::connect_with(&db.app).await.unwrap();
+    // A direct delete is refused, whatever the session sets.
+    for set in [
+        format!("select set_config('decuma.mandant_id', '{MUSTER}', false)"),
+        "select set_config('decuma.deletion', 'on', false)".into(),
+        "select set_config('role', 'decuma_deletion', false)".into(),
+    ] {
+        let _ = app.execute(sqlx::AssertSqlSafe(set)).await;
+        let err = app.execute("delete from probe_journal").await.unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("42501"),
+            "{err}"
+        );
+    }
+    // The owner has the table right, the trigger still refuses.
+    let err = admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "set role decuma_owner; select set_config('decuma.mandant_id', '{MUSTER}', false); delete from probe_journal"
+        )))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("insert-only"), "{err}");
+    admin.execute("reset role").await.unwrap();
+
+    // Refused for a Mandant other than the one set for the transaction.
+    let mut tx = app.begin().await.unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(other)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let err = sqlx::query("select decuma_delete('mandant', $1::uuid, 'test', now())")
+        .bind(MUSTER)
+        .execute(&mut *tx)
+        .await;
+    assert!(err.is_err());
+    tx.rollback().await.unwrap();
+
+    let mut tx = app.begin().await.unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(MUSTER)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "select decuma_delete('mandant', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')",
+    )
+    .bind(MUSTER)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut tx = app.begin().await.unwrap();
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "select decuma_delete('account', $1::uuid, 'Account test', '2026-05-01T00:00:00Z')",
+    )
+    .bind(account)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+    assert_eq!(
+        count("select count(*) from mandant")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        count("select count(*) from probe_journal")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        count("select count(*) from probe_session")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap(),
+        1
+    );
+    let (scope, counts): (String, serde_json::Value) =
+        sqlx::query_as("select scope, row_counts from tombstone where subject_id = $1::uuid")
+            .bind(MUSTER)
+            .fetch_one(&mut admin)
+            .await
+            .unwrap();
+    assert_eq!(scope, "mandant");
+    assert_eq!(
+        counts,
+        serde_json::json!({"mandant": 1, "probe_journal": 2})
+    );
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn clock_moves_on_dev_and_serve_has_no_dev_routes() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
+    let app = App {
+        db: pool.clone(),
+        clock: clock.clone(),
+    };
+    let base = spawn(decuma_server::dev_router(app.clone(), clock)).await;
+    let http = reqwest::Client::new();
+    let time = |b: String| {
+        let http = http.clone();
+        async move {
+            let v: serde_json::Value = http
+                .get(format!("{b}/health"))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            v["time"].as_str().unwrap().to_string()
+        }
+    };
+    assert_eq!(time(base.clone()).await, "2026-01-10T09:00:00Z");
+    let r = http
+        .put(format!("{base}/dev/clock"))
+        .json(&serde_json::json!({"time": "2026-02-10T09:00:00Z"}))
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_success());
+    assert_eq!(time(base).await, "2026-02-10T09:00:00Z");
+
+    let served = spawn(decuma_server::router(app)).await;
+    let r = http
+        .put(format!("{served}/dev/clock"))
+        .json(&serde_json::json!({"time": "2026-02-10T09:00:00Z"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+    pool.close().await;
+    db.drop().await.unwrap();
+}
+
+async fn spawn(router: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{addr}")
+}
+
+/// Starts `decuma dev` and returns the child with its database name.
+fn start_dev() -> (std::process::Child, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["dev", "--seed", "muster-gmbh"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut db = None;
+    for line in lines.by_ref() {
+        let line = line.unwrap();
+        if let Some(name) = line.strip_prefix("database ") {
+            db = Some(name.to_string());
+            break;
+        }
+    }
+    (child, db.expect("decuma dev printed no database"))
+}
+
+#[tokio::test]
+async fn two_instances_run_side_by_side_and_drop_their_database_on_exit() {
+    let (mut a, db_a) = start_dev();
+    let (mut b, db_b) = start_dev();
+    assert_ne!(db_a, db_b);
+    let url = |db: &str| {
+        let mut u = admin_url();
+        u.truncate(u.rfind('/').unwrap());
+        format!("{u}/{db}")
+    };
+    let mut conn_a = PgConnection::connect(&url(&db_a)).await.unwrap();
+    conn_a
+        .execute("insert into mandant values (gen_random_uuid(), 'Nur in A GmbH', now())")
+        .await
+        .unwrap();
+    conn_a.close().await.unwrap();
+    let mut conn_b = PgConnection::connect(&url(&db_b)).await.unwrap();
+    let n: i64 =
+        sqlx::query_scalar("select count(*) from mandant where anzeigename = 'Nur in A GmbH'")
+            .fetch_one(&mut conn_b)
+            .await
+            .unwrap();
+    assert_eq!(n, 0);
+    conn_b.close().await.unwrap();
+
+    for child in [&mut a, &mut b] {
+        Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+    let mut admin = PgConnection::connect(&admin_url()).await.unwrap();
+    let left: i64 = sqlx::query_scalar("select count(*) from pg_database where datname = any($1)")
+        .bind(vec![db_a, db_b])
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}

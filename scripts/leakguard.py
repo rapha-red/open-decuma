@@ -23,6 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOW_MARKER = "leakguard: allow"
+# A Cargo.lock checksum is a SHA-256 in hex; its digit runs look like identifiers but are not.
+CHECKSUM_LINE = re.compile(r'^checksum = "[0-9a-f]{64}"$')
 BLOCKED_EXT = (".pfx", ".p12", ".pem", ".key", ".pdf", ".zip", ".xlsx", ".xls", ".ods", ".sqlite", ".db",
                ".mt940", ".sta", ".camt")
 BLOCKED_NAMES = (".env",)
@@ -83,7 +85,7 @@ def check_text(label: str, text: str, denylist: list[re.Pattern]) -> list[str]:
         if ALLOW_MARKER in line:
             continue
         for kind, rx in PATTERNS.items():
-            if rx.search(line):
+            if rx.search(line) and not CHECKSUM_LINE.match(line):
                 problems.append(f"{label}:{n}: {kind}")
         for term in denylist:
             if term.search(line):

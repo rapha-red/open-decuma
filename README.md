@@ -4,7 +4,7 @@ Open-source German bookkeeping and tax stack for small companies (GmbH, UG, GbR)
 
 OpenDecuma is the free, self-hosted application layer of Decuma. Everything deterministic lives here; no model call is required for any core workflow.
 
-> **Status: pre-alpha scaffolding.** No release, no stable API, nothing to install yet. The technology stack, the license and the first module are open decisions, see `docs/adr/`.
+> **Status: pre-alpha.** No release and no stable API yet. Decisions are in `docs/adr/`.
 
 ## Principles
 
@@ -17,10 +17,23 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 
 | Path | Holds |
 |---|---|
+| `crates/` | The Rust workspace: `decuma-core` (money, ids, clock), `decuma-store` (PostgreSQL, migrations, isolation suite), `decuma-server` (the `decuma` binary) |
+| `openapi/`, `sdk/` | OpenAPI document and SDKs, Apache-2.0 |
 | `docs/adr/` | Architecture and product decisions |
 | `scripts/` | Repository tooling (`leakguard.py`) |
 | `tests/` | Tests with synthetic data only |
 | `.claude/skills/` | Agent skills: `port-knowledge` |
+
+## Run it locally
+
+Needs Rust and a local PostgreSQL 16 whose superuser URL is in `DECUMA_DEV_POSTGRES_URL`, for example a container: `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres postgres:16` with `DECUMA_DEV_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`.
+
+```sh
+cargo run -- dev --seed muster-gmbh      # throwaway instance on a free port; prints address and database
+cargo test --workspace                   # every test runs against throwaway local databases
+```
+
+A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016.
 
 ## Contributing
 
@@ -32,4 +45,4 @@ OpenDecuma is software, not a Steuerberatung. Its content is general information
 
 ## License
 
-Not yet decided (see `docs/adr/0001-open-decisions.md`). Until a license file is added, all rights are reserved.
+AGPL-3.0 (`LICENSE`), except `openapi/` and `sdk/`, which are Apache-2.0 (ADR 0002).

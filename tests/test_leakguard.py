@@ -32,6 +32,12 @@ def test_denylist_and_allow_marker():
     assert not hits("Beispiel " + "DE" + "123456789 leakguard: allow")
 
 
+def test_lockfile_checksums_pass_but_not_elsewhere():
+    digits = "".join(["12", "345", "678", "901"])
+    assert not hits('checksum = "' + ("ab" + digits).ljust(64, "0") + '"')
+    assert hits('note = "' + digits + '"')
+
+
 def test_ordinary_text_passes():
     assert not hits("Kz 81: 1.600 EUR, Steuer 304,00 EUR, § 13b Abs. 2 UStG, BMF-Schreiben vom 29.12.2025")
     assert not hits("Kontakt: info@example.com")

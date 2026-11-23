@@ -1,0 +1,166 @@
+//! PostgreSQL access: roles, migrations, the per-transaction Mandant and Account settings
+//! for row-level security, throwaway databases for local instances, and the isolation suite.
+
+use std::str::FromStr;
+
+use anyhow::{Context, Result};
+use decuma_core::{AccountId, MandantId};
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
+use sqlx::{Connection, Executor, PgConnection, Postgres, Transaction};
+
+pub mod isolation;
+
+/// Owns the schema and runs the migrations.
+pub const OWNER_ROLE: &str = "decuma_owner";
+/// The role the server connects with: owns nothing, no superuser, no BYPASSRLS.
+pub const APP_ROLE: &str = "decuma_app";
+/// Owns the deletion procedure; the only role the insert-only trigger lets delete.
+pub const DELETION_ROLE: &str = "decuma_deletion";
+
+/// The table classification of the open layer, read by the isolation suite.
+pub const TABLES_TOML: &str = include_str!("../tables.toml");
+
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+
+/// Creates the three roles if absent. Needs a superuser (or CREATEROLE) connection.
+/// Run once per PostgreSQL cluster; `decuma dev` does it with the role names as passwords.
+pub async fn bootstrap_roles(
+    admin: &mut PgConnection,
+    owner_password: &str,
+    app_password: &str,
+) -> Result<()> {
+    for (role, attrs, password) in [
+        (OWNER_ROLE, "login", Some(owner_password)),
+        (
+            APP_ROLE,
+            "login nosuperuser nobypassrls",
+            Some(app_password),
+        ),
+        (DELETION_ROLE, "nologin nosuperuser nobypassrls", None),
+    ] {
+        let exists: bool =
+            sqlx::query_scalar("select exists(select 1 from pg_roles where rolname = $1)")
+                .bind(role)
+                .fetch_one(&mut *admin)
+                .await?;
+        if exists {
+            continue;
+        }
+        let sql: String = sqlx::query_scalar(
+            "select format('create role %I %s password %L', $1::text, $2::text, $3::text)",
+        )
+        .bind(role)
+        .bind(attrs)
+        .bind(password)
+        .fetch_one(&mut *admin)
+        .await?;
+        admin.execute(sqlx::AssertSqlSafe(sql)).await?;
+    }
+    admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "grant {DELETION_ROLE} to {OWNER_ROLE}"
+        )))
+        .await?;
+    Ok(())
+}
+
+/// Runs the migrations; the connection must be the owner role.
+pub async fn migrate(owner: &PgPool) -> Result<()> {
+    MIGRATOR.run(owner).await.context("migration failed")
+}
+
+pub async fn connect(url: &str) -> Result<PgPool> {
+    connect_with(PgConnectOptions::from_str(url)?).await
+}
+
+pub async fn connect_with(options: PgConnectOptions) -> Result<PgPool> {
+    Ok(PgPoolOptions::new()
+        .max_connections(10)
+        .connect_with(options)
+        .await?)
+}
+
+/// A transaction acting for one Mandant: row-level security shows and accepts only its rows.
+pub async fn begin_mandant(
+    pool: &PgPool,
+    mandant: MandantId,
+) -> Result<Transaction<'static, Postgres>> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+/// A transaction acting for one Account (Account-scoped tables).
+pub async fn begin_account(
+    pool: &PgPool,
+    account: AccountId,
+) -> Result<Transaction<'static, Postgres>> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account.to_string())
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+/// A database created on a local PostgreSQL for one instance or one test, dropped by [`DevDatabase::drop`].
+pub struct DevDatabase {
+    pub name: String,
+    pub admin: PgConnectOptions,
+    pub owner: PgConnectOptions,
+    pub app: PgConnectOptions,
+}
+
+impl DevDatabase {
+    /// Creates the roles if absent, a database with a fresh name, and migrates it.
+    /// `admin_url` is a superuser connection to the local PostgreSQL.
+    pub async fn create(admin_url: &str) -> Result<Self> {
+        let admin = PgConnectOptions::from_str(admin_url)
+            .context("DECUMA_DEV_POSTGRES_URL is not a valid URL")?;
+        let mut conn = PgConnection::connect_with(&admin)
+            .await
+            .context("cannot reach the local PostgreSQL")?;
+        // Two instances starting at once race on CREATE ROLE; the advisory lock serialises them.
+        conn.execute("select pg_advisory_lock(4242)").await?;
+        let roles = bootstrap_roles(&mut conn, OWNER_ROLE, APP_ROLE).await;
+        conn.execute("select pg_advisory_unlock(4242)").await?;
+        roles?;
+        let name = format!("decuma_dev_{}", decuma_core::Uuid::new_v4().simple());
+        conn.execute(sqlx::AssertSqlSafe(format!(
+            "create database {name} owner {OWNER_ROLE}"
+        )))
+        .await?;
+        conn.close().await?;
+        let db = Self {
+            owner: admin
+                .clone()
+                .username(OWNER_ROLE)
+                .password(OWNER_ROLE)
+                .database(&name),
+            app: admin
+                .clone()
+                .username(APP_ROLE)
+                .password(APP_ROLE)
+                .database(&name),
+            admin: admin.database(&name),
+            name,
+        };
+        let owner = connect_with(db.owner.clone()).await?;
+        migrate(&owner).await?;
+        owner.close().await;
+        Ok(db)
+    }
+
+    pub async fn drop(self) -> Result<()> {
+        let mut conn = PgConnection::connect_with(&self.admin.clone().database("postgres")).await?;
+        conn.execute(sqlx::AssertSqlSafe(format!(
+            "drop database if exists {} with (force)",
+            self.name
+        )))
+        .await?;
+        Ok(())
+    }
+}

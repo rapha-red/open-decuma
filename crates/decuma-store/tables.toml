@@ -1,0 +1,14 @@
+# Classification of every table that is not a Mandant table or an Account-scoped table.
+# Read by the isolation suite (decuma_store::isolation). One line per table, with the reason.
+
+# Truly global tables: no Mandant or Account data. Keep this list short.
+[global]
+_sqlx_migrations = "migration bookkeeping"
+tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no content"
+
+# Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
+[insert_only]
+tombstone = "a deletion is a fact"
+
+# Mandant and Account-scoped tables the reference seed leaves empty.
+[not_seeded]

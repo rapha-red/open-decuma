@@ -1,0 +1,7 @@
+# Domain code receives the time from a Clock (decuma-core). Only the system clock
+# implementation in decuma-server may call these, with an explicit allow.
+disallowed-methods = [
+  { path = "chrono::Utc::now", reason = "take the time from a decuma_core::Clock" },
+  { path = "chrono::Local::now", reason = "take the time from a decuma_core::Clock" },
+  { path = "std::time::SystemTime::now", reason = "take the time from a decuma_core::Clock" },
+]
