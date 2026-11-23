@@ -744,7 +744,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja the Voranmeldung entfällt for this business: the Organträger files. */
+        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product. */
         post: operations["organkreis.beantworten"];
         delete?: never;
         options?: never;

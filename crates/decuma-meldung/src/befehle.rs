@@ -319,7 +319,7 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
     if s.organkreis == "ja" {
         return Some(schritt(
             "organkreis_ja",
-            "Als Teil eines Organkreises meldet der Organträger; für dieses Unternehmen entfällt die Voranmeldung.",
+            "Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab, der Organträger meldet. Ist es selbst der Organträger, meldet es die Umsätze des ganzen Organkreises in Mein ELSTER; das rechnet das Produkt nicht (§ 2 Abs. 2 Nr. 2 UStG).",
             Some(r),
         ));
     }
@@ -384,7 +384,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     if s.organkreis == "ja" && s.gesendet.is_empty() {
         return schritt(
             "keiner",
-            "Entfällt für dieses Unternehmen: der Organträger meldet die Umsätze des Organkreises.",
+            "Entfällt für dieses Unternehmen als Organgesellschaft: der Organträger meldet die Umsätze des Organkreises. Ist es selbst der Organträger, gib die Voranmeldung des ganzen Organkreises in Mein ELSTER ab.",
             None,
         );
     }
@@ -401,6 +401,12 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
             Some(format!("{r}/freigabe")),
         );
     }
+    const UNVERZUEGLICH: &str = "Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1).";
+    let alt: Option<Betrag> = s
+        .gesendet
+        .last()
+        .map(|g| g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default());
+    let steigt = alt.is_some_and(|a| s.zahllast() > a);
     if !offen.is_empty() {
         let w: Betrag = offen
             .iter()
@@ -410,9 +416,14 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
         return schritt(
             "vorgaenge_klaeren",
             format!(
-                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.",
+                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.{}",
                 offen.len(),
-                eur(w)
+                eur(w),
+                if steigt {
+                    format!(" {UNVERZUEGLICH}")
+                } else {
+                    String::new()
+                }
             ),
             Some("#/eingang".into()),
         );
@@ -425,12 +436,11 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     {
         return f.clone();
     }
-    if let Some(g) = s.gesendet.last() {
-        let alt: Betrag = g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default();
+    if let Some(alt) = alt {
         let neu = s.zahllast();
-        let text = if neu > alt {
+        let text = if steigt {
             format!(
-                "Berichtigung nötig: Die Zahllast steigt um {}. Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1). Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
+                "Berichtigung nötig: Die Zahllast steigt um {}. {UNVERZUEGLICH} Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
                 eur(neu - alt)
             )
         } else {
@@ -671,7 +681,7 @@ impl Command for Liste {
                 .fetch_all(ctx.db())
                 .await?;
         for m in weitere {
-            if !namen.contains(&m) && zeitraum(&v, &m).is_ok() {
+            if !namen.contains(&m) && crate::zeitraum_der_meldung(ctx, &v, &m).await.is_ok() {
                 namen.push(m);
             }
         }
@@ -1076,10 +1086,10 @@ impl Command for Freigeben {
             }
             "ja" => {
                 return Err(conflict(
-                    "the business belongs to an Organkreis: the Organträger files, no Freigabe here",
-                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet, hier gibt es keine Freigabe.",
-                    "Change the answer if it was wrong.",
-                    "Antwort ändern, falls sie nicht stimmt",
+                    "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
+                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
+                    "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
+                    "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
                 ));
             }
             _ => {}
@@ -1191,7 +1201,10 @@ impl Command for Freigeben {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        // A Berichtigung has no Frist of its own: the period was filed, and a correction is due
+        // without delay (§ 153 Abs. 1 AO), not late (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md).
         if let Some(f) = &s.frist
+            && s.gesendet.is_empty()
             && f.lage != FristLage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();
@@ -1644,7 +1657,7 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.beantworten";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja the Voranmeldung entfällt for this business: the Organträger files.";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {
