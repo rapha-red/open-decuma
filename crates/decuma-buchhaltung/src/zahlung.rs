@@ -110,8 +110,29 @@ pub struct OffenerPosten {
     pub vorgang: Option<Uuid>,
 }
 
-type PostenRow = (Uuid, i64, NaiveDate, String, Option<Uuid>, String, Betrag, Vec<Uuid>, Option<serde_json::Value>);
-type ZahlungRow = (Uuid, Uuid, Uuid, i64, NaiveDate, Betrag, String, Option<Uuid>, bool, Vec<Uuid>);
+type PostenRow = (
+    Uuid,
+    i64,
+    NaiveDate,
+    String,
+    Option<Uuid>,
+    String,
+    Betrag,
+    Vec<Uuid>,
+    Option<serde_json::Value>,
+);
+type ZahlungRow = (
+    Uuid,
+    Uuid,
+    Uuid,
+    i64,
+    NaiveDate,
+    Betrag,
+    String,
+    Option<Uuid>,
+    bool,
+    Vec<Uuid>,
+);
 
 fn altersklasse(tage: i64) -> &'static str {
     match tage {
@@ -151,10 +172,18 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
     )
     .fetch_all(ctx.db())
     .await?;
-    let bezug = if stichtag == NaiveDate::MAX { ctx.heute() } else { stichtag };
+    let bezug = if stichtag == NaiveDate::MAX {
+        ctx.heute()
+    } else {
+        stichtag
+    };
     let mut out = Vec::new();
     for (id, nummer, datum, text, vorgang, konto, betrag, beleg_ids, felder) in rows {
-        let art = if konto == FORDERUNGEN { Art::Forderung } else { Art::Verbindlichkeit };
+        let art = if konto == FORDERUNGEN {
+            Art::Forderung
+        } else {
+            Art::Verbindlichkeit
+        };
         let zs: Vec<Zahlung> = zahlungen
             .iter()
             .filter(|z| z.1 == id && z.4 <= stichtag)
@@ -244,7 +273,15 @@ pub(crate) struct Gezahlt {
     pub nummer: i64,
 }
 
-type OpZeile = (String, String, Betrag, String, Option<NaiveDate>, String, Option<NaiveDate>);
+type OpZeile = (
+    String,
+    String,
+    Betrag,
+    String,
+    Option<NaiveDate>,
+    String,
+    Option<NaiveDate>,
+);
 
 /// The lines a payment of a Forderung makes due under Istversteuerung: per line of the Rechnung
 /// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
@@ -259,11 +296,18 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     .fetch_all(ctx.db())
     .await?;
     let mut out = Vec::new();
-    let vorher = p.zahlungen.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum::<Betrag>();
+    let vorher = p
+        .zahlungen
+        .iter()
+        .filter(|z| !z.storniert)
+        .map(|z| z.betrag)
+        .sum::<Betrag>();
     for (konto, seite, b, key, ab, rolle, md) in zeilen {
         let (Some(ab), Some(md)) = (ab, md) else { continue };
         let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
-        let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else { continue };
+        let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else {
+            continue;
+        };
         if !(r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender")) {
             continue;
         }
@@ -308,7 +352,11 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             betrag: anteil,
             steuerschluessel: Some(key),
             steuerschluessel_ab: Some(ab),
-            rolle: if rolle == "basis" { Some(Rolle::Basis) } else { Some(Rolle::Steuer) },
+            rolle: if rolle == "basis" {
+                Some(Rolle::Basis)
+            } else {
+                Some(Rolle::Steuer)
+            },
             meldedatum: Some(datum),
             bei_zahlung: true,
             leistung_meldedatum: Some(md),
@@ -403,10 +451,23 @@ pub(crate) async fn buchen(
     )
     .await?;
     for t in teile {
-        zahlung_eintragen(ctx, buchung_id, t.posten.posten_id, t.posten.art, t.betrag, datum, weg, konto, bankkonto)
-            .await?;
+        zahlung_eintragen(
+            ctx,
+            buchung_id,
+            t.posten.posten_id,
+            t.posten.art,
+            t.betrag,
+            datum,
+            weg,
+            konto,
+            bankkonto,
+        )
+        .await?;
     }
-    if teile.iter().any(|t| t.posten.art == Art::Forderung && t.betrag > Betrag::ZERO) {
+    if teile
+        .iter()
+        .any(|t| t.posten.art == Art::Forderung && t.betrag > Betrag::ZERO)
+    {
         crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, datum).await?;
     }
     Ok(Gezahlt { buchung_id, nummer })
@@ -504,8 +565,14 @@ pub struct ZahlungErfasst {
 
 pub(crate) fn schon_ausgeglichen(p: &OffenerPosten) -> Error {
     konflikt(
-        format!("Offener Posten {} ({}) is settled already (remainder {})", p.nummer, p.text, p.rest),
-        format!("Der Offene Posten {} ({}) ist schon ausgeglichen (Rest {}).", p.nummer, p.text, p.rest),
+        format!(
+            "Offener Posten {} ({}) is settled already (remainder {})",
+            p.nummer, p.text, p.rest
+        ),
+        format!(
+            "Der Offene Posten {} ({}) ist schon ausgeglichen (Rest {}).",
+            p.nummer, p.text, p.rest
+        ),
     )
     .next("Look at the Offene Posten (offene_posten.liste).")
     .next_de("Offene Posten ansehen")
@@ -536,7 +603,10 @@ impl Command for ZahlungErfassen {
     async fn handle(p: ZahlungEingabe, ctx: &mut Ctx) -> Result<ZahlungErfasst, Error> {
         betrieb(ctx, None).await?;
         if p.posten.is_empty() {
-            return Err(validation("name at least one Offener Posten", "Nenne mindestens einen Offenen Posten."));
+            return Err(validation(
+                "name at least one Offener Posten",
+                "Nenne mindestens einen Offenen Posten.",
+            ));
         }
         let mut posten = Vec::new();
         for pb in &p.posten {
@@ -547,8 +617,14 @@ impl Command for ZahlungErfassen {
             let b = pb.betrag.unwrap_or(op.rest);
             if b <= Betrag::ZERO || b > op.rest || b.round_dp(2) != b {
                 return Err(validation(
-                    format!("{b} is no payment of Offener Posten {}: positive, at most the remainder {}", op.nummer, op.rest),
-                    format!("{b} ist keine Zahlung auf den Offenen Posten {}: positiv, höchstens der Rest {}.", op.nummer, op.rest),
+                    format!(
+                        "{b} is no payment of Offener Posten {}: positive, at most the remainder {}",
+                        op.nummer, op.rest
+                    ),
+                    format!(
+                        "{b} ist keine Zahlung auf den Offenen Posten {}: positiv, höchstens der Rest {}.",
+                        op.nummer, op.rest
+                    ),
                 ));
             }
             posten.push((op, b));
@@ -708,6 +784,9 @@ mod tests {
         let b = |s: &str| s.parse::<Betrag>().unwrap();
         assert_eq!(faellig(b("380.00"), b("1000.00"), b("2380.00")), b("159.66"));
         assert_eq!(faellig(b("2000.00"), b("1000.00"), b("2380.00")), b("840.34"));
-        assert_eq!(faellig(b("380.00"), b("2380.00"), b("2380.00")) - b("159.66"), b("220.34"));
+        assert_eq!(
+            faellig(b("380.00"), b("2380.00"), b("2380.00")) - b("159.66"),
+            b("220.34")
+        );
     }
 }

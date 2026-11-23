@@ -344,7 +344,11 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                     (v, v)
                 }
                 Some("datum_wechsel") => {
-                    let v = if e.datum_wechsel.is_some() { Betrag::ONE } else { Betrag::ZERO };
+                    let v = if e.datum_wechsel.is_some() {
+                        Betrag::ONE
+                    } else {
+                        Betrag::ZERO
+                    };
                     (v, v)
                 }
                 _ if f.einheit == "euro" => (summe, euro(summe, bmg)),
@@ -356,7 +360,9 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             exakt,
             gemeldet,
             beitraege,
-            datum: e.datum_wechsel.filter(|_| f.quelle_wert.as_deref() == Some("datum_wechsel")),
+            datum: e
+                .datum_wechsel
+                .filter(|_| f.quelle_wert.as_deref() == Some("datum_wechsel")),
         });
     }
     let mut pruefungen = Vec::new();
@@ -669,13 +675,26 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
 
         // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines
         // posted at payment (Books 2), never by the Rechnung; under Soll the reverse.
-        let ist: Vec<Zeile> = z.iter().cloned().map(|mut x| { x.ist = true; x }).collect();
+        let ist: Vec<Zeile> = z
+            .iter()
+            .cloned()
+            .map(|mut x| {
+                x.ist = true;
+                x
+            })
+            .collect();
         assert_eq!(berechnen(&def, &eingabe(&ist)).wert("1").unwrap().exakt, Betrag::ZERO);
         let mut bezahlt = ist[0].clone();
         bezahlt.bei_zahlung = true;
-        assert_eq!(berechnen(&def, &eingabe(&[bezahlt.clone()])).wert("1").unwrap().exakt, b("333.33"));
+        assert_eq!(
+            berechnen(&def, &eingabe(&[bezahlt.clone()])).wert("1").unwrap().exakt,
+            b("333.33")
+        );
         bezahlt.ist = false;
-        assert_eq!(berechnen(&def, &eingabe(&[bezahlt])).wert("1").unwrap().exakt, Betrag::ZERO);
+        assert_eq!(
+            berechnen(&def, &eingabe(&[bezahlt])).wert("1").unwrap().exakt,
+            Betrag::ZERO
+        );
 
         // A key without a deciding day, booked in the period, fails a check naming the Kennzahl.
         let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];

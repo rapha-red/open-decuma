@@ -429,10 +429,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
         );
     }
     if let Some(f) = &fehlt
-        && matches!(
-            f.code.as_str(),
-            "pruefung_fehlgeschlagen" | "steuernummer_fehlt"
-        )
+        && matches!(f.code.as_str(), "pruefung_fehlgeschlagen" | "steuernummer_fehlt")
     {
         return f.clone();
     }
@@ -763,7 +760,9 @@ pub struct EingabeblattAusgabe {
 /// A value as the form expects it: full euros without cents, else two decimals with a comma.
 fn formatiert(einheit: &str, roh: &str) -> String {
     if einheit == "datum" {
-        roh.parse::<NaiveDate>().map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_else(|_| roh.into())
+        roh.parse::<NaiveDate>()
+            .map(|d| d.format("%d.%m.%Y").to_string())
+            .unwrap_or_else(|_| roh.into())
     } else if einheit == "cent" {
         roh.replace('.', ",")
     } else {

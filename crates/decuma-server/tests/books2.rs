@@ -97,8 +97,13 @@ impl I {
     }
     /// A monthly Mandant with a Steuernummer, the Organkreis answered, and the status given.
     async fn mandant(&self, email: &str, art: &str, besteuerung: &str, ku: bool) -> (String, String) {
-        self.post("/v1/commands/account.registrieren", None, None, json!({ "email": email, "passwort": PASSWORT }))
-            .await;
+        self.post(
+            "/v1/commands/account.registrieren",
+            None,
+            None,
+            json!({ "email": email, "passwort": PASSWORT }),
+        )
+        .await;
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         self.post(
@@ -109,7 +114,12 @@ impl I {
         )
         .await;
         let (_, r) = self
-            .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": email, "passwort": PASSWORT }))
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
         let natuerlich = art == "natuerliche_person";
@@ -123,9 +133,21 @@ impl I {
         let m = r["mandant_id"].as_str().unwrap().to_string();
         if natuerlich {
             let person = r["personen"][0].clone();
-            self.ok(&t, &m, "betrieb.anlegen", json!({ "bezeichnung": "Muster e. K.", "person_id": person })).await;
+            self.ok(
+                &t,
+                &m,
+                "betrieb.anlegen",
+                json!({ "bezeichnung": "Muster e. K.", "person_id": person }),
+            )
+            .await;
         }
-        self.ok(&t, &m, "stammdaten.setzen", json!({ "steuernummer": "Muster-Steuernummer" })).await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
         self.ok(
             &t,
             &m,
@@ -133,7 +155,8 @@ impl I {
             json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" })).await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
         (t, m)
     }
     async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
@@ -194,7 +217,13 @@ impl I {
     /// Delivers lines (day, amount, name, reference) continuing the balance held; returns the ids.
     async fn liefern(&self, t: &str, m: &str, konto: &str, zeilen: &[(&str, &str, &str, &str)]) -> Vec<String> {
         let l = self.q(t, m, "bankkonto.liste", json!({})).await;
-        let k = l["bankkonten"].as_array().unwrap().iter().find(|k| k["bankkonto_id"] == konto).unwrap().clone();
+        let k = l["bankkonten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["bankkonto_id"] == konto)
+            .unwrap()
+            .clone();
         let anfang = dec(&k["saldo"]["betrag"]);
         let ende = anfang + zeilen.iter().map(|z| b(z.1)).sum::<Betrag>();
         let r = self
@@ -208,14 +237,25 @@ impl I {
                 "umsaetze": zeilen.iter().map(|z| json!({ "buchungstag": z.0, "betrag": z.1, "name": z.2, "verwendungszweck": z.3 })).collect::<Vec<_>>() }),
             )
             .await;
-        r["umsatz_ids"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect()
+        r["umsatz_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
     }
     async fn posten(&self, t: &str, m: &str, id: &Value) -> Value {
         self.q(t, m, "offener_posten.lesen", json!({ "posten_id": id })).await
     }
     async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
         let l = self.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
-        l["kennzahlen"].as_array().unwrap().iter().find(|w| w["schluessel"] == k).unwrap().clone()
+        l["kennzahlen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["schluessel"] == k)
+            .unwrap()
+            .clone()
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -238,22 +278,64 @@ fn codes(r: &Value) -> Vec<String> {
 async fn the_manual_way_alone() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("hand@example.com", "juristische_person", "soll", false).await;
-    let (_, e) = i.erfassen(&t, &m, "ER-1", "2026-03-02", "buerobedarf", "100.00", Some("19"), "noch_offen").await;
-    let l = i.q(&t, &m, "offene_posten.liste", json!({ "filter": { "zustand": ["offen"] } })).await;
+    let (_, e) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-1",
+            "2026-03-02",
+            "buerobedarf",
+            "100.00",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let l = i
+        .q(
+            &t,
+            &m,
+            "offene_posten.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
     assert_eq!(l["gesamt"], 1, "{l}");
-    assert_eq!((dec(&l["zeilen"][0]["rest"]), dec(&l["summe_verbindlichkeiten"])), (b("119.00"), b("119.00")));
+    assert_eq!(
+        (dec(&l["zeilen"][0]["rest"]), dec(&l["summe_verbindlichkeiten"])),
+        (b("119.00"), b("119.00"))
+    );
     let z = i
         .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e["buchung_id"], "betrag": "19.00" }], "datum": "2026-03-10", "weg": "bar" }))
         .await;
-    assert_eq!(dec(&z["posten"][0]["rest"]), b("100.00"), "a partial payment leaves the rest open");
-    i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e["buchung_id"] }], "datum": "2026-03-12", "weg": "bar" }))
-        .await;
+    assert_eq!(
+        dec(&z["posten"][0]["rest"]),
+        b("100.00"),
+        "a partial payment leaves the rest open"
+    );
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": e["buchung_id"] }], "datum": "2026-03-12", "weg": "bar" }),
+    )
+    .await;
     let p = i.posten(&t, &m, &e["buchung_id"]).await;
-    assert_eq!((p["zustand"].as_str(), p["zahlungen"].as_array().unwrap().len()), (Some("ausgeglichen"), 2));
+    assert_eq!(
+        (p["zustand"].as_str(), p["zahlungen"].as_array().unwrap().len()),
+        (Some("ausgeglichen"), 2)
+    );
     let (s, r) = i
-        .cmd(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e["buchung_id"] }], "datum": "2026-03-13", "weg": "bar" }))
+        .cmd(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": e["buchung_id"] }], "datum": "2026-03-13", "weg": "bar" }),
+        )
         .await;
-    assert_eq!((s, r["next_step"].as_str()), (409, Some("Offene Posten ansehen")), "{r}");
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Offene Posten ansehen")),
+        "{r}"
+    );
     assert_eq!(i.q(&t, &m, "bankumsatz.liste", json!({})).await["gesamt"], 0);
     i.ende().await;
 }
@@ -266,33 +348,96 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("bank@example.com", "juristische_person", "soll", false).await;
     let k = i.bankkonto(&t, &m).await;
-    let (_, e1) = i.erfassen(&t, &m, "ER-100", "2026-02-02", "buerobedarf", "1000.00", Some("19"), "noch_offen").await;
-    let (_, e2) = i.erfassen(&t, &m, "ER-200", "2026-02-03", "buerobedarf", "200.00", Some("19"), "noch_offen").await;
+    let (_, e1) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-100",
+            "2026-02-02",
+            "buerobedarf",
+            "1000.00",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let (_, e2) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-200",
+            "2026-02-03",
+            "buerobedarf",
+            "200.00",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
     i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e2["buchung_id"] }], "datum": "2026-02-09", "weg": "bank", "bankkonto_id": k }))
         .await;
     let u = i
-        .liefern(&t, &m, &k, &[("2026-02-10", "-1190.00", "Aussteller ER-100", "Rechnung ER-100"), ("2026-02-11", "-238.00", "Aussteller ER-200", "ER-200")])
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-02-10", "-1190.00", "Aussteller ER-100", "Rechnung ER-100"),
+                ("2026-02-11", "-238.00", "Aussteller ER-200", "ER-200"),
+            ],
+        )
         .await;
     let a = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await;
-    assert_eq!((a["kandidaten"].as_array().unwrap().len(), a["passt"].as_bool()), (1, Some(true)), "{a}");
+    assert_eq!(
+        (a["kandidaten"].as_array().unwrap().len(), a["passt"].as_bool()),
+        (1, Some(true)),
+        "{a}"
+    );
     let p = i.ok(&t, &m, "bankumsaetze.passende_zuordnen", json!({})).await;
     assert_eq!(p["anzahl"], 2, "{p}");
     let r = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await;
-    assert_eq!(r["zuordnungen"][0]["eigene_buchung"], false, "the hand payment is linked, not booked again");
+    assert_eq!(
+        r["zuordnungen"][0]["eigene_buchung"], false,
+        "the hand payment is linked, not booked again"
+    );
     let j = i.q(&t, &m, "journal.liste", json!({})).await;
     assert_eq!(j["gesamt"], 4, "two expenses and two payments: {j}");
     let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "1800" })).await;
     let kl = i.q(&t, &m, "bankkonto.liste", json!({})).await;
-    assert_eq!(dec(&blatt["endsaldo"]) + b("10000.00"), dec(&kl["bankkonten"][0]["saldo"]["betrag"]));
+    assert_eq!(
+        dec(&blatt["endsaldo"]) + b("10000.00"),
+        dec(&kl["bankkonten"][0]["saldo"]["betrag"])
+    );
     assert_eq!(i.posten(&t, &m, &e1["buchung_id"]).await["zustand"], "ausgeglichen");
     // The warning, sent by hand over REST.
-    let (_, e3) = i.erfassen(&t, &m, "ER-300", "2026-02-12", "buerobedarf", "300.00", Some("19"), "noch_offen").await;
-    let z = i
-        .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e3["buchung_id"] }], "datum": "2026-02-13", "weg": "bank" }))
+    let (_, e3) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-300",
+            "2026-02-12",
+            "buerobedarf",
+            "300.00",
+            Some("19"),
+            "noch_offen",
+        )
         .await;
-    let u3 = i.liefern(&t, &m, &k, &[("2026-02-14", "-357.00", "Aussteller ER-300", "Zahlung")]).await;
+    let z = i
+        .ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": e3["buchung_id"] }], "datum": "2026-02-13", "weg": "bank" }),
+        )
+        .await;
+    let u3 = i
+        .liefern(&t, &m, &k, &[("2026-02-14", "-357.00", "Aussteller ER-300", "Zahlung")])
+        .await;
     let r = i
-        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u3[0], "zahlung_buchung_id": z["buchung_id"] }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u3[0], "zahlung_buchung_id": z["buchung_id"] }),
+        )
         .await;
     assert_eq!(codes(&r), ["zahlung_bereits_erfasst"]);
     i.ende().await;
@@ -303,29 +448,73 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_posten_a_partial_payment_and_loesen() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("abgleich@example.com", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("abgleich@example.com", "juristische_person", "soll", false)
+        .await;
     let k = i.bankkonto(&t, &m).await;
     let mut re = vec![];
     for (nr, netto) in [("RE-1", "1000.00"), ("RE-2", "1000.00"), ("RE-3", "500.00")] {
-        re.push(i.erfassen(&t, &m, nr, "2026-02-02", "erloes_inland_19", netto, None, "noch_offen").await.1);
+        re.push(
+            i.erfassen(&t, &m, nr, "2026-02-02", "erloes_inland_19", netto, None, "noch_offen")
+                .await
+                .1,
+        );
     }
     let u = i
-        .liefern(&t, &m, &k, &[("2026-02-20", "2380.00", "Beispiel AG", "RE-1 RE-2"), ("2026-02-21", "500.00", "Beispiel AG", "RE-3")])
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-02-20", "2380.00", "Beispiel AG", "RE-1 RE-2"),
+                ("2026-02-21", "500.00", "Beispiel AG", "RE-3"),
+            ],
+        )
         .await;
     let z = i
-        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "posten": [re[0]["buchung_id"], re[1]["buchung_id"]] }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "posten": [re[0]["buchung_id"], re[1]["buchung_id"]] }),
+        )
         .await;
-    assert!(z["posten"].as_array().unwrap().iter().all(|p| dec(&p["rest"]).is_zero()), "{z}");
+    assert!(
+        z["posten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| dec(&p["rest"]).is_zero()),
+        "{z}"
+    );
     let z = i
-        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[1], "posten": [re[2]["buchung_id"]] }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [re[2]["buchung_id"]] }),
+        )
         .await;
-    assert_eq!((codes(&z), dec(&z["posten"][0]["rest"])), (vec!["betrag_weicht_ab".to_string()], b("95.00")));
-    let (s, r) = i.cmd(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "posten": [re[2]["buchung_id"]] })).await;
+    assert_eq!(
+        (codes(&z), dec(&z["posten"][0]["rest"])),
+        (vec!["betrag_weicht_ab".to_string()], b("95.00"))
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "posten": [re[2]["buchung_id"]] }),
+        )
+        .await;
     assert_eq!((s, r["next_step"].as_str()), (409, Some("Zuordnung lösen")), "{r}");
     let g = i.ok(&t, &m, "bankumsatz.loesen", json!({ "umsatz_id": u[0] })).await;
     assert_eq!(g["storno_ids"].as_array().unwrap().len(), 1);
     assert_eq!(dec(&i.posten(&t, &m, &re[0]["buchung_id"]).await["rest"]), b("1190.00"));
-    assert_eq!(i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await["zustand"], "offen");
+    assert_eq!(
+        i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await["zustand"],
+        "offen"
+    );
     i.ende().await;
 }
 
@@ -336,9 +525,20 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("ohne@example.com", "juristische_person", "soll", false).await;
     let k = i.bankkonto(&t, &m).await;
-    let u = i.liefern(&t, &m, &k, &[("2026-02-27", "-50.00", "Musterbank", "Kontoführung Februar")]).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-02-27", "-50.00", "Musterbank", "Kontoführung Februar")],
+        )
+        .await;
     let e = i.q(&t, &m, "eingang.liste", json!({})).await;
-    assert_eq!((e["gesamt"].as_u64(), e["zeilen"][0]["zustand"].as_str()), (Some(1), Some("rueckfrage")), "{e}");
+    assert_eq!(
+        (e["gesamt"].as_u64(), e["zeilen"][0]["zustand"].as_str()),
+        (Some(1), Some("rueckfrage")),
+        "{e}"
+    );
     assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0);
     let eb = json!({ "begruendung": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" });
     let (s, r) = i
@@ -347,11 +547,22 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
     assert_eq!(s, 422, "{r}");
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
     let r = i
-        .ok(&t, &m, "bankumsatz.klaeren", json!({ "umsatz_id": u[0], "antwort": "kein_beleg", "kategorie": "bankgebuehren", "eigenbeleg": eb }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.klaeren",
+            json!({ "umsatz_id": u[0], "antwort": "kein_beleg", "kategorie": "bankgebuehren", "eigenbeleg": eb }),
+        )
         .await;
     let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": r["beleg_id"] })).await;
-    assert!(beleg["eigenbeleg"]["nummer"].as_str().unwrap().starts_with("EB-"), "{beleg}");
-    assert_eq!(i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await["zustand"], "zugeordnet");
+    assert!(
+        beleg["eigenbeleg"]["nummer"].as_str().unwrap().starts_with("EB-"),
+        "{beleg}"
+    );
+    assert_eq!(
+        i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await["zustand"],
+        "zugeordnet"
+    );
     i.ende().await;
 }
 
@@ -361,13 +572,27 @@ fn mit_2027() -> Vec<Datei> {
     regeln(|d| {
         let mut neu = vec![];
         for f in d.iter_mut() {
-            if ["steuerschluessel-standard", "kategorie-dienstleistung", "formulardefinition-ustva"].iter().any(|n| f.name.contains(n)) {
+            if [
+                "steuerschluessel-standard",
+                "kategorie-dienstleistung",
+                "formulardefinition-ustva",
+            ]
+            .iter()
+            .any(|n| f.name.contains(n))
+            {
                 if !f.text.contains("gueltig_bis") {
-                    f.text = f.text.replacen("gueltig_ab = 2026-01-01", "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31", 1);
+                    f.text = f.text.replacen(
+                        "gueltig_ab = 2026-01-01",
+                        "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31",
+                        1,
+                    );
                 }
                 neu.push(Datei {
                     name: f.name.replace("2026", "2027"),
-                    text: f.text.replace("gueltig_ab = 2026-01-01", "gueltig_ab = 2027-01-01").replace("gueltig_bis = 2026-12-31", "gueltig_bis = 2027-12-31"),
+                    text: f
+                        .text
+                        .replace("gueltig_ab = 2026-01-01", "gueltig_ab = 2027-01-01")
+                        .replace("gueltig_bis = 2026-12-31", "gueltig_bis = 2027-12-31"),
                 });
             }
         }
@@ -383,41 +608,119 @@ fn mit_2027() -> Vec<Datei> {
 async fn istversteuerung_golden() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
     let (t, m) = i.mandant("ist@example.com", "juristische_person", "ist", false).await;
-    let (_, re) = i.erfassen(&t, &m, "RE-10", "2026-03-10", "erloes_inland_19", "1000.00", None, "noch_offen").await;
+    let (_, re) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-10",
+            "2026-03-10",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
     assert!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]).is_zero());
     let z = i
         .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": re["buchung_id"], "betrag": "595.00" }], "datum": "2026-04-05", "weg": "bank" }))
         .await;
-    i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": re["buchung_id"] }], "datum": "2026-05-04", "weg": "bank" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": re["buchung_id"] }], "datum": "2026-05-04", "weg": "bank" }),
+    )
+    .await;
     let april = i.kz(&t, &m, "ustva-2026-04", "81").await;
     assert_eq!(dec(&april["exakt"]), b("500.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "83").await["gemeldet"]), b("95.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-05", "81").await["exakt"]), b("500.00"));
     let beitrag = &april["buchungen"][0];
-    assert_eq!(beitrag["buchung_id"], z["buchung_id"], "the drill-down names the payment");
-    let zahlung = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": z["buchung_id"] })).await;
-    let rechnung = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": re["buchung_id"] })).await;
-    assert!(zahlung["belege"].as_array().unwrap().iter().any(|x| x["beleg_id"] == rechnung["belege"][0]["beleg_id"]), "{zahlung}");
+    assert_eq!(
+        beitrag["buchung_id"], z["buchung_id"],
+        "the drill-down names the payment"
+    );
+    let zahlung = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": z["buchung_id"] }))
+        .await;
+    let rechnung = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": re["buchung_id"] }))
+        .await;
+    assert!(
+        zahlung["belege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["beleg_id"] == rechnung["belege"][0]["beleg_id"]),
+        "{zahlung}"
+    );
 
     let (t2, m2) = i.mandant("soll@example.com", "juristische_person", "soll", false).await;
-    let (_, re2) = i.erfassen(&t2, &m2, "RE-10", "2026-03-10", "erloes_inland_19", "1000.00", None, "noch_offen").await;
+    let (_, re2) = i
+        .erfassen(
+            &t2,
+            &m2,
+            "RE-10",
+            "2026-03-10",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
     i.ok(&t2, &m2, "zahlung.erfassen", json!({ "posten": [{ "posten_id": re2["buchung_id"], "betrag": "595.00" }], "datum": "2026-04-05", "weg": "bank" }))
         .await;
     assert_eq!(dec(&i.kz(&t2, &m2, "ustva-2026-03", "81").await["exakt"]), b("1000.00"));
     assert!(dec(&i.kz(&t2, &m2, "ustva-2026-04", "81").await["exakt"]).is_zero());
 
     // Soll in 2026, Ist from 1 January 2027.
-    i.ok(&t2, &m2, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "ist" })).await;
-    let (_, alt) = i.erfassen(&t2, &m2, "RE-11", "2026-12-10", "erloes_inland_19", "2000.00", None, "noch_offen").await;
-    let (_, neu) = i.erfassen(&t2, &m2, "RE-12", "2027-01-10", "erloes_inland_19", "3000.00", None, "noch_offen").await;
+    i.ok(
+        &t2,
+        &m2,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    let (_, alt) = i
+        .erfassen(
+            &t2,
+            &m2,
+            "RE-11",
+            "2026-12-10",
+            "erloes_inland_19",
+            "2000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let (_, neu) = i
+        .erfassen(
+            &t2,
+            &m2,
+            "RE-12",
+            "2027-01-10",
+            "erloes_inland_19",
+            "3000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
     for p in [&alt, &neu] {
-        i.ok(&t2, &m2, "zahlung.erfassen", json!({ "posten": [{ "posten_id": p["buchung_id"] }], "datum": "2027-02-03", "weg": "bank" }))
-            .await;
+        i.ok(
+            &t2,
+            &m2,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": p["buchung_id"] }], "datum": "2027-02-03", "weg": "bank" }),
+        )
+        .await;
     }
     assert_eq!(dec(&i.kz(&t2, &m2, "ustva-2026-12", "81").await["exakt"]), b("2000.00"));
     assert!(dec(&i.kz(&t2, &m2, "ustva-2027-01", "81").await["exakt"]).is_zero());
-    assert_eq!(dec(&i.kz(&t2, &m2, "ustva-2027-02", "81").await["exakt"]), b("3000.00"), "RE-11 counted once, RE-12 at payment");
+    assert_eq!(
+        dec(&i.kz(&t2, &m2, "ustva-2027-02", "81").await["exakt"]),
+        b("3000.00"),
+        "RE-11 counted once, RE-12 at payment"
+    );
     i.ende().await;
 }
 
@@ -428,20 +731,58 @@ async fn loesen_in_a_festgeschriebenen_period() {
     let i = start("2026-05-05T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("fest@example.com", "juristische_person", "ist", false).await;
     let k = i.bankkonto(&t, &m).await;
-    let (_, re) = i.erfassen(&t, &m, "RE-20", "2026-03-10", "erloes_inland_19", "1000.00", None, "noch_offen").await;
-    let u = i.liefern(&t, &m, &k, &[("2026-04-03", "1190.00", "Beispiel AG", "RE-20")]).await;
-    i.ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] })).await;
+    let (_, re) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-20",
+            "2026-03-10",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-04-03", "1190.00", "Beispiel AG", "RE-20")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] }),
+    )
+    .await;
     let mel = json!({ "meldung": "ustva-2026-04" });
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(dec(&l["ergebnis"]["gemeldet"]), b("190.00"), "{l}");
-    i.ok(&t, &m, "meldung.freigeben", json!({ "meldung": "ustva-2026-04", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }))
-        .await;
-    i.ok(&t, &m, "meldung.uebermitteln", json!({ "meldung": "ustva-2026-04", "weg": "von_hand" })).await;
-    i.ok(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-04", "transferticket": "et-ist" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.freigeben",
+        json!({ "meldung": "ustva-2026-04", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-04", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-04", "transferticket": "et-ist" }),
+    )
+    .await;
     let g = i.ok(&t, &m, "bankumsatz.loesen", json!({ "umsatz_id": u[0] })).await;
     assert_eq!(codes(&g), ["zeitraum_bereits_gemeldet"]);
-    assert_eq!(i.q(&t, &m, "meldung.lesen", mel).await["zustand"], "berichtigung_noetig");
+    assert_eq!(
+        i.q(&t, &m, "meldung.lesen", mel).await["zustand"],
+        "berichtigung_noetig"
+    );
     i.ende().await;
 }
 
@@ -453,25 +794,74 @@ async fn loesen_in_a_festgeschriebenen_period() {
 async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
     let i = start("2026-04-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("ku@example.com", "natuerliche_person", "soll", true).await;
-    let (s, r) = i.erfassen(&t, &m, "RE-1", "2026-02-02", "erloes_inland_19", "100.00", None, "bank").await;
+    let (s, r) = i
+        .erfassen(&t, &m, "RE-1", "2026-02-02", "erloes_inland_19", "100.00", None, "bank")
+        .await;
     assert_eq!(s, 422, "{r}");
     assert!(r["next_step"].as_str().unwrap().contains("KLEINUNTERNEHMER"), "{r}");
-    let (s, r) = i.erfassen(&t, &m, "ER-1", "2026-02-02", "buerobedarf", "100.00", Some("19"), "bank").await;
+    let (s, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-1",
+            "2026-02-02",
+            "buerobedarf",
+            "100.00",
+            Some("19"),
+            "bank",
+        )
+        .await;
     assert_eq!(s, 422, "{r}");
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
-    let (s, r) = i.erfassen(&t, &m, "RE-2", "2026-02-03", "erloes_kleinunternehmer", "100.00", None, "bank").await;
+    let (s, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-2",
+            "2026-02-03",
+            "erloes_kleinunternehmer",
+            "100.00",
+            None,
+            "bank",
+        )
+        .await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await["fristen"], json!([]));
-    i.erfassen(&t, &m, "ER-EU", "2026-03-05", "software_eu", "100.00", Some("19"), "bank").await;
+    assert_eq!(
+        i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await["fristen"],
+        json!([])
+    );
+    i.erfassen(
+        &t,
+        &m,
+        "ER-EU",
+        "2026-03-05",
+        "software_eu",
+        "100.00",
+        Some("19"),
+        "bank",
+    )
+    .await;
     let f = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await;
     assert_eq!(f["fristen"].as_array().unwrap().len(), 1, "{f}");
     let liste = i.q(&t, &m, "meldung.liste", json!({})).await;
-    let namen: Vec<&str> = liste["zeilen"].as_array().unwrap().iter().map(|z| z["meldung"].as_str().unwrap()).collect();
+    let namen: Vec<&str> = liste["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["meldung"].as_str().unwrap())
+        .collect();
     assert_eq!(namen, ["ustva-2026-03"]);
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "46").await["gemeldet"]), b("100"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "47").await["gemeldet"]), b("19.00"));
     assert!(dec(&i.kz(&t, &m, "ustva-2026-03", "67").await["gemeldet"]).is_zero());
-    let (s, _) = i.post("/v1/queries/meldung.lesen", Some(&t), Some(&m), json!({ "meldung": "ustva-2026-02" })).await;
+    let (s, _) = i
+        .post(
+            "/v1/queries/meldung.lesen",
+            Some(&t),
+            Some(&m),
+            json!({ "meldung": "ustva-2026-02" }),
+        )
+        .await;
     assert_eq!(s, 422, "no Voranmeldung in a period without such tax");
     i.ende().await;
 }
@@ -485,7 +875,10 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
 async fn kleinunternehmer_threshold() {
     let grenze = |betrag: &str| {
         regeln(move |d| {
-            let f = d.iter_mut().find(|f| f.name.contains("grenze-kleinunternehmer")).unwrap();
+            let f = d
+                .iter_mut()
+                .find(|f| f.name.contains("grenze-kleinunternehmer"))
+                .unwrap();
             f.text = f.text.replace("betrag = \"100000\"", &format!("betrag = \"{betrag}\""));
         })
     };
@@ -497,19 +890,63 @@ async fn kleinunternehmer_threshold() {
 
     // The built-in limit of 100,000: 95,000 received warns, 10,000 more exceed it.
     let i = start("2026-05-20T09:00:00Z", grenze("100000")).await;
-    let (t, m) = i.mandant("grenze@example.com", "natuerliche_person", "soll", true).await;
-    let (_, r) = i.erfassen(&t, &m, "RE-1", "2026-04-02", "erloes_kleinunternehmer", "95000.00", None, "bank").await;
+    let (t, m) = i
+        .mandant("grenze@example.com", "natuerliche_person", "soll", true)
+        .await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-1",
+            "2026-04-02",
+            "erloes_kleinunternehmer",
+            "95000.00",
+            None,
+            "bank",
+        )
+        .await;
     assert_eq!(codes(&r), ["kleinunternehmer_grenze_nah"], "{r}");
-    let (_, r) = i.erfassen(&t, &m, "RE-2", "2026-05-11", "erloes_kleinunternehmer", "10000.00", None, "bank").await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-2",
+            "2026-05-11",
+            "erloes_kleinunternehmer",
+            "10000.00",
+            None,
+            "bank",
+        )
+        .await;
     assert_eq!(codes(&r), ["kleinunternehmer_grenze_ueberschritten"], "{r}");
-    let (s, r) = i.erfassen(&t, &m, "RE-3", "2026-05-12", "erloes_kleinunternehmer", "100.00", None, "bank").await;
+    let (s, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-3",
+            "2026-05-12",
+            "erloes_kleinunternehmer",
+            "100.00",
+            None,
+            "bank",
+        )
+        .await;
     assert_eq!(s, 409, "{r}");
     let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
     assert_eq!(dec(&st["gesamtumsatz"]["betrag"]), b("105000.00"));
     let rf = st["rueckfrage"]["rueckfrage_id"].clone();
-    i.ok(&t, &m, "rueckfrage.beantworten", json!({ "rueckfrage_id": rf, "antwort": "regelbesteuerung" })).await;
+    i.ok(
+        &t,
+        &m,
+        "rueckfrage.beantworten",
+        json!({ "rueckfrage_id": rf, "antwort": "regelbesteuerung" }),
+    )
+    .await;
     let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
-    assert_eq!((st["kleinunternehmer"].as_bool(), &st["wechsel"]), (Some(false), &json!({ "datum": "2026-05-11", "grund": "grenze" })));
+    assert_eq!(
+        (st["kleinunternehmer"].as_bool(), &st["wechsel"]),
+        (Some(false), &json!({ "datum": "2026-05-11", "grund": "grenze" }))
+    );
     let kz70 = i.kz(&t, &m, "ustva-2026-05", "70").await;
     assert_eq!(kz70["datum"], "2026-05-11");
     i.ende().await;
@@ -517,7 +954,18 @@ async fn kleinunternehmer_threshold() {
     // A test version with a limit of 50,000: the first payment exceeds it already.
     let i = start("2026-05-20T09:00:00Z", grenze("50000")).await;
     let (t, m) = i.mandant("test@example.com", "natuerliche_person", "soll", true).await;
-    let (_, r) = i.erfassen(&t, &m, "RE-1", "2026-04-02", "erloes_kleinunternehmer", "95000.00", None, "bank").await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-1",
+            "2026-04-02",
+            "erloes_kleinunternehmer",
+            "95000.00",
+            None,
+            "bank",
+        )
+        .await;
     assert_eq!(codes(&r), ["kleinunternehmer_grenze_ueberschritten"], "{r}");
     i.ende().await;
 }
@@ -527,14 +975,44 @@ async fn kleinunternehmer_threshold() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_export_contains_payments_and_links() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("export@example.com", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("export@example.com", "juristische_person", "soll", false)
+        .await;
     let k = i.bankkonto(&t, &m).await;
-    let (_, re) = i.erfassen(&t, &m, "RE-30", "2026-02-02", "erloes_inland_19", "100.00", None, "noch_offen").await;
-    let u = i.liefern(&t, &m, &k, &[("2026-02-20", "119.00", "Beispiel AG", "RE-30")]).await;
-    i.ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] })).await;
+    let (_, re) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-30",
+            "2026-02-02",
+            "erloes_inland_19",
+            "100.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-02-20", "119.00", "Beispiel AG", "RE-30")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] }),
+    )
+    .await;
     let mut db = sqlx::PgConnection::connect_with(&i.db.app).await.unwrap();
     let tabellen = decuma_server::export::tabellen(&mut db).await.unwrap();
-    for n in ["bankkonto", "bankumsatz", "bankprofil", "zahlung", "zuordnung", "zuordnung_loesung", "bankumsatz_vorgang", "umsatz_ausnahme"] {
+    for n in [
+        "bankkonto",
+        "bankumsatz",
+        "bankprofil",
+        "zahlung",
+        "zuordnung",
+        "zuordnung_loesung",
+        "bankumsatz_vorgang",
+        "umsatz_ausnahme",
+    ] {
         assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
     }
     i.ende().await;
@@ -548,7 +1026,12 @@ async fn the_seed_reconciles() {
     let i = start("2026-06-15T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let (_, r) = i
-        .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }))
+        .post(
+            "/v1/commands/sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }),
+        )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     let ml = i.post("/v1/queries/mandant.liste", Some(&t), None, json!({})).await.1;
@@ -559,22 +1042,56 @@ async fn the_seed_reconciles() {
         .unwrap()
         .iter()
         .filter(|z| z["zustand"] != "zugeordnet")
-        .map(|z| (z["verwendungszweck"].as_str().unwrap().into(), z["zustand"].as_str().unwrap().into()))
+        .map(|z| {
+            (
+                z["verwendungszweck"].as_str().unwrap().into(),
+                z["zustand"].as_str().unwrap().into(),
+            )
+        })
         .collect();
-    assert_eq!(offen, [("Kontoführung Februar".to_string(), "rueckfrage".to_string())], "{l}");
-    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "1800", "bis": "2026-03-31" })).await;
-    assert_eq!(dec(&blatt["endsaldo"]), b("14907.00"), "statement 14,897.00 without the open fee of -10.00");
-    let tg = i.q(&t, &m, "konto.blatt", json!({ "konto": "1810", "bis": "2026-03-31" })).await;
+    assert_eq!(
+        offen,
+        [("Kontoführung Februar".to_string(), "rueckfrage".to_string())],
+        "{l}"
+    );
+    let blatt = i
+        .q(&t, &m, "konto.blatt", json!({ "konto": "1800", "bis": "2026-03-31" }))
+        .await;
+    assert_eq!(
+        dec(&blatt["endsaldo"]),
+        b("14907.00"),
+        "statement 14,897.00 without the open fee of -10.00"
+    );
+    let tg = i
+        .q(&t, &m, "konto.blatt", json!({ "konto": "1810", "bis": "2026-03-31" }))
+        .await;
     assert_eq!(dec(&tg["endsaldo"]), b("5000.00"));
     let konten = i.q(&t, &m, "bankkonto.liste", json!({})).await;
-    let k = konten["bankkonten"].as_array().unwrap().iter().find(|k| k["iban"] == iban(1)).unwrap()["bankkonto_id"]
+    let k = konten["bankkonten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["iban"] == iban(1))
+        .unwrap()["bankkonto_id"]
         .as_str()
         .unwrap()
         .to_string();
     let p = i.q(&t, &m, "bankprofil.liste", json!({})).await;
     let profil = p.as_array().unwrap().last().unwrap()["profil_id"].clone();
-    for name in ["2026-01.mt940.txt", "2026-01.csv", "2026-02.xml", "2026-02.csv", "2026-03.xml", "2026-03.mt940.txt"] {
-        let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/bank/muster-gmbh").join(name)).unwrap();
+    for name in [
+        "2026-01.mt940.txt",
+        "2026-01.csv",
+        "2026-02.xml",
+        "2026-02.csv",
+        "2026-03.xml",
+        "2026-03.mt940.txt",
+    ] {
+        let mut text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/bank/muster-gmbh")
+                .join(name),
+        )
+        .unwrap();
         for n in 1..=9 {
             text = text.replace(&format!("{{IBAN_{n}}}"), &iban(n));
         }
@@ -583,7 +1100,11 @@ async fn the_seed_reconciles() {
             pl["profil_id"] = profil.clone();
         }
         let r = i.ok(&t, &m, "bankdatei.importieren", pl).await;
-        assert_eq!((r["zeilen_neu"].as_u64(), codes(&r)), (Some(0), vec!["zeilen_bekannt".to_string()]), "{name}: {r}");
+        assert_eq!(
+            (r["zeilen_neu"].as_u64(), codes(&r)),
+            (Some(0), vec!["zeilen_bekannt".to_string()]),
+            "{name}: {r}"
+        );
     }
     i.ende().await;
 }

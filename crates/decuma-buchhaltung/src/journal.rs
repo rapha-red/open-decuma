@@ -434,7 +434,11 @@ pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
     let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
-        alle.iter().filter(|r| f(r)).map(|r| r.schluessel.as_str()).collect::<Vec<_>>().join(", ")
+        alle.iter()
+            .filter(|r| f(r))
+            .map(|r| r.schluessel.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let erlaubt_ku = |r: &SchluesselRegel| {
         r.schluessel == KLEINUNTERNEHMER
@@ -443,8 +447,12 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
     if st.kleinunternehmer && !erlaubt_ku(regel) {
         let (en, de) = if regel.richtung == "eingang" {
             (
-                format!("as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"),
-                format!("Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."),
+                format!(
+                    "as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"
+                ),
+                format!(
+                    "Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."
+                ),
             )
         } else {
             (
@@ -466,7 +474,11 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
         .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
         .next_de(format!("Nimm einen Umsatzschlüssel: {ok}; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen.")));
     }
-    if st.ist && !st.kleinunternehmer && regel.richtung == "ausgang" && regel.steuer_schuldet.as_deref() != Some("leistender") {
+    if st.ist
+        && !st.kleinunternehmer
+        && regel.richtung == "ausgang"
+        && regel.steuer_schuldet.as_deref() != Some("leistender")
+    {
         return Err(validation(
             format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
             format!("Bei Istversteuerung legt die Wissensbasis keinen Zeitraum für {key} fest (steuerfreier oder nicht steuerbarer eigener Umsatz); geraten wird er nicht."),
@@ -576,7 +588,12 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
         );
     }
-    if neu.storno_von.is_none() && neu.zeilen.iter().any(|z| z.steuerschluessel.as_deref() == Some(KLEINUNTERNEHMER)) {
+    if neu.storno_von.is_none()
+        && neu
+            .zeilen
+            .iter()
+            .any(|z| z.steuerschluessel.as_deref() == Some(KLEINUNTERNEHMER))
+    {
         crate::kleinunternehmer::sperre(ctx).await?;
         crate::kleinunternehmer::vorjahr_pruefen(ctx, neu.datum).await?;
     }
@@ -1327,19 +1344,21 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
         let z: Vec<Buchungszeile> = zeilen
             .iter()
             .filter(|z| z.0 == id)
-            .map(|(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Buchungszeile {
-                pos: *pos,
-                konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
-                konto: konto.clone(),
-                seite: Seite::parse(seite),
-                betrag: *betrag,
-                steuerschluessel: s.clone(),
-                steuerschluessel_version: *ab,
-                rolle: rolle.as_deref().and_then(Rolle::parse),
-                meldedatum: *md,
-                bei_zahlung: *bz,
-                leistung_meldedatum: *lmd,
-            })
+            .map(
+                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Buchungszeile {
+                    pos: *pos,
+                    konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
+                    konto: konto.clone(),
+                    seite: Seite::parse(seite),
+                    betrag: *betrag,
+                    steuerschluessel: s.clone(),
+                    steuerschluessel_version: *ab,
+                    rolle: rolle.as_deref().and_then(Rolle::parse),
+                    meldedatum: *md,
+                    bei_zahlung: *bz,
+                    leistung_meldedatum: *lmd,
+                },
+            )
             .collect();
         let soll = z.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         let haben = z.iter().filter(|z| z.seite == Seite::Haben).map(|z| z.betrag).sum();

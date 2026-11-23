@@ -614,9 +614,9 @@ pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen:
     let (_, keys) = regeln::schluessel(ctx, z.von).await?;
     Ok(zeilen.iter().any(|l| {
         l.meldedatum.is_some_and(|d| d >= z.von && d <= z.bis)
-            && keys
-                .iter()
-                .any(|k| k.erklaerung_auch_kleinunternehmer && l.steuerschluessel.as_deref() == Some(k.schluessel.as_str()))
+            && keys.iter().any(|k| {
+                k.erklaerung_auch_kleinunternehmer && l.steuerschluessel.as_deref() == Some(k.schluessel.as_str())
+            })
     }))
 }
 

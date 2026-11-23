@@ -229,10 +229,16 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
     match antwort {
         "regelbesteuerung" => {
             let (ab, grund) = if art == "kleinunternehmer_grenze" {
-                let d = bezug["datum"].as_str().and_then(|d| d.parse().ok()).ok_or_else(|| internal("datum"))?;
+                let d = bezug["datum"]
+                    .as_str()
+                    .and_then(|d| d.parse().ok())
+                    .ok_or_else(|| internal("datum"))?;
                 (d, "grenze")
             } else {
-                (NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?, "vorjahr")
+                (
+                    NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?,
+                    "vorjahr",
+                )
             };
             stammdatum(ctx, "kleinunternehmer", ab, json!(false)).await?;
             stammdatum(ctx, "kleinunternehmer_wechsel", ab, json!(grund)).await?;
@@ -243,14 +249,19 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             );
         }
         _ => {
-            let grund = ctx.begruendung().map(str::trim).filter(|s| !s.is_empty()).map(String::from).ok_or_else(|| {
-                validation(
-                    "say why in the begruendung of the Command",
-                    "Sag in der Begründung des Commands, warum.",
-                )
-                .next("Send the answer again with a begruendung.")
-                .next_de("Schick die Antwort noch einmal mit Begründung.")
-            })?;
+            let grund = ctx
+                .begruendung()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .ok_or_else(|| {
+                    validation(
+                        "say why in the begruendung of the Command",
+                        "Sag in der Begründung des Commands, warum.",
+                    )
+                    .next("Send the answer again with a begruendung.")
+                    .next_de("Schick die Antwort noch einmal mit Begründung.")
+                })?;
             let buchung: Option<Uuid> = bezug["buchung_id"].as_str().and_then(|s| s.parse().ok());
             sqlx::query(
                 "insert into umsatz_ausnahme (mandant_id, id, buchung_id, jahr, grund, rueckfrage_id, actor, erfasst_am)
@@ -384,11 +395,31 @@ impl Command for Status {
             norm: norm.into(),
         };
         let mut folgen = vec![
-            f("Your turnover is tax-free; an invoice states no tax and says that the exemption for Kleinunternehmer applies.", "Deine Umsätze sind steuerfrei; eine Rechnung weist keine Steuer aus und nennt die Steuerbefreiung für Kleinunternehmer.", "§ 19 Abs. 1 Satz 1 UStG; § 34a UStDV"),
-            f("No Vorsteuerabzug: the gross amount of an expense is the cost.", "Kein Vorsteuerabzug: bei Ausgaben ist der Bruttobetrag der Aufwand.", "§ 15 Abs. 2 Satz 1 Nr. 1 UStG"),
-            f("No Voranmeldung and no yearly return for your own turnover, except for periods with tax you owe as recipient of a service (§ 13b) or for an innergemeinschaftlicher Erwerb.", "Keine Voranmeldung und keine Jahreserklärung für deine eigenen Umsätze, außer für Zeiträume mit Steuer, die du als Leistungsempfänger (§ 13b) oder für einen innergemeinschaftlichen Erwerb schuldest.", "§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG"),
-            f("No Zusammenfassende Meldung.", "Keine Zusammenfassende Meldung.", "§ 18a Abs. 4 UStG"),
-            f("An invoice that states tax makes you owe it.", "Weist eine Rechnung Steuer aus, schuldest du sie.", "§ 14c Abs. 1 UStG"),
+            f(
+                "Your turnover is tax-free; an invoice states no tax and says that the exemption for Kleinunternehmer applies.",
+                "Deine Umsätze sind steuerfrei; eine Rechnung weist keine Steuer aus und nennt die Steuerbefreiung für Kleinunternehmer.",
+                "§ 19 Abs. 1 Satz 1 UStG; § 34a UStDV",
+            ),
+            f(
+                "No Vorsteuerabzug: the gross amount of an expense is the cost.",
+                "Kein Vorsteuerabzug: bei Ausgaben ist der Bruttobetrag der Aufwand.",
+                "§ 15 Abs. 2 Satz 1 Nr. 1 UStG",
+            ),
+            f(
+                "No Voranmeldung and no yearly return for your own turnover, except for periods with tax you owe as recipient of a service (§ 13b) or for an innergemeinschaftlicher Erwerb.",
+                "Keine Voranmeldung und keine Jahreserklärung für deine eigenen Umsätze, außer für Zeiträume mit Steuer, die du als Leistungsempfänger (§ 13b) oder für einen innergemeinschaftlichen Erwerb schuldest.",
+                "§ 19 Abs. 1 Satz 2, § 18 Abs. 4a UStG",
+            ),
+            f(
+                "No Zusammenfassende Meldung.",
+                "Keine Zusammenfassende Meldung.",
+                "§ 18a Abs. 4 UStG",
+            ),
+            f(
+                "An invoice that states tax makes you owe it.",
+                "Weist eine Rechnung Steuer aus, schuldest du sie.",
+                "§ 14c Abs. 1 UStG",
+            ),
         ];
         if beginn.is_none() {
             folgen.push(f(

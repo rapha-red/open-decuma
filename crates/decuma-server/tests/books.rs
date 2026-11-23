@@ -1196,7 +1196,10 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
         )
         .await;
-    assert_eq!(s, 200, "Books 2: taxed revenue under Ist is booked, due at payment: {r}");
+    assert_eq!(
+        s, 200,
+        "Books 2: taxed revenue under Ist is booked, due at payment: {r}"
+    );
     // Tax-free or non-taxable own turnover has no documented period under Ist: refused.
     let b = i.beleg(&t, &m, "Ist frei").await;
     let (s, r) = i

@@ -971,44 +971,44 @@ type UmsatzRow = (
 
 /// Every Bankumsatz of the Mandant, oldest first.
 pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
-        let rows: Vec<UmsatzRow> = sqlx::query_as(
-            "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
+    let rows: Vec<UmsatzRow> = sqlx::query_as(
+        "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
                u.name, u.iban, u.verwendungszweck, u.bankreferenz
              from bankumsatz u join einlieferung e on e.id = u.einlieferung_id
              order by u.buchungstag, e.eingegangen_am, u.position",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                umsatz_id,
+                bankkonto_id,
+                einlieferung_id,
+                beleg_id,
+                position,
+                buchungstag,
+                valuta,
+                betrag,
+                name,
+                iban,
+                verwendungszweck,
+                bankreferenz,
+            )| Bankumsatz {
+                umsatz_id,
+                bankkonto_id,
+                einlieferung_id,
+                beleg_id,
+                position,
+                buchungstag,
+                valuta,
+                betrag,
+                name,
+                iban,
+                verwendungszweck,
+                bankreferenz,
+            },
         )
-        .fetch_all(ctx.db())
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(
-                |(
-                    umsatz_id,
-                    bankkonto_id,
-                    einlieferung_id,
-                    beleg_id,
-                    position,
-                    buchungstag,
-                    valuta,
-                    betrag,
-                    name,
-                    iban,
-                    verwendungszweck,
-                    bankreferenz,
-                )| Bankumsatz {
-                    umsatz_id,
-                    bankkonto_id,
-                    einlieferung_id,
-                    beleg_id,
-                    position,
-                    buchungstag,
-                    valuta,
-                    betrag,
-                    name,
-                    iban,
-                    verwendungszweck,
-                    bankreferenz,
-                },
-            )
-            .collect())
+        .collect())
 }

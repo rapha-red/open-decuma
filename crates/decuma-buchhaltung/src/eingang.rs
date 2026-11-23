@@ -1076,7 +1076,10 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
-        "kein_beleg" => s.pick("No Beleg (Eigenbeleg with a reason)", "Kein Beleg (Eigenbeleg mit Begründung)"),
+        "kein_beleg" => s.pick(
+            "No Beleg (Eigenbeleg with a reason)",
+            "Kein Beleg (Eigenbeleg mit Begründung)",
+        ),
         "privat" => s.pick("Private money", "Privates Geld"),
         "wird_erstattet" => s.pick("The excess is paid back", "Der Mehrbetrag wird erstattet"),
         "wird_verrechnet" => s.pick("The excess is set off", "Der Mehrbetrag wird verrechnet"),

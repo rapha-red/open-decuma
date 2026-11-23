@@ -567,7 +567,10 @@ pub(crate) async fn erfassen(
         let art = if ausgabe { Art::Verbindlichkeit } else { Art::Forderung };
         let b = if e.erstattung { -betrag } else { betrag };
         let bankkonto = bank.as_ref().and_then(|(_, b)| *b);
-        zahlung::zahlung_eintragen(ctx, buchung_id, buchung_id, art, b, belegdatum, weg, gegenkonto, bankkonto).await?;
+        zahlung::zahlung_eintragen(
+            ctx, buchung_id, buchung_id, art, b, belegdatum, weg, gegenkonto, bankkonto,
+        )
+        .await?;
         if !ausgabe && !e.erstattung {
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }

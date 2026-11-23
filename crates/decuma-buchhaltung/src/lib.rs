@@ -6,6 +6,7 @@ use decuma_commands::{Actor, Code, Ctx, Entry, Error, entry};
 use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
+pub mod abgleich;
 pub mod bank;
 pub mod bankformat;
 pub mod eingang;
@@ -13,7 +14,6 @@ pub mod erfassung;
 pub mod journal;
 pub mod kleinunternehmer;
 pub mod regeln;
-pub mod abgleich;
 pub mod zahlung;
 
 pub use eingang::Grenzen;

@@ -472,13 +472,17 @@ impl Command for StammdatenAbSetzen {
         }
         if p.kleinunternehmer_verzicht == Some(true) {
             if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) {
-                return Err(Error::new(Code::Validation, "the Verzicht (§ 19 Abs. 3 UStG) applies from 1 January of a year")
-                    .de("Der Verzicht (§ 19 Abs. 3 UStG) gilt ab dem 1. Januar eines Jahres.")
-                    .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
-                    .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+                return Err(Error::new(
+                    Code::Validation,
+                    "the Verzicht (§ 19 Abs. 3 UStG) applies from 1 January of a year",
+                )
+                .de("Der Verzicht (§ 19 Abs. 3 UStG) gilt ab dem 1. Januar eines Jahres.")
+                .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
+                .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
             }
             if p.kleinunternehmer == Some(true) {
-                return Err(Error::new(Code::Validation, "a Verzicht means kleinunternehmer false").de("Ein Verzicht bedeutet kleinunternehmer: false."));
+                return Err(Error::new(Code::Validation, "a Verzicht means kleinunternehmer false")
+                    .de("Ein Verzicht bedeutet kleinunternehmer: false."));
             }
         }
         if p.kleinunternehmer == Some(true) {
@@ -509,9 +513,15 @@ impl Command for StammdatenAbSetzen {
                 "voranmeldungszeitraum",
                 serde_json::to_value(p.voranmeldungszeitraum).map_err(internal)?,
             ),
-            ("kleinunternehmer", json!(if verzicht { Some(false) } else { p.kleinunternehmer })),
+            (
+                "kleinunternehmer",
+                json!(if verzicht { Some(false) } else { p.kleinunternehmer }),
+            ),
             ("kleinunternehmer_verzicht", json!(p.kleinunternehmer_verzicht)),
-            ("kleinunternehmer_wechsel", if verzicht { json!("verzicht") } else { Value::Null }),
+            (
+                "kleinunternehmer_wechsel",
+                if verzicht { json!("verzicht") } else { Value::Null },
+            ),
             ("taetigkeit_beginn", json!(p.taetigkeit_beginn)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
             ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
