@@ -49,7 +49,7 @@
           },
           "kleinunternehmer_verzicht": {
             "default": null,
-            "description": "The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first\nyear, binding five calendar years; sets `kleinunternehmer: false` from that day.",
+            "description": "The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first\nyear or from the start of the activity, binding five calendar years; sets\n`kleinunternehmer: false` from that day.",
             "type": [
               "boolean",
               "null"
@@ -7629,6 +7629,14 @@
               "$ref": "#/components/schemas/Rueckfrage"
             },
             "type": "array"
+          },
+          "umsatz_id": {
+            "description": "The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "vorgang_id": {
             "format": "uuid",

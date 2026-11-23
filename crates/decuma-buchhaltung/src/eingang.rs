@@ -1128,6 +1128,8 @@ pub struct Vorgang {
     pub gebucht_am: Option<DateTime<Utc>>,
     pub erledigt: Option<Erledigt>,
     pub naechster_schritt: Schritt,
+    /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
+    pub umsatz_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1230,7 +1232,13 @@ impl Command for VorgangLesen {
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
         .await?;
+        let umsatz_id: Option<Uuid> =
+            sqlx::query_scalar("select umsatz_id from bankumsatz_vorgang where vorgang_id = $1")
+                .bind(p.vorgang_id)
+                .fetch_optional(ctx.db())
+                .await?;
         Ok(Vorgang {
+            umsatz_id,
             vorgang_id: p.vorgang_id,
             naechster_schritt: naechster_schritt(&zustand, s),
             zustand,

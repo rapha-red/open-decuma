@@ -1799,7 +1799,8 @@ export interface components {
             kleinunternehmer?: boolean | null;
             /**
              * @description The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first
-             *     year, binding five calendar years; sets `kleinunternehmer: false` from that day.
+             *     year or from the start of the activity, binding five calendar years; sets
+             *     `kleinunternehmer: false` from that day.
              * @default null
              */
             kleinunternehmer_verzicht?: boolean | null;
@@ -4172,6 +4173,11 @@ export interface components {
             gebucht_von?: unknown;
             naechster_schritt: components["schemas"]["Schritt"];
             rueckfragen: components["schemas"]["Rueckfrage"][];
+            /**
+             * Format: uuid
+             * @description The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
+             */
+            umsatz_id?: string | null;
             /** Format: uuid */
             vorgang_id: string;
             vorschlag?: components["schemas"]["Vorschlag"] | null;

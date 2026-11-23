@@ -137,15 +137,7 @@
   // without Beleg is answered in its Abgleich (`bankumsatz.klaeren`).
   let grund = $state('')
   const mitGrund = $derived(!!offen?.art.startsWith('kleinunternehmer_'))
-  let umsatz = $state<string | null>(null)
-  $effect(() => {
-    if (offen?.art === 'bankumsatz_ohne_beleg' && v)
-      query('bankumsatz.liste', { filter: { zustand: ['rueckfrage'] }, pro_seite: 500 }).then(
-        // ponytail: searches the open Rückfragen of the list; a field on the Vorgang replaces this if they grow past 500.
-        (r) => (umsatz = (r as unknown as { zeilen: { umsatz_id: string; vorgang_id: string | null }[] }).zeilen.find((u) => u.vorgang_id === v!.vorgang_id)?.umsatz_id ?? null),
-        () => {},
-      )
-  })
+  const umsatz = $derived(offen?.art === 'bankumsatz_ohne_beleg' ? (v?.umsatz_id ?? null) : null)
   const antworten = (code: string) =>
     tun(async () => {
       const r = await command('rueckfrage.beantworten', { rueckfrage_id: offen!.rueckfrage_id, antwort: code }, { begruendung: grund.trim() || undefined })

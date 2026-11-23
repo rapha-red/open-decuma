@@ -539,6 +539,15 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         (Some(1), Some("rueckfrage")),
         "{e}"
     );
+    let v = i
+        .q(
+            &t,
+            &m,
+            "vorgang.lesen",
+            json!({ "vorgang_id": e["zeilen"][0]["vorgang_id"] }),
+        )
+        .await;
+    assert_eq!(v["umsatz_id"].as_str(), Some(u[0].as_str()), "{v}");
     assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0);
     let eb = json!({ "begruendung": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" });
     let (s, r) = i
