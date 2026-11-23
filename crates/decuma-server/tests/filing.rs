@@ -1047,6 +1047,46 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
         )
         .await;
     assert!(codes(&r).is_empty(), "a Berichtigung is not late: {r}");
+
+    // A later invoice raises the tax while the Vorgang of the Storno is open: the step still
+    // says that the correction is due without delay.
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% AR-L2\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i
+        .ok(
+            &t,
+            &m,
+            "beleg.einliefern",
+            json!({ "seiten": [d["hash"]], "betrieb_id": betriebe[0] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betriebe[0], "bezahlt": "bank", "belegdaten": {
+        "belegart": "rechnung", "aussteller": "AR-L2", "belegdatum": "2026-03-20", "leistungsdatum": "2026-03-20",
+        "rechnungsnummer": "AR-L2", "rechnung_erhalten_am": "2026-03-20",
+        "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
+    let n = &l["naechster_schritt"];
+    assert!(
+        n["code"] == "vorgaenge_klaeren" && n["text"].as_str().unwrap().contains("unverzüglich"),
+        "{n}"
+    );
     i.ende().await;
 }
 
@@ -1112,5 +1152,6 @@ async fn master_data_change_leaves_a_transmitted_meldung_alone() {
             .any(|z| z["meldung"] == "ustva-2026-03" && z["zustand"] == "uebermittelt"),
         "{liste}"
     );
+
     i.ende().await;
 }

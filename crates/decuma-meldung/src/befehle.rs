@@ -401,6 +401,12 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
             Some(format!("{r}/freigabe")),
         );
     }
+    const UNVERZUEGLICH: &str = "Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1).";
+    let alt: Option<Betrag> = s
+        .gesendet
+        .last()
+        .map(|g| g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default());
+    let steigt = alt.is_some_and(|a| s.zahllast() > a);
     if !offen.is_empty() {
         let w: Betrag = offen
             .iter()
@@ -410,9 +416,14 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
         return schritt(
             "vorgaenge_klaeren",
             format!(
-                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.",
+                "{} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {}): erst klären oder ohne sie freigeben.{}",
                 offen.len(),
-                eur(w)
+                eur(w),
+                if steigt {
+                    format!(" {UNVERZUEGLICH}")
+                } else {
+                    String::new()
+                }
             ),
             Some("#/eingang".into()),
         );
@@ -425,12 +436,11 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
     {
         return f.clone();
     }
-    if let Some(g) = s.gesendet.last() {
-        let alt: Betrag = g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default();
+    if let Some(alt) = alt {
         let neu = s.zahllast();
-        let text = if neu > alt {
+        let text = if steigt {
             format!(
-                "Berichtigung nötig: Die Zahllast steigt um {}. Eine Anmeldung, die zu wenig Steuer ausweist, ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO, AEAO zu § 153 Nr. 5.1). Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
+                "Berichtigung nötig: Die Zahllast steigt um {}. {UNVERZUEGLICH} Berichtigung prüfen und freigeben; den Mehrbetrag sofort zahlen, dann fällt kein Säumniszuschlag an (AEAO zu § 240 Nr. 1).",
                 eur(neu - alt)
             )
         } else {
