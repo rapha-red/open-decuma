@@ -1,0 +1,849 @@
+//! Foundation 4: Accounts and sessions, Mandant and master data, API-Schlüssel, Freigaberichtlinie,
+//! deletion. Against a local instance through REST, CLI or MCP. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::io::Write as _;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use decuma_cli::Client;
+use decuma_commands::{
+    Actor, Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Registry, Services, Target, entry,
+};
+use decuma_core::{AccountId, Clock, MandantId, SettableClock, Uuid};
+use decuma_mandant::mandant::ObjekteLoeschen;
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
+
+const PASSWORT: &str = "Muster-Passwort-4711";
+
+// ---------- sample Commands ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Leer {}
+
+macro_rules! sample {
+    ($t:ident, $name:literal, $klasse:expr, $inhaber:expr) => {
+        struct $t;
+        impl Command for $t {
+            const NAME: &'static str = $name;
+            const DESCRIPTION: &'static str = "Sample.";
+            const FREIGABEKLASSE: Option<Freigabeklasse> = Some($klasse);
+            const HUMAN_INHABER_ONLY: bool = $inhaber;
+            type Payload = Leer;
+            type Output = Value;
+            async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+                Ok(json!({ "ok": true }))
+            }
+        }
+    };
+}
+
+sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
+sample!(Zahlen, "beispiel.zahlen", Freigabeklasse::Money, false);
+sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
+
+fn registry() -> Registry {
+    let mut e: Vec<Entry> = decuma_server::entries();
+    e.extend([entry::<Buchen>(), entry::<Zahlen>(), entry::<Freigeben>()]);
+    Registry::new(e, &decuma_server::declared_flags(), &[])
+}
+
+// ---------- harness ----------
+
+static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+
+struct Buf(Arc<Mutex<Vec<u8>>>);
+impl std::io::Write for Buf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn server_log() -> Arc<Mutex<Vec<u8>>> {
+    LOG.get_or_init(|| {
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let b = buf.clone();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || Buf(b.clone()))
+            .init();
+        buf
+    })
+    .clone()
+}
+
+fn admin_url() -> String {
+    std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL")
+}
+
+struct I {
+    db: DevDatabase,
+    url: String,
+    app: App,
+    clock: Arc<SettableClock>,
+    http: reqwest::Client,
+}
+
+async fn start() -> I {
+    server_log();
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
+    let auth = Arc::new(decuma_mandant::Zugang {
+        pool: pool.clone(),
+        clock: clock.clone(),
+    });
+    let objekte = ObjekteLoeschen(Arc::new(|_| Box::pin(async { Ok(()) })));
+    let app = App::with(
+        pool,
+        clock.clone(),
+        registry(),
+        auth,
+        Arc::new(decuma_mandant::Richtlinie),
+        Services::default().with(objekte),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    I {
+        db,
+        url,
+        app,
+        clock,
+        http: reqwest::Client::new(),
+    }
+}
+
+impl I {
+    async fn call(
+        &self,
+        kind: &str,
+        name: &str,
+        token: Option<&str>,
+        mandant: Option<&str>,
+        payload: Value,
+    ) -> (u16, Value) {
+        let mut r = self
+            .http
+            .post(format!("{}/v1/{kind}/{name}", self.url))
+            .json(&json!({ "payload": payload }));
+        if let Some(t) = token {
+            r = r.bearer_auth(t);
+        }
+        if let Some(m) = mandant {
+            r = r.header("decuma-mandant", m);
+        }
+        let r = r.send().await.unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn cmd(&self, name: &str, token: Option<&str>, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        self.call("commands", name, token, mandant, payload).await
+    }
+    async fn query(&self, name: &str, token: Option<&str>, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        self.call("queries", name, token, mandant, payload).await
+    }
+    /// Registers and signs in; returns (account id, session token).
+    async fn account(&self, email: &str) -> (String, String) {
+        let (s, r) = self
+            .cmd(
+                "account.registrieren",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let (s, r) = self
+            .cmd(
+                "sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        (
+            r["account_id"].as_str().unwrap().into(),
+            r["token"].as_str().unwrap().into(),
+        )
+    }
+    async fn mandant(&self, token: &str, payload: Value) -> String {
+        let (s, r) = self.cmd("mandant.anlegen", Some(token), None, payload).await;
+        assert_eq!(s, 200, "{r}");
+        r["mandant_id"].as_str().unwrap().into()
+    }
+    async fn gmbh(&self, token: &str, name: &str) -> String {
+        self.mandant(
+            token,
+            json!({ "anzeigename": name, "mandantenart": "juristische_person" }),
+        )
+        .await
+    }
+    async fn key(&self, token: &str, mandant: &str, klassen: Value, bis: Option<&str>) -> (String, String) {
+        let (s, r) = self
+            .cmd(
+                "api_schluessel.anlegen",
+                Some(token),
+                Some(mandant),
+                json!({ "bezeichnung": "Skript", "freigabeklassen": klassen, "gueltig_bis": bis }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        (r["id"].as_str().unwrap().into(), r["token"].as_str().unwrap().into())
+    }
+    async fn admin(&self) -> PgConnection {
+        PgConnection::connect_with(&self.db.admin).await.unwrap()
+    }
+}
+
+fn secret_of(token: &str) -> &str {
+    token.rsplit('.').next().unwrap()
+}
+
+// ---------- tests ----------
+
+#[tokio::test]
+async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() {
+    let i = start().await;
+    let (_, session) = i.account("inhaber@example.com").await;
+    let m = i.gmbh(&session, "Muster GmbH").await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&session),
+            Some(&m),
+            json!({ "finanzamt": "Finanzamt Musterstadt" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (_, key) = i.key(&session, &m, json!(["ledger_write"]), None).await;
+    let (s, r) = i.query("mandant.lesen", Some(&key), None, json!({})).await;
+    assert_eq!((s, r["finanzamt"].as_str()), (200, Some("Finanzamt Musterstadt")));
+    // A failed sign-in and a refused key call also pass through the logs.
+    i.cmd(
+        "sitzung.anmelden",
+        None,
+        None,
+        json!({ "email": "inhaber@example.com", "passwort": "falsch-falsch-falsch" }),
+    )
+    .await;
+    i.cmd("beispiel.zahlen", Some(&key), None, json!({})).await;
+
+    let mut admin = i.admin().await;
+    let stored: String = sqlx::query_scalar(
+        "select concat((select string_agg(x::text, '') from command_log x), (select string_agg(x::text, '') from account_command_log x),
+                       (select string_agg(x::text, '') from command_attempt x), (select string_agg(x::text, '') from account_command_attempt x))",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
+    assert!(stored.contains("[secret]") && log.contains("sitzung.anmelden"));
+    for secret in [PASSWORT, secret_of(&session), secret_of(&key), "falsch-falsch-falsch"] {
+        assert!(!stored.contains(secret), "a secret is in the database logs");
+        assert!(!log.contains(secret), "a secret is in the server log");
+    }
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn cli_path_from_registration_to_a_key_query() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    drop(db); // only to make sure the roles exist; the instance creates its own database
+    let mut dev = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["dev"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = std::io::BufRead::lines(std::io::BufReader::new(dev.stdout.take().unwrap()));
+    let url = lines
+        .find_map(|l| l.ok()?.strip_prefix("address ").map(String::from))
+        .unwrap();
+    let home = std::env::temp_dir().join(format!("decuma-cli-test-{}", Uuid::new_v4().simple()));
+    let run = |args: &[&str], stdin: Option<&str>, key: Option<&str>| {
+        let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"));
+        c.args(args)
+            .env("DECUMA_URL", &url)
+            .env("XDG_CONFIG_HOME", &home)
+            .env_remove("DECUMA_API_KEY")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        if let Some(k) = key {
+            c.env("DECUMA_API_KEY", k);
+        }
+        let mut child = c.spawn().unwrap();
+        if let Some(s) = stdin {
+            child.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
+        }
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "decuma {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let json = |s: String| serde_json::from_str::<Value>(&s).unwrap();
+    run(
+        &[
+            "account.registrieren",
+            "--email",
+            "cli@example.com",
+            "--passwort",
+            PASSWORT,
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    );
+    run(
+        &["login", "--email", "cli@example.com", "--password-stdin"],
+        Some(&format!("{PASSWORT}\n")),
+        None,
+    );
+    let m = json(run(
+        &[
+            "mandant.anlegen",
+            "--anzeigename",
+            "Beispiel UG",
+            "--mandantenart",
+            "juristische_person",
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    ))["mandant_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    run(
+        &[
+            "stammdaten.setzen",
+            "--mandant",
+            &m,
+            "--finanzamt",
+            "Finanzamt Beispielstadt",
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    );
+    let key = json(run(
+        &[
+            "api_schluessel.anlegen",
+            "--mandant",
+            &m,
+            "--bezeichnung",
+            "Agent",
+            "--freigabeklassen",
+            r#"["ledger_write"]"#,
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    ))["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let read = json(run(&["mandant.lesen", "--output", "json"], None, Some(&key)));
+    assert_eq!(read["finanzamt"], "Finanzamt Beispielstadt");
+    run(&["logout"], None, None);
+    assert!(!home.join("decuma/session").exists());
+    std::process::Command::new("kill")
+        .args(["-INT", &dev.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(dev.wait().unwrap().success());
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[tokio::test]
+async fn session_is_refused_after_sign_out_and_after_expiry() {
+    let i = start().await;
+    let (_, a) = i.account("sitzung@example.com").await;
+    assert_eq!(i.query("mandant.liste", Some(&a), None, json!({})).await.0, 200);
+    assert_eq!(i.cmd("sitzung.abmelden", Some(&a), None, json!({})).await.0, 200);
+    let (s, r) = i.query("mandant.liste", Some(&a), None, json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (401, Some("not_authenticated")));
+
+    let (s, r) = i
+        .cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "sitzung@example.com", "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let b = r["token"].as_str().unwrap().to_string();
+    assert_eq!(i.query("mandant.liste", Some(&b), None, json!({})).await.0, 200);
+    i.clock
+        .set(i.clock.now() + decuma_mandant::account::SITZUNG_DAUER + chrono::Duration::seconds(1));
+    assert_eq!(i.query("mandant.liste", Some(&b), None, json!({})).await.0, 401);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_sign_ins_are_throttled_per_account() {
+    let i = start().await;
+    i.account("drossel@example.com").await;
+    for _ in 0..decuma_mandant::account::FEHLER_PRO_ACCOUNT {
+        let (s, _) = i
+            .cmd(
+                "sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": "drossel@example.com", "passwort": "nicht-das-passwort" }),
+            )
+            .await;
+        assert_eq!(s, 401);
+    }
+    let (s, r) = i
+        .cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "drossel@example.com", "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "the right password is refused while throttled"
+    );
+    i.clock
+        .set(i.clock.now() + decuma_mandant::account::FEHLER_FENSTER + chrono::Duration::seconds(1));
+    assert_eq!(
+        i.cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "drossel@example.com", "passwort": PASSWORT })
+        )
+        .await
+        .0,
+        200
+    );
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn mandant_invariants_hold() {
+    let i = start().await;
+    let (_, t) = i.account("arten@example.com").await;
+    let gmbh = i.gmbh(&t, "Muster GmbH").await;
+    let gbr = i
+        .mandant(
+            &t,
+            json!({ "anzeigename": "Muster GbR", "mandantenart": "personengesellschaft" }),
+        )
+        .await;
+    for m in [&gmbh, &gbr] {
+        let (s, r) = i
+            .cmd(
+                "betrieb.anlegen",
+                Some(&t),
+                Some(m),
+                json!({ "bezeichnung": "Zweiter", "person_id": Uuid::new_v4() }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (409, Some("conflict")));
+        let (_, info) = i.query("mandant.lesen", Some(&t), Some(m), json!({})).await;
+        assert_eq!(info["betriebe"].as_array().unwrap().len(), 1);
+    }
+    let (s, _) = i
+        .cmd("mandant.anlegen", Some(&t), None, json!({ "anzeigename": "Drei", "mandantenart": "natuerliche_person",
+            "personen": [{"vorname": "A", "nachname": "Muster"}, {"vorname": "B", "nachname": "Muster"}, {"vorname": "C", "nachname": "Muster"}] }))
+        .await;
+    assert_eq!(s, 422);
+    let np = i
+        .mandant(&t, json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{"vorname": "Erika", "nachname": "Muster"}] }))
+        .await;
+    let (s, p2) = i
+        .cmd(
+            "person.anlegen",
+            Some(&t),
+            Some(&np),
+            json!({ "vorname": "Max", "nachname": "Muster" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (s, _) = i
+        .cmd(
+            "person.anlegen",
+            Some(&t),
+            Some(&np),
+            json!({ "vorname": "Dritte", "nachname": "Muster" }),
+        )
+        .await;
+    assert_eq!(s, 409);
+    let (s, _) = i
+        .cmd(
+            "betrieb.anlegen",
+            Some(&t),
+            Some(&np),
+            json!({ "bezeichnung": "Praxis", "person_id": Uuid::new_v4() }),
+        )
+        .await;
+    assert_eq!(s, 422, "a Betrieb without a Person of the Mandant");
+    let (s, _) = i
+        .cmd(
+            "betrieb.anlegen",
+            Some(&t),
+            Some(&np),
+            json!({ "bezeichnung": "Praxis", "person_id": p2["id"] }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&gmbh),
+            json!({ "mandantenart": "natuerliche_person" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "the Mandantenart cannot be changed"
+    );
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn besteuerungsart_keeps_the_earlier_value_before_the_change() {
+    let i = start().await;
+    let (_, t) = i.account("ist-soll@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    for (ab, art) in [("2026-01-01", "ist"), ("2027-01-01", "soll")] {
+        assert_eq!(
+            i.cmd(
+                "stammdaten.ab_setzen",
+                Some(&t),
+                Some(&m),
+                json!({ "gueltig_ab": ab, "besteuerungsart": art })
+            )
+            .await
+            .0,
+            200
+        );
+    }
+    for (tag, art) in [("2026-12-31", "ist"), ("2027-01-01", "soll"), ("2027-06-30", "soll")] {
+        let (_, r) = i
+            .query("stammdaten.gueltig", Some(&t), Some(&m), json!({ "datum": tag }))
+            .await;
+        assert_eq!(r["besteuerungsart"], art, "{tag}");
+    }
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn mandant_of_another_account_looks_like_one_that_does_not_exist() {
+    let i = start().await;
+    let (_, a) = i.account("a@example.com").await;
+    let (_, b) = i.account("b@example.com").await;
+    let ma = i.gmbh(&a, "A GmbH").await;
+    i.gmbh(&b, "B GmbH").await;
+    let (_, list) = i.query("mandant.liste", Some(&b), None, json!({})).await;
+    let names: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["anzeigename"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["B GmbH"]);
+    let foreign = i.query("mandant.lesen", Some(&b), Some(&ma), json!({})).await;
+    let missing = i
+        .query("mandant.lesen", Some(&b), Some(&Uuid::new_v4().to_string()), json!({}))
+        .await;
+    assert_eq!(foreign.0, 404);
+    assert_eq!(foreign, missing);
+    let foreign = i
+        .cmd("stammdaten.setzen", Some(&b), Some(&ma), json!({ "finanzamt": "X" }))
+        .await;
+    let missing = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&b),
+            Some(&Uuid::new_v4().to_string()),
+            json!({ "finanzamt": "X" }),
+        )
+        .await;
+    assert_eq!(foreign, missing);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocation() {
+    let i = start().await;
+    let (_, t) = i.account("keys@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, nur_geld) = i.key(&t, &m, json!(["money"]), None).await;
+    let (s, r) = i.cmd("beispiel.buchen", Some(&nur_geld), None, json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
+    let client = Client::new(&i.url, Some(nur_geld.clone()), None);
+    let tools = decuma_mcp::handle(
+        &i.app.exec.registry,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await
+    .unwrap();
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"beispiel_zahlen") && names.contains(&"mandant_lesen"),
+        "{names:?}"
+    );
+    assert!(
+        !names.contains(&"beispiel_buchen") && !names.contains(&"api_schluessel_anlegen"),
+        "{names:?}"
+    );
+
+    let (_, kurz) = i
+        .key(&t, &m, json!(["ledger_write"]), Some("2026-03-03T09:00:00Z"))
+        .await;
+    let (id, widerruf) = i.key(&t, &m, json!(["ledger_write"]), None).await;
+    assert_eq!(i.cmd("beispiel.buchen", Some(&kurz), None, json!({})).await.0, 200);
+    assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 200);
+    assert_eq!(
+        i.cmd("api_schluessel.widerrufen", Some(&t), Some(&m), json!({ "id": id }))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 401);
+    i.clock.set("2026-03-04T09:00:00Z".parse().unwrap());
+    assert_eq!(i.cmd("beispiel.buchen", Some(&kurz), None, json!({})).await.0, 401);
+    let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, MandantId(m.parse().unwrap()))
+        .await
+        .unwrap();
+    let refused: i64 = sqlx::query_scalar(
+        "select count(*) from command_attempt where command = 'beispiel.buchen' and code = 'not_allowed'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(refused, 1);
+    drop(tx);
+    i.db.drop().await.unwrap();
+}
+
+async fn exec(i: &I, actor: Actor, m: MandantId, name: &str) -> Result<Value, Error> {
+    let call = Call {
+        actor,
+        session: None,
+        address: None,
+        target: Target::Mandant(m),
+        name: name.into(),
+        payload: json!({}),
+        idempotency_key: None,
+        begruendung: None,
+    };
+    i.app.exec.execute(call).await
+}
+
+#[tokio::test]
+async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_command() {
+    let i = start().await;
+    let (_, t) = i.account("policy@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mid = MandantId(m.parse().unwrap());
+    let (key, _) = i
+        .key(
+            &t,
+            &m,
+            json!(["ledger_write", "filing", "money", "external_communication"]),
+            None,
+        )
+        .await;
+    let key = Uuid::parse_str(&key).unwrap();
+    let actors = [
+        Actor::ApiSchluessel { id: key },
+        Actor::Regel { id: Uuid::new_v4() },
+        Actor::Agent { id: Uuid::new_v4() },
+    ];
+    let klassen = ["ledger_write", "filing", "money", "external_communication"];
+    for actor in &actors {
+        for klasse in klassen {
+            for entscheidung in ["allow", "ask"] {
+                // One generated policy: this row for the Actor kind and for the specific Actor.
+                let mut regeln =
+                    vec![json!({ "actor_kind": actor.kind(), "freigabeklasse": klasse, "entscheidung": entscheidung })];
+                if let Actor::ApiSchluessel { id } | Actor::Regel { id } | Actor::Agent { id } = actor {
+                    regeln.push(json!({ "actor_kind": actor.kind(), "actor_id": id, "freigabeklasse": klasse, "entscheidung": entscheidung }));
+                }
+                let (s, r) = i
+                    .cmd(
+                        "freigaberichtlinie.setzen",
+                        Some(&t),
+                        Some(&m),
+                        json!({ "regeln": regeln }),
+                    )
+                    .await;
+                assert_eq!(s, 200, "{r}");
+                let e = exec(&i, actor.clone(), mid, "beispiel.freigeben").await.unwrap_err();
+                assert_eq!(e.code, Code::NotAllowed, "{} {klasse} {entscheidung}", actor.kind());
+            }
+        }
+    }
+    let human = Actor::Human {
+        account_id: AccountId(Uuid::parse_str(&i.account_id(&t)).unwrap()),
+    };
+    exec(&i, human, mid, "beispiel.freigeben").await.unwrap();
+    i.db.drop().await.unwrap();
+}
+
+impl I {
+    fn account_id(&self, session: &str) -> String {
+        session.split('.').nth(1).unwrap().to_string()
+    }
+}
+
+#[tokio::test]
+async fn shipped_default_policy() {
+    let i = start().await;
+    let (acc, t) = i.account("default@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mid = MandantId(m.parse().unwrap());
+    let human = Actor::Human {
+        account_id: AccountId(acc.parse().unwrap()),
+    };
+    assert!(exec(&i, human, mid, "beispiel.buchen").await.is_ok());
+    assert_eq!(
+        exec(&i, Actor::Agent { id: Uuid::new_v4() }, mid, "beispiel.buchen")
+            .await
+            .unwrap_err()
+            .code,
+        Code::NeedsHuman
+    );
+    let regel = Actor::Regel { id: Uuid::new_v4() };
+    assert!(exec(&i, regel.clone(), mid, "beispiel.buchen").await.is_ok());
+    assert_eq!(
+        exec(&i, regel, mid, "beispiel.zahlen").await.unwrap_err().code,
+        Code::NeedsHuman
+    );
+    let (ohne, _) = i.key(&t, &m, json!([]), None).await;
+    let (mit, _) = i.key(&t, &m, json!(["ledger_write"]), None).await;
+    let key = |id: &str| Actor::ApiSchluessel {
+        id: Uuid::parse_str(id).unwrap(),
+    };
+    assert_eq!(
+        exec(&i, key(&ohne), mid, "beispiel.buchen").await.unwrap_err().code,
+        Code::NotAllowed
+    );
+    assert!(exec(&i, key(&mit), mid, "beispiel.buchen").await.is_ok());
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
+    let i = start().await;
+    let (acc, t) = i.account("loeschen@example.com").await;
+    let weg = i.gmbh(&t, "Weg GmbH").await;
+    let bleibt = i.gmbh(&t, "Bleibt GmbH").await;
+    for m in [&weg, &bleibt] {
+        i.cmd(
+            "stammdaten.ab_setzen",
+            Some(&t),
+            Some(m),
+            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll" }),
+        )
+        .await;
+    }
+    let (_, key) = i
+        .key(
+            &t,
+            &weg,
+            json!(["ledger_write", "filing", "money", "external_communication"]),
+            None,
+        )
+        .await;
+    let (s, r) = i
+        .cmd("mandant.loeschen", Some(&key), None, json!({ "passwort": PASSWORT }))
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "an API-Schlüssel cannot delete"
+    );
+    let (s, r) = i
+        .cmd(
+            "mandant.loeschen",
+            Some(&t),
+            Some(&weg),
+            json!({ "passwort": "nicht-das-passwort" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "without the re-confirmed password"
+    );
+    let (s, r) = i
+        .cmd(
+            "mandant.loeschen",
+            Some(&t),
+            Some(&weg),
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+
+    let mut admin = i.admin().await;
+    let rest: i64 = sqlx::query_scalar(
+        "select (select count(*) from mandant where mandant_id = $1) + (select count(*) from command_log where mandant_id = $1)
+              + (select count(*) from api_schluessel where mandant_id = $1) + (select count(*) from stammdaten_verlauf where mandant_id = $1)",
+    )
+    .bind(Uuid::parse_str(&weg).unwrap())
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert_eq!(rest, 0);
+    let hash: Option<Vec<u8>> = sqlx::query_scalar("select last_chain_hash from tombstone where subject_id = $1")
+        .bind(Uuid::parse_str(&weg).unwrap())
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(hash.map(|h| h.len()), Some(32));
+    let (_, v) = i.query("verlauf.pruefen", Some(&t), Some(&bleibt), json!({})).await;
+    assert_eq!(v, json!({ "entries": 2, "fault": null }));
+    let (_, list) = i.query("mandant.liste", Some(&t), None, json!({})).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    let (_, v) = i.query("account.verlauf.pruefen", Some(&t), None, json!({})).await;
+    assert_eq!(v["fault"], Value::Null);
+
+    // Deleting the Account takes the remaining Mandant with it.
+    assert_eq!(
+        i.cmd("account.loeschen", Some(&t), None, json!({ "passwort": PASSWORT }))
+            .await
+            .0,
+        200
+    );
+    let left: i64 = sqlx::query_scalar(
+        "select (select count(*) from account where account_id = $1) + (select count(*) from mandant)
+              + (select count(*) from login_email where account_id = $1) + (select count(*) from account_command_log where account_id = $1)",
+    )
+    .bind(Uuid::parse_str(&acc).unwrap())
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    i.db.drop().await.unwrap();
+}
