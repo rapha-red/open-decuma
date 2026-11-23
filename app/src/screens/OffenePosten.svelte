@@ -69,4 +69,7 @@
     gap: var(--s2) var(--s5);
     margin: 0 0 var(--s3);
   }
+  .alter li {
+    white-space: nowrap;
+  }
 </style>

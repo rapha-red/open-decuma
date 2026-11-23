@@ -994,7 +994,7 @@ export const S = {
   'zahlungen.datum': { de: 'Datum', en: 'Date' },
   'zahlungen.abgleich': { de: 'Abgleich', en: 'Abgleich' },
   'zahlungen.bankkonto': { de: 'Bankkonto', en: 'Bank account' },
-  'zahlungen.passende': { de: '{n} Bankumsätze passen genau zu einem offenen Posten.', en: '{n} Bankumsätze match one open item exactly.' },
+  'zahlungen.passende': { de: 'Bankumsätze, die genau zu einem offenen Posten passen: {n}.', en: 'Bankumsätze that match one open item exactly: {n}.' },
   'zahlungen.passende.aktion': { de: 'Alle passenden zuordnen', en: 'Link all that match' },
   'zahlungen.passende.ok': { de: '{n} zugeordnet.', en: '{n} linked.' },
   'zahlungen.ohne_konto': { de: 'Noch kein Bankkonto. Leg eins an, dann kannst du Kontoauszüge importieren.', en: 'No bank account yet. Add one, then you can import statements.' },
