@@ -1196,3 +1196,84 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
     assert!(r["detail"].as_str().unwrap().contains("Istversteuerung"), "{r}");
     i.ende().await;
 }
+
+/// Filing 1 (#114), Fristen: computed on read from master data with valid-from dates and the
+/// clock. A change of the Voranmeldungszeitraum changes only the Fristen from its date; without
+/// the Land of the Finanzamt every Frist is marked; Dauerfristverlängerung moves the Frist.
+#[tokio::test]
+async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("fristen@example.com").await;
+    let ab = |p: Value| i.ok(&t, &m, "stammdaten.ab_setzen", p);
+    ab(json!({ "gueltig_ab": "2026-01-01", "voranmeldungszeitraum": "monat" })).await;
+    let fristen = |jahr: i32| i.q(&t, &m, "fristen.liste", json!({ "jahr": jahr }));
+    let r2026 = fristen(2026).await;
+    let f = r2026["fristen"].as_array().unwrap();
+    assert_eq!(f.len(), 12);
+    assert!(f.iter().all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung"));
+    // Today is 2026-04-02: February ended on 10.03.2026, March ends on 10.04.2026.
+    assert_eq!(
+        (f[1]["lage"].as_str(), f[1]["folge"].is_string()),
+        (Some("abgelaufen"), true)
+    );
+    assert_eq!(
+        (f[2]["abgabe_bis"].as_str(), f[2]["lage"].as_str()),
+        (Some("2026-04-10"), Some("offen"))
+    );
+
+    ab(json!({ "gueltig_ab": "2026-01-01", "finanzamt_land": "NW" })).await;
+    ab(json!({ "gueltig_ab": "2026-07-01", "voranmeldungszeitraum": "quartal" })).await;
+    ab(json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true })).await;
+    let neu = fristen(2026).await;
+    let enden = |r: &Value| -> Vec<Value> {
+        r["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["abgabe_bis"].clone())
+            .collect()
+    };
+    let mut soll = enden(&r2026)[..6].to_vec();
+    soll.extend([json!("2026-10-12"), json!("2027-01-11")]);
+    assert_eq!(enden(&neu), soll, "the months before 2026-07-01 keep their Fristen");
+    assert!(
+        neu["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["feiertagspruefung"] == "landesfeiertage")
+    );
+    let r2027 = fristen(2027).await;
+    let q: Vec<_> = r2027["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["zeitraum"]["kennung"].as_str().unwrap().to_string(),
+                f["abgabe_bis"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    // kb fristen/feiertage-und-fristverschiebung.md, "Anwendung", column with DFV.
+    assert_eq!(
+        q,
+        [
+            ("2027-Q1", "2027-05-10"),
+            ("2027-Q2", "2027-08-10"),
+            ("2027-Q3", "2027-11-10"),
+            ("2027-Q4", "2028-02-10")
+        ]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+    );
+    let g = i
+        .q(&t, &m, "stammdaten.gueltig", json!({ "datum": "2027-01-01" }))
+        .await;
+    assert_eq!(
+        (g["dauerfristverlaengerung"].as_bool(), g["finanzamt_land"].as_str()),
+        (Some(true), Some("NW"))
+    );
+    let (s, r) = i.query(&t, &m, "fristen.liste", json!({ "jahr": 2025 })).await;
+    assert_eq!(s, 200, "no period in 2025 without master data: {r}");
+    i.ende().await;
+}

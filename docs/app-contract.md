@@ -228,7 +228,7 @@ The Voranmeldungszeitraum of a period is the value valid on its first day; a cha
 
 | Name | Payload | Result |
 |---|---|---|
-| `fristen.liste` (query) | `{jahr?}` (default: the year of today) | `{jahr, fristen: [Frist]}`: one Frist per Voranmeldungszeitraum that begins in `jahr`, in date order. Months without a Voranmeldungszeitraum or with `befreit` yield none (`mandant.bereitschaft` names the missing value). `not_found` for a year without Fristen rule data (rule data exist from 2026) |
+| `fristen.liste` (query) | `{jahr?}` (default: the year of today) | `{jahr, fristen: [Frist]}`: one Frist per Voranmeldungszeitraum that begins in `jahr`, in date order. Months without a Voranmeldungszeitraum or with `befreit` yield none (`mandant.bereitschaft` names the missing value). `not_found` when a period of the year has no Fristen rule data (rule data exist from 2026) |
 
 `Frist` = `{meldungsart: "umsatzsteuer_voranmeldung", zeitraum: {von, bis, kennung}, dauerfristverlaengerung, abgabe_bis, zahlung_bis, verschoben: [{datum, grund: "sonnabend" | "sonntag" | "feiertag", feiertag}], feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung", hinweis, lage: "offen" | "heute" | "abgelaufen", tage, folge, norm, quelle_url}`:
 
@@ -236,4 +236,5 @@ The Voranmeldungszeitraum of a period is the value valid on its first day; a cha
 - `abgabe_bis` (filing) and `zahlung_bis` (payment): the last day, after the shift. `verschoben` lists every day the end moved past (empty when it did not move); `feiertag` is the holiday's name or null.
 - `feiertagspruefung`: `landesfeiertage` when the statewide holidays of `finanzamt_land` were applied; `ohne_feiertagspruefung` when the Land is not set or the date lies outside the holiday rule data (2026 and 2027). `hinweis` is the tooltip text for the mark, in the caller's language, always set: what was and was not checked (holidays of single municipalities, one-off holidays by ordinance, the payment counted at the seat of the Finanzamt).
 - `lage` against today: `heute` on the day of the Frist, `abgelaufen` after it. `tage`: days from today to `abgabe_bis` (negative when passed). `folge`: with `heute` or `abgelaufen` the one sentence with the consequence (from the rule data, caller's language); null when `offen`. The Fristen screen shows it as the line under the Frist; nothing is blocked.
+- The Meldung engine takes the same `Frist` from `decuma_mandant::fristen::frist_der_meldung(ctx, meldungsart, Zeitraum {von, bis})`.
 - `lage` says nothing about the state of the Meldung; Steuern > Fristen combines it with the state from the Meldung queries.
