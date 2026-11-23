@@ -89,10 +89,10 @@
           <p class="quiet">{t(`gruppe.${g}` as Key)}</p>
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
-              <a class="fact" href={`#/konto/unternehmen/${thema}`}>
+              <div class="fact">
                 <dt>{t(label)}</dt>
-                {#if value}<dd>{value}</dd>{:else}<dd class="missing">{fehlt(feld) ?? t(`leer.${feld}` as Key)}</dd>{/if}
-              </a>
+                <dd class:missing={!value}><a href={`#/konto/unternehmen/${thema}`}>{value || fehlt(feld) || t(`leer.${feld}` as Key)}</a></dd>
+              </div>
             {/each}
           </dl>
           {#if bereit.length}

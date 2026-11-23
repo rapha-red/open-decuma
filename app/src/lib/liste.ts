@@ -20,6 +20,9 @@ export function abfrage(p: Partial<ListParams>, format?: 'csv') {
 }
 
 export async function liste<T>(name: ListName, p: Partial<ListParams>): Promise<Page<T>> {
+  // TEMPORARY until the list queries take the shared parameters: the plain array, unfiltered.
+  const alt = await pending('queries', name, {}).catch(() => null)
+  if (Array.isArray(alt)) return { rows: alt, gesamt: alt.length, gefiltert: alt.length }
   const r: Liste<T> = await pending('queries', name, abfrage(p))
   return { rows: r.zeilen, gesamt: r.alle, gefiltert: r.gesamt }
 }

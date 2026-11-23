@@ -695,9 +695,18 @@ dialog::backdrop {
   margin: var(--s5) 0;
 }
 .fact {
-  text-decoration: none;
-  color: inherit;
+  position: relative;
   min-width: 0;
+}
+/* the whole fact opens its sheet */
+.fact a {
+  color: inherit;
+  text-decoration: none;
+}
+.fact a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 .fact dt {
   font-size: var(--fs-sm);
@@ -713,7 +722,7 @@ dialog::backdrop {
   color: var(--ink-2);
   font-size: var(--fs-sm);
 }
-.fact:hover dd {
+.fact:hover a {
   text-decoration: underline;
 }
 .bereit {

@@ -23,10 +23,12 @@
 
   /** Leads to the sign-in and back to this route afterwards. */
   function zurAnmeldung() {
+    // The sign-in screens handle their own refusals.
+    if (PUBLIC.includes(seg()[0])) return
     const zurueck = location.hash.slice(1)
     abgemeldet()
     bereit = false
-    go('/anmelden', { zurueck: zurueck.startsWith('/anmelden') ? undefined : zurueck })
+    go('/anmelden', { zurueck })
   }
   onSessionEnded.fn = zurAnmeldung
 
@@ -85,7 +87,7 @@
     {#if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
     {:else}
-      {#key route.path}<Auth />{/key}
+      {#key route.path + (route.query.token ?? "")}<Auth />{/key}
     {/if}
   </div>
 {:else if bereit}
