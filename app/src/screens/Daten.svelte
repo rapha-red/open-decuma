@@ -23,7 +23,9 @@
   let busy = $state(false)
   let mandantFrage = $state(false)
   let accountFrage = $state(false)
-  const bereit = $derived(exportiert.get(info.mandant_id) === heute())
+  // Set when this Mandant was exported today in this browser.
+  let heuteExportiert = $state(false)
+  const bereit = $derived(heuteExportiert || exportiert.get(info.mandant_id) === heute())
 
   async function exportieren() {
     busy = true
@@ -31,6 +33,7 @@
     try {
       link = await command('mandant.exportieren', {})
       exportiert.set(info.mandant_id, heute())
+      heuteExportiert = true
     } catch (e) {
       error = e
     } finally {
