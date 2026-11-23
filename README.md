@@ -33,7 +33,7 @@ cargo run -- dev --seed muster-gmbh      # throwaway instance on a free port; pr
 cargo test --workspace                   # every test runs against throwaway local databases
 ```
 
-A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016.
+A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (Docker Compose or the binary, configuration, backups, TLS, upgrades).
 
 ## Contributing
 
