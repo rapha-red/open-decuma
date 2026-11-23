@@ -210,3 +210,55 @@ Warnings (`warnungen`, never blocking; the app shows each beside its field): `be
 |---|---|
 | `PUT /dev/lesung/{hash}` | `DECUMA_LESUNG=fake decuma dev`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder}` in the shape of `Belegdaten.felder` |
 | `GET /dev/lesung` | the readings the fake gave, oldest first: `[{hash, felder}]` |
+
+## Books 2: bank import
+
+Bankkonten, mapping profiles, the import of bank statement files and the delivery of Bankumsätze through the API (issue #115, first block; ADR 0027). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings with sign where they are Bankumsätze (`"-200.00"` is a debit), dates `YYYY-MM-DD`.
+
+### Bankkonto and mapping profile
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `bankkonto.anlegen` | `{betrieb_id?, name, iban, konto?, anfangssaldo, eroeffnet_am}`; `konto` a Konto of the Kontenplan of kind `aktiv` (default `1800`); `anfangssaldo` the balance at the start of `eroeffnet_am` | `Bankkonto`. `conflict`: an open Bankkonto with this IBAN exists; `validation`: IBAN not of the form two letters, two characters, 11 to 30 letters or digits; Konto unknown or not `aktiv` |
+| `bankkonto.aendern` | `{bankkonto_id, name?, iban?, konto?, profil_id?, anfangssaldo?, eroeffnet_am?}` | `Bankkonto`. `conflict` for `anfangssaldo` or `eroeffnet_am` once a Bankumsatz exists, and for a closed Bankkonto |
+| `bankkonto.schliessen` | `{bankkonto_id, geschlossen_am}` | `Bankkonto`. Lines booked after `geschlossen_am` are refused from then on (`conflict`). `conflict` when closed already |
+| `bankkonto.liste` (query) | `{}` | `{bankkonten: [Bankkonto], wege: [{code, text}]}`; `wege` are the ways bank data arrives in this build: `datei_import` and `api`. Konto > Unternehmen > Bank shows exactly these |
+| `bankprofil.liste` (query) | `{}` | `[Bankprofil]`: the example profile shipped with the build (`beispiel: true`, fixed id) first, then the Mandant's own |
+| `bankprofil.anlegen` | `{name, profil: Profil}` | `Bankprofil`. "Kopieren" is `bankprofil.anlegen` with the `profil` of another one. `validation`: a column number below 1, an unknown format |
+| `bankprofil.aendern` | `{profil_id, name?, profil?}` | `Bankprofil`. `conflict` for the example profile (copy it first) |
+
+Shapes:
+
+- `Bankkonto` = `{bankkonto_id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am, saldo: Saldo}`; `saldo` is the balance after the last Bankumsatz held (`datum` its booking day; `eroeffnet_am` and `anfangssaldo` while there is none); `profil_id` the profile remembered for CSV files.
+- `Saldo` = `{betrag, datum}`.
+- `Bankprofil` = `{profil_id, name, beispiel, profil: Profil}`.
+- `Profil` = `{trennzeichen, kodierung: "utf-8" | "iso-8859-1", kopfzeilen, fusszeilen, datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ", dezimaltrenner: "," | ".", tausendertrenner?, spalten: {buchungstag, valuta?, betrag, saldo, name?, iban?, verwendungszweck?}, vorzeichen: {art: "im_betrag"} | {art: "kennzeichen", spalte, soll, haben}}`. Columns count from 1. `kopfzeilen` and `fusszeilen` are lines skipped at the start and the end. `saldo` is the column with the balance after each line: a CSV file names no opening and closing balance otherwise, and the continuity check needs them. Rows may run oldest or newest first.
+
+### Import and delivery
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `bankdatei.importieren` (idempotent) | `{bankkonto_id, inhalt, profil_id?}`; `inhalt` the file, base64 (not written to the Command-Log); `profil_id` for a CSV file, remembered on the Bankkonto when the import succeeds | `Import`. The file is stored unchanged, recorded as an Einlieferung over the Kanal `datei_import` and kept as a Beleg of the kind `kontoauszug` (status `abgelegt`; the same file again reuses its Beleg). Formats: camt.053.001.08 (by its namespace), MT940 (by `:20:` and `:60F:`/`:60M:`), else CSV by the profile given or remembered |
+| `bankumsaetze.einliefern` (idempotent) | `{bankkonto_id, anfangssaldo: Saldo, endsaldo: Saldo, umsaetze: [{buchungstag, valuta?, betrag, name?, iban?, verwendungszweck?, bankreferenz?}]}`; the `Idempotency-Key` header makes a repeated call return the first result | `Import` with `format: "api"`. The delivery is stored as a JSON file and kept as a Beleg like a file; every check below runs the same way |
+| `bankumsatz.liste` (query) | `Listenabfrage` | `Liste` of `Bankumsatz`; text `name`, `verwendungszweck`, `iban`; date `buchungstag`; categorical `bankkonto_id`; sortable `buchungstag`, `betrag`, `position`; CSV yes |
+
+- `Import` = `{einlieferung_id, beleg_id, bankkonto_id, format: "camt.053.001.08" | "mt940" | "csv" | "api", zeilen_neu, zeilen_bekannt, anfangssaldo: Saldo, endsaldo: Saldo, saldo: Saldo, umsatz_ids}`: `anfangssaldo` and `endsaldo` as the file states them, `saldo` the Bankkonto after the import. Warning `zeilen_bekannt` (`text` names the count) when lines were there already; they are skipped, so a second import of the same file and an overlapping file add nothing twice.
+- `Bankumsatz` = `{umsatz_id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta, betrag, name, iban, verwendungszweck, bankreferenz}`: one line, insert-only; `position` the line's place in its file (1, 2, ...); `name` and `iban` of the other side. It shows that money moved, never why.
+
+A line is known when the Bankkonto holds a line with the same booking day, amount and `verwendungszweck` at the same rank among the identical lines of that day (the first, the second, ...): the "position" of the issue, counted per day so that overlapping files match.
+
+Refusals (`detail` and `next_step` in German and English); a refused import stores nothing, not even in part:
+
+| Case | Code | `next_step` |
+|---|---|---|
+| The opening balance does not continue the balance of the lines held (for the first import: the opening balance of the Bankkonto). `detail` names both balances with their dates and says that this is a rule of the product | `conflict` | "Fehlenden Kontoauszug zuerst importieren ..." (names the days) |
+| The lines held for the days of the file lead to another closing balance than the file's | `conflict` | names the days to check |
+| The lines of a file do not lead from its opening to its closing balance (also between the statements of one file, and the running balance of a CSV row) | `validation` | load the file from the bank again, unchanged |
+| A file in an unknown format, a camt version other than camt.053.001.08 | `validation` | names the formats accepted |
+| A CSV file without a profile, or one the profile does not fit (`detail` names the row and column) | `validation` | names the profile to create or adjust (template: the example profile) |
+| A file of another account (IBAN), in another currency than EUR, an entry of a camt.053 not `BOOK`, an MT940 reversal mark `RC` or `RD` | `validation` | |
+| A line booked before `eroeffnet_am` | `validation` | set the opening balance earlier |
+| A line booked after `geschlossen_am` of a closed Bankkonto | `conflict` | |
+| An XML file with a DOCTYPE or an entity other than the five of XML: refused, never resolved or fetched | `validation` | |
+
+Bank files are read as data only: nothing in them is executed, resolved or fetched; a text that a spreadsheet would run as a formula keeps its text and gets the apostrophe of the CSV export.
