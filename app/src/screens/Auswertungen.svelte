@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Auswertungen with the tabs Journal and Kontenplan. Journal: the shared table, a Buchung with
+  // Auswertungen with the tabs Journal, Kontenplan and Offene Posten (OffenePosten.svelte). Journal: the shared table, a Buchung with
   // more than two lines folds, a Storno is a Buchung of its own linked to its original, footer with
   // Soll, Haben and Saldo over everything the filters show. Kontenplan: grouped by Kontenklasse,
   // collapsible, with the balance per class; a Konto opens its account sheet.
@@ -14,11 +14,12 @@
   import Buchung from './Buchung.svelte'
   import Kontoblatt from './Kontoblatt.svelte'
   import Manuell from './Manuell.svelte'
+  import OffenePosten from './OffenePosten.svelte'
 
   type Bu = Schemas['Buchung']
   type Kp = Schemas['Kontenplan']
   const s = $derived(seg())
-  const tab = $derived(s[1] === 'kontenplan' ? 'kontenplan' : 'journal')
+  const tab = $derived(s[1] === 'kontenplan' || s[1] === 'offene-posten' ? s[1] : 'journal')
 
   // Konten for the filter of the Journal and the labels of the Kontenplan.
   let plan = $state<Kp | null>(null)
@@ -58,6 +59,7 @@
   <nav class="tabs" aria-label={t('nav.auswertungen')}>
     <a href="#/auswertungen/journal" aria-current={tab === 'journal' ? 'page' : undefined}>{t('auswertungen.journal')}</a>
     <a href="#/auswertungen/kontenplan" aria-current={tab === 'kontenplan' ? 'page' : undefined}>{t('auswertungen.kontenplan')}</a>
+    <a href="#/auswertungen/offene-posten" aria-current={tab === 'offene-posten' ? 'page' : undefined}>{t('auswertungen.offene_posten')}</a>
   </nav>
   <Refusal {error} />
 
@@ -91,6 +93,8 @@
         <tr class="summe"><td colspan="4">{t('journal.saldo')}</td><td class="betrag" data-testid="summe-saldo">{geld(r.saldo)}</td></tr>
       {/snippet}
     </Table>
+  {:else if tab === 'offene-posten'}
+    <OffenePosten />
   {:else if plan}
     <p class="quiet">{t('kontenplan.rahmen', { kennung: plan.kontenrahmen.kennung, datum: datum(plan.kontenrahmen.gueltig_ab) })}</p>
     <div class="table">

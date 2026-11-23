@@ -1,0 +1,99 @@
+<script lang="ts">
+  // Zahlungen (`#/ausgaben/zahlungen`, a tab of the Eingang): every Bankumsatz with its state
+  // (offen, zugeordnet, Rückfrage), filters and the sums over what the filters show. A Bankumsatz
+  // opens the Abgleich as a sheet below the list. "Alle passenden zuordnen" links every open
+  // Bankumsatz marked "passt" to its one candidate in one step.
+  import { untrack } from 'svelte'
+  import { command, query } from '../lib/api'
+  import { zaehlen } from '../lib/app.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
+  import { seg, route, href } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { geld, zurueck, dorthin } from '../lib/buch'
+  import { UMSATZ_ZUSTAENDE, type Bankkonto, type Umsatzsummen, type Umsatzzeile } from '../lib/bank'
+  import type { Key } from '../lib/strings'
+  import Table, { type Col } from '../lib/Table.svelte'
+  import Naechster from '../lib/Naechster.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import EingangTabs from '../lib/EingangTabs.svelte'
+  import Abgleich from './Abgleich.svelte'
+
+  const s = $derived(seg())
+  let konten = $state<Bankkonto[]>([])
+  query('bankkonto.liste', {}).then((r) => (konten = r.bankkonten), () => {})
+  const cols = $derived<Col<Umsatzzeile>[]>([
+    { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.verwendungszweck },
+    { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
+    { key: 'zustand', label: t('zahlungen.abgleich'), options: UMSATZ_ZUSTAENDE.map((z) => [z, t(`umsatz.${z}` as Key)]), value: (u) => t(`umsatz.${u.zustand}` as Key) },
+    ...(konten.length > 1 ? [{ key: 'bankkonto_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bankkonto_id, k.name] as [string, string]), value: () => '' }] : []),
+    { key: 'betrag', label: t('eingang.betrag'), sort: true, value: (u) => geld(u.betrag) },
+  ])
+  let reload = $state(0)
+  // Open Bankumsätze marked "passt": the count for "Alle passenden zuordnen".
+  let passend = $state(0)
+  let error = $state<unknown>(null)
+  function zaehlePassende() {
+    query('bankumsatz.liste', { filter: { zustand: ['offen'] }, pro_seite: 500 }).then((r) => (passend = (r as unknown as { zeilen: Umsatzzeile[] }).zeilen.filter((u) => u.passt).length), () => {})
+  }
+  $effect(() => {
+    // Back from the Abgleich: the list shows what changed there.
+    if (!s[2])
+      untrack(() => {
+        reload++
+        zaehlePassende()
+      })
+  })
+  async function allePassenden() {
+    error = null
+    try {
+      const r = await command('bankumsaetze.passende_zuordnen', {})
+      toast(t('zahlungen.passende.ok', { n: r.anzahl }))
+      zaehlen()
+      reload++
+      zaehlePassende()
+    } catch (e) {
+      error = e
+    }
+  }
+  const offen = (id: string) => href(`/ausgaben/zahlungen/${id}`, route.query)
+  const schliessen = $derived(zurueck('/ausgaben/zahlungen'))
+</script>
+
+<section class="page">
+  <div class="page-head">
+    <h1>{t('nav.eingang')}</h1>
+    <div class="actions">
+      <a class="btn primary" href={dorthin('/eingang/import')}><Icon name="hochladen" size={18} />{t('import.titel')}</a>
+    </div>
+  </div>
+  <EingangTabs />
+  {#if passend}
+    <div class="naechster">
+      <p><span class="label">{t('naechster.label')}</span> {t('zahlungen.passende', { n: passend })}</p>
+      <button type="button" class="btn" onclick={allePassenden}>{t('zahlungen.passende.aktion')}</button>
+    </div>
+  {:else if !konten.length}
+    <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
+  {/if}
+  <Refusal {error} />
+  <Table label={t('zahlungen.titel')} columns={cols} liste="bankumsatz.liste" csv="zahlungen.csv" {reload}>
+    {#snippet cell(u, c)}
+      {#if c.key === 'name'}<a href={offen(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
+      {:else if c.key === 'betrag'}<span class="betrag">{c.value(u)}</span>
+      {:else if c.key === 'zustand'}<span class="status" class:attn={u.zustand === 'rueckfrage'} class:an={u.zustand === 'offen'}>{c.value(u)}{u.zustand === 'offen' && u.passt ? ` · ${t('umsatz.passt')}` : ''}</span>
+      {:else}{c.value(u)}{/if}
+    {/snippet}
+    {#snippet foot(p)}
+      {@const r = p.roh as Umsatzsummen}
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.eingang', { n: p.gefiltert })}</td><td class="betrag" data-testid="summe-eingang">{geld(r.summe_eingang)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.ausgang')}</td><td class="betrag" data-testid="summe-ausgang">{geld(r.summe_ausgang)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.summe_offen)}</td></tr>
+    {/snippet}
+  </Table>
+  <p class="quiet small">{t('zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
+</section>
+
+{#if s[2]}
+  {#key s[2]}<Abgleich umsatzId={s[2]} close={schliessen} trail={[[t('nav.eingang'), '#/eingang'], [t('zahlungen.titel'), schliessen]]} />{/key}
+{/if}

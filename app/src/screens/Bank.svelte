@@ -1,0 +1,148 @@
+<script lang="ts">
+  // Konto > Unternehmen > Bank: the ways bank data arrives in this build, exactly as the instance
+  // names them (file import and the API; no connection that does not exist), and the Bankkonten
+  // with Konto, balance and the remembered profile: add, change, close.
+  import { command, query, type Schemas } from '../lib/api'
+  import { t, datum } from '../lib/i18n.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { tip } from '../lib/tip'
+  import { cent, dezimal, eingabe, geld } from '../lib/buch'
+  import { heute } from '../lib/mandant'
+  import type { Bankkonto, Bankprofil } from '../lib/bank'
+  import Sheet from '../lib/Sheet.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Confirm from '../lib/Confirm.svelte'
+
+  const zurueck = '#/konto/unternehmen'
+  let konten = $state<Bankkonto[]>([])
+  let wege = $state<Schemas['Weg'][]>([])
+  let profile = $state<Bankprofil[]>([])
+  let error = $state<unknown>(null)
+  const laden = () =>
+    Promise.all([query('bankkonto.liste', {}), query('bankprofil.liste', {})]).then(
+      ([k, p]) => ((konten = k.bankkonten), (wege = k.wege), (profile = p)),
+      (e) => (error = e),
+    )
+  laden()
+
+  /** The form: a new Bankkonto (`id` empty) or a change of one. */
+  let form = $state<{ id: string; name: string; iban: string; konto: string; anfangssaldo: string; eroeffnet_am: string } | null>(null)
+  let busy = $state(false)
+  const neu = () => (form = { id: '', name: '', iban: '', konto: '1800', anfangssaldo: eingabe(0), eroeffnet_am: heute() })
+  const aendern = (k: Bankkonto) => (form = { id: k.bankkonto_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.anfangssaldo))), eroeffnet_am: k.eroeffnet_am })
+  async function speichern(e: SubmitEvent) {
+    e.preventDefault()
+    if (!form) return
+    busy = true
+    error = null
+    try {
+      const saldo = dezimal(cent(form.anfangssaldo) ?? 0)
+      const iban = form.iban.replace(/\s/g, '').toUpperCase()
+      if (!form.id) await command('bankkonto.anlegen', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
+      else {
+        const k = konten.find((x) => x.bankkonto_id === form!.id)!
+        await command('bankkonto.aendern', {
+          bankkonto_id: k.bankkonto_id,
+          name: form.name.trim() !== k.name ? form.name.trim() : undefined,
+          iban: iban !== k.iban ? iban : undefined,
+          konto: form.konto.trim() !== k.konto ? form.konto.trim() : undefined,
+          anfangssaldo: saldo !== dezimal(cent(String(k.anfangssaldo)) ?? 0) ? saldo : undefined,
+          eroeffnet_am: form.eroeffnet_am !== k.eroeffnet_am ? form.eroeffnet_am : undefined,
+        })
+      }
+      toast(t('toast.gespeichert'))
+      form = null
+      await laden()
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+
+  let schliessen = $state<Bankkonto | null>(null)
+  let zu = $state(false)
+  let am = $state(heute())
+  async function schliessenBestaetigt() {
+    await command('bankkonto.schliessen', { bankkonto_id: schliessen!.bankkonto_id, geschlossen_am: am })
+    toast(t('bank.geschlossen'))
+    await laden()
+  }
+  const WEG: Record<string, [string, string]> = { datei_import: ['#/eingang/import', 'bank.weg.datei'], api: ['#/konto/automatisierung/schnittstellen/schluessel', 'bank.weg.api'] }
+  const profilName = (id: string | null | undefined) => profile.find((p) => p.profil_id === id)?.name
+</script>
+
+<Sheet title={t('bank.titel')} sub={t('bank.sub')} close={zurueck} trail={[[t('konto.titel'), zurueck], [t('konto.tab.unternehmen'), zurueck]]}>
+  <h3 class="list-head">{t('bank.wege')}</h3>
+  <ul class="rows">
+    {#each wege as w (w.code)}
+      <li class="row static weg" data-weg={w.code}>
+        <span>{w.text}</span>
+        {#if WEG[w.code]}<a class="btn" href={WEG[w.code][0]}>{t(WEG[w.code][1] as 'bank.weg.datei')}</a>{/if}
+      </li>
+    {/each}
+  </ul>
+
+  <h3 class="list-head">{t('bank.konten')}</h3>
+  <ul class="rows">
+    {#each konten as k (k.bankkonto_id)}
+      <li class="konto" data-testid="bankkonto">
+        <div>
+          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am} · <span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
+          <span class="mono small">{k.iban}</span><br />
+          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.betrag), datum: datum(k.saldo.datum) })}{#if profilName(k.profil_id)} · {t('bank.profil', { name: profilName(k.profil_id)! })}{/if}</span>
+        </div>
+        {#if !k.geschlossen_am}
+          <div class="actions">
+            <button type="button" class="link-btn" onclick={() => aendern(k)}>{t('bank.aendern')}<span class="sr"> {k.name}</span></button>
+            <button type="button" class="link-btn" onclick={() => ((schliessen = k), (zu = true))}>{t('bank.schliessen')}<span class="sr"> {k.name}</span></button>
+          </div>
+        {/if}
+      </li>
+    {:else}
+      <li class="quiet">{t('bank.keine')}</li>
+    {/each}
+  </ul>
+
+  {#if form}
+    <form id="bank-form" onsubmit={speichern}>
+      <h3>{form.id ? t('bank.aendern') : t('bank.anlegen')}</h3>
+      <label class="field"><span>{t('bank.feld.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
+      <label class="field"><span>{t('bank.feld.iban')}</span><input bind:value={form.iban} required autocomplete="off" class="mono" /></label>
+      <label class="field"><span use:tip={t('bank.konto.tip')}>{t('bank.feld.konto')}</span><input bind:value={form.konto} inputmode="numeric" autocomplete="off" /></label>
+      <div class="satz zwei">
+        <label class="field"><span use:tip={t('bank.feld.anfangssaldo.tip')}>{t('bank.feld.anfangssaldo')}</span><input bind:value={form.anfangssaldo} inputmode="decimal" required /></label>
+        <label class="field"><span>{t('bank.feld.eroeffnet_am')}</span><input type="date" bind:value={form.eroeffnet_am} required /></label>
+      </div>
+    </form>
+  {/if}
+  <Refusal {error} />
+
+  {#snippet foot()}
+    {#if form}
+      <button type="button" class="btn" onclick={() => (form = null)}>{t('aktion.abbrechen')}</button>
+      <button type="submit" form="bank-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+    {:else}
+      <button type="button" class="btn primary" onclick={neu}>{t('bank.anlegen')}</button>
+    {/if}
+  {/snippet}
+</Sheet>
+
+<Confirm bind:open={zu} title={t('bank.schliessen.frage', { name: schliessen?.name ?? '' })} action={t('bank.schliessen')} onconfirm={schliessenBestaetigt}>
+  <p>{t('bank.schliessen.zeile')}</p>
+  <label class="field"><span>{t('bank.feld.geschlossen_am')}</span><input type="date" bind:value={am} required /></label>
+</Confirm>
+
+<style>
+  .weg {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .konto {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--s3);
+    padding: var(--s3) 0;
+    border-bottom: var(--hairline);
+  }
+</style>

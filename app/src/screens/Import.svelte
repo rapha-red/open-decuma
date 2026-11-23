@@ -1,0 +1,182 @@
+<script lang="ts">
+  // Bankdatei importieren (`#/eingang/import`): choose the Bankkonto, drop the file, see the result
+  // (lines new, lines known, the balances) or the refusal with both balances, their dates and what
+  // to do, exactly as the instance words it. A CSV file needs a mapping profile; the one remembered
+  // on the Bankkonto is preselected. The file is read as data only and sent unchanged.
+  import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { zaehlen } from '../lib/app.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
+  import { tip } from '../lib/tip'
+  import { geld, zurueck } from '../lib/buch'
+  import type { Bankkonto, Bankprofil } from '../lib/bank'
+  import Sheet from '../lib/Sheet.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
+  import Naechster from '../lib/Naechster.svelte'
+  import Icon from '../lib/Icon.svelte'
+
+  const schliessen = zurueck('/eingang')
+  let konten = $state<Bankkonto[] | null>(null)
+  let profile = $state<Bankprofil[]>([])
+  let kontoId = $state('')
+  let profilId = $state('')
+  let error = $state<unknown>(null)
+  Promise.all([query('bankkonto.liste', {}), query('bankprofil.liste', {})]).then(
+    ([k, p]) => {
+      konten = k.bankkonten.filter((x) => !x.geschlossen_am)
+      profile = p
+      if (konten.length) waehle(konten[0].bankkonto_id)
+    },
+    (e) => (error = e),
+  )
+  function waehle(id: string) {
+    kontoId = id
+    profilId = konten?.find((k) => k.bankkonto_id === id)?.profil_id ?? profile[0]?.profil_id ?? ''
+  }
+
+  let datei = $state<File | null>(null)
+  let art = $state<'camt' | 'mt940' | 'csv' | null>(null)
+  let schluessel = ''
+  let ziehen = $state(false)
+  let input = $state<HTMLInputElement>()
+  let ergebnis = $state<(Schemas['Import'] & { warnungen?: Warnung[] }) | null>(null)
+  let busy = $state(false)
+
+  /** The format as the instance recognises it, so that a CSV file asks for its profile. */
+  async function nehmen(files: FileList | null) {
+    const f = files?.[0]
+    if (!f) return
+    const kopf = (await f.slice(0, 4096).text()).trimStart()
+    art = kopf.startsWith('<') ? 'camt' : /:20:/.test(kopf) && /:60[FM]:/.test(kopf) ? 'mt940' : 'csv'
+    datei = f
+    schluessel = crypto.randomUUID()
+    ergebnis = null
+    error = null
+  }
+  const base64 = (f: File) =>
+    new Promise<string>((ok, fail) => {
+      const r = new FileReader()
+      r.onload = () => ok(String(r.result).split(',')[1] ?? '')
+      r.onerror = () => fail(r.error)
+      r.readAsDataURL(f)
+    })
+
+  async function importieren() {
+    if (!datei || !kontoId) return
+    busy = true
+    error = null
+    try {
+      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined }, { idempotencyKey: schluessel })
+      zaehlen()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
+  /** After a refusal or a result: the next file, for the same Bankkonto. */
+  function andere() {
+    datei = null
+    art = null
+    ergebnis = null
+    error = null
+    if (input) {
+      input.value = ''
+      input.click()
+    }
+  }
+  const FORMAT: Record<string, string> = { 'camt.053.001.08': 'camt.053', mt940: 'MT940', csv: 'CSV', api: 'API' }
+</script>
+
+<Sheet title={t('import.titel')} sub={t('import.sub')} close={schliessen} trail={[[t('nav.eingang'), schliessen]]}>
+  {#if konten && !konten.length}
+    <Naechster text={t('import.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" attn />
+  {:else if konten}
+    {#if !ergebnis}
+      <div class="field">
+        <label for="imp-konto">{t('import.bankkonto')}</label>
+        <select id="imp-konto" value={kontoId} onchange={(e) => waehle(e.currentTarget.value)}>
+          {#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name} · {k.iban}</option>{/each}
+        </select>
+      </div>
+      <div
+        class="drop"
+        class:ziehen
+        role="region"
+        aria-label={t('import.ablegen')}
+        ondragover={(e) => (e.preventDefault(), (ziehen = true))}
+        ondragleave={() => (ziehen = false)}
+        ondrop={(e) => {
+          e.preventDefault()
+          ziehen = false
+          nehmen(e.dataTransfer?.files ?? null)
+        }}
+      >
+        <Icon name="hochladen" size={28} />
+        {#if datei}
+          <p data-testid="import-datei"><strong>{datei.name}</strong> · {t(`import.art.${art!}`)}</p>
+          <button type="button" class="link-btn" onclick={andere}>{t('import.andere_datei')}</button>
+        {:else}
+          <h2>{t('import.ablegen')}</h2>
+          <p class="quiet">{t('import.formate')}</p>
+          <button type="button" class="btn" onclick={() => input?.click()}>{t('import.datei')}</button>
+        {/if}
+      </div>
+      <input bind:this={input} hidden type="file" accept=".xml,.csv,.txt,.sta,.mt940" data-testid="bankdatei" onchange={(e) => nehmen(e.currentTarget.files)} />
+      {#if art === 'csv'}
+        <div class="field">
+          <label for="imp-profil" use:tip={t('import.profil.tip')}>{t('import.profil')}</label>
+          <select id="imp-profil" bind:value={profilId}>
+            {#each profile as p (p.profil_id)}<option value={p.profil_id}>{p.name}</option>{/each}
+          </select>
+          <a class="small" href="#/eingang/einstellungen">{t('import.profil.bearbeiten')}</a>
+        </div>
+      {/if}
+    {/if}
+
+    {#if error}
+      <section class="import-fehler" aria-labelledby="imp-fehler">
+        <h3 id="imp-fehler">{t('import.abgelehnt')}</h3>
+        <Refusal {error} />
+        <button type="button" class="btn" onclick={andere}>{t('import.andere_datei')}</button>
+      </section>
+    {/if}
+
+    {#if ergebnis}
+      <section aria-labelledby="imp-ok" data-testid="import-ergebnis">
+        <h3 id="imp-ok">{t('import.ergebnis', { n: ergebnis.zeilen_neu })}</h3>
+        <dl class="facts">
+          <div class="fact"><dt>{t('import.format')}</dt><dd>{FORMAT[ergebnis.format] ?? ergebnis.format}</dd></div>
+          <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.zeilen_neu}</dd></div>
+          <div class="fact"><dt use:tip={t('import.bekannt.tip')}>{t('import.bekannt')}</dt><dd data-testid="zeilen-bekannt">{ergebnis.zeilen_bekannt}</dd></div>
+          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{geld(ergebnis.anfangssaldo.betrag)} · {datum(ergebnis.anfangssaldo.datum)}</dd></div>
+          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{geld(ergebnis.endsaldo.betrag)} · {datum(ergebnis.endsaldo.datum)}</dd></div>
+          <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.betrag)} · {datum(ergebnis.saldo.datum)}</dd></div>
+        </dl>
+        <p class="quiet">{t('import.lueckenlos')}</p>
+        <Warnungen warnungen={ergebnis.warnungen} />
+      </section>
+    {/if}
+  {/if}
+  {#snippet foot()}
+    {#if ergebnis}
+      <button type="button" class="btn" onclick={andere}>{t('import.weitere')}</button>
+      <a class="btn primary" href="#/ausgaben/zahlungen">{t('import.zu_zahlungen')}</a>
+    {:else}
+      <a class="btn" href={schliessen}>{t('aktion.abbrechen')}</a>
+      <button type="button" class="btn primary" disabled={!datei || !kontoId || busy} onclick={importieren}>{t('import.aktion')}</button>
+    {/if}
+  {/snippet}
+</Sheet>
+
+<style>
+  .import-fehler {
+    display: grid;
+    gap: var(--s3);
+    justify-items: start;
+    margin-top: var(--s4);
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+</style>

@@ -17,6 +17,7 @@
   import Mandantwahl from './screens/Mandantwahl.svelte'
   import Eingang from './screens/Eingang.svelte'
   import Belege from './screens/Belege.svelte'
+  import Zahlungen from './screens/Zahlungen.svelte'
   import Auswertungen from './screens/Auswertungen.svelte'
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
@@ -60,7 +61,8 @@
     if (!offen && !bereit && !REDIRECTS[route.path]) start()
   })
 
-  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
+  // The Zahlungen (`/ausgaben/zahlungen`) are a tab of the Eingang.
+  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/') || (h === '/eingang' && route.path.startsWith('/ausgaben/'))
   const nav = $derived(
     (privat()
       ? [['/startseite', 'start', t('nav.startseite'), t('nav.startseite')], ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')]]
@@ -157,6 +159,7 @@
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />
+        {:else if s[0] === 'ausgaben'}<Zahlungen />
         {:else if s[0] === 'belege'}<Belege />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />

@@ -14,6 +14,8 @@
   import ThemaSheet from './Thema.svelte'
   import Mandanten from './Mandanten.svelte'
   import Daten from './Daten.svelte'
+  import Bank from './Bank.svelte'
+  import Klein from '../lib/Klein.svelte'
 
   let { info, error, neu }: { info: MandantInfo | null; error: unknown; neu: () => void } = $props()
 
@@ -104,6 +106,7 @@
               {/each}
             </ul>
           {/if}
+          {#if g !== 'privat'}<Klein />{/if}
         </article>
         {#if erstes}
           <Naechster text={erstes.naechster_schritt ?? erstes.fehlend[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.fehlend[0].feld, g)}`} attn />
@@ -132,6 +135,12 @@
             </li>
           {/if}
         </ul>
+        {#if g !== 'privat'}
+          <h2 class="list-head">{t('konto.verbindungen')}</h2>
+          <ul class="rows">
+            <li><a class="row" href="#/konto/unternehmen/bank"><span class="row-label">{t('bank.titel')}</span><span class="row-value">{t('bank.wert')}</span><Icon name="right" size={16} /></a></li>
+          </ul>
+        {/if}
         <h2 class="list-head">{t('konto.daten_mandanten')}</h2>
         <ul class="rows">
           <li><a class="row" href="#/konto/unternehmen/daten"><span class="row-label">{t('daten.titel')}</span><span class="row-value">{t('daten.wert')}</span><Icon name="right" size={16} /></a></li>
@@ -144,6 +153,8 @@
 
 {#if s[2] === 'mandanten'}
   <Mandanten neu={s[3] === 'neu'} />
+{:else if s[2] === 'bank'}
+  <Bank />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
 {:else if info && isThema(s[2])}

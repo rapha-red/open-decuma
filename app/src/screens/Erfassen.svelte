@@ -2,7 +2,9 @@
   // The capture form (`#/eingang/neu`): Belegdaten typed with the document beside the fields, one
   // line per tax rate, "Das ist eine Erstattung" and "Wie bezahlt?". Without a document the
   // product writes an Eigenbeleg with the Begründung. "Passt, buchen" books through
-  // `buchung.erfassen`; the toast offers "Rückgängig" (a Storno) for 10 seconds.
+  // `buchung.erfassen`; the toast offers "Rückgängig" (a Storno) for 10 seconds. With `umsatz` (from
+  // the Abgleich) the Beleg is paid by that Bankumsatz: "Wie bezahlt?" is the Bankkonto and the
+  // capture goes through `bankumsatz.zuordnen`, which links it.
   import { command, query, type Warnung } from '../lib/api'
   import { zaehlen } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
@@ -20,10 +22,11 @@
 
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
+  const umsatzId = route.query.umsatz
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: 'noch_offen' as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -40,7 +43,7 @@
     error = null
     warnungen = []
     try {
-      const r = await command('buchung.erfassen', {
+      const erfassung = {
         beleg_id: belegId,
         vorgang_id: vorgangId,
         eigenbeleg: belegId ? undefined : { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
@@ -54,7 +57,15 @@
         },
         erstattung: f.erstattung,
         bezahlt: f.bezahlt,
-      })
+      }
+      if (umsatzId) {
+        const z = await command('bankumsatz.zuordnen', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
+        zaehlen()
+        toast([t('abgleich.zugeordnet'), ...(z.warnungen ?? []).map((w) => w.text)].join(' '))
+        go(schliessen.slice(1))
+        return
+      }
+      const r = await command('buchung.erfassen', erfassung)
       zaehlen()
       const id = r.buchung_id
       if (!id) {
@@ -100,7 +111,7 @@
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
       <label class="field">
         <span>{t('bezahlt.frage')}</span>
-        <select bind:value={f.bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
+        <select bind:value={f.bezahlt} disabled={!!umsatzId}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
       </label>
       <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
       {#if !belegId}

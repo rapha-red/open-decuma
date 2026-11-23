@@ -1,7 +1,8 @@
 <script lang="ts">
   // Eingang: the queue of Vorgänge with state, one line, amount and the next step per row.
   // "Beleg hochladen" leads to the scanning view. A Vorgang opens as a sheet below the queue and
-  // closes back to it with its filters; `neu` is the capture form, `einstellungen` the duplicates.
+  // closes back to it with its filters; `neu` is the capture form, `import` the bank file import,
+  // `einstellungen` the duplicates and the mapping profiles. The tab "Zahlungen" is Zahlungen.svelte.
   import { command, query, type Schemas } from '../lib/api'
   import { untrack } from 'svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -14,6 +15,9 @@
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
+  import EingangTabs from '../lib/EingangTabs.svelte'
+  import Import from './Import.svelte'
+  import Profile from './Profile.svelte'
   import Vorgang from './Vorgang.svelte'
   import Erfassen from './Erfassen.svelte'
 
@@ -61,6 +65,7 @@
       <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
     </div>
   </div>
+  <EingangTabs />
   {#if anzahl === 0 && !Object.keys(route.query).length}
     <Naechster text={t('eingang.leer')} action={t('eingang.hochladen')} href="#/startseite/scannen" />
   {/if}
@@ -89,7 +94,10 @@
       {/each}
     </fieldset>
     <Refusal {error} />
+    <Profile />
   </Sheet>
+{:else if s[1] === 'import'}
+  <Import />
 {:else if s[1] === 'neu'}
   {#key route.query.beleg}<Erfassen />{/key}
 {:else if s[1]}

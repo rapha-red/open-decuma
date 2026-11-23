@@ -12,6 +12,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import Choice from './Choice.svelte'
+  import Klein from '../lib/Klein.svelte'
 
   let { thema, info, stand, gruppe, geaendert }: { thema: Thema; info: MandantInfo; stand: Stand | null; gruppe: Gruppe; geaendert: () => void } = $props()
 
@@ -138,6 +139,7 @@
           ['klein', t('antwort.ust.klein'), 'folge.kleinunternehmer'],
         ]}
       />
+      {#if ust === 'klein'}<Klein immer />{/if}
       {#if ust === 'ja'}
         <Choice
           name="vaz"

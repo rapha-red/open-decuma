@@ -21,7 +21,7 @@
     q?: string
     von?: string
     bis?: string
-    filter: Record<string, string>
+    filter: Record<string, string | string[]>
     sort?: string
     seite: number
     pro: number
@@ -52,6 +52,7 @@
     fest = {},
     exporte = [],
     foot,
+    bis,
   }: {
     label: string
     columns: Col<T>[]
@@ -64,11 +65,13 @@
     reload?: number
     onpage?: (p: Page<T>) => void
     /** Filters the screen sets itself (a tab), on top of those in the URL. */
-    fest?: Record<string, string>
+    fest?: Record<string, string | string[]>
     /** Further entries of the export menu (label, action). */
     exporte?: [string, () => Promise<unknown>][]
     /** A footer row over everything the filters show (sums), with the answer of the list. */
     foot?: Snippet<[Page<T>]>
+    /** The day a list as of a day is computed for (its Stichtag); a list without a date column. */
+    bis?: string
   } = $props()
 
   const q = $derived(route.query)
@@ -89,7 +92,7 @@
   const params = $derived<ListParams>({
     q: q.q || undefined,
     von: range(q.zeit)[0],
-    bis: range(q.zeit)[1],
+    bis: range(q.zeit)[1] ?? bis,
     filter: { ...Object.fromEntries(Object.entries(q).filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v])), ...fest },
     sort: q.sort || undefined,
     seite: Math.max(1, Number(q.seite) || 1),

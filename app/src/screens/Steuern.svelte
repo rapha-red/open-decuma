@@ -12,6 +12,7 @@
   import type { Key } from '../lib/strings'
   import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
+  import Klein from '../lib/Klein.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Meldung from './Meldung.svelte'
   import Extern from './Extern.svelte'
@@ -74,6 +75,7 @@
       {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
     </nav>
     <Refusal {error} />
+    {#if tab !== 'einstellungen'}<Klein kurz />{/if}
 
     {#if tab === 'fristen'}
       <ol class="achse" aria-label={t('steuern.fristen')}>

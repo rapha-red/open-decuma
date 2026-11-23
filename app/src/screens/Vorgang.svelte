@@ -133,9 +133,22 @@
       await laden()
     })
 
+  // The Rückfragen about the Kleinunternehmer limit take a reason; the one of a Bankumsatz
+  // without Beleg is answered in its Abgleich (`bankumsatz.klaeren`).
+  let grund = $state('')
+  const mitGrund = $derived(!!offen?.art.startsWith('kleinunternehmer_'))
+  let umsatz = $state<string | null>(null)
+  $effect(() => {
+    if (offen?.art === 'bankumsatz_ohne_beleg' && v)
+      query('bankumsatz.liste', { filter: { zustand: ['rueckfrage'] }, pro_seite: 500 }).then(
+        // ponytail: searches the open Rückfragen of the list; a field on the Vorgang replaces this if they grow past 500.
+        (r) => (umsatz = (r as unknown as { zeilen: { umsatz_id: string; vorgang_id: string | null }[] }).zeilen.find((u) => u.vorgang_id === v!.vorgang_id)?.umsatz_id ?? null),
+        () => {},
+      )
+  })
   const antworten = (code: string) =>
     tun(async () => {
-      const r = await command('rueckfrage.beantworten', { rueckfrage_id: offen!.rueckfrage_id, antwort: code })
+      const r = await command('rueckfrage.beantworten', { rueckfrage_id: offen!.rueckfrage_id, antwort: code }, { begruendung: grund.trim() || undefined })
       zaehlen()
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       await laden()
@@ -184,9 +197,14 @@
         {#if offen}
           <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
             <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
-            <div class="actions left">
-              {#each offen.antworten as a (a.code)}<button type="button" class="btn" disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
-            </div>
+            {#if offen.art === 'bankumsatz_ohne_beleg'}
+              {#if umsatz}<a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>{/if}
+            {:else}
+              {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
+              <div class="actions left">
+                {#each offen.antworten as a (a.code)}<button type="button" class="btn" disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+              </div>
+            {/if}
           </div>
         {:else if v.naechster_schritt.code === 'erfassen'}
           <Naechster text={v.naechster_schritt.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.vorgang_id, von: location.hash.slice(1) })} attn />

@@ -1,0 +1,129 @@
+<script lang="ts">
+  // Eingang > Einstellungen, Zuordnungsprofile: which column of a CSV bank file holds which field,
+  // date and number format, sign convention, lines to skip and the text encoding. The synthetic
+  // example profile ships with the build and is copied, never changed; the own ones are edited.
+  import { command, query } from '../lib/api'
+  import { t } from '../lib/i18n.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { tip } from '../lib/tip'
+  import type { Bankprofil, Profil } from '../lib/bank'
+  import type { Key } from '../lib/strings'
+  import Refusal from '../lib/Refusal.svelte'
+
+  let profile = $state<Bankprofil[]>([])
+  let error = $state<unknown>(null)
+  const laden = () => query('bankprofil.liste', {}).then((p) => (profile = p), (e) => (error = e))
+  laden()
+
+  const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
+  const PFLICHT = ['buchungstag', 'betrag', 'saldo']
+  /** The profile being edited: `id` empty for a new one (a copy). */
+  let form = $state<{ id: string; name: string; p: Profil; spalten: Record<string, string>; vz: { art: string; spalte: string; soll: string; haben: string } } | null>(null)
+  let busy = $state(false)
+
+  function bearbeiten(b: Bankprofil, kopie: boolean) {
+    const p = $state.snapshot(b.profil) as Profil
+    form = {
+      id: kopie ? '' : b.profil_id,
+      name: kopie ? t('profil.kopie', { name: b.name }) : b.name,
+      p,
+      spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.spalten[k] == null ? '' : String(p.spalten[k])])),
+      vz: p.vorzeichen.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.spalte), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
+    }
+  }
+
+  async function speichern(e: SubmitEvent) {
+    e.preventDefault()
+    if (!form) return
+    busy = true
+    error = null
+    const zahl = (v: unknown) => (v === '' || v == null ? null : Number(v))
+    const profil: Profil = {
+      ...form.p,
+      kopfzeilen: Number(form.p.kopfzeilen),
+      fusszeilen: Number(form.p.fusszeilen ?? 0),
+      tausendertrenner: form.p.tausendertrenner || null,
+      spalten: Object.fromEntries(SPALTEN.map((k) => [k, zahl(form!.spalten[k])])) as Profil['spalten'],
+      vorzeichen: form.vz.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { art: 'im_betrag' },
+    }
+    try {
+      if (form.id) await command('bankprofil.aendern', { profil_id: form.id, name: form.name.trim(), profil })
+      else await command('bankprofil.anlegen', { name: form.name.trim(), profil })
+      toast(t('toast.gespeichert'))
+      form = null
+      await laden()
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+<section class="profile" aria-labelledby="profile-h">
+  <h3 id="profile-h" use:tip={t('profil.tip')}>{t('profil.titel')}</h3>
+  <ul class="rows">
+    {#each profile as b (b.profil_id)}
+      <li class="profil">
+        <span><strong>{b.name}</strong><br /><span class="quiet small">{b.beispiel ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profil.spalten).filter((x) => x != null).length })}</span></span>
+        <span class="actions">
+          {#if !b.beispiel}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>{/if}
+          <button type="button" class="link-btn" onclick={() => bearbeiten(b, true)}>{t('profil.kopieren')}<span class="sr"> {b.name}</span></button>
+        </span>
+      </li>
+    {/each}
+  </ul>
+
+  {#if form}
+    <form onsubmit={speichern} aria-label={t('profil.bearbeiten')}>
+      <label class="field"><span>{t('profil.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
+      <div class="satz zwei">
+        <label class="field"><span>{t('profil.trennzeichen')}</span><input bind:value={form.p.trennzeichen} required maxlength="1" /></label>
+        <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.kodierung}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option></select></label>
+        <label class="field"><span>{t('profil.kopfzeilen')}</span><input type="number" min="0" bind:value={form.p.kopfzeilen} required /></label>
+        <label class="field"><span>{t('profil.fusszeilen')}</span><input type="number" min="0" bind:value={form.p.fusszeilen} /></label>
+        <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}><option>TT.MM.JJJJ</option><option>JJJJ-MM-TT</option><option>TT.MM.JJ</option></select></label>
+        <label class="field"><span>{t('profil.dezimaltrenner')}</span><select bind:value={form.p.dezimaltrenner}><option>,</option><option>.</option></select></label>
+        <label class="field"><span>{t('profil.tausendertrenner')}</span><input bind:value={form.p.tausendertrenner} maxlength="1" /></label>
+      </div>
+      <fieldset>
+        <legend use:tip={t('profil.spalten.tip')}>{t('profil.spalten')}</legend>
+        <div class="satz zwei">
+          {#each SPALTEN as k (k)}
+            <label class="field"><span>{t(`profil.spalte.${k}` as Key)}</span><input type="number" min="1" bind:value={form.spalten[k]} required={PFLICHT.includes(k)} /></label>
+          {/each}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t('profil.vorzeichen')}</legend>
+        <select aria-label={t('profil.vorzeichen')} bind:value={form.vz.art}><option value="im_betrag">{t('profil.vorzeichen.im_betrag')}</option><option value="kennzeichen">{t('profil.vorzeichen.kennzeichen')}</option></select>
+        {#if form.vz.art === 'kennzeichen'}
+          <div class="satz zwei">
+            <label class="field"><span>{t('profil.vorzeichen.spalte')}</span><input type="number" min="1" bind:value={form.vz.spalte} required /></label>
+            <label class="field"><span>{t('profil.vorzeichen.soll')}</span><input bind:value={form.vz.soll} required /></label>
+            <label class="field"><span>{t('profil.vorzeichen.haben')}</span><input bind:value={form.vz.haben} required /></label>
+          </div>
+        {/if}
+      </fieldset>
+      <div class="actions left">
+        <button type="button" class="btn" onclick={() => (form = null)}>{t('aktion.abbrechen')}</button>
+        <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+      </div>
+    </form>
+  {/if}
+  <Refusal {error} />
+</section>
+
+<style>
+  .profile {
+    margin-top: var(--s5);
+  }
+  .profil {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+</style>
