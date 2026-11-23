@@ -1,0 +1,76 @@
+<script lang="ts">
+  // Konto > Du: Persönliche Daten, Sprache, Sicherheit, each a row that opens its sheet; "Abmelden" once.
+  import { command, pending } from '../lib/api'
+  import { app, abgemeldet } from '../lib/app.svelte'
+  import { t, lang, setLang, type Lang } from '../lib/i18n.svelte'
+  import { go, seg } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import Sheet from '../lib/Sheet.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Sicherheit from './Sicherheit.svelte'
+
+  const basis = '#/konto/du'
+  const trail: [string, string][] = [[t('konto.titel'), basis], [t('konto.tab.du'), basis]]
+  const s = $derived(seg())
+  let anzeigename = $state(app.account?.anzeigename ?? '')
+  let sprache = $state<Lang>(lang())
+  let error = $state<unknown>(null)
+
+  async function speichern(e: SubmitEvent, payload: { anzeigename?: string; sprache?: Lang }) {
+    e.preventDefault()
+    error = null
+    try {
+      await pending('commands', 'account.daten_setzen', payload)
+      if (app.account) Object.assign(app.account, payload)
+      if (payload.sprache) setLang(payload.sprache)
+      toast(t('toast.gespeichert'))
+      go('/konto/du')
+    } catch (err) {
+      error = err
+    }
+  }
+
+  async function abmelden() {
+    await command('sitzung.abmelden', {}).catch(() => {})
+    abgemeldet()
+    go('/anmelden')
+  }
+  const rows = $derived([
+    ['daten', t('du.daten'), app.account?.anzeigename || app.account?.email || ''],
+    ['sprache', t('du.sprache'), lang() === 'de' ? 'Deutsch' : 'English'],
+    ['sicherheit', t('du.sicherheit'), app.account?.zweiter_faktor_aktiv ? t('du.sicherheit.mit') : t('du.sicherheit.ohne')],
+  ])
+</script>
+
+<ul class="rows">
+  {#each rows as [k, label, wert] (k)}
+    <li><a class="row" href={`${basis}/${k}`}><span class="row-label">{label}</span><span class="row-value">{wert}</span><Icon name="right" size={16} /></a></li>
+  {/each}
+</ul>
+<p><button type="button" class="btn" onclick={abmelden}>{t('du.abmelden')}</button></p>
+
+{#if s[2] === 'daten'}
+  <Sheet title={t('du.daten')} close={basis} {trail}>
+    <form id="du-daten" onsubmit={(e) => speichern(e, { anzeigename: anzeigename.trim() })}>
+      <div class="field"><label for="d-name">{t('feld.dein_name')}</label><input id="d-name" bind:value={anzeigename} autocomplete="name" /></div>
+      <div class="field"><span class="label">{t('feld.email')}</span><p>{app.account?.email}</p></div>
+      <Refusal {error} />
+    </form>
+    {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="du-daten">{t('aktion.speichern')}</button>{/snippet}
+  </Sheet>
+{:else if s[2] === 'sprache'}
+  <Sheet title={t('du.sprache')} close={basis} {trail}>
+    <form id="du-sprache" onsubmit={(e) => speichern(e, { sprache })}>
+      <fieldset class="choice">
+        <legend>{t('du.sprache.frage')}</legend>
+        <label class="option" class:on={sprache === 'de'}><input type="radio" name="sprache" value="de" bind:group={sprache} /><span lang="de">Deutsch</span></label>
+        <label class="option" class:on={sprache === 'en'}><input type="radio" name="sprache" value="en" bind:group={sprache} /><span lang="en">English</span></label>
+      </fieldset>
+      <Refusal {error} />
+    </form>
+    {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="du-sprache">{t('aktion.speichern')}</button>{/snippet}
+  </Sheet>
+{:else if s[2] === 'sicherheit'}
+  <Sicherheit close={basis} {trail} />
+{/if}

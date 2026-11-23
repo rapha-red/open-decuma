@@ -1,0 +1,146 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
+  import { route, go, seg, href } from './lib/router.svelte'
+  import { t } from './lib/i18n.svelte'
+  import { tip } from './lib/tip'
+  import { onSessionEnded } from './lib/api'
+  import { app, installation, laden, waehlen, abgemeldet, istProblem } from './lib/app.svelte'
+  import { BARE, PUBLIC, REDIRECTS, known } from './lib/routes'
+  import Icon, { type IconName } from './lib/Icon.svelte'
+  import Toast from './lib/Toast.svelte'
+  import Auth from './screens/Auth.svelte'
+  import Onboarding from './screens/Onboarding.svelte'
+  import Startseite from './screens/Startseite.svelte'
+  import Konto from './screens/Konto.svelte'
+  import Mehr from './screens/Mehr.svelte'
+  import Mandantwahl from './screens/Mandantwahl.svelte'
+
+  const s = $derived(seg())
+  const bare = $derived(BARE.includes(s[0]))
+  const offen = $derived(PUBLIC.includes(s[0]))
+  let bereit = $state(false)
+
+  /** Leads to the sign-in and back to this route afterwards. */
+  function zurAnmeldung() {
+    const zurueck = location.hash.slice(1)
+    abgemeldet()
+    bereit = false
+    go('/anmelden', { zurueck: zurueck.startsWith('/anmelden') ? undefined : zurueck })
+  }
+  onSessionEnded.fn = zurAnmeldung
+
+  async function start() {
+    try {
+      await laden()
+      bereit = true
+      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto') go('/start')
+    } catch (e) {
+      if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
+      else throw e
+    }
+  }
+
+  onMount(() => {
+    installation()
+  })
+  $effect(() => {
+    if (REDIRECTS[route.path]) go(REDIRECTS[route.path])
+  })
+  // A route that needs a session loads the Account once; the public routes do not.
+  $effect(() => {
+    if (!offen && !bereit && !REDIRECTS[route.path]) start()
+  })
+
+  const nav: [string, string, IconName][] = [
+    ['/startseite', 'nav.startseite', 'start'],
+    ['/konto', 'nav.konto', 'konto'],
+  ]
+  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
+  const medium = new MediaQuery('max-width: 1100px')
+  let railPref = $state(localStorage.getItem('decuma.rail') === '1')
+  let peek = $state(false)
+  const rail = $derived(medium.current ? !peek : railPref)
+  function toggleRail() {
+    if (medium.current) peek = !peek
+    else {
+      railPref = !railPref
+      try {
+        localStorage.setItem('decuma.rail', railPref ? '1' : '0')
+      } catch {
+        /* remembered for this page only */
+      }
+    }
+  }
+  let main = $state<HTMLElement>()
+  $effect(() => {
+    void route.path
+    main?.scrollTo(0, 0)
+  })
+</script>
+
+{#snippet wordmark()}
+  <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
+  <span class="beta" use:tip={t('beta.tip')}>{t('beta.label')}</span>
+{/snippet}
+
+{#if bare}
+  <div class="bare">
+    {#if s[0] === 'start'}
+      {#if bereit}<Onboarding />{/if}
+    {:else}
+      {#key route.path}<Auth />{/key}
+    {/if}
+  </div>
+{:else if bereit}
+  <div class="shell" class:rail>
+    <nav class="side" aria-label={t('nav.label')}>
+      <div class="brand">
+        {@render wordmark()}
+        <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
+      </div>
+      {#if !rail}<Mandantwahl id="mandant-side" />{/if}
+      <ul>
+        {#each nav.slice(0, 1) as [h, k, i] (h)}
+          <li>
+            <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? t(k as 'nav.startseite') : undefined} use:tip={rail ? t(k as 'nav.startseite') : undefined}>
+              <Icon name={i} /><span class="lbl">{t(k as 'nav.startseite')}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      <div class="bottom">
+        <a href="#/konto" aria-current={isActive('/konto') ? 'page' : undefined} aria-label={rail ? t('nav.konto') : undefined} use:tip={t('nav.konto.tip')}>
+          <Icon name="konto" /><span class="lbl">{t('nav.konto')}</span>
+        </a>
+      </div>
+    </nav>
+
+    <header class="mtop">
+      {@render wordmark()}
+      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
+    </header>
+
+    <main class="main" bind:this={main} id="main">
+      {#key app.mandant?.mandant_id}
+        {#if !known(route.path)}
+          <section class="page">
+            <h1>{t('notfound.titel')}</h1>
+            <p>{t('notfound.text')}</p>
+            <p><a class="btn primary" href="#/startseite">{t('notfound.aktion')}</a></p>
+          </section>
+        {:else if s[0] === 'startseite'}<Startseite />
+        {:else if s[0] === 'konto'}<Konto />
+        {:else if s[0] === 'mehr'}<Mehr />
+        {/if}
+      {/key}
+    </main>
+
+    <nav class="mbar" aria-label={t('nav.label')}>
+      <a href="#/startseite" aria-current={isActive('/startseite') ? 'page' : undefined}><Icon name="start" /><span>{t('nav.startseite')}</span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+    </nav>
+  </div>
+{/if}
+
+<Toast />

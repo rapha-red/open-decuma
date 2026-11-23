@@ -1,0 +1,85 @@
+<script lang="ts">
+  // The Mandanten of the Account as a sheet, with "Weiteren Mandanten anlegen" (short form).
+  import { command, query, type Schemas } from '../lib/api'
+  import { app, laden, wechseln } from '../lib/app.svelte'
+  import { t } from '../lib/i18n.svelte'
+  import { lokal } from '../lib/liste'
+  import { go } from '../lib/router.svelte'
+  import type { Key } from '../lib/strings'
+  import Sheet from '../lib/Sheet.svelte'
+  import Table, { type Col } from '../lib/Table.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+
+  let { neu }: { neu: boolean } = $props()
+  type M = Schemas['MandantKurz']
+  const zurueck = '#/konto/unternehmen'
+  const trail: [string, string][] = [[t('konto.titel'), zurueck]]
+  const arten: Schemas['Mandantenart'][] = ['juristische_person', 'personengesellschaft', 'natuerliche_person']
+  const artLabel = (a: string) => t(`art.${a}` as Key)
+  const cols: Col<M>[] = [
+    { key: 'anzeigename', label: t('feld.anzeigename'), sort: true, value: (m) => m.anzeigename },
+    { key: 'mandantenart', label: t('feld.mandantenart'), tip: t('feld.mandantenart.tip'), sort: true, options: arten.map((a) => [a, artLabel(a)]), raw: (m) => m.mandantenart, value: (m) => artLabel(m.mandantenart) },
+  ]
+
+  let name = $state('')
+  let art = $state<Schemas['Mandantenart']>('juristische_person')
+  let vorname = $state('')
+  let nachname = $state('')
+  let error = $state<unknown>(null)
+  let busy = $state(false)
+  const key = crypto.randomUUID()
+
+  async function anlegen(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    error = null
+    try {
+      const natuerlich = art === 'natuerliche_person'
+      const r = await command(
+        'mandant.anlegen',
+        { anzeigename: name.trim(), mandantenart: art, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [] },
+        { idempotencyKey: key },
+      )
+      await laden()
+      wechseln(r.mandant_id)
+      go('/konto/unternehmen')
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+{#if neu}
+  <Sheet title={t('mandanten.neu')} close="#/konto/unternehmen/mandanten" trail={[...trail, [t('mandanten.titel'), '#/konto/unternehmen/mandanten']]}>
+    <form id="mandant-neu" onsubmit={anlegen}>
+      <div class="field"><label for="m-name">{t('feld.anzeigename')}</label><input id="m-name" bind:value={name} required autocomplete="organization" /></div>
+      <div class="field">
+        <label for="m-art">{t('feld.mandantenart')}</label>
+        <select id="m-art" bind:value={art}>{#each arten as a (a)}<option value={a}>{artLabel(a)}</option>{/each}</select>
+      </div>
+      {#if art === 'natuerliche_person'}
+        <div class="field"><label for="m-vor">{t('feld.vorname')}</label><input id="m-vor" bind:value={vorname} required autocomplete="given-name" /></div>
+        <div class="field"><label for="m-nach">{t('feld.nachname')}</label><input id="m-nach" bind:value={nachname} required autocomplete="family-name" /></div>
+      {/if}
+      <Refusal {error} />
+    </form>
+    {#snippet foot()}
+      <a class="btn" href="#/konto/unternehmen/mandanten">{t('aktion.abbrechen')}</a>
+      <button class="btn primary" form="mandant-neu" disabled={busy}>{t('mandant.anlegen')}</button>
+    {/snippet}
+  </Sheet>
+{:else}
+  <Sheet title={t('mandanten.titel')} close={zurueck} {trail}>
+    <Table label={t('mandanten.titel')} columns={cols} load={async (p) => lokal(await query('mandant.liste', {}), p, cols)}>
+      {#snippet actions(m)}
+        {#if m.mandant_id === app.mandant?.mandant_id}<span class="quiet">{t('mandanten.aktiv')}</span>
+        {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.anzeigename}</span></button>{/if}
+      {/snippet}
+    </Table>
+    {#snippet foot()}
+      <a class="btn primary" href="#/konto/unternehmen/mandanten/neu">{t('mandanten.weitere')}</a>
+    {/snippet}
+  </Sheet>
+{/if}

@@ -1,0 +1,212 @@
+<script lang="ts" module>
+  export type Col<T> = {
+    key: string
+    label: string
+    tip?: string
+    sort?: boolean
+    /** One select per categorical filter: value and label. */
+    options?: [string, string][]
+    /** The value the categorical filter compares (default: the shown value). */
+    raw?: (row: T) => string
+    /** The column holds the date the time range filters on. */
+    date?: boolean
+    value: (row: T) => string
+  }
+  /** The one parameter schema of list queries: text, time range, categorical filters, sorting, paging. */
+  export type ListParams = {
+    q?: string
+    von?: string
+    bis?: string
+    filter: Record<string, string>
+    sort?: string
+    seite: number
+    pro: number
+  }
+  export type Page<T> = { rows: T[]; gesamt: number; gefiltert: number }
+</script>
+
+<script lang="ts" generics="T">
+  // The one table for every list. Filters, sorting and page live in the URL query, so a filtered
+  // view is a link and survives a reload; the rows come from the list query with the same params.
+  import type { Snippet } from 'svelte'
+  import { t } from './i18n.svelte'
+  import { route, setQuery } from './router.svelte'
+  import { tip } from './tip'
+  import Refusal from './Refusal.svelte'
+
+  let {
+    label,
+    columns,
+    load,
+    exportCsv,
+    actions,
+    cell,
+    reload = 0,
+  }: {
+    label: string
+    columns: Col<T>[]
+    load: (p: ListParams) => Promise<Page<T>>
+    exportCsv?: (p: ListParams) => Promise<void>
+    actions?: Snippet<[T]>
+    cell?: Snippet<[T, Col<T>]>
+    reload?: number
+  } = $props()
+
+  const q = $derived(route.query)
+  const dateCol = $derived(columns.find((c) => c.date))
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  function range(zeit: string | undefined): [string?, string?] {
+    const now = new Date()
+    if (zeit === 'monat') return [iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(now)]
+    if (zeit === 'quartal') {
+      const s = Math.floor(now.getMonth() / 3) * 3 - 3
+      return [iso(new Date(now.getFullYear(), s, 1)), iso(new Date(now.getFullYear(), s + 3, 0))]
+    }
+    if (zeit === 'jahr') return [iso(new Date(now.getFullYear(), 0, 1)), iso(now)]
+    if (zeit === 'eigen') return [q.von, q.bis]
+    return []
+  }
+  const params = $derived<ListParams>({
+    q: q.q || undefined,
+    von: range(q.zeit)[0],
+    bis: range(q.zeit)[1],
+    filter: Object.fromEntries(Object.entries(q).filter(([k, v]) => k.startsWith('f.') && v).map(([k, v]) => [k.slice(2), v])),
+    sort: q.sort || undefined,
+    seite: Math.max(1, Number(q.seite) || 1),
+    pro: [25, 50, 100].includes(Number(q.pro)) ? Number(q.pro) : 25,
+  })
+  const active = $derived(Object.keys(params.filter).length + (params.q ? 1 : 0) + (q.zeit ? 1 : 0))
+
+  let page = $state<Page<T> | null>(null)
+  let error = $state<unknown>(null)
+  $effect(() => {
+    const p = params
+    void reload
+    load(p).then(
+      (r) => ((page = r), (error = null)),
+      (e) => (error = e),
+    )
+  })
+
+  // A changed filter starts on page one.
+  const filter = (patch: Record<string, string | undefined>) => setQuery({ ...patch, seite: undefined })
+  function sortBy(key: string) {
+    const next = params.sort === key ? '-' + key : params.sort === '-' + key ? undefined : key
+    filter({ sort: next })
+  }
+  const reset = () => setQuery(Object.fromEntries(Object.keys(q).filter((k) => k === 'q' || k === 'zeit' || k === 'von' || k === 'bis' || k.startsWith('f.') || k === 'seite').map((k) => [k, undefined])))
+  const ariaSort = (key: string) => (params.sort === key ? 'ascending' : params.sort === '-' + key ? 'descending' : undefined)
+  let filterSheet: HTMLDialogElement
+  const pages = $derived(page ? Math.max(1, Math.ceil(page.gefiltert / params.pro)) : 1)
+</script>
+
+{#snippet filters(prefix: string)}
+  {#if dateCol}
+    <label class="field inline">
+      <span>{t('tabelle.zeitraum')}</span>
+      <select value={q.zeit ?? ''} onchange={(e) => filter({ zeit: e.currentTarget.value || undefined })}>
+        <option value="">{t('tabelle.zeit.alle')}</option>
+        <option value="monat">{t('tabelle.zeit.monat')}</option>
+        <option value="quartal">{t('tabelle.zeit.quartal')}</option>
+        <option value="jahr">{t('tabelle.zeit.jahr')}</option>
+        <option value="eigen">{t('tabelle.zeit.eigen')}</option>
+      </select>
+    </label>
+    {#if q.zeit === 'eigen'}
+      <label class="field inline"><span>{t('tabelle.von')}</span><input type="date" value={q.von ?? ''} onchange={(e) => filter({ von: e.currentTarget.value })} /></label>
+      <label class="field inline"><span>{t('tabelle.bis')}</span><input type="date" value={q.bis ?? ''} onchange={(e) => filter({ bis: e.currentTarget.value })} /></label>
+    {/if}
+  {/if}
+  {#each columns.filter((c) => c.options) as c (c.key)}
+    <label class="field inline">
+      <span>{c.label}</span>
+      <select id={`${prefix}-f-${c.key}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value || undefined })}>
+        <option value="">{t('tabelle.alle')}</option>
+        {#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}
+      </select>
+    </label>
+  {/each}
+{/snippet}
+
+<div class="table">
+  <div class="toolbar">
+    <input class="search" type="search" aria-label={t('tabelle.suchen', { liste: label })} placeholder={t('tabelle.suchen.platzhalter')} value={q.q ?? ''} oninput={(e) => filter({ q: e.currentTarget.value || undefined })} />
+    <div class="filters-inline">{@render filters('d')}</div>
+    <button type="button" class="btn filter-btn" onclick={() => filterSheet.showModal()}>{t('tabelle.filter')}{active ? ` (${active})` : ''}</button>
+    {#if active && page}
+      <button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>
+      <span class="quiet count">{t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt })}</span>
+    {/if}
+    {#if exportCsv}
+      <details class="menu">
+        <summary class="btn">{t('tabelle.export')}</summary>
+        <div class="menu-items"><button type="button" onclick={() => exportCsv(params)}>CSV</button></div>
+      </details>
+    {/if}
+  </div>
+
+  <Refusal {error} />
+
+  {#if page}
+    <table aria-label={label}>
+      <thead>
+        <tr>
+          {#each columns as c (c.key)}
+            <th scope="col" aria-sort={ariaSort(c.key)}>
+              {#if c.sort}
+                <button type="button" class="th-btn" onclick={() => sortBy(c.key)} use:tip={c.tip}>
+                  {c.label}<span aria-hidden="true">{ariaSort(c.key) === 'ascending' ? ' ↑' : ariaSort(c.key) === 'descending' ? ' ↓' : ''}</span>
+                </button>
+              {:else}<span use:tip={c.tip}>{c.label}</span>{/if}
+            </th>
+          {/each}
+          {#if actions}<th scope="col"><span class="sr">{t('tabelle.aktion')}</span></th>{/if}
+        </tr>
+      </thead>
+      <tbody>
+        {#each page.rows as row, i (i)}
+          <tr>
+            {#each columns as c, j (c.key)}
+              <td data-label={c.label} class:first={j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+            {/each}
+            {#if actions}<td class="act">{@render actions(row)}</td>{/if}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if page.gefiltert > 25}
+      <div class="pager">
+        <span class="quiet">{t('tabelle.bereich', { a: (params.seite - 1) * params.pro + 1, b: Math.min(params.seite * params.pro, page.gefiltert), n: page.gefiltert })}</span>
+        <label class="field inline"><span>{t('tabelle.pro')}</span>
+          <select value={String(params.pro)} onchange={(e) => setQuery({ pro: e.currentTarget.value, seite: undefined })}>
+            <option>25</option><option>50</option><option>100</option>
+          </select>
+        </label>
+        <button type="button" class="btn" disabled={params.seite <= 1} onclick={() => setQuery({ seite: String(params.seite - 1) })}>{t('tabelle.zurueck')}</button>
+        <span>{t('tabelle.seite', { x: params.seite, y: pages })}</span>
+        <button type="button" class="btn" disabled={params.seite >= pages} onclick={() => setQuery({ seite: String(params.seite + 1) })}>{t('tabelle.weiter')}</button>
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<dialog class="sheet bottom" bind:this={filterSheet} aria-labelledby="filter-title">
+  <div class="sheet-head"><h2 id="filter-title">{t('tabelle.filter')}</h2></div>
+  <div class="sheet-body">
+    <label class="field">
+      <span>{t('tabelle.sortieren')}</span>
+      <select value={params.sort ?? ''} onchange={(e) => filter({ sort: e.currentTarget.value || undefined })}>
+        <option value="">{t('tabelle.unsortiert')}</option>
+        {#each columns.filter((c) => c.sort) as c (c.key)}
+          <option value={c.key}>{c.label} {t('tabelle.aufsteigend')}</option>
+          <option value={'-' + c.key}>{c.label} {t('tabelle.absteigend')}</option>
+        {/each}
+      </select>
+    </label>
+    {@render filters('p')}
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>
+    <button type="button" class="btn primary" onclick={() => filterSheet.close()}>{t('tabelle.anzeigen', { n: page?.gefiltert ?? 0 })}</button>
+  </div>
+</dialog>

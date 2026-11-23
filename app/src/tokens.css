@@ -1,0 +1,70 @@
+/* Decuma design tokens. Theme "petrol", decided 2026-11-22. Light theme only.
+   Single source: the UI prototype and the landing page take their values from this file.
+   Rules for using them: README.md in this folder. */
+:root {
+  /* colour: surfaces */
+  --bg: #ffffff; /* content background, always white */
+  --chrome: #f5f6f7; /* app chrome: sidebar, table header, quiet panels */
+
+  /* colour: text */
+  --ink: #14171a; /* body text, headings, dark surfaces (toast, tooltip). 18.0:1 on --bg */
+  --ink-2: #5c6670; /* secondary text, column heads, meta. 5.9:1 on --bg, 5.4:1 on --chrome */
+
+  /* colour: lines and neutral marks */
+  --line: #e3e6e9; /* hairlines between rows and around controls. Never text */
+  --dot: #aab1b8; /* neutral state dot and switch track. Never text, always next to a word */
+
+  /* colour: the one accent. Only for the one action that matters on a screen, the active state and the focus ring */
+  --accent: #0a5c5a; /* petrol. White on it: 7.8:1 */
+  --accent-hover: #084a49; /* hover and pressed state of the primary button */
+  --accent-ink: #ffffff; /* text and icons on --accent */
+  --accent-soft: #e6f0ef; /* quiet accent surface: drop target, small badge. Text on it stays --ink */
+
+  /* colour: attention. Only for "this needs you" */
+  --attn: #b25e00; /* amber: state dot, left edge of a note, text on --bg (4.7:1) */
+  --attn-soft: #fff4e0; /* background of an attention note. Text on it stays --ink, amber text would fail AA (4.3:1) */
+
+  /* type: one family for everything, mono only for account numbers and Kennzahlen */
+  --font-ui: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+
+  /* type: scale */
+  --fs-xs: 0.8125rem; /* 13 px: labels, column heads, tooltips, small print */
+  --fs-sm: 0.875rem; /* 14 px: buttons, state words, secondary lines */
+  --fs-md: 0.9375rem; /* 15 px: body text in the app */
+  --fs-lg: 1.0625rem; /* 17 px: emphasised line, lead text */
+  --fs-xl: 1.25rem; /* 20 px: section heading, wordmark */
+  --fs-title: 1.6875rem; /* 27 px: page title, one per screen */
+  --fs-hero: 2.25rem; /* 36 px: the key number of a screen */
+  --lh: 1.5; /* line height of running text */
+  --lh-tight: 1.2; /* line height of titles and key numbers */
+
+  /* type: weights. Weight and size carry the hierarchy, never colour or capitals */
+  --fw-regular: 400; /* running text */
+  --fw-medium: 500; /* navigation entries at rest */
+  --fw-semibold: 600; /* labels, buttons, the first cell of a row */
+  --fw-bold: 700; /* titles, key numbers, sums */
+
+  /* spacing: a 4 px base. Use these steps, nothing in between */
+  --s1: 4px; /* inside a control, between icon and word */
+  --s2: 8px; /* between related controls */
+  --s3: 12px; /* cell and row padding */
+  --s4: 16px; /* gap between columns, padding of a note */
+  --s5: 24px; /* padding of a sheet, gap below a page head */
+  --s6: 32px; /* between blocks on a page */
+  --s7: 48px; /* page padding on wide screens, between major sections */
+  --s8: 72px; /* bottom padding of a page */
+
+  /* shape */
+  --r: 6px; /* radius of every control: button, input, select, toast, tooltip */
+  --hairline: 1px solid var(--line); /* the only divider. Lines instead of boxes */
+
+  /* focus: always visible, in the accent colour */
+  --focus-ring: 2px solid var(--accent); /* outline of the focused element */
+  --focus-offset: 2px; /* gap between element and ring */
+
+  /* motion: few, short, purposeful. Switched off under prefers-reduced-motion */
+  --t-fast: 150ms; /* hover, state change of a control */
+  --t-med: 200ms; /* sheet sliding in, a row entering or leaving */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); /* ease-out for everything */
+}

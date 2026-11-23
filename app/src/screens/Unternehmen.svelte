@@ -1,0 +1,152 @@
+<script lang="ts">
+  // Konto > Unternehmen: the company card with what is still missing, the questionnaire as
+  // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
+  import { pending, query } from '../lib/api'
+  import { app, flag } from '../lib/app.svelte'
+  import { t, monat } from '../lib/i18n.svelte'
+  import { bereitschaft, gruppe, heute, themaVon, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
+  import { seg } from '../lib/router.svelte'
+  import type { Key } from '../lib/strings'
+  import { tip } from '../lib/tip'
+  import Naechster from '../lib/Naechster.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import ThemaSheet from './Thema.svelte'
+  import Mandanten from './Mandanten.svelte'
+  import Daten from './Daten.svelte'
+
+  let { info, error, neu }: { info: MandantInfo | null; error: unknown; neu: () => void } = $props()
+
+  const s = $derived(seg())
+  let stand = $state<Stand | null>(null)
+  let bereit = $state<Bereitschaft[]>([])
+  let fehler = $state<unknown>(null)
+  function laden() {
+    if (!app.mandant) return
+    neu()
+    Promise.all([query('stammdaten.gueltig', { datum: heute() }), bereitschaft()]).then(
+      ([st, b]) => ((stand = st), (bereit = b)),
+      (e) => (fehler = e),
+    )
+  }
+  laden()
+
+  const g = $derived(info ? gruppe(info) : 'firma')
+  const fehlt = (feld: string) => bereit.flatMap((b) => b.fehlend).find((f) => f.feld === feld)?.text
+  const erstes = $derived(bereit.find((b) => !b.bereit && b.fehlend.length))
+
+  const wj = (m: number | null | undefined) => (m == null ? null : m === 1 ? t('wert.kalenderjahr') : t('wert.wj_ab', { monat: monat(m) }))
+  const vaz = (st: Stand | null) => (st?.kleinunternehmer ? t('wert.kleinunternehmer') : st?.voranmeldungszeitraum ? t(`wert.vaz.${st.voranmeldungszeitraum}` as Key) : null)
+  const art = (st: Stand | null) => (st?.kleinunternehmer ? t('wert.kleinunternehmer') : st?.besteuerungsart ? t(`wert.besteuerung.${st.besteuerungsart}` as Key) : null)
+  const register = $derived(info?.registernummer ? [info.registergericht, info.registernummer].filter(Boolean).join(', ') : null)
+  const personen = $derived(info?.personen.map((p) => `${p.vorname} ${p.nachname}`).join(', ') || null)
+
+  /** label key, value, field for the explanation when missing, topic */
+  const facts = $derived.by((): [Key, string | null | undefined, string, Thema][] => {
+    if (!info) return []
+    if (g === 'privat')
+      return [
+        ['fakt.personen', personen, 'personen', 'personen'],
+        ['fakt.veranlagung', info.personen.length === 2 ? t('wert.zusammen') : info.personen.length ? t('wert.einzeln') : null, 'personen', 'personen'],
+        ['fakt.steuernummer', info.steuernummer, 'steuernummer', 'personen'],
+        ['fakt.finanzamt', info.finanzamt, 'finanzamt', 'personen'],
+        ['fakt.betriebe', info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine'), 'betriebe', 'betriebe'],
+      ]
+    const f: [Key, string | null | undefined, string, Thema][] = [
+      ['fakt.steuernummer', info.steuernummer, 'steuernummer', themaVon('steuernummer', g)],
+      ['fakt.ust_idnr', info.ust_idnr, 'ust_idnr', themaVon('ust_idnr', g)],
+    ]
+    if (g !== 'selbst') f.push(['fakt.register', register, 'registernummer', 'register'])
+    f.push(['fakt.finanzamt', info.finanzamt, 'finanzamt', themaVon('finanzamt', g)])
+    f.push(['fakt.besteuerungsart', art(stand), 'besteuerungsart', 'ust'])
+    f.push(['fakt.vaz', vaz(stand), 'voranmeldungszeitraum', 'ust'])
+    if (g === 'selbst') f.push(['fakt.inhaber', personen, 'personen', 'personen'])
+    else f.push(['fakt.wirtschaftsjahr', wj(stand?.wirtschaftsjahr_beginn_monat), 'wirtschaftsjahr_beginn_monat', 'wirtschaftsjahr'])
+    return f
+  })
+
+  const themaWert = (th: Thema): string => {
+    if (!info) return ''
+    if (th === 'ust') return [art(stand), vaz(stand)].filter(Boolean).join(', ') || t('wert.offen')
+    if (th === 'wirtschaftsjahr') return wj(stand?.wirtschaftsjahr_beginn_monat) ?? t('wert.offen')
+    if (th === 'firma') return [info.anzeigename, info.steuernummer].filter(Boolean).join(', ')
+    if (th === 'register') return register ?? t('wert.offen')
+    if (th === 'personen') return personen ?? t('wert.offen')
+    return info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine')
+  }
+  const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
+  const geaendert = () => laden()
+</script>
+
+{#if !app.mandant}
+  <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
+{:else}
+  <Refusal error={error ?? fehler} />
+  {#if info}
+    <div class="konto-grid">
+      <div>
+        <article class="card" aria-labelledby="card-name">
+          <h2 id="card-name" class="card-name">{info.anzeigename}</h2>
+          <p class="quiet">{t(`gruppe.${g}` as Key)}</p>
+          <dl class="facts">
+            {#each facts as [label, value, feld, thema] (label)}
+              <a class="fact" href={`#/konto/unternehmen/${thema}`}>
+                <dt>{t(label)}</dt>
+                {#if value}<dd>{value}</dd>{:else}<dd class="missing">{fehlt(feld) ?? t(`leer.${feld}` as Key)}</dd>{/if}
+              </a>
+            {/each}
+          </dl>
+          {#if bereit.length}
+            <ul class="bereit">
+              {#each bereit as b (b.meldung)}
+                <li class:attn={!b.bereit}>
+                  {b.bereit ? t('bereit.ja', { meldung: b.meldung }) : t('bereit.fehlt', { meldung: b.meldung, was: b.fehlend.map((f) => f.text).join('; ') })}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </article>
+        {#if erstes}
+          <Naechster text={erstes.naechster_schritt ?? erstes.fehlend[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.fehlend[0].feld, g)}`} attn />
+        {:else if bereit.length}
+          <Naechster text={t('naechster.alles')} />
+        {/if}
+      </div>
+      <div>
+        <h2 class="list-head">{t('konto.fragebogen')}</h2>
+        <ul class="rows">
+          {#each THEMEN[g] as th (th)}
+            <li>
+              <a class="row" href={`#/konto/unternehmen/${th}`}>
+                <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}>{t(`thema.${th}` as Key)}</span>
+                <span class="row-value">{themaWert(th)}</span>
+                <Icon name="right" size={16} />
+              </a>
+            </li>
+          {/each}
+          {#if flag('eric')}
+            <li data-flag="eric">
+              <div class="row static">
+                <span class="row-label" use:tip={t('flag.eric.tip')}>{t('flag.eric.label')}</span>
+                <span class="row-value">{t('flag.eric.wert')}</span>
+              </div>
+            </li>
+          {/if}
+        </ul>
+        <h2 class="list-head">{t('konto.daten_mandanten')}</h2>
+        <ul class="rows">
+          <li><a class="row" href="#/konto/unternehmen/daten"><span class="row-label">{t('daten.titel')}</span><span class="row-value">{t('daten.wert')}</span><Icon name="right" size={16} /></a></li>
+          <li><a class="row" href="#/konto/unternehmen/mandanten"><span class="row-label">{t('mandanten.titel')}</span><span class="row-value">{t('mandanten.wert', { n: app.mandanten.length })}</span><Icon name="right" size={16} /></a></li>
+        </ul>
+      </div>
+    </div>
+  {/if}
+{/if}
+
+{#if s[2] === 'mandanten'}
+  <Mandanten neu={s[3] === 'neu'} />
+{:else if s[2] === 'daten' && info}
+  <Daten {info} />
+{:else if info && isThema(s[2])}
+  {#key s[2]}<ThemaSheet thema={s[2]} {info} {stand} gruppe={g} {geaendert} />{/key}
+{/if}

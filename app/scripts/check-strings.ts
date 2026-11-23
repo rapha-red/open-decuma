@@ -1,0 +1,18 @@
+// Fails when a string lacks a language, carries an em dash or an exclamation mark, or when a
+// consequence line (folge.*) names no knowledge-base document. Run by `npm run check` in CI.
+import { S } from '../src/lib/strings.ts'
+
+const fehler: string[] = []
+for (const [key, e] of Object.entries(S) as [string, { de?: string; en?: string; quelle?: string }][]) {
+  for (const l of ['de', 'en'] as const) {
+    const v = e[l]
+    if (typeof v !== 'string' || v.trim() === '') fehler.push(`${key}: no ${l}`)
+    else if (/[—!]/.test(v)) fehler.push(`${key}.${l}: em dash or exclamation mark`)
+  }
+  if (key.startsWith('folge.') && !e.quelle?.endsWith('.md')) fehler.push(`${key}: consequence line without its kb document (quelle)`)
+}
+if (fehler.length) {
+  console.error(fehler.join('\n'))
+  process.exit(1)
+}
+console.log(`strings: ${Object.keys(S).length} keys, German and English complete`)

@@ -1,0 +1,183 @@
+<script lang="ts">
+  // Full-screen interview, one question per step. Earlier answers stand above with "Ändern".
+  // Nothing is created before the last step, so leaving early leaves nothing behind.
+  import { tick } from 'svelte'
+  import { command, pending, mandantHeader } from '../lib/api'
+  import { app, laden, wechseln } from '../lib/app.svelte'
+  import { t } from '../lib/i18n.svelte'
+  import { heute } from '../lib/mandant'
+  import { go } from '../lib/router.svelte'
+  import { S, type Key } from '../lib/strings'
+  import Refusal from '../lib/Refusal.svelte'
+  import Icon from '../lib/Icon.svelte'
+
+  type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
+  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'vaz' | 'fertig'
+  const a = $state({
+    art: null as Art | null,
+    vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
+    nachname: app.account?.anzeigename?.split(' ').slice(1).join(' ') ?? '',
+    zweite: false,
+    vorname2: '',
+    nachname2: '',
+    name: '',
+    ust: null as 'ja' | 'klein' | null,
+    vaz: null as 'monat' | 'quartal' | 'befreit' | null,
+  })
+  let schritt = $state<Schritt>('art')
+  let angelegt = $state(false)
+  let error = $state<unknown>(null)
+  let busy = $state(false)
+  let heading = $state<HTMLElement>()
+
+  /** The steps that apply to the answers so far. */
+  const folge = $derived.by((): Schritt[] => {
+    const s: Schritt[] = ['art', 'person']
+    if (a.art !== 'privat') s.push('name', 'ust')
+    if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
+    return [...s, 'fertig']
+  })
+  const index = $derived(folge.indexOf(schritt))
+  const vorher = $derived(folge.slice(0, index))
+
+  async function zu(s: Schritt) {
+    schritt = s
+    error = null
+    await tick()
+    heading?.focus()
+  }
+  const weiter = () => zu(folge[index + 1])
+  /** "Ändern" reopens a step and drops the answers after it. */
+  function aendern(s: Schritt) {
+    const i = folge.indexOf(s)
+    if (i < folge.indexOf('ust')) a.ust = null
+    if (i < folge.indexOf('vaz') || s === 'ust') a.vaz = null
+    zu(s)
+  }
+
+  const antwort = (s: Schritt): string => {
+    if (s === 'art') return t(`ob.art.${a.art}` as Key)
+    if (s === 'person') return [`${a.vorname} ${a.nachname}`, a.zweite ? `${a.vorname2} ${a.nachname2}` : ''].filter(Boolean).join(', ')
+    if (s === 'name') return a.name
+    if (s === 'ust') return t(a.ust === 'klein' ? 'antwort.ust.klein' : 'antwort.ust.ja')
+    if (s === 'vaz') return t(`wert.vaz.${a.vaz}` as Key)
+    return ''
+  }
+
+  async function anlegen() {
+    busy = true
+    error = null
+    try {
+      const natuerlich = a.art === 'selbst' || a.art === 'privat'
+      const personen = natuerlich ? [{ vorname: a.vorname.trim(), nachname: a.nachname.trim() }] : []
+      if (a.art === 'privat' && a.zweite) personen.push({ vorname: a.vorname2.trim(), nachname: a.nachname2.trim() })
+      const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
+      const r = await command(
+        'mandant.anlegen',
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen },
+        { idempotencyKey: key },
+      )
+      mandantHeader.id = r.mandant_id
+      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0] })
+      if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
+      await pending('commands', 'account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
+      await laden()
+      wechseln(r.mandant_id)
+      angelegt = true
+      await tick()
+      heading?.focus()
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+  const key = crypto.randomUUID()
+
+  const hilfe = $derived((['erkennen', 'steht', 'warum'] as const).map((h) => [h, `ob.${schritt}.${h}`] as const).filter(([, k]) => k in S))
+</script>
+
+<header class="bare-top">
+  <span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</span>
+  <span class="quiet">{t('ob.schritt', { n: index + 1, m: folge.length })}</span>
+  <a href={app.mandanten.length ? '#/startseite' : '#/konto/du'}>{t('ob.verlassen')}</a>
+</header>
+
+<main class="interview" id="main">
+  <div class="interview-main">
+    {#if vorher.length && !angelegt}
+      <ol class="transcript" aria-label={t('ob.bisher')}>
+        {#each vorher as s (s)}
+          <li><span class="quiet">{t(`ob.${s}.frage` as Key)}</span> <strong>{antwort(s)}</strong> <button type="button" class="link-btn" onclick={() => aendern(s)}>{t('aktion.aendern')}<span class="sr"> {t(`ob.${s}.frage` as Key)}</span></button></li>
+        {/each}
+      </ol>
+    {/if}
+
+    {#if angelegt}
+      <h1 tabindex="-1" bind:this={heading}>{t('ob.fertig.titel')}</h1>
+      <p>{t('ob.fertig.text')}</p>
+      <a class="btn primary big" href="#/startseite">{t('ob.in_die_app')}</a>
+    {:else}
+      <h1 tabindex="-1" bind:this={heading}>{t(`ob.${schritt}.frage` as Key)}</h1>
+      {#if schritt === 'art'}
+        <div class="cards">
+          {#each ['firma', 'selbst', 'gesellschaft', 'privat', 'gruendung'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.art = k), weiter())}>
+              <span><span class="card-title">{t(`ob.art.${k}` as Key)}</span><span class="quiet">{t(`ob.art.${k}.zeile` as Key)}</span></span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+      {:else if schritt === 'person'}
+        <form onsubmit={(e) => (e.preventDefault(), weiter())}>
+          <div class="field"><label for="ob-vor">{t('feld.vorname')}</label><input id="ob-vor" bind:value={a.vorname} required autocomplete="given-name" /></div>
+          <div class="field"><label for="ob-nach">{t('feld.nachname')}</label><input id="ob-nach" bind:value={a.nachname} required autocomplete="family-name" /></div>
+          {#if a.art === 'privat'}
+            <label class="check"><input type="checkbox" bind:checked={a.zweite} /><span>{t('ob.zweite')}</span></label>
+            {#if a.zweite}
+              <div class="field"><label for="ob-vor2">{t('feld.vorname_zweite')}</label><input id="ob-vor2" bind:value={a.vorname2} required autocomplete="off" /></div>
+              <div class="field"><label for="ob-nach2">{t('feld.nachname_zweite')}</label><input id="ob-nach2" bind:value={a.nachname2} required autocomplete="off" /></div>
+            {/if}
+          {/if}
+          <button class="btn primary">{t('aktion.weiter')}</button>
+        </form>
+      {:else if schritt === 'name'}
+        <form onsubmit={(e) => (e.preventDefault(), weiter())}>
+          <div class="field"><label for="ob-name">{t(a.art === 'selbst' ? 'feld.betrieb' : 'feld.firmenname')}</label><input id="ob-name" bind:value={a.name} required autocomplete="organization" /></div>
+          <button class="btn primary">{t('aktion.weiter')}</button>
+        </form>
+      {:else if schritt === 'ust'}
+        <div class="cards">
+          {#each [['ja', 'antwort.ust.ja', null], ['klein', 'antwort.ust.klein', 'folge.kleinunternehmer']] as const as [k, label, zeile] (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.ust = k), weiter())}>
+              <span><span class="card-title">{t(label)}</span>{#if zeile}<span class="quiet">{t(zeile)}</span>{/if}</span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+      {:else if schritt === 'vaz'}
+        <div class="cards">
+          {#each ['quartal', 'monat', 'befreit'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.vaz = k), weiter())}>
+              <span><span class="card-title">{t(`wert.vaz.${k}`)}</span><span class="quiet">{t(`folge.vaz.${k}`)}</span></span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+      {:else if schritt === 'fertig'}
+        <p>{t('ob.abschluss.text')}</p>
+        <Refusal {error} />
+        <button type="button" class="btn primary big" disabled={busy} onclick={anlegen}>{t('mandant.anlegen')}</button>
+      {/if}
+      {#if index > 0}<p><button type="button" class="btn" onclick={() => zu(folge[index - 1])}>{t('aktion.zurueck')}</button></p>{/if}
+    {/if}
+  </div>
+  {#if hilfe.length && !angelegt}
+    <aside class="interview-help" aria-label={t('ob.hilfe')}>
+      {#each hilfe as [h, k] (h)}
+        <h2>{t(`ob.hilfe.${h}` as Key)}</h2>
+        <p>{t(k as Key)}</p>
+      {/each}
+    </aside>
+  {/if}
+</main>
