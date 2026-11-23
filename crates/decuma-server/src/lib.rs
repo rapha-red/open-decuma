@@ -15,7 +15,9 @@ use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Serv
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
-use decuma_ports::{Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp, Uebermittlungsweg, Uebermittlungswege, VonHand};
+use decuma_ports::{
+    Lesung, LesungFake, Post, Postausgang, Protokoll, Sammler, Smtp, Uebermittlungsweg, Uebermittlungswege, VonHand,
+};
 use sqlx::PgPool;
 
 mod dateien;
@@ -512,8 +514,12 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             idempotency_key: None,
             begruendung: Some(s.begruendung.unwrap_or_else(|| format!("Seed {name}"))),
         };
-        let out = if s.abfrage { exec.query(call).await } else { exec.execute(call).await }
-            .with_context(|| format!("seed step {}", s.command))?;
+        let out = if s.abfrage {
+            exec.query(call).await
+        } else {
+            exec.execute(call).await
+        }
+        .with_context(|| format!("seed step {}", s.command))?;
         for (var_name, field) in s.merke {
             let v = out
                 .pointer(&format!("/{}", field.replace('.', "/")))

@@ -839,16 +839,29 @@ impl Executor {
         if entry.human_inhaber_only && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber) {
             // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do
             // it, whatever the policy says (needs_human). Other human-only Commands stay not_allowed.
-            let (code, en, de) = if matches!(call.actor, Actor::Human { .. }) || entry.freigabeklasse != Some(Freigabeklasse::Filing) {
-                (Code::NotAllowed, "is for the human Inhaber only", "darf nur der Inhaber selbst ausführen")
-            } else {
-                (Code::NeedsHuman, "needs the human Inhaber in person", "braucht den Inhaber selbst")
-            };
+            let (code, en, de) =
+                if matches!(call.actor, Actor::Human { .. }) || entry.freigabeklasse != Some(Freigabeklasse::Filing) {
+                    (
+                        Code::NotAllowed,
+                        "is for the human Inhaber only",
+                        "darf nur der Inhaber selbst ausführen",
+                    )
+                } else {
+                    (
+                        Code::NeedsHuman,
+                        "needs the human Inhaber in person",
+                        "braucht den Inhaber selbst",
+                    )
+                };
             let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
             if let Some(m) = call.payload.get("meldung").and_then(Value::as_str) {
                 e = e
-                    .next(format!("The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{m}/freigabe"))
-                    .next_de(format!("Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"));
+                    .next(format!(
+                        "The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{m}/freigabe"
+                    ))
+                    .next_de(format!(
+                        "Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"
+                    ));
             }
             return Err(e);
         }

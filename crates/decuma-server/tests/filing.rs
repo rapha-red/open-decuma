@@ -46,7 +46,9 @@ impl Uebermittlungsweg for Skript {
 }
 
 async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap()).await.unwrap();
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
+        .await
+        .unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
     decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
@@ -105,12 +107,17 @@ impl I {
                 .json(&json!({ "payload": p }))
                 .send()
         };
-        anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT })).await.unwrap();
-        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
-        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
-        anon("account.email_bestaetigen", json!({ "token": link.split("token=").nth(1).unwrap() }))
+        anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
             .await
             .unwrap();
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        anon(
+            "account.email_bestaetigen",
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await
+        .unwrap();
         self.anmelden(email, PASSWORT).await
     }
     async fn anmelden(&self, email: &str, pw: &str) -> String {
@@ -141,7 +148,13 @@ impl I {
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
-        self.ok(&t, &m, "stammdaten.setzen", json!({ "steuernummer": "Muster-Steuernummer" })).await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
         self.ok(
             &t,
             &m,
@@ -149,7 +162,8 @@ impl I {
             json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": vaz, "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" })).await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
         (t, m)
     }
     /// A Beleg captured with one line of a Kategorie at 19 percent.
@@ -165,7 +179,9 @@ impl I {
             .await
             .unwrap();
         let d: Value = r.json().await.unwrap();
-        let b = self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+        let b = self
+            .ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await;
         self.ok(
             t,
             m,
@@ -194,11 +210,21 @@ impl I {
 }
 
 fn kz<'a>(m: &'a Value, k: &str) -> &'a Value {
-    m["kennzahlen"].as_array().unwrap().iter().find(|w| w["schluessel"] == k).unwrap()
+    m["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == k)
+        .unwrap()
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"].as_array().into_iter().flatten().map(|w| w["code"].as_str().unwrap().to_string()).collect()
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| w["code"].as_str().unwrap().to_string())
+        .collect()
 }
 
 /// The seeded Muster GmbH end to end: January recorded as filed elsewhere, April and May
@@ -221,7 +247,12 @@ async fn the_seeded_muster_gmbh_end_to_end() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| (z["meldung"].as_str().unwrap().into(), z["zustand"].as_str().unwrap().into()))
+        .map(|z| {
+            (
+                z["meldung"].as_str().unwrap().into(),
+                z["zustand"].as_str().unwrap().into(),
+            )
+        })
         .collect();
     let s = |a: &str, b: &str| (a.to_string(), b.to_string());
     assert_eq!(
@@ -235,54 +266,126 @@ async fn the_seeded_muster_gmbh_end_to_end() {
             s("ustva-2026-01", "uebermittelt"),
         ]
     );
-    let feb = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" })).await;
-    assert_eq!(feb["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen", "{}", feb["freigabe_fehlt"]);
+    let feb = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
+        .await;
+    assert_eq!(
+        feb["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen",
+        "{}",
+        feb["freigabe_fehlt"]
+    );
     assert!(feb["freigabe_fehlt"]["text"].as_str().unwrap().contains("Kennzahl 45"));
 
-    let apr = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" })).await;
-    assert_eq!((apr["version"].as_i64(), apr["berichtigte_anmeldung"].as_bool()), (Some(2), Some(true)));
+    let apr = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    assert_eq!(
+        (apr["version"].as_i64(), apr["berichtigte_anmeldung"].as_bool()),
+        (Some(2), Some(true))
+    );
     // 2,000.00 at 19 percent; Vorsteuer 19.00 + 76.00 of the late invoice. The March Buchungen of
     // the keys of § 13b Abs. 2 and the steuerfreie Erwerb without an invoice date fall into April,
     // the month after the performance (§ 13 Abs. 1 Nr. 6, § 13b Abs. 2 UStG): Kz 91, 73/74, 84/85,
     // with the Vorsteuer of the two § 13b cases in Kz 67.
-    assert_eq!(apr["stand"]["werte"], json!({ "10": "1", "81": "2000", "z13.steuer": "380.00",
+    assert_eq!(
+        apr["stand"]["werte"],
+        json!({ "10": "1", "81": "2000", "z13.steuer": "380.00",
         "91": "300", "73": "10000", "74": "1900.00", "84": "1000", "85": "190.00", "z37": "2470.00",
-        "66": "95.00", "67": "2090.00", "z45": "285.00", "z48": "285.00", "83": "285.00" }));
-    let abw: Vec<_> = apr["abweichungen"].as_array().unwrap().iter()
-        .map(|a| (a["kennzahl"].as_str().unwrap(), a["uebermittelt"].as_str().unwrap(), a["berechnet"].as_str().unwrap()))
+        "66": "95.00", "67": "2090.00", "z45": "285.00", "z48": "285.00", "83": "285.00" })
+    );
+    let abw: Vec<_> = apr["abweichungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["kennzahl"].as_str().unwrap(),
+                a["uebermittelt"].as_str().unwrap(),
+                a["berechnet"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(abw, [("66", "19.00", "95.00"), ("83", "361.00", "285.00")]);
     assert_eq!(apr["naechster_schritt"]["code"], "berichtigen");
-    assert!(apr["naechster_schritt"]["text"].as_str().unwrap().contains("§ 168 Satz 2 AO"), "the tax falls");
+    assert!(
+        apr["naechster_schritt"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("§ 168 Satz 2 AO"),
+        "the tax falls"
+    );
     let b66 = &kz(&apr, "66")["buchungen"];
     assert_eq!(b66.as_array().unwrap().len(), 2, "drill-down to both Buchungen: {b66}");
-    assert!(!b66[1]["beleg_ids"].as_array().unwrap().is_empty(), "and on to the Beleg");
+    assert!(
+        !b66[1]["beleg_ids"].as_array().unwrap().is_empty(),
+        "and on to the Beleg"
+    );
 
-    let jun = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" })).await;
+    let jun = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+        .await;
     assert_eq!(jun["stand"]["werte"]["83"], "285.00", "1,500.00 at 19 percent");
-    let jan = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-01" })).await;
+    let jan = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-01" }))
+        .await;
     assert_eq!(jan["versionen"][0]["weg"], "extern");
-    assert!(jan["abweichungen"].as_array().unwrap().is_empty(), "{}", jan["abweichungen"]);
+    assert!(
+        jan["abweichungen"].as_array().unwrap().is_empty(),
+        "{}",
+        jan["abweichungen"]
+    );
 
     // Berichtigung of April through the same Commands.
     let (st, r) = i.freigeben(&t, &m, "ustva-2026-04").await;
     assert_eq!(st, 200, "{r}");
-    let u = i.ok(&t, &m, "meldung.uebermitteln", json!({ "meldung": "ustva-2026-04", "weg": "von_hand" })).await;
+    let u = i
+        .ok(
+            &t,
+            &m,
+            "meldung.uebermitteln",
+            json!({ "meldung": "ustva-2026-04", "weg": "von_hand" }),
+        )
+        .await;
     let zeilen = u["eingabeblatt"]["zeilen"].as_array().unwrap();
-    assert_eq!((zeilen[0]["kennzahl"].as_str(), zeilen[0]["wert"].as_str()), (Some("10"), Some("1")));
+    assert_eq!(
+        (zeilen[0]["kennzahl"].as_str(), zeilen[0]["wert"].as_str()),
+        (Some("10"), Some("1"))
+    );
     assert_eq!(zeilen.last().unwrap()["wert"], "285,00");
     let reihe: Vec<u64> = zeilen.iter().map(|z| z["zeile"].as_u64().unwrap()).collect();
     assert!(reihe.is_sorted(), "form order: {reihe:?}");
-    i.ok(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-04", "transferticket": " et-b-04 " })).await;
-    let apr = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" })).await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-04", "transferticket": " et-b-04 " }),
+    )
+    .await;
+    let apr = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
     assert_eq!(apr["zustand"], "uebermittelt");
-    let v: Vec<_> = apr["versionen"].as_array().unwrap().iter()
-        .map(|v| (v["version"].as_i64().unwrap(), v["transferticket"].as_str().unwrap(), v["zustand"].as_str().unwrap()))
+    let v: Vec<_> = apr["versionen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["version"].as_i64().unwrap(),
+                v["transferticket"].as_str().unwrap(),
+                v["zustand"].as_str().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(v, [(1, "et-muster-2026-04", "berichtigt"), (2, "et-b-04", "uebermittelt")]);
+    assert_eq!(
+        v,
+        [(1, "et-muster-2026-04", "berichtigt"), (2, "et-b-04", "uebermittelt")]
+    );
 
     // A Buchung into the transmitted May.
-    let r = i.rechnung(&t, &m, "Nachzügler Mai", "2026-05-20", "erloes_inland_19", "100.00").await;
+    let r = i
+        .rechnung(&t, &m, "Nachzügler Mai", "2026-05-20", "erloes_inland_19", "100.00")
+        .await;
     assert_eq!(codes(&r), ["zeitraum_bereits_gemeldet"]);
     let w = r["warnungen"][0]["text"].as_str().unwrap();
     assert!(w.contains("ustva-2026-05") && w.contains("et-muster-2026-05"), "{w}");
@@ -295,7 +398,10 @@ async fn the_seeded_muster_gmbh_end_to_end() {
             .await
             .unwrap();
     let mut p = std::process::Command::new("python3")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_meldungsstand.py"))
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/verify_meldungsstand.py"
+        ))
         .args(["--hash", &hex::encode(&hash)])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -334,25 +440,50 @@ fn call(actor: Actor, m: &str, name: &str, payload: Value) -> Call {
 async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     let i = start("2026-03-31T09:00:00Z", None).await;
     let (t, m) = i.gmbh("freigabe@example.com").await;
-    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00").await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
     let mel = json!({ "meldung": "ustva-2026-03" });
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(l["zustand"], "entwurf");
-    let payload = json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true });
+    let payload =
+        json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true });
 
     // Everything allowed by the policy; still a human only.
     let regeln: Vec<Value> = ["api_schluessel", "regel", "agent"]
         .iter()
-        .flat_map(|k| ["ledger_write", "filing", "money", "external_communication"].map(|f| json!({ "actor_kind": k, "freigabeklasse": f, "entscheidung": "allow" })))
+        .flat_map(|k| {
+            ["ledger_write", "filing", "money", "external_communication"]
+                .map(|f| json!({ "actor_kind": k, "freigabeklasse": f, "entscheidung": "allow" }))
+        })
         .collect();
-    i.ok(&t, &m, "freigaberichtlinie.setzen", json!({ "regeln": regeln })).await;
-    let (_, k) = i.cmd(&t, &m, "api_schluessel.anlegen", json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] })).await;
+    i.ok(&t, &m, "freigaberichtlinie.setzen", json!({ "regeln": regeln }))
+        .await;
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] }),
+        )
+        .await;
     let key = k["token"].as_str().unwrap().to_string();
-    let (st, r) = i.post("/v1/commands/meldung.freigeben", &key, None, payload.clone()).await;
+    let (st, r) = i
+        .post("/v1/commands/meldung.freigeben", &key, None, payload.clone())
+        .await;
     assert_eq!((st, r["code"].as_str()), (403, Some("needs_human")), "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("#/steuern/ustva-2026-03/freigabe"));
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("#/steuern/ustva-2026-03/freigabe")
+    );
     for actor in [Actor::Regel { id: Uuid::new_v4() }, Actor::Agent { id: Uuid::new_v4() }] {
-        let e = i.app.exec.execute(call(actor, &m, "meldung.freigeben", payload.clone())).await.unwrap_err();
+        let e = i
+            .app
+            .exec
+            .execute(call(actor, &m, "meldung.freigeben", payload.clone()))
+            .await
+            .unwrap_err();
         assert_eq!(e.code, Code::NeedsHuman);
     }
     let cli = |p: &Value| {
@@ -367,31 +498,48 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     let out = cli(&payload);
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(6), "{text}");
-    assert!(text.contains("next: Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm"), "{text}");
+    assert!(
+        text.contains("next: Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm"),
+        "{text}"
+    );
     let registry = decuma_server::registry("").unwrap();
     let client = Client::new(&i.url, Some(key.clone()), None);
     let mcp = |p: Value| {
         let (registry, client) = (&registry, &client);
         async move {
-            decuma_mcp::handle(registry, client, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                "params": { "name": "meldung_freigeben", "arguments": { "payload": p } } }))
-                .await
-                .unwrap()
+            decuma_mcp::handle(
+                registry,
+                client,
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "meldung_freigeben", "arguments": { "payload": p } } }),
+            )
+            .await
+            .unwrap()
         }
     };
     let res = mcp(payload.clone()).await;
     assert_eq!(res["result"]["structuredContent"]["code"], "needs_human", "{res}");
 
     // The values change after they were shown.
-    i.rechnung(&t, &m, "AR-2", "2026-03-11", "erloes_inland_19", "500.00").await;
+    i.rechnung(&t, &m, "AR-2", "2026-03-11", "erloes_inland_19", "500.00")
+        .await;
     let (st, r) = i.cmd(&t, &m, "meldung.freigeben", payload.clone()).await;
     assert_eq!((st, r["code"].as_str()), (409, Some("conflict")));
     assert_eq!(r["next_step"], "Meldung neu ansehen und erneut freigeben");
     let detail = r["detail"].as_str().unwrap();
-    assert!(detail.contains("Kennzahl 81") && detail.contains("Kennzahl 83") && !detail.contains("Kennzahl 66"), "{detail}");
+    assert!(
+        detail.contains("Kennzahl 81") && detail.contains("Kennzahl 83") && !detail.contains("Kennzahl 66"),
+        "{detail}"
+    );
     // The same hash conflict over the CLI and MCP with the person's own session.
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args(["meldung.freigeben", "--payload", &payload.to_string(), "--output", "text"])
+        .args([
+            "meldung.freigeben",
+            "--payload",
+            &payload.to_string(),
+            "--output",
+            "text",
+        ])
         .env("DECUMA_URL", &i.url)
         .env("DECUMA_API_KEY", &t)
         .env("DECUMA_MANDANT", &m)
@@ -400,81 +548,201 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         .unwrap();
     let text = String::from_utf8_lossy(&out.stderr).to_string();
     assert_eq!(out.status.code(), Some(10), "{text}");
-    assert!(text.contains("next: Meldung neu ansehen und erneut freigeben"), "{text}");
+    assert!(
+        text.contains("next: Meldung neu ansehen und erneut freigeben"),
+        "{text}"
+    );
     let person = Client::new(&i.url, Some(t.clone()), Some(m.clone()));
-    let res = decuma_mcp::handle(&registry, &person, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": { "name": "meldung_freigeben", "arguments": { "payload": payload } } }))
-        .await
-        .unwrap();
+    let res = decuma_mcp::handle(
+        &registry,
+        &person,
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": "meldung_freigeben", "arguments": { "payload": payload } } }),
+    )
+    .await
+    .unwrap();
     assert_eq!(res["result"]["structuredContent"]["code"], "conflict", "{res}");
 
     // An open Vorgang of the period.
     let (_, d) = i.post("/v1/queries/mandant.lesen", &t, Some(&m), json!({})).await;
     assert_eq!(d["steuernummer"], "Muster-Steuernummer");
-    let rd = i.http.post(format!("{}/v1/dateien", i.url)).bearer_auth(&t).header("decuma-mandant", &m)
-        .header("content-type", "application/pdf").body(b"%PDF-1.4\n% offen\n%%EOF\n".to_vec()).send().await.unwrap();
+    let rd = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% offen\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap();
     let h: Value = rd.json().await.unwrap();
     let offen = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [h["hash"]] })).await;
     let (st, r) = i.freigeben(&t, &m, "ustva-2026-03").await;
-    assert_eq!((st, r["next_step"].as_str()), (409, Some("erst klären oder ohne diese Vorgänge bestätigen")), "{r}");
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("erst klären oder ohne diese Vorgänge bestätigen")),
+        "{r}"
+    );
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(l["offene_vorgaenge"][0]["vorgang_id"], offen["vorgang_id"]);
-    let ok = i.ok(&t, &m, "meldung.freigeben", json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"],
-        "werte": l["stand"]["werte"], "geprueft": true, "ohne_vorgaenge": [offen["vorgang_id"]] })).await;
+    let ok = i
+        .ok(
+            &t,
+            &m,
+            "meldung.freigeben",
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"],
+        "werte": l["stand"]["werte"], "geprueft": true, "ohne_vorgaenge": [offen["vorgang_id"]] }),
+        )
+        .await;
     assert!(codes(&ok).is_empty(), "the Frist of March is open on 31 March");
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
-    assert_eq!((l["zustand"].as_str(), l["freigabe"]["zustand"].as_str()), (Some("freigegeben"), Some("gueltig")));
+    assert_eq!(
+        (l["zustand"].as_str(), l["freigabe"]["zustand"].as_str()),
+        (Some("freigegeben"), Some("gueltig"))
+    );
     assert_eq!(l["naechster_schritt"]["code"], "uebermitteln");
 
     // A Korrektur that changes no value: the Freigabe stays gültig.
-    let erste = l["kennzahlen"].as_array().unwrap().iter().find(|w| w["schluessel"] == "81").unwrap()["buchungen"][0]["buchung_id"].clone();
+    let erste = l["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "81")
+        .unwrap()["buchungen"][0]["buchung_id"]
+        .clone();
     let alt = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": erste })).await;
     let neu = json!({ "datum": "2026-04-02", "text": "AR-1 mit neuem Text", "leistungsdatum": "2026-03-10", "vorgang_id": alt["vorgang_id"],
         "belege": alt["belege"].as_array().unwrap().iter().map(|b| b["beleg_id"].clone()).collect::<Vec<_>>(),
         "zeilen": [ { "konto": "1800", "seite": "soll", "betrag": "1190.00" },
                     { "konto": "4400", "seite": "haben", "betrag": "1000.00", "steuerschluessel": "UST_19" } ] });
-    let (st, r) = i.cmd(&t, &m, "buchung.korrigieren", json!({ "buchung_id": erste, "neu": { "buchung": neu.clone() } })).await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.korrigieren",
+            json!({ "buchung_id": erste, "neu": { "buchung": neu.clone() } }),
+        )
+        .await;
     assert_eq!(st, 200, "{r}");
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
     assert_eq!(l["freigabe"]["zustand"], "gueltig", "same values, same hash");
 
     // A value changes between Freigabe and Transferticket: the Freigabe verfällt.
-    i.ok(&t, &m, "meldung.uebermitteln", json!({ "meldung": "ustva-2026-03", "weg": "von_hand" })).await;
-    i.rechnung(&t, &m, "AR-3", "2026-03-12", "erloes_inland_19", "10.00").await;
-    let (st, r) = i.cmd(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-03", "transferticket": "et-1" })).await;
-    assert_eq!((st, r["next_step"].as_str()), (409, Some("erneut freigeben, neues Eingabeblatt verwenden")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-03", "weg": "von_hand" }),
+    )
+    .await;
+    i.rechnung(&t, &m, "AR-3", "2026-03-12", "erloes_inland_19", "10.00")
+        .await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.als_uebermittelt_vermerken",
+            json!({ "meldung": "ustva-2026-03", "transferticket": "et-1" }),
+        )
+        .await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("erneut freigeben, neues Eingabeblatt verwenden")),
+        "{r}"
+    );
     let blatt = i.q(&t, &m, "meldung.eingabeblatt", mel.clone()).await;
     assert_eq!(blatt["veraltet"], true);
 
     // Released again, transmitted, and a second Übermittlung of the same version is refused.
     i.clock.set("2026-04-11T09:00:00Z".parse().unwrap());
     let l = i.q(&t, &m, "meldung.lesen", mel.clone()).await;
-    let ok = i.ok(&t, &m, "meldung.freigeben", json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"],
-        "werte": l["stand"]["werte"], "geprueft": true, "ohne_vorgaenge": [offen["vorgang_id"]] })).await;
+    let ok = i
+        .ok(
+            &t,
+            &m,
+            "meldung.freigeben",
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"],
+        "werte": l["stand"]["werte"], "geprueft": true, "ohne_vorgaenge": [offen["vorgang_id"]] }),
+        )
+        .await;
     assert_eq!(codes(&ok), ["frist_abgelaufen"], "the Frist of March ended on 10 April");
-    i.ok(&t, &m, "meldung.uebermitteln", json!({ "meldung": "ustva-2026-03", "weg": "von_hand" })).await;
-    let (st, r) = i.cmd(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-03", "transferticket": "  " })).await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-03", "weg": "von_hand" }),
+    )
+    .await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.als_uebermittelt_vermerken",
+            json!({ "meldung": "ustva-2026-03", "transferticket": "  " }),
+        )
+        .await;
     assert_eq!((st, r["code"].as_str()), (422, Some("validation")));
-    i.ok(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-03", "transferticket": "et-2" })).await;
-    let (st, r) = i.cmd(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-03", "transferticket": "et-3" })).await;
-    assert_eq!((st, r["next_step"].as_str()), (409, Some("Berichtigung prüfen und freigeben")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-03", "transferticket": "et-2" }),
+    )
+    .await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.als_uebermittelt_vermerken",
+            json!({ "meldung": "ustva-2026-03", "transferticket": "et-3" }),
+        )
+        .await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("Berichtigung prüfen und freigeben")),
+        "{r}"
+    );
 
     // Without the Organkreis answer, without a Steuernummer, under Istversteuerung.
     let (t2, m2) = i.gmbh("ohne@example.com").await;
     i.ok(&t2, &m2, "stammdaten.setzen", json!({ "steuernummer": "" })).await;
     let (st, r) = i.freigeben(&t2, &m2, "ustva-2026-03").await;
-    assert_eq!((st, r["next_step"].as_str()), (409, Some("Steuernummer in Konto > Unternehmen eintragen")), "{r}");
-    i.ok(&t2, &m2, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-03-01", "besteuerungsart": "ist" })).await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("Steuernummer in Konto > Unternehmen eintragen")),
+        "{r}"
+    );
+    i.ok(
+        &t2,
+        &m2,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-03-01", "besteuerungsart": "ist" }),
+    )
+    .await;
     let (st, r) = i.freigeben(&t2, &m2, "ustva-2026-03").await;
     assert_eq!((st, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    let l = i.q(&t2, &m2, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
-    assert_eq!((l["freigabe_fehlt"]["code"].as_str(), l["ohne_buchungen"].as_bool()), (Some("books2"), Some(true)));
+    let l = i
+        .q(&t2, &m2, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(
+        (l["freigabe_fehlt"]["code"].as_str(), l["ohne_buchungen"].as_bool()),
+        (Some("books2"), Some(true))
+    );
     let (t3, m3) = i.gmbh("organ@example.com").await;
-    i.ok(&t3, &m3, "organkreis.beantworten", json!({ "antwort": "ja" })).await;
+    i.ok(&t3, &m3, "organkreis.beantworten", json!({ "antwort": "ja" }))
+        .await;
     let (st, r) = i.freigeben(&t3, &m3, "ustva-2026-03").await;
     assert_eq!(st, 409, "{r}");
     let liste = i.q(&t3, &m3, "meldung.liste", json!({})).await;
-    assert!(liste["zeilen"].as_array().unwrap().iter().all(|z| z["zustand"] == "entfaellt"), "{liste}");
+    assert!(
+        liste["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|z| z["zustand"] == "entfaellt"),
+        "{liste}"
+    );
     i.ende().await;
 }
 
@@ -483,25 +751,53 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
 #[tokio::test]
 async fn the_port_boundary_with_a_scripted_way() {
     let skript = Arc::new(Skript(Mutex::new(vec![
-        Sendung::Abgelehnt { grund: "Plausibilität".into(), protokoll: json!({ "fehler": 1 }) },
-        Sendung::Angenommen { transferticket: "et-skript".into(), protokoll: json!({ "ok": true }) },
+        Sendung::Abgelehnt {
+            grund: "Plausibilität".into(),
+            protokoll: json!({ "fehler": 1 }),
+        },
+        Sendung::Angenommen {
+            transferticket: "et-skript".into(),
+            protokoll: json!({ "ok": true }),
+        },
     ])));
     let i = start("2026-04-02T09:00:00Z", Some(skript)).await;
     let (t, m) = i.gmbh("weg@example.com").await;
-    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00").await;
-    i.rechnung(&t, &m, "AR-2", "2026-02-10", "erloes_inland_19", "1000.00").await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
+    i.rechnung(&t, &m, "AR-2", "2026-02-10", "erloes_inland_19", "1000.00")
+        .await;
     let mel = |x: &str| json!({ "meldung": x, "weg": "skript" });
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     let r = i.ok(&t, &m, "meldung.uebermitteln", mel("ustva-2026-03")).await;
     assert_eq!(r["zustand"], "abgelehnt");
-    let l = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
-    assert_eq!(l["freigabe"]["zustand"], "gueltig", "a rejection leaves the Freigabe gültig");
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(
+        l["freigabe"]["zustand"], "gueltig",
+        "a rejection leaves the Freigabe gültig"
+    );
     let r = i.ok(&t, &m, "meldung.uebermitteln", mel("ustva-2026-03")).await;
-    assert_eq!((r["zustand"].as_str(), r["transferticket"].as_str()), (Some("angenommen"), Some("et-skript")));
+    assert_eq!(
+        (r["zustand"].as_str(), r["transferticket"].as_str()),
+        (Some("angenommen"), Some("et-skript"))
+    );
     // The by-hand way on February.
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-02").await.0, 200);
-    i.ok(&t, &m, "meldung.uebermitteln", json!({ "meldung": "ustva-2026-02", "weg": "von_hand" })).await;
-    i.ok(&t, &m, "meldung.als_uebermittelt_vermerken", json!({ "meldung": "ustva-2026-02", "transferticket": "et-hand" })).await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-02", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-02", "transferticket": "et-hand" }),
+    )
+    .await;
     let mut admin = PgConnection::connect_with(&i.db.admin).await.unwrap();
     let rows: Vec<(String, String, String, bool)> = sqlx::query_as(
         "select u.weg, e.ergebnis, u.meldung, u.freigabe_id is not null from uebermittlung u
@@ -511,13 +807,21 @@ async fn the_port_boundary_with_a_scripted_way() {
     .await
     .unwrap();
     let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string(), true);
-    assert_eq!(rows, [
-        s("skript", "abgelehnt", "ustva-2026-03"),
-        s("skript", "angenommen", "ustva-2026-03"),
-        s("von_hand", "angenommen", "ustva-2026-02"),
-    ]);
-    let l = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
-    assert_eq!((l["zustand"].as_str(), l["freigabe"]["zustand"].as_str()), (Some("uebermittelt"), Some("verbraucht")));
+    assert_eq!(
+        rows,
+        [
+            s("skript", "abgelehnt", "ustva-2026-03"),
+            s("skript", "angenommen", "ustva-2026-03"),
+            s("von_hand", "angenommen", "ustva-2026-02"),
+        ]
+    );
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(
+        (l["zustand"].as_str(), l["freigabe"]["zustand"].as_str()),
+        (Some("uebermittelt"), Some("verbraucht"))
+    );
     i.ende().await;
 }
 
@@ -529,19 +833,50 @@ async fn the_port_boundary_with_a_scripted_way() {
 async fn extern_abgegeben_and_the_sondervorauszahlung() {
     let i = start("2026-12-20T09:00:00Z", None).await;
     let (t, m) = i.gmbh("extern@example.com").await;
-    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00").await;
-    let r = i.ok(&t, &m, "meldung.extern_erfassen", json!({ "meldung": "ustva-2026-03", "uebermittelt_am": "2026-04-09",
-        "transferticket": "et-ext", "werte": { "81": "900", "83": "171.00" } })).await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": "ustva-2026-03", "uebermittelt_am": "2026-04-09",
+        "transferticket": "et-ext", "werte": { "81": "900", "83": "171.00" } }),
+        )
+        .await;
     assert_eq!(codes(&r), ["extern_weicht_ab"]);
-    let abw: Vec<_> = r["abweichungen"].as_array().unwrap().iter().map(|a| a["kennzahl"].as_str().unwrap()).collect();
+    let abw: Vec<_> = r["abweichungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["kennzahl"].as_str().unwrap())
+        .collect();
     assert_eq!(abw, ["81", "83"]);
-    let l = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
     assert_eq!(l["zustand"], "berichtigung_noetig");
-    let (st, r) = i.cmd(&t, &m, "meldung.extern_erfassen", json!({ "meldung": "ustva-2026-03", "uebermittelt_am": "2026-04-09",
-        "transferticket": "et-ext-2", "werte": { "83": "190.00" } })).await;
-    assert_eq!((st, r["next_step"].as_str()), (409, Some("Berichtigung prüfen und freigeben")));
-    let r = i.rechnung(&t, &m, "AR-2", "2026-03-20", "erloes_inland_19", "10.00").await;
-    assert_eq!(codes(&r), ["zeitraum_bereits_gemeldet"], "the period is festgeschrieben");
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": "ustva-2026-03", "uebermittelt_am": "2026-04-09",
+        "transferticket": "et-ext-2", "werte": { "83": "190.00" } }),
+        )
+        .await;
+    assert_eq!(
+        (st, r["next_step"].as_str()),
+        (409, Some("Berichtigung prüfen und freigeben"))
+    );
+    let r = i
+        .rechnung(&t, &m, "AR-2", "2026-03-20", "erloes_inland_19", "10.00")
+        .await;
+    assert_eq!(
+        codes(&r),
+        ["zeitraum_bereits_gemeldet"],
+        "the period is festgeschrieben"
+    );
 
     let svz = json!({ "jahr": 2026, "betrag": "3000", "angemeldet_am": "2026-02-10" });
     let r = i.ok(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
@@ -550,7 +885,9 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
         let l = i.q(&t, &m, "meldung.lesen", json!({ "meldung": meldung })).await;
         assert_eq!(kz(&l, "39")["gemeldet"], kz39, "{meldung}");
     }
-    let dez = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-12" })).await;
+    let dez = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-12" }))
+        .await;
     assert_eq!(dez["ergebnis"]["gemeldet"], "-3000.00", "a refund");
     let (t2, m2) = i.gmbh_mit("quartal@example.com", "quartal").await;
     let (st, r) = i.cmd(&t2, &m2, "sondervorauszahlung.erfassen", svz).await;
