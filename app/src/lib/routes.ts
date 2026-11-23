@@ -24,6 +24,14 @@ export const ROUTES = [
   '/auswertungen/journal/:nr',
   '/auswertungen/kontenplan',
   '/auswertungen/kontenplan/:konto',
+  '/steuern/fristen',
+  '/steuern/meldungen',
+  '/steuern/meldungen/extern',
+  '/steuern/einstellungen',
+  '/steuern/:meldung',
+  '/steuern/:meldung/buchung/:id',
+  '/steuern/:meldung/freigabe',
+  '/steuern/:meldung/freigabe/druck',
   '/mehr',
   '/konto/unternehmen',
   '/konto/unternehmen/:thema',
@@ -38,6 +46,7 @@ export const REDIRECTS: Record<string, string> = {
   '/': '/startseite',
   '/belege': '/belege/alle',
   '/auswertungen': '/auswertungen/journal',
+  '/steuern': '/steuern/fristen',
   '/konto': '/konto/unternehmen',
   '/konto/automatisierung': '/konto/automatisierung/schnittstellen/schluessel',
   '/konto/automatisierung/schnittstellen': '/konto/automatisierung/schnittstellen/schluessel',
@@ -45,6 +54,8 @@ export const REDIRECTS: Record<string, string> = {
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
 export const BARE = ['anmelden', 'registrieren', 'start']
+/** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
+export const vollbild = (s: string[]) => s[0] === 'steuern' && s[2] === 'freigabe'
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren']
 
