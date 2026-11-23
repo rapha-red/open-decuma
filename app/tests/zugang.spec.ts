@@ -129,10 +129,12 @@ test('Passwort vergessen: gleiche Antwort für jede Adresse, Link gilt einmal un
   await expect(page).toHaveURL(/#\/start$/)
 })
 
-test('Ein Link gilt nicht nach Ablauf (Uhr der Instanz verstellt)', async ({ page }) => {
-  // Its own instance, so moving the clock touches no other test.
+test('Ein Link gilt nicht nach Ablauf (Uhr der Instanz verstellt)', async ({ browser }) => {
+  // Its own instance, so moving the clock touches no other test; another origin, its own context.
   const inst = await starte()
+  const ctx = await browser.newContext({ reducedMotion: 'reduce', locale: 'de-DE' })
   try {
+    const page = await ctx.newPage()
     const r = page.request
     const email = neueAdresse()
     await r.post(`${inst.url}/v1/commands/account.registrieren`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email, passwort: PASSWORT } } })
@@ -145,6 +147,7 @@ test('Ein Link gilt nicht nach Ablauf (Uhr der Instanz verstellt)', async ({ pag
     await expect(page.getByRole('button', { name: 'E-Mail noch einmal senden' })).toBeVisible()
     await a11y(page)
   } finally {
+    await ctx.close()
     await inst.stop()
   }
 })
@@ -178,7 +181,7 @@ test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellung
   expect(ohne.status()).toBe(401)
 
   // A second browser signs in with a recovery code; the code works once.
-  const zweit = await browser.newContext({ baseURL: process.env.DECUMA_TEST_URL, viewport: page.viewportSize()! })
+  const zweit = await browser.newContext({ baseURL: process.env.DECUMA_TEST_URL, viewport: page.viewportSize()!, reducedMotion: 'reduce' })
   const p2 = await zweit.newPage()
   await anmelden(p2, email)
   await expect(p2).toHaveURL(/#\/anmelden\/code/)

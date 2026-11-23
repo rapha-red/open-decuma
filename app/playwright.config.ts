@@ -11,7 +11,8 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 4,
   retries: 0,
   reporter: [['list']],
-  use: { trace: 'retain-on-failure', locale: 'de-DE' },
+  // Motion off, so the accessibility check never measures a sheet halfway in.
+  use: { trace: 'retain-on-failure', locale: 'de-DE', reducedMotion: 'reduce' },
   projects: [
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
     { name: 'desktop', use: { viewport: { width: 1280, height: 860 } } },

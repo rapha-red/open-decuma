@@ -7,7 +7,7 @@
 <script lang="ts">
   // The six screens of sign-in and registration, in one bare layout without the shell.
   import { onMount } from 'svelte'
-  import { command, pending, Problem } from '../lib/api'
+  import { command, Problem } from '../lib/api'
   import { app, laden } from '../lib/app.svelte'
   import { t, lang, setLang } from '../lib/i18n.svelte'
   import { route, go, seg } from '../lib/router.svelte'

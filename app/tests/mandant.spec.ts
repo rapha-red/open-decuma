@@ -127,7 +127,9 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
   }
 
   // The list of API-Schlüssel uses the same table, without export menu.
-  for (const n of ['Shop', 'Zeiterfassung']) await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: n, freigabeklassen: [] }, { 'Decuma-Mandant': (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Alpha Muster GmbH').mandant_id })
+  const alpha = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Alpha Muster GmbH').mandant_id
+  for (const n of ['Shop', 'Zeiterfassung']) await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: n, freigabeklassen: [] }, { 'Decuma-Mandant': alpha })
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), alpha)
   await page.goto('/#/konto/automatisierung/schnittstellen/schluessel?q=Shop')
   await page.reload()
   const schluessel = page.getByRole('table', { name: 'API-Schlüssel' })
@@ -137,7 +139,7 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
   await keinQuerscrollen(page)
 })
 
-test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', async ({ page }) => {
+test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', async ({ page, browser }) => {
   const zeile = S['flag.eric.wert'].de
   await konto(page, { mandant: 'Muster GmbH' })
   await page.goto('/#/konto/unternehmen')
@@ -146,7 +148,10 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
   await expect(page.locator('[data-flag="eric"]')).toHaveCount(0)
 
   const mit = await starte(['--flags', 'eric'])
+  // The instance with the flag on is another origin: its own browser context.
+  const ctx = await browser.newContext({ viewport: page.viewportSize()!, reducedMotion: 'reduce' })
   try {
+    const page = await ctx.newPage()
     await page.request.post(`${mit.url}/v1/commands/account.registrieren`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email: 'flag@example.com', passwort: PASSWORT } } })
     const post = await (await page.request.get(`${mit.url}/dev/post`)).json()
     const token = new URL(post[post.length - 1].link.replace('/#/', '/')).searchParams.get('token')
@@ -158,6 +163,7 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
     await expect(page.locator('[data-flag="eric"]')).toContainText(zeile)
     await a11y(page)
   } finally {
+    await ctx.close()
     await mit.stop()
   }
 })

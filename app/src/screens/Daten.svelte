@@ -5,7 +5,7 @@
 
 <script lang="ts">
   // Daten: the export of the Mandant at any time, then deleting the Mandant or the Account.
-  import { command, datei, pending, type Warnung } from '../lib/api'
+  import { command, datei, type Warnung } from '../lib/api'
   import { speichern } from '../lib/liste'
   import { app, laden, abgemeldet } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -29,7 +29,7 @@
     busy = true
     error = null
     try {
-      link = await pending('commands', 'mandant.exportieren')
+      link = await command('mandant.exportieren', {})
       exportiert.set(info.mandant_id, heute())
     } catch (e) {
       error = e

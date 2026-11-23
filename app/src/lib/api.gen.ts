@@ -310,6 +310,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/mandant.exportieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key. */
+        post: operations["mandant.exportieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/mandant.loeschen": {
         parameters: {
             query?: never;
@@ -937,6 +954,12 @@ export interface components {
         EmailPayload: {
             email: string;
         };
+        Export: {
+            /** @description Path of the download on this instance (`GET`), with the same credentials and headers. */
+            download_url: string;
+            /** Format: date-time */
+            gueltig_bis: string;
+        };
         Fault: {
             kind: components["schemas"]["FaultKind"];
             /** Format: int64 */
@@ -1027,6 +1050,7 @@ export interface components {
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
+        Leer6: Record<string, never>;
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Links: {
             agb?: string | null;
@@ -2037,6 +2061,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Angelegt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mandant.exportieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
                 };
             };
             /** @description Problem */

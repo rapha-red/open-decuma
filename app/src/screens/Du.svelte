@@ -1,6 +1,6 @@
 <script lang="ts">
   // Konto > Du: Persönliche Daten, Sprache, Sicherheit, each a row that opens its sheet; "Abmelden" once.
-  import { command, pending } from '../lib/api'
+  import { command } from '../lib/api'
   import { app, abgemeldet } from '../lib/app.svelte'
   import { t, lang, setLang, type Lang } from '../lib/i18n.svelte'
   import { go, seg } from '../lib/router.svelte'

@@ -2,7 +2,7 @@
   // Konto > Du > Sicherheit: Passwort, Zweiter Faktor with Wiederherstellungscodes, Aktive
   // Sitzungen. Each part rests as one line; one flow is open at a time, inside the sheet.
   import qrcode from 'qrcode-generator'
-  import { command, pending, type Schemas } from '../lib/api'
+  import { command, type Schemas } from '../lib/api'
   import { liste } from '../lib/liste'
   import { app, abgemeldet } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -112,7 +112,7 @@
     {#if offen === 'einrichten' || offen === 'neue_codes' || offen === 'aus'}
       <form onsubmit={(e) => run(e, async () => {
         if (offen === 'einrichten') {
-          faktor = await command('account.zweiter_faktor.einrichten', { passwort: pw } as never)
+          faktor = await command('account.zweiter_faktor.einrichten', { passwort: pw })
           offen = 'scannen'
         } else if (offen === 'neue_codes') await neueCodes()
         else {

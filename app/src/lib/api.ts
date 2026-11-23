@@ -88,7 +88,3 @@ export function command<N extends CommandName>(
 export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
   return call('queries', name, payload)
 }
-
-// TEMPORARY: Commands of the backend half of this ticket, before they are in openapi.json.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const pending = (kind: 'commands' | 'queries', name: string, payload: unknown = {}): Promise<any> => call(kind, name, payload)

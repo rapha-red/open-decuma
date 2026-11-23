@@ -50,9 +50,9 @@ test('Export der Muster GmbH: der ZIP wird aus sich selbst geprüft', async ({ p
   await a11y(page)
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Herunterladen' }).click()])
   const zip = (await download.path())!
-  const r = spawnSync('python3', [resolve(import.meta.dirname, '../../tests/export_pruefen.py'), zip], { encoding: 'utf8' })
+  const r = spawnSync('python3', [resolve(import.meta.dirname, '../../scripts/verify_export.py'), zip], { encoding: 'utf8' })
   expect(r.status, r.stdout + r.stderr).toBe(0)
   // With an export of today the deletion dialog says so.
   await page.getByRole('button', { name: 'Mandant löschen' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Dein Export liegt bereit.')
+  await expect(page.getByRole('dialog', { name: /löschen\?$/ })).toContainText('Dein Export liegt bereit.')
 })

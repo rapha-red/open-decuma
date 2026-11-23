@@ -2,7 +2,7 @@
   // Full-screen interview, one question per step. Earlier answers stand above with "Ändern".
   // Nothing is created before the last step, so leaving early leaves nothing behind.
   import { tick } from 'svelte'
-  import { command, pending, mandantHeader } from '../lib/api'
+  import { command, mandantHeader } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { heute } from '../lib/mandant'
