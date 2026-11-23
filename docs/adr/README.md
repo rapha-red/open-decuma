@@ -17,3 +17,5 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0011 | [Bank ladder; no bank credentials on a server run for others](0011-bank-access.md) | accepted |
 | 0012 | [Svelte single-page app served from the binary](0012-frontend.md) | accepted |
 | 0013 | [Tax rules are versioned data with a primary source; quality is enforced in the pipeline](0013-rule-data-and-verification.md) | accepted |
+| 0014 | [E-mail: a receiver inside the binary, sending through plain SMTP](0014-email.md) | accepted |
+| 0015 | [Filing without the official library is first-class; capabilities that depend on a grant sit behind feature flags](0015-portal-ways-and-feature-flags.md) | accepted |

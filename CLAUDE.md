@@ -21,7 +21,8 @@ Everything committed here is world-readable forever, including git history. A le
 
 - Tier rule: deterministic logic belongs here. Bounded non-deterministic steps (OCR, decision models) only through open, provider-agnostic ports, with no model required for any core workflow. Multi-step agent work belongs to the hosted product. A self-hosted installation depends on no service of the maintainer.
 - Vocabulary: Mandant, Betrieb, Eingang, Vorgang, Beleg, Vorschlag, Rückfrage, Buchung, Storno, Meldung, Freigabe, Übermittlung, Prüfvermerk, Regel, Command, Event. Use these names in code and text.
-- Agents act only through the same command layer as the UI; every write is logged with its rationale (GoBD evidence).
+- API first: every capability is a command before it gets a screen. Agents act only through the same command layer as the UI; every write is logged with its rationale (GoBD evidence).
+- Nothing is shown that does not exist: a capability that depends on an outside grant sits behind a feature flag of the installation (ADR 0015).
 - The Mandant is always the declarant. A filing is transmitted only after a human of the Mandant released exactly the values shown (release bound to their hash, one release per transmission). Ways in this repository: by hand in the official portal, and ERiC with the user's own certificate. ERiC is never in the repository or an image.
 - Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed from Buchungen.
 - Wording: never "Steuerberater", "KI-Steuerberater" or "Steuer-Coach" for the software or any part of it; "Hinweis", never "Beratung"; address the user with "du". General information only; judgment topics (vGA, Rückstellungen, Organschaft, Betriebsaufspaltung) are flagged to the user, never decided.
