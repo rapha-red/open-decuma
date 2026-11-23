@@ -55,6 +55,47 @@
         ],
         "type": "object"
       },
+      "AccountInfo": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "anzeigename": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "email_bestaetigt": {
+            "type": "boolean"
+          },
+          "sprache": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sprache"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "de or en; null: not chosen, the browser decides."
+          },
+          "zweiter_faktor_aktiv": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account_id",
+          "email",
+          "email_bestaetigt",
+          "zweiter_faktor_aktiv"
+        ],
+        "type": "object"
+      },
       "AccountRef": {
         "properties": {
           "account_id": {
@@ -64,6 +105,20 @@
         },
         "required": [
           "account_id"
+        ],
+        "type": "object"
+      },
+      "AlleBeendet": {
+        "properties": {
+          "beendet": {
+            "description": "Sessions ended, this one included.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "beendet"
         ],
         "type": "object"
       },
@@ -294,6 +349,46 @@
         ],
         "type": "object"
       },
+      "Codes": {
+        "properties": {
+          "codes": {
+            "description": "Shown once; each works once in place of the code of the second factor.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
+      "DatenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anzeigename": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sprache": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sprache"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "de or en."
+          }
+        },
+        "type": "object"
+      },
       "Datum": {
         "additionalProperties": false,
         "properties": {
@@ -333,6 +428,18 @@
           "event_type",
           "at",
           "error"
+        ],
+        "type": "object"
+      },
+      "EmailPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -602,6 +709,38 @@
         "type": "object"
       },
       "Leer5": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer6": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Links": {
+        "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
+        "properties": {
+          "agb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datenschutz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressum": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "LinksPayload": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -995,6 +1134,14 @@
         ],
         "type": "object"
       },
+      "Sprache": {
+        "description": "The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.",
+        "enum": [
+          "de",
+          "en"
+        ],
+        "type": "string"
+      },
       "StammdatenAmTag": {
         "properties": {
           "besteuerungsart": {
@@ -1089,6 +1236,19 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "TokenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "The token from the link.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
         "type": "object"
       },
       "Verification": {
@@ -1241,6 +1401,23 @@
         ],
         "type": "string"
       },
+      "ZuruecksetzenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "neues_passwort": {
+            "type": "string"
+          },
+          "token": {
+            "description": "The token from the link.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "neues_passwort"
+        ],
+        "type": "object"
+      },
       "ZweiterFaktor": {
         "properties": {
           "geheimnis": {
@@ -1283,6 +1460,280 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/commands/account.daten_setzen": {
+      "post": {
+        "operationId": "account.daten_setzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DatenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set your name or your language; fields left out stay.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.email_bestaetigen": {
+      "post": {
+        "operationId": "account.email_bestaetigen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/TokenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm the e-mail address with the token of the confirmation link.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.email_bestaetigt_markieren": {
+      "post": {
+        "operationId": "account.email_bestaetigt_markieren",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs).",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.email_bestaetigung_anfordern": {
+      "post": {
+        "operationId": "account.email_bestaetigung_anfordern",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EmailPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Send a new confirmation link to the address. Answers the same whether the address has an Account or not.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
     "/v1/commands/account.loeschen": {
       "post": {
         "operationId": "account.loeschen",
@@ -1419,6 +1870,144 @@
         }
       }
     },
+    "/v1/commands/account.passwort_vergessen": {
+      "post": {
+        "operationId": "account.passwort_vergessen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EmailPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Send a link to set a new password. Answers the same whether the address has an Account or not.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.passwort_zuruecksetzen": {
+      "post": {
+        "operationId": "account.passwort_zuruecksetzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuruecksetzenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a new password with the token of the reset link; ends every session of the Account.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
     "/v1/commands/account.registrieren": {
       "post": {
         "operationId": "account.registrieren",
@@ -1482,6 +2071,142 @@
           "flag": null,
           "freigabeklasse": null,
           "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.wiederherstellungscodes_erzeugen": {
+      "post": {
+        "operationId": "account.wiederherstellungscodes_erzeugen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurPasswort"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Codes"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.zweiter_faktor.ausschalten": {
+      "post": {
+        "operationId": "account.zweiter_faktor.ausschalten",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurPasswort"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Switch the second factor off and remove the recovery codes. Needs your password.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
           "scope": "account"
@@ -2191,7 +2916,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer2"
                   }
                 },
                 "type": "object"
@@ -2231,6 +2956,74 @@
           }
         ],
         "summary": "Sign out: end the session this call comes with.",
+        "tags": [
+          "sitzung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/sitzung.alle_beenden": {
+      "post": {
+        "operationId": "sitzung.alle_beenden",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlleBeendet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Sign out everywhere: end every session of your Account, this one included.",
         "tags": [
           "sitzung"
         ],
@@ -2599,6 +3392,74 @@
         ]
       }
     },
+    "/v1/queries/account.lesen": {
+      "post": {
+        "operationId": "account.lesen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account"
+        }
+      }
+    },
     "/v1/queries/account.verlauf.pruefen": {
       "post": {
         "operationId": "account.verlauf.pruefen",
@@ -2614,7 +3475,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/Leer3"
                   }
                 },
                 "type": "object"
@@ -2693,7 +3554,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer2"
+                    "$ref": "#/components/schemas/Leer4"
                   }
                 },
                 "type": "object"
@@ -2854,7 +3715,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/Leer3"
                   }
                 },
                 "type": "object"
@@ -2936,7 +3797,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer3"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -3007,7 +3868,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/Leer3"
                   }
                 },
                 "type": "object"
@@ -3064,6 +3925,75 @@
         }
       }
     },
+    "/v1/queries/installation.links": {
+      "post": {
+        "operationId": "installation.links",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LinksPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Links"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The links to terms, privacy notice and legal notice of this installation; null where unset.",
+        "tags": [
+          "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation"
+        }
+      }
+    },
     "/v1/queries/mandant.lesen": {
       "post": {
         "operationId": "mandant.lesen",
@@ -3090,7 +4020,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer6"
                   }
                 },
                 "type": "object"
@@ -3158,7 +4088,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer6"
                   }
                 },
                 "type": "object"
@@ -3370,7 +4300,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer2"
                   }
                 },
                 "type": "object"
@@ -3531,7 +4461,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer6"
                   }
                 },
                 "type": "object"
@@ -3613,7 +4543,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/Leer3"
                   }
                 },
                 "type": "object"
@@ -3692,7 +4622,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/Leer3"
                   }
                 },
                 "type": "object"

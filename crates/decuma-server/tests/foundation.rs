@@ -26,7 +26,14 @@ async fn seeded() -> DevDatabase {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
-    let app = App::open(pool.clone(), clock, decuma_server::registry("").unwrap(), ablage());
+    let app = App::open(
+        pool.clone(),
+        clock,
+        decuma_server::registry("").unwrap(),
+        ablage(),
+        true,
+    )
+    .unwrap();
     decuma_server::seed(&app, "muster-gmbh").await.unwrap();
     pool.close().await;
     db
@@ -229,7 +236,9 @@ async fn clock_moves_on_dev_and_serve_has_no_dev_routes() {
         clock.clone(),
         decuma_server::registry("").unwrap(),
         ablage(),
-    );
+        true,
+    )
+    .unwrap();
     let base = spawn(decuma_server::dev_router(app.clone(), clock)).await;
     let http = reqwest::Client::new();
     let time = |b: String| {

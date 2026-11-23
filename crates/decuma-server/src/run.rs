@@ -51,7 +51,12 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             )?;
             let router = router(app.clone()).merge(extra);
             let jobs = build.jobs(&app);
-            serve(app, router, jobs, listen, |a| tracing::info!("listening on http://{a}")).await?;
+            let links = app.clone();
+            serve(app, router, jobs, listen, move |a| {
+                tracing::info!("listening on http://{a}");
+                links.listening_on(a);
+            })
+            .await?;
         }
         Builtin::Migrate { owner_database_url } => {
             let pool = decuma_store::connect(&owner_database_url).await?;
@@ -83,7 +88,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let name = db.name.clone();
                 let router = dev_router(app.clone(), clock).merge(extra);
                 let jobs = build.jobs(&app);
-                serve(app, router, jobs, listen, |a| {
+                let links = app.clone();
+                serve(app, router, jobs, listen, move |a| {
+                    links.listening_on(a);
                     println!("address http://{a}");
                     println!("database {name}");
                 })

@@ -126,6 +126,20 @@ impl Command for Anlegen {
     type Output = Angelegt;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Angelegt, Error> {
         let account = human(&ctx.actor)?;
+        let bestaetigt: bool =
+            sqlx::query_scalar("select email_bestaetigt_am is not null from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        if !bestaetigt {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "confirm your e-mail address before you create a Mandant",
+            )
+            .de("Bestätige zuerst deine E-Mail-Adresse, dann kannst du einen Mandanten anlegen.")
+            .next("Confirm the e-mail address; send the link again with account.email_bestaetigung_anfordern.")
+            .next_de("E-Mail-Adresse bestätigen; Link erneut senden"));
+        }
         let natuerlich = p.mandantenart == Mandantenart::NatuerlichePerson;
         if natuerlich && !(1..=2).contains(&p.personen.len()) {
             return Err(Error::new(

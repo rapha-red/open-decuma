@@ -8,6 +8,12 @@
       "merke": { "account": "account_id" }
     },
     {
+      "als": "system",
+      "konto": "account",
+      "command": "account.email_bestaetigt_markieren",
+      "payload": {}
+    },
+    {
       "command": "sitzung.anmelden",
       "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }
     },

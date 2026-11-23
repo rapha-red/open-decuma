@@ -14,6 +14,7 @@ use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Serv
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
+use decuma_ports::{Post, Postausgang, Protokoll, Sammler, Smtp};
 use sqlx::PgPool;
 
 mod run;
@@ -82,9 +83,9 @@ impl Build for Open {
         clock: Arc<dyn Clock>,
         registry: Registry,
         ablage: decuma_belege::Ablage,
-        _dev: bool,
+        dev: bool,
     ) -> Result<(App, Router)> {
-        Ok((App::open(db, clock, registry, ablage), Router::new()))
+        Ok((App::open(db, clock, registry, ablage, dev)?, Router::new()))
     }
 }
 
@@ -230,8 +231,15 @@ impl App {
     }
 
     /// The installation as the binary runs it: sessions and API-Schlüssel, the Freigaberichtlinie,
-    /// and the Belegablage.
-    pub fn open(db: PgPool, clock: Arc<dyn Clock>, registry: Registry, ablage: decuma_belege::Ablage) -> Self {
+    /// the Belegablage, the settings of Accounts and the mail port. With `dev` mail goes to the
+    /// sink (`GET /dev/post`) and the links point to the instance's own address.
+    pub fn open(
+        db: PgPool,
+        clock: Arc<dyn Clock>,
+        registry: Registry,
+        ablage: decuma_belege::Ablage,
+        dev: bool,
+    ) -> Result<Self> {
         let auth = Arc::new(decuma_mandant::Zugang {
             pool: db.clone(),
             clock: clock.clone(),
@@ -242,15 +250,44 @@ impl App {
             let a = fuer_loeschen.clone();
             Box::pin(async move { a.mandant_loeschen(m).await })
         }));
-        let services = Services::default().with(objekte).with_arc(ablage);
-        Self::with(
+        let aus_umgebung = decuma_mandant::Einstellungen::from_env().map_err(anyhow::Error::msg)?;
+        let einstellungen = if dev {
+            // The links point to the dev instance itself, whatever DECUMA_PUBLIC_URL says.
+            let mut e = decuma_mandant::Einstellungen::default();
+            e.links = aus_umgebung.links;
+            e
+        } else {
+            aus_umgebung
+        };
+        let mut services = Services::default().with(objekte).with_arc(ablage).with(einstellungen);
+        let post: Arc<dyn Post> = if dev {
+            let sammler = Arc::new(Sammler::default());
+            services = services.with_arc(sammler.clone());
+            sammler
+        } else if let Some(smtp) = Smtp::from_env().map_err(anyhow::Error::msg)? {
+            Arc::new(smtp)
+        } else {
+            tracing::warn!(
+                "no SMTP server configured (DECUMA_SMTP_HOST): confirmation and reset links are written to this log"
+            );
+            Arc::new(Protokoll)
+        };
+        let services = services.with(Postausgang(post));
+        Ok(Self::with(
             db,
             clock,
             registry,
             auth,
             Arc::new(decuma_mandant::Richtlinie),
             services,
-        )
+        ))
+    }
+
+    /// The address the links in mail point to, unless `DECUMA_PUBLIC_URL` set one.
+    pub fn listening_on(&self, addr: SocketAddr) {
+        if let Ok(e) = self.exec.services.get::<decuma_mandant::Einstellungen>() {
+            e.basis_setzen(&format!("http://{addr}"));
+        }
     }
 }
 
@@ -271,7 +308,15 @@ fn routes(app: App, secure_cookie: bool) -> Router {
 /// Routes of `decuma dev`: the served routes plus the dev-only ones. The session cookie lacks
 /// `Secure` here, because the instance serves plain http on 127.0.0.1.
 pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
-    routes(app, false).merge(Router::new().route("/dev/clock", put(set_clock)).with_state(clock))
+    let mut dev = Router::new().route("/dev/clock", put(set_clock)).with_state(clock);
+    if let Ok(sammler) = app.exec.services.get::<Sammler>() {
+        dev = dev.merge(Router::new().route("/dev/post", get(post_liste)).with_state(sammler));
+    }
+    routes(app, false).merge(dev)
+}
+
+async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_ports::Nachricht>> {
+    Json(sammler.liste())
 }
 
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
@@ -299,12 +344,16 @@ struct Seed {
 struct Schritt {
     command: String,
     payload: serde_json::Value,
-    /// Variable holding the Account the step acts as; none means anonymous.
+    /// Variable holding the Account the step acts as; none means anonymous, `system` the
+    /// installation itself.
     #[serde(default)]
     als: Option<String>,
     /// Variable holding the Mandant the step acts on; none means the Account.
     #[serde(default)]
     auf: Option<String>,
+    /// Variable holding the Account a step of the installation acts on.
+    #[serde(default)]
+    konto: Option<String>,
     /// Result fields to keep as variables: name -> field.
     #[serde(default)]
     merke: std::collections::BTreeMap<String, String>,
@@ -327,16 +376,18 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             .with_context(|| format!("seed variable {n} not set"))
     };
     for s in seed.schritte {
-        let actor = match &s.als {
+        let actor = match s.als.as_deref() {
+            Some("system") => Actor::System { name: "seed".into() },
             Some(n) => Actor::Human {
-                account_id: AccountId(var(&vars, n)?),
+                account_id: AccountId(var(&vars, &n.to_string())?),
             },
             None => Actor::Anonymous,
         };
-        let target = match (&s.auf, &actor) {
-            (Some(n), _) => Target::Mandant(MandantId(var(&vars, n)?)),
-            (None, Actor::Human { account_id }) => Target::Account(*account_id),
-            (None, _) => Target::Account(AccountId(Uuid::nil())),
+        let target = match (&s.auf, &s.konto, &actor) {
+            (Some(n), _, _) => Target::Mandant(MandantId(var(&vars, n)?)),
+            (None, Some(n), _) => Target::Account(AccountId(var(&vars, n)?)),
+            (None, None, Actor::Human { account_id }) => Target::Account(*account_id),
+            (None, None, _) => Target::Account(AccountId(Uuid::nil())),
         };
         let call = Call {
             actor,

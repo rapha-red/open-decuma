@@ -13,6 +13,7 @@ data-encoding = "2.11.1"
 decuma-api = { version = "0.1.0", path = "../decuma-api" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
 hex = "0.4.3"
 hmac = "0.13.0"
@@ -22,3 +23,4 @@ serde_json = "1.0.154"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json"] }
+tracing = "0.1.44"

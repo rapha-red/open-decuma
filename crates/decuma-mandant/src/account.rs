@@ -110,7 +110,7 @@ pub struct AccountRef {
     pub account_id: AccountId,
 }
 
-/// Registration without e-mail verification (follows with the outgoing e-mail ticket).
+/// Registration; sends the confirmation link. A Mandant needs a confirmed address.
 pub struct Registrieren;
 
 impl Command for Registrieren {
@@ -152,6 +152,8 @@ impl Command for Registrieren {
             .bind(id.0)
             .execute(ctx.db())
             .await?;
+        let sprache = ctx.sprache;
+        crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
         ctx.emit("account.registriert", serde_json::json!({ "account_id": id }));
         Ok(AccountRef { account_id: id })
     }
@@ -206,7 +208,7 @@ async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>) {
 }
 
 /// A recovery code without separators and case, as it is hashed.
-fn code_norm(code: &str) -> String {
+pub(crate) fn code_norm(code: &str) -> String {
     code.chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())

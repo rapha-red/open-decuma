@@ -12,7 +12,7 @@ Each entry is hashed as this JSON object:
 | `mandant_id` or `account_id` | the UUID of the chain's owner, lower-case with hyphens |
 | `seq` | sequence number, integer, starting at 1 without gaps |
 | `at` | instance time of the Command, RFC 3339 in UTC with exactly six fractional digits and `Z` (`2026-01-10T09:00:00.000000Z`) |
-| `actor` | object with `kind` (`human`, `api_schluessel`, `regel`, `agent`) and the id (`account_id` for a human, `id` otherwise) |
+| `actor` | object with `kind` (`human`, `api_schluessel`, `regel`, `agent`, `system`) and the id (`account_id` for a human, `name` for the installation itself, `id` otherwise) |
 | `command` | the stable name of the Command |
 | `payload` | the payload as JSON, every secret field replaced by the string `[secret]` |
 | `result` | the result as JSON, secret fields replaced the same way |
