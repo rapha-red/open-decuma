@@ -215,7 +215,10 @@ pub enum Sendung {
         transferticket: String,
         protokoll: serde_json::Value,
     },
-    Abgelehnt { grund: String, protokoll: serde_json::Value },
+    Abgelehnt {
+        grund: String,
+        protokoll: serde_json::Value,
+    },
 }
 
 /// A way to transmit a Meldung (ADR 0009, architecture section 7). The Freigabe check, the
@@ -231,7 +234,11 @@ pub trait Uebermittlungsweg: Send + Sync {
     /// Dry run on a released Meldungsstand; Err names what the way cannot take.
     fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> BoxFuture<'a, Result<(), String>>;
     /// Sends the Meldungsstand with its input sheet.
-    fn senden<'a>(&'a self, stand: &'a serde_json::Value, eingabeblatt: &'a serde_json::Value) -> BoxFuture<'a, Sendung>;
+    fn senden<'a>(
+        &'a self,
+        stand: &'a serde_json::Value,
+        eingabeblatt: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Sendung>;
 }
 
 /// "Von Hand in Mein ELSTER": sending renders the input sheet; the person types it into the

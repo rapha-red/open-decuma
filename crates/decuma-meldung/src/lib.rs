@@ -69,7 +69,17 @@ pub(crate) fn eur(b: Betrag) -> String {
 }
 
 const MONATE: [&str; 12] = [
-    "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
     "Dezember",
 ];
 
@@ -188,11 +198,12 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<Zeile>, Error> {
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
         let ab = r.14.unwrap_or(z.von);
-        if !regeln_ab.contains_key(&ab) {
-            let (_, s) = regeln::schluessel(ctx, ab).await?;
-            regeln_ab.insert(ab, s);
+        if let std::collections::btree_map::Entry::Vacant(e) = regeln_ab.entry(ab) {
+            e.insert(regeln::schluessel(ctx, ab).await?.1);
         }
-        let regel = r.8.as_ref().and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
+        let regel =
+            r.8.as_ref()
+                .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
         out.push(Zeile {
             buchung_id: r.0,
             nummer: r.1,
@@ -305,6 +316,7 @@ pub(crate) struct Gesendet {
 }
 
 pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
+    #[allow(clippy::type_complexity)]
     let rows: Vec<(i32, String, String, NaiveDate, Value, Option<Vec<u8>>)> = sqlx::query_as(
         "select u.version, u.weg, e.transferticket, e.uebermittelt_am, u.stand -> 'werte', e.protokoll_datei
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
@@ -342,6 +354,7 @@ pub(crate) struct FreigabeRow {
 }
 
 pub(crate) async fn freigabe(ctx: &mut Ctx, meldung: &str, version: Option<i32>) -> Result<Option<FreigabeRow>, Error> {
+    #[allow(clippy::type_complexity)]
     let row: Option<(Uuid, i32, Vec<u8>, Value, Value, chrono::DateTime<chrono::Utc>, Vec<Uuid>, bool)> = sqlx::query_as(
         "select f.id, f.version, f.hash, f.stand, f.actor, f.erstellt_am, f.ohne_vorgaenge,
                 exists(select 1 from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where u.freigabe_id = f.id)
@@ -624,7 +637,10 @@ async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirk
     let dec = |v: &Value| v["wert"].as_str().and_then(|s| s.parse::<Betrag>().ok());
     let mut summe = Betrag::ZERO;
     for z in zeilen {
-        let Some(k) = z["kategorie"]["wert"].as_str().and_then(|k| kategorien.iter().find(|x| x.schluessel == k)) else {
+        let Some(k) = z["kategorie"]["wert"]
+            .as_str()
+            .and_then(|k| kategorien.iter().find(|x| x.schluessel == k))
+        else {
             return Ok(None);
         };
         let satz = dec(&z["steuersatz"]).map(|s| regeln::satz_text(Some(s)));

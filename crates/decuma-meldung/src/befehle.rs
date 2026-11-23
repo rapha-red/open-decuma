@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::formular::{Definition, Pruefung, Wert};
 use crate::{
     MELDUNGSART, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur, internal, kennzahlwerte,
-    name, offene_vorgaenge, stand, validation, zeitraum, zeitraeume,
+    name, offene_vorgaenge, stand, validation, zeitraeume, zeitraum,
 };
 
 // ---------- shapes ----------
@@ -337,12 +337,19 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
         return Some(schritt("pruefung_fehlgeschlagen", p.text.clone(), Some(r)));
     }
     if s.bereits_uebermittelt() {
-        return Some(schritt("bereits_uebermittelt", "Diese Version ist schon übermittelt.", Some(r)));
+        return Some(schritt(
+            "bereits_uebermittelt",
+            "Diese Version ist schon übermittelt.",
+            Some(r),
+        ));
     }
     if !offen.is_empty() {
         return Some(schritt(
             "vorgaenge_bestaetigen",
-            format!("{} offene Vorgänge: erst klären oder ohne diese Vorgänge bestätigen", offen.len()),
+            format!(
+                "{} offene Vorgänge: erst klären oder ohne diese Vorgänge bestätigen",
+                offen.len()
+            ),
             Some(r),
         ));
     }
@@ -395,7 +402,11 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
         );
     }
     if !offen.is_empty() {
-        let w: Betrag = offen.iter().filter_map(|v| v.wirkung.as_ref()).map(|w| w.zahllast).sum();
+        let w: Betrag = offen
+            .iter()
+            .filter_map(|v| v.wirkung.as_ref())
+            .map(|w| w.zahllast)
+            .sum();
         return schritt(
             "vorgaenge_klaeren",
             format!(
@@ -406,10 +417,13 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
             Some("#/eingang".into()),
         );
     }
-    if let Some(f) = &fehlt {
-        if matches!(f.code.as_str(), "pruefung_fehlgeschlagen" | "books2" | "steuernummer_fehlt") {
-            return f.clone();
-        }
+    if let Some(f) = &fehlt
+        && matches!(
+            f.code.as_str(),
+            "pruefung_fehlgeschlagen" | "books2" | "steuernummer_fehlt"
+        )
+    {
+        return f.clone();
     }
     if let Some(g) = s.gesendet.last() {
         let alt: Betrag = g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default();
@@ -438,14 +452,17 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     let betriebe = betriebe(ctx).await?;
     let offen = offene_vorgaenge(ctx, &s.z).await?;
     let def = &s.b.def;
-    let kennzahlen: Vec<Kennzahlwert> = s
-        .b
-        .ergebnis
-        .werte
-        .iter()
-        .map(|w| kennzahlwert(s, w, &betriebe))
-        .collect();
-    let ergebnis = kennzahlwert(s, s.b.ergebnis.wert("83").ok_or_else(|| internal("no Kennzahl 83"))?, &betriebe);
+    let kennzahlen: Vec<Kennzahlwert> =
+        s.b.ergebnis
+            .werte
+            .iter()
+            .map(|w| kennzahlwert(s, w, &betriebe))
+            .collect();
+    let ergebnis = kennzahlwert(
+        s,
+        s.b.ergebnis.wert("83").ok_or_else(|| internal("no Kennzahl 83"))?,
+        &betriebe,
+    );
     let mut regeln_used = vec![RegelVersion {
         art: "formulardefinition".into(),
         kennung: s.b.version.kennung.clone(),
@@ -527,7 +544,12 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         zeitraum: ZeitraumAusgabe {
             von: s.z.von,
             bis: s.z.bis,
-            art: if s.z.von.month() == s.z.bis.month() { "monat" } else { "quartal" }.into(),
+            art: if s.z.von.month() == s.z.bis.month() {
+                "monat"
+            } else {
+                "quartal"
+            }
+            .into(),
         },
         besteuerungsart: if s.status.ist { "ist" } else { "soll" }.into(),
         voranmeldungszeitraum: s.vaz,
@@ -677,7 +699,7 @@ impl Command for Liste {
                 meldung: m,
             });
         }
-        zeilen.sort_by(|a, b| b.bis.cmp(&a.bis));
+        zeilen.sort_by_key(|z| std::cmp::Reverse(z.bis));
         // The most important step: the oldest Meldung that is not done.
         let naechster_schritt = zeilen
             .iter()
@@ -725,28 +747,31 @@ pub struct EingabeblattAusgabe {
 
 /// A value as the form expects it: full euros without cents, else two decimals with a comma.
 fn formatiert(einheit: &str, roh: &str) -> String {
-    if einheit == "cent" { roh.replace('.', ",") } else { roh.to_string() }
+    if einheit == "cent" {
+        roh.replace('.', ",")
+    } else {
+        roh.to_string()
+    }
 }
 
 fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<EingabeblattAusgabe, Error> {
     let werte: BTreeMap<String, String> = serde_json::from_value(f.stand["werte"].clone()).map_err(internal)?;
-    let zeilen = s
-        .b
-        .def
-        .felder
-        .iter()
-        .filter_map(|feld| {
-            werte.get(&feld.schluessel).map(|roh| Blattzeile {
-                zeile: feld.zeile,
-                kennzahl: feld.kennzahl.clone(),
-                label: feld.label.clone(),
-                bezeichnung: feld.bezeichnung.clone(),
-                wert: formatiert(&feld.einheit, roh),
-                wert_roh: roh.clone(),
-                art: feld.art.clone(),
+    let zeilen =
+        s.b.def
+            .felder
+            .iter()
+            .filter_map(|feld| {
+                werte.get(&feld.schluessel).map(|roh| Blattzeile {
+                    zeile: feld.zeile,
+                    kennzahl: feld.kennzahl.clone(),
+                    label: feld.label.clone(),
+                    bezeichnung: feld.bezeichnung.clone(),
+                    wert: formatiert(&feld.einheit, roh),
+                    wert_roh: roh.clone(),
+                    art: feld.art.clone(),
+                })
             })
-        })
-        .collect();
+            .collect();
     Ok(EingabeblattAusgabe {
         meldung: s.meldung.clone(),
         version: f.version,
@@ -839,8 +864,14 @@ impl Command for FormularLesen {
     async fn handle(p: FormularPayload, ctx: &mut Ctx) -> Result<FormularAusgabe, Error> {
         if p.meldungsart != MELDUNGSART {
             return Err(validation(
-                format!("no Formulardefinition for {}; this build has {MELDUNGSART}", p.meldungsart),
-                format!("Keine Formulardefinition für {}; vorhanden ist {MELDUNGSART}.", p.meldungsart),
+                format!(
+                    "no Formulardefinition for {}; this build has {MELDUNGSART}",
+                    p.meldungsart
+                ),
+                format!(
+                    "Keine Formulardefinition für {}; vorhanden ist {MELDUNGSART}.",
+                    p.meldungsart
+                ),
             ));
         }
         let (v, d) = crate::definition(ctx, p.datum).await?;
@@ -932,7 +963,9 @@ impl Command for Einstellungen {
         let v = Verlauf::laden(ctx).await?;
         let heute = ctx.heute();
         let (finanzamt, steuernummer): (Option<String>, Option<String>) =
-            sqlx::query_as("select finanzamt, steuernummer from mandant").fetch_one(ctx.db()).await?;
+            sqlx::query_as("select finanzamt, steuernummer from mandant")
+                .fetch_one(ctx.db())
+                .await?;
         let svz: Vec<(i32, Betrag, NaiveDate, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
             "select jahr, betrag, angemeldet_am, abzug_in, erfasst_am from sondervorauszahlung order by jahr desc, erfasst_am desc",
         )
@@ -1078,14 +1111,17 @@ impl Command for Freigeben {
             return Err(schon_uebermittelt());
         }
         if p.hash != hex::encode(&s.b.hash) {
-            let geaendert: Vec<String> = s
-                .b
-                .def
-                .felder
-                .iter()
-                .filter(|f| p.werte.get(&f.schluessel) != s.b.werte.get(&f.schluessel))
-                .map(|f| f.kennzahl.clone().map_or(format!("Zeile {}", f.zeile), |k| format!("Kennzahl {k}")))
-                .collect();
+            let geaendert: Vec<String> =
+                s.b.def
+                    .felder
+                    .iter()
+                    .filter(|f| p.werte.get(&f.schluessel) != s.b.werte.get(&f.schluessel))
+                    .map(|f| {
+                        f.kennzahl
+                            .clone()
+                            .map_or(format!("Zeile {}", f.zeile), |k| format!("Kennzahl {k}"))
+                    })
+                    .collect();
             let liste = if geaendert.is_empty() {
                 "Steuernummer oder Version".to_string()
             } else {
@@ -1099,7 +1135,10 @@ impl Command for Freigeben {
             ));
         }
         let offen = offene_vorgaenge(ctx, &s.z).await?;
-        let fehlen: Vec<&OffenerVorgang> = offen.iter().filter(|v| !p.ohne_vorgaenge.contains(&v.vorgang_id)).collect();
+        let fehlen: Vec<&OffenerVorgang> = offen
+            .iter()
+            .filter(|v| !p.ohne_vorgaenge.contains(&v.vorgang_id))
+            .collect();
         if !fehlen.is_empty() {
             let namen = fehlen.iter().map(|v| v.zeile.clone()).collect::<Vec<_>>().join("; ");
             return Err(conflict(
@@ -1115,23 +1154,22 @@ impl Command for Freigeben {
                 "Bestätige, dass du die Werte geprüft hast.",
             ));
         }
-        let snapshot: BTreeMap<&str, Value> = s
-            .b
-            .ergebnis
-            .werte
-            .iter()
-            .map(|w| {
-                let zeilen: Vec<Value> = w
-                    .beitraege
-                    .iter()
-                    .map(|(i, b)| json!([s.b.zeilen[*i].buchung_id, s.b.zeilen[*i].pos, b]))
-                    .collect();
-                (
-                    w.feld.schluessel.as_str(),
-                    json!({ "exakt": w.exakt, "gemeldet": w.gemeldet, "zeilen": zeilen }),
-                )
-            })
-            .collect();
+        let snapshot: BTreeMap<&str, Value> =
+            s.b.ergebnis
+                .werte
+                .iter()
+                .map(|w| {
+                    let zeilen: Vec<Value> = w
+                        .beitraege
+                        .iter()
+                        .map(|(i, b)| json!([s.b.zeilen[*i].buchung_id, s.b.zeilen[*i].pos, b]))
+                        .collect();
+                    (
+                        w.feld.schluessel.as_str(),
+                        json!({ "exakt": w.exakt, "gemeldet": w.gemeldet, "zeilen": zeilen }),
+                    )
+                })
+                .collect();
         let id = Uuid::new_v4();
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
@@ -1198,6 +1236,7 @@ fn verfallen() -> Error {
 
 /// The layer above the port: the Freigabe check, the record of Transferticket and protocol and the
 /// change to übermittelt are the same for every way.
+#[allow(clippy::too_many_arguments)]
 async fn ergebnis_speichern(
     ctx: &mut Ctx,
     s: &Stand,
@@ -1226,13 +1265,15 @@ async fn ergebnis_speichern(
     .execute(ctx.db())
     .await?;
     if angenommen.is_some() {
-        let r = sqlx::query("insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, $3, $4)")
-            .bind(ctx.target.id())
-            .bind(&s.meldung)
-            .bind(s.nummer)
-            .bind(uebermittlung_id)
-            .execute(ctx.db())
-            .await;
+        let r = sqlx::query(
+            "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, $3, $4)",
+        )
+        .bind(ctx.target.id())
+        .bind(&s.meldung)
+        .bind(s.nummer)
+        .bind(uebermittlung_id)
+        .execute(ctx.db())
+        .await;
         if let Err(sqlx::Error::Database(e)) = &r
             && e.is_unique_violation()
         {
@@ -1296,7 +1337,10 @@ impl Command for Uebermitteln {
             .ok_or_else(|| {
                 validation(
                     format!("no way {} for this Meldung; this installation offers von_hand", p.weg),
-                    format!("Den Weg {} gibt es für diese Meldung nicht; angeboten wird von_hand.", p.weg),
+                    format!(
+                        "Den Weg {} gibt es für diese Meldung nicht; angeboten wird von_hand.",
+                        p.weg
+                    ),
                 )
             })?;
         if s.bereits_uebermittelt() {
@@ -1326,9 +1370,9 @@ impl Command for Uebermitteln {
         })?;
         let sendung = weg.senden(&f.stand, &blatt_json).await;
         let protokoll = match &sendung {
-            Sendung::Begonnen { protokoll } | Sendung::Angenommen { protokoll, .. } | Sendung::Abgelehnt { protokoll, .. } => {
-                protokoll.clone()
-            }
+            Sendung::Begonnen { protokoll }
+            | Sendung::Angenommen { protokoll, .. }
+            | Sendung::Abgelehnt { protokoll, .. } => protokoll.clone(),
         };
         let id = uebermittlung_anlegen(ctx, &s, Some(f.id), weg.name(), &f.stand, &f.hash, Some(&protokoll)).await?;
         let heute = ctx.heute();
@@ -1380,12 +1424,11 @@ impl Command for Vermerken {
     async fn handle(p: VermerkenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
         let ticket = p.transferticket.trim().to_string();
         if ticket.is_empty() {
-            return Err(validation(
-                "the Transferticket is empty",
-                "Das Transferticket ist leer.",
-            )
-            .next("Copy the Transferticket from the confirmation of Mein ELSTER.")
-            .next_de("Kopiere das Transferticket aus der Bestätigung von Mein ELSTER."));
+            return Err(
+                validation("the Transferticket is empty", "Das Transferticket ist leer.")
+                    .next("Copy the Transferticket from the confirmation of Mein ELSTER.")
+                    .next_de("Kopiere das Transferticket aus der Bestätigung von Mein ELSTER."),
+            );
         }
         let s = stand(ctx, &p.meldung).await?;
         if s.bereits_uebermittelt() {
@@ -1402,14 +1445,17 @@ impl Command for Vermerken {
         if s.freigabe_zustand != Some("gueltig") {
             return Err(verfallen());
         }
-        let u = crate::uebermittlung(ctx, f.id).await?.filter(|u| u.zustand == "begonnen").ok_or_else(|| {
-            conflict(
-                "no Übermittlung was begun for this Freigabe",
-                "Für diese Freigabe wurde keine Übermittlung begonnen.",
-                "Open the input sheet first (meldung.uebermitteln).",
-                "Eingabeblatt öffnen",
-            )
-        })?;
+        let u = crate::uebermittlung(ctx, f.id)
+            .await?
+            .filter(|u| u.zustand == "begonnen")
+            .ok_or_else(|| {
+                conflict(
+                    "no Übermittlung was begun for this Freigabe",
+                    "Für diese Freigabe wurde keine Übermittlung begonnen.",
+                    "Open the input sheet first (meldung.uebermitteln).",
+                    "Eingabeblatt öffnen",
+                )
+            })?;
         let heute = ctx.heute();
         ergebnis_speichern(ctx, &s, u.uebermittlung_id, Some(&ticket), None, None, None, heute).await?;
         Ok(Vermerkt {
@@ -1456,7 +1502,10 @@ impl Command for ExternErfassen {
     async fn handle(p: ExternPayload, ctx: &mut Ctx) -> Result<Extern, Error> {
         let ticket = p.transferticket.trim().to_string();
         if ticket.is_empty() {
-            return Err(validation("the Transferticket is empty", "Das Transferticket ist leer."));
+            return Err(validation(
+                "the Transferticket is empty",
+                "Das Transferticket ist leer.",
+            ));
         }
         let s = stand(ctx, &p.meldung).await?;
         if !s.gesendet.is_empty() {
@@ -1476,8 +1525,14 @@ impl Command for ExternErfassen {
                 .find(|f| f.kennzahl.as_deref() == Some(kz.as_str()) && f.schluessel != "10")
                 .ok_or_else(|| {
                     validation(
-                        format!("Kennzahl {kz} is not a field of the Formulardefinition {}", def.gueltig_ab.year()),
-                        format!("Kennzahl {kz} ist kein Feld der Formulardefinition {}.", def.gueltig_ab.year()),
+                        format!(
+                            "Kennzahl {kz} is not a field of the Formulardefinition {}",
+                            def.gueltig_ab.year()
+                        ),
+                        format!(
+                            "Kennzahl {kz} ist kein Feld der Formulardefinition {}.",
+                            def.gueltig_ab.year()
+                        ),
                     )
                     .next("Use the Kennzahlen of formulardefinition.lesen.")
                     .next_de("Nimm die Kennzahlen aus formulardefinition.lesen.")
@@ -1486,13 +1541,23 @@ impl Command for ExternErfassen {
                 .trim()
                 .parse()
                 .ok()
-                .filter(|b: &Betrag| if f.einheit == "euro" { b.fract().is_zero() } else { b.scale() <= 2 })
+                .filter(|b: &Betrag| {
+                    if f.einheit == "euro" {
+                        b.fract().is_zero()
+                    } else {
+                        b.scale() <= 2
+                    }
+                })
                 .ok_or_else(|| {
                     validation(
                         format!("Kennzahl {kz}: {wert} is not a value of this field ({})", f.einheit),
                         format!(
                             "Kennzahl {kz}: {wert} passt nicht ({}).",
-                            if f.einheit == "euro" { "volle Euro ohne Cent" } else { "Euro mit Cent" }
+                            if f.einheit == "euro" {
+                                "volle Euro ohne Cent"
+                            } else {
+                                "Euro mit Cent"
+                            }
                         ),
                     )
                 })?;
@@ -1509,7 +1574,8 @@ impl Command for ExternErfassen {
         }
         let datei = match &p.protokoll {
             Some(h) => {
-                let bytes = hex::decode(h).map_err(|_| validation("protokoll is not a SHA-256 hex", "protokoll ist kein SHA-256 in Hex."))?;
+                let bytes = hex::decode(h)
+                    .map_err(|_| validation("protokoll is not a SHA-256 hex", "protokoll ist kein SHA-256 in Hex."))?;
                 let da: bool = sqlx::query_scalar("select exists(select 1 from datei where hash = $1)")
                     .bind(&bytes)
                     .fetch_one(ctx.db())
@@ -1541,8 +1607,12 @@ impl Command for ExternErfassen {
                 .join(", ");
             ctx.warn(
                 "extern_weicht_ab",
-                &format!("The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due."),
-                &format!("Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."),
+                &format!(
+                    "The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due."
+                ),
+                &format!(
+                    "Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."
+                ),
             );
         }
         Ok(Extern {
@@ -1643,7 +1713,8 @@ impl Command for Sondervorauszahlung {
         let abzug_in = p.letzter_zeitraum.clone().unwrap_or(format!("ustva-{}-12", p.jahr));
         let z: Option<Zeitraum> = zeitraum(&v, &abzug_in).ok();
         let monatlich = |d: NaiveDate| v.vaz(d) == Some(Voranmeldungszeitraum::Monat);
-        let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
+        let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1)
+            .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
         let ok = z.is_some_and(|z| z.von.year() == p.jahr && z.von.month() == z.bis.month() && monatlich(z.von))
             && monatlich(jan);
         if !ok {

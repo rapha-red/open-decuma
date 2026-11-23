@@ -105,6 +105,7 @@ pub struct Vordruck {
 
 #[derive(Deserialize)]
 #[serde(tag = "typ", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 enum Eintrag {
     Parameter(Parameter),
     Feld(Feld),
@@ -296,14 +297,25 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             }
         }
         let summe: Betrag = beitraege.iter().map(|(_, b)| *b).sum();
-        let get = |k: &str| werte.iter().find(|w| w.feld.schluessel == k).map_or(Betrag::ZERO, |w| w.gemeldet);
+        let get = |k: &str| {
+            werte
+                .iter()
+                .find(|w| w.feld.schluessel == k)
+                .map_or(Betrag::ZERO, |w| w.gemeldet)
+        };
         let (exakt, gemeldet) = if let Some(basis) = &f.aus {
             // Rate times the exact sum of the Bemessungsgrundlage, per rate (steuer_basis exakte_summe).
-            let b = werte.iter().find(|w| &w.feld.schluessel == basis).expect("checked on load");
+            let b = werte
+                .iter()
+                .find(|w| &w.feld.schluessel == basis)
+                .expect("checked on load");
             let mut je_satz: BTreeMap<String, (Betrag, Betrag)> = BTreeMap::new();
             for (i, betrag) in &b.beitraege {
                 let satz = e.zeilen[*i].satz.unwrap_or_default();
-                je_satz.entry(satz.normalize().to_string()).or_insert((satz, Betrag::ZERO)).1 += betrag;
+                je_satz
+                    .entry(satz.normalize().to_string())
+                    .or_insert((satz, Betrag::ZERO))
+                    .1 += betrag;
             }
             let steuer = je_satz
                 .values()
@@ -511,12 +523,23 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             name: "beispiel.toml".into(),
             text: toml,
         };
-        assert_eq!(decuma_regelwerk::pruefen(std::slice::from_ref(&datei)), Vec::<String>::new());
+        assert_eq!(
+            decuma_regelwerk::pruefen(std::slice::from_ref(&datei)),
+            Vec::<String>::new()
+        );
         let (_, kennung, ab, inhalt) = decuma_regelwerk::inhalte(&[datei]).remove(0);
         Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
     }
 
-    fn zeile(n: i64, key: &str, rolle: &str, seite: &str, betrag: &str, meldedatum: Option<&str>, datum: &str) -> Zeile {
+    fn zeile(
+        n: i64,
+        key: &str,
+        rolle: &str,
+        seite: &str,
+        betrag: &str,
+        meldedatum: Option<&str>,
+        datum: &str,
+    ) -> Zeile {
         Zeile {
             buchung_id: Uuid::from_u128(n as u128),
             nummer: n,
@@ -574,10 +597,18 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let w = |k| r.wert(k).unwrap();
         assert_eq!((w("1").exakt, w("1").gemeldet), (b("899.99"), b("900")));
         // 899.99 x 19 % = 170.9981: the tax of the exact sum (Größe 2), not the booked 170.99.
-        assert_eq!((w("1.steuer").exakt, w("1.steuer").gemeldet), (b("170.99"), b("171.00")));
+        assert_eq!(
+            (w("1.steuer").exakt, w("1.steuer").gemeldet),
+            (b("170.99"), b("171.00"))
+        );
         assert_eq!(w("2").gemeldet, b("10.00"));
         assert_eq!(w("9").gemeldet, b("161.00"));
-        let zeilen = |k| w(k).beitraege.iter().map(|(i, x)| (z[*i].nummer, *x)).collect::<Vec<_>>();
+        let zeilen = |k| {
+            w(k).beitraege
+                .iter()
+                .map(|(i, x)| (z[*i].nummer, *x))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
             zeilen("1"),
             [(1, b("333.33")), (2, b("333.33")), (3, b("333.33")), (4, b("-100.00"))]
@@ -599,11 +630,25 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let ab = berechnen(&synthetisch("abschneiden"), &eingabe(&z[..2]));
         let ka = berechnen(&def, &eingabe(&z[..2]));
         assert_eq!(ab.wert("1").unwrap().exakt, ka.wert("1").unwrap().exakt);
-        assert_eq!((ab.wert("1").unwrap().gemeldet, ka.wert("1").unwrap().gemeldet), (b("333"), b("333")));
-        let halb = [zeile(1, "A", "basis", "haben", "100.50", Some("2026-03-05"), "2026-03-05")];
+        assert_eq!(
+            (ab.wert("1").unwrap().gemeldet, ka.wert("1").unwrap().gemeldet),
+            (b("333"), b("333"))
+        );
+        let halb = [zeile(
+            1,
+            "A",
+            "basis",
+            "haben",
+            "100.50",
+            Some("2026-03-05"),
+            "2026-03-05",
+        )];
         assert_eq!(berechnen(&def, &eingabe(&halb)).wert("1").unwrap().gemeldet, b("101"));
         assert_eq!(
-            berechnen(&synthetisch("abschneiden"), &eingabe(&halb)).wert("1").unwrap().gemeldet,
+            berechnen(&synthetisch("abschneiden"), &eingabe(&halb))
+                .wert("1")
+                .unwrap()
+                .gemeldet,
             b("100")
         );
 
@@ -623,6 +668,9 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];
         let r = berechnen(&def, &eingabe(&offen));
         let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
-        assert_eq!((p.code.as_str(), p.kennzahl.as_deref()), ("zeitraum_nicht_belegt", Some("1")));
+        assert_eq!(
+            (p.code.as_str(), p.kennzahl.as_deref()),
+            ("zeitraum_nicht_belegt", Some("1"))
+        );
     }
 }

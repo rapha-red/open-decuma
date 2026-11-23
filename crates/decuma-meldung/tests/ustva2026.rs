@@ -30,7 +30,10 @@ fn b(s: &str) -> Betrag {
 /// of the form is a field or listed with its reason; the file passes the Regelwerk check.
 #[test]
 fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
-    assert_eq!(decuma_regelwerk::pruefen(&decuma_regelwerk::eingebaut()), Vec::<String>::new());
+    assert_eq!(
+        decuma_regelwerk::pruefen(&decuma_regelwerk::eingebaut()),
+        Vec::<String>::new()
+    );
     let d = definition();
     let keys: BTreeSet<String> = schluessel().into_iter().map(|s| s.schluessel).collect();
     for f in &d.felder {
@@ -55,16 +58,30 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
     let liste: String = d
         .nicht_unterstuetzt()
         .iter()
-        .map(|k| format!("| {} | {} | {} |\n", k.kennzahl, k.zeilen, k.grund.as_deref().unwrap_or("")))
+        .map(|k| {
+            format!(
+                "| {} | {} | {} |\n",
+                k.kennzahl,
+                k.zeilen,
+                k.grund.as_deref().unwrap_or("")
+            )
+        })
         .collect();
     let text = format!(
         "# Umsatzsteuer-Voranmeldung 2026: lines not supported\n\nGenerated from `regelwerk/formulardefinition-ustva-2026-01-01.toml` by `crates/decuma-meldung/tests/ustva2026.rs` (UPDATE_SNAPSHOTS=1 rewrites it). A Meldung with Buchungen for these lines cannot be computed by the product.\n\n| Kennzahl | Zeile | Reason |\n|---|---|---|\n{liste}"
     );
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ustva-2026-nicht-unterstuetzt.md");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/ustva-2026-nicht-unterstuetzt.md"
+    );
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(path, &text).unwrap();
     }
-    assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text, "UPDATE_SNAPSHOTS=1 rewrites it");
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        text,
+        "UPDATE_SNAPSHOTS=1 rewrites it"
+    );
 }
 
 struct Fix {
@@ -97,7 +114,11 @@ impl Fix {
             betrag: b(betrag),
             steuerschluessel: Some(key.into()),
             rolle: Some(rolle.into()),
-            meldedatum: if r.meldezeitraum == "nicht_belegt" { None } else { Some(tag) },
+            meldedatum: if r.meldezeitraum == "nicht_belegt" {
+                None
+            } else {
+                Some(tag)
+            },
             betrieb_id: Uuid::nil(),
             beleg_ids: vec![],
             bei_zahlung: false,
@@ -202,10 +223,18 @@ fn golden_per_kennzahl() {
         ("39", "0|0"),
         ("83", "174.62|174.62"),
     ];
-    let ist: Vec<(String, String)> = r.werte.iter().map(|w| (w.feld.schluessel.clone(), wert(&r, &w.feld.schluessel))).collect();
+    let ist: Vec<(String, String)> = r
+        .werte
+        .iter()
+        .map(|w| (w.feld.schluessel.clone(), wert(&r, &w.feld.schluessel)))
+        .collect();
     let soll: Vec<(String, String)> = soll.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     assert_eq!(ist, soll);
-    assert!(r.pruefungen.iter().all(|p| p.ok), "{:?}", r.pruefungen.iter().find(|p| !p.ok));
+    assert!(
+        r.pruefungen.iter().all(|p| p.ok),
+        "{:?}",
+        r.pruefungen.iter().find(|p| !p.ok)
+    );
 
     // Kennzahl 60 and 45: their period is not settled; booked in the period they block it.
     let mut g = Fix::new();
@@ -218,10 +247,16 @@ fn golden_per_kennzahl() {
         .filter(|p| !p.ok)
         .map(|p| (p.code.as_str(), p.kennzahl.as_deref().unwrap()))
         .collect();
-    assert_eq!(offen, [("zeitraum_nicht_belegt", "60"), ("zeitraum_nicht_belegt", "45")]);
+    assert_eq!(
+        offen,
+        [("zeitraum_nicht_belegt", "60"), ("zeitraum_nicht_belegt", "45")]
+    );
 
     // Kennzahl 10 on a Berichtigung.
-    assert_eq!(wert(&Fix::new().rechnen("2026-03-01", "2026-03-31", None, true), "10"), "1|1");
+    assert_eq!(
+        wert(&Fix::new().rechnen("2026-03-01", "2026-03-31", None, true), "10"),
+        "1|1"
+    );
 }
 
 /// The twelve Voranmeldungen 2026 of the Muster GmbH (kb jahresabschluss/umsatzsteuererklaerung-jahr.md,
@@ -257,10 +292,17 @@ fn muster_gmbh_2026_of_the_knowledge_base() {
         }
         f.umsatz("RC_EU_19", kz46, &tag);
         f.zeile("VST_19", "vorsteuer", "soll", kz66, &tag);
-        let bis = NaiveDate::from_ymd_opt(2026 + m as i32 / 12, m % 12 + 1, 1).unwrap().pred_opt().unwrap();
+        let bis = NaiveDate::from_ymd_opt(2026 + m as i32 / 12, m % 12 + 1, 1)
+            .unwrap()
+            .pred_opt()
+            .unwrap();
         let r = f.rechnen(&format!("2026-{m:02}-01"), &bis.to_string(), None, false);
         assert_eq!(r.wert("83").unwrap().gemeldet, b(kz83), "month {m}");
-        assert_eq!(r.wert("47").unwrap().gemeldet, r.wert("67").unwrap().gemeldet, "47 and 67 cancel");
+        assert_eq!(
+            r.wert("47").unwrap().gemeldet,
+            r.wert("67").unwrap().gemeldet,
+            "47 and 67 cancel"
+        );
         jahr += r.wert("83").unwrap().gemeldet;
         if m == 12 {
             dezember = f;
