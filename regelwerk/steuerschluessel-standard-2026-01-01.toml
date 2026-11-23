@@ -18,7 +18,8 @@
 #
 # Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
 # tax computed by hand), KLEINUNTERNEHMER (Books 2), EUST (needs the customs document and an
-# explicit tax amount; no Konto documented yet).
+# explicit tax amount; the publisher's SKR04 list for 2026 has its Konto, 1433, not in this
+# subset).
 art = "steuerschluessel"
 kennung = "standard"
 gueltig_ab = 2026-01-01
@@ -80,7 +81,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "FREI_MIT_VST"
-bezeichnung = "Steuerfreier Umsatz mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7 UStG)"
+bezeichnung = "Steuerfreier Umsatz mit Vorsteuerabzug (Ausfuhr nach § 4 Nr. 1 Buchst. a UStG, Fälle des § 4 Nr. 2 bis 7 UStG)"
 richtung = "ausgang"
 behandlung = "steuerfrei, Vorsteuerabzug bleibt"
 meldezeitraum = "leistung"
@@ -224,8 +225,8 @@ richtung = "eingang"
 satz = "19"
 behandlung = "steuerpflichtiger Erwerb eines Gegenstands aus einem anderen Mitgliedstaat"
 steuer_schuldet = "empfaenger"
-konto_steuer = "3802"
-konto_vorsteuer = "1402"
+konto_steuer = "3804"
+konto_vorsteuer = "1404"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
@@ -295,8 +296,8 @@ richtung = "eingang"
 satz = "7"
 behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
 steuer_schuldet = "empfaenger"
-konto_steuer = "3837"
-konto_vorsteuer = "1407"
+konto_steuer = "3835"
+konto_vorsteuer = "1408"
 meldezeitraum = "leistung"
 anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false
@@ -333,8 +334,8 @@ richtung = "eingang"
 satz = "7"
 behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
 steuer_schuldet = "empfaenger"
-konto_steuer = "3837"
-konto_vorsteuer = "1407"
+konto_steuer = "3835"
+konto_vorsteuer = "1408"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
 anzahlung_bei_zahlung = true
 zusammenfassende_meldung = false

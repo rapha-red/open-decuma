@@ -93,6 +93,38 @@ steuerschluessel = { "19" = "VST_19" }
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
+schluessel = "buchfuehrung"
+satz = "Laufende Buchführung durch einen Dienstleister"
+richtung = "ausgabe"
+konto = "6830"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "porto"
+satz = "Porto und Versand"
+richtung = "ausgabe"
+konto = "6800"
+steuerschluessel = { "0" = "VST_KEINE", "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "fortbildung"
+satz = "Fortbildung, Seminare und Kurse"
+richtung = "ausgabe"
+konto = "6821"
+steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "beitraege"
+satz = "Beiträge an Kammern und Verbände"
+richtung = "ausgabe"
+konto = "6420"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
 schluessel = "werbung"
 satz = "Werbung und Anzeigen"
 richtung = "ausgabe"
