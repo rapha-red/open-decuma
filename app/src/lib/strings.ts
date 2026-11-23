@@ -1144,7 +1144,7 @@ export const S = {
   'profil.kopieren': { de: 'Kopieren', en: 'Copy' },
   'profil.kopie': { de: 'Kopie von {name}', en: 'Copy of {name}' },
   'profil.bearbeiten': { de: 'Profil bearbeiten', en: 'Edit profile' },
-  'profil.name': { de: 'Name', en: 'Name' },
+  'profil.name': { de: 'Profilname', en: 'Profile name' },
   'profil.trennzeichen': { de: 'Trennzeichen', en: 'Separator' },
   'profil.kodierung': { de: 'Zeichensatz', en: 'Encoding' },
   'profil.kopfzeilen': { de: 'Kopfzeilen überspringen', en: 'Header lines to skip' },
