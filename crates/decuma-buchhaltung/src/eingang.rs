@@ -1,0 +1,1732 @@
+//! The Eingang: a stored file, the Einlieferung that turns files into a Beleg, Belegdaten per
+//! reading, the Vorgang as the unit of work, duplicates by file and by content, the Rückfrage.
+
+use base64::Engine;
+use chrono::{DateTime, NaiveDate, Utc};
+use decuma_belege::Ablage;
+use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_core::{Betrag, Uuid};
+use decuma_ports::{Lesung, Seite};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::erfassung::Erfassung;
+use crate::journal::neuer_beleg;
+use crate::{actor_json, betrieb, hat_betrieb, internal, json, not_found, sha256, validation};
+
+// ---------- files ----------
+
+/// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`,
+/// `DECUMA_BELEG_MAX_SEITEN`).
+#[derive(Clone, Debug)]
+pub struct Grenzen {
+    pub typen: Vec<String>,
+    pub max_bytes: usize,
+    pub max_seiten: usize,
+}
+
+impl Default for Grenzen {
+    fn default() -> Self {
+        Self {
+            typen: ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"]
+                .map(String::from)
+                .to_vec(),
+            max_bytes: 25 * 1024 * 1024,
+            max_seiten: 20,
+        }
+    }
+}
+
+impl Grenzen {
+    pub fn from_env() -> Result<Self, String> {
+        Self::from_vars(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    }
+
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let mut g = Self::default();
+        if let Some(t) = var("DECUMA_BELEG_TYPEN") {
+            g.typen = t
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+        if let Some(mb) = var("DECUMA_BELEG_MAX_MB") {
+            g.max_bytes = mb
+                .parse::<usize>()
+                .map_err(|_| format!("DECUMA_BELEG_MAX_MB: {mb:?} is no number"))?
+                * 1024
+                * 1024;
+        }
+        if let Some(n) = var("DECUMA_BELEG_MAX_SEITEN") {
+            g.max_seiten = n
+                .parse()
+                .map_err(|_| format!("DECUMA_BELEG_MAX_SEITEN: {n:?} is no number"))?;
+        }
+        Ok(g)
+    }
+
+    /// Refuses a file of a type that is not accepted, whose content is not of the type it claims,
+    /// or that is over the limit. Nothing is stored before this passes.
+    pub fn pruefen(&self, medientyp: &str, bytes: &[u8]) -> Result<(), Error> {
+        let typen = self.typen.join(", ");
+        if !self.typen.iter().any(|t| t == medientyp) || !inhalt_passt(medientyp, bytes) {
+            return Err(validation(
+                format!("files of type {medientyp:?} are not accepted, or the content is not of that type; accepted: {typen}"),
+                format!("Dateien vom Typ {medientyp:?} nehmen wir nicht an, oder der Inhalt passt nicht zum Typ; erlaubt: {typen}"),
+            )
+            .next(format!("Send a file of one of these types: {typen}."))
+            .next_de(format!("Schick eine Datei eines dieser Typen: {typen}.")));
+        }
+        if bytes.len() > self.max_bytes {
+            let mb = self.max_bytes / (1024 * 1024);
+            return Err(validation(
+                format!("the file has {} bytes; the limit is {mb} MB per file", bytes.len()),
+                format!("Die Datei hat {} Bytes; erlaubt sind {mb} MB je Datei.", bytes.len()),
+            )
+            .next(format!(
+                "Send a smaller file (at most {mb} MB), for example a scan with a lower resolution."
+            ))
+            .next_de(format!(
+                "Schick eine kleinere Datei (höchstens {mb} MB), etwa einen Scan mit geringerer Auflösung."
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// The content starts like a file of its claimed type. A configured type without a known
+/// signature is taken as declared.
+fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
+    match medientyp {
+        "application/pdf" => b.starts_with(b"%PDF-"),
+        "image/jpeg" => b.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/png" => b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/webp" => b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP",
+        "image/heic" => {
+            b.len() > 12
+                && &b[4..8] == b"ftyp"
+                && [b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"heim", b"heis"]
+                    .iter()
+                    .any(|m| &b[8..12] == *m)
+        }
+        _ => true,
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DateiPayload {
+    pub medientyp: String,
+    /// The content, base64. Not written to the Command-Log.
+    pub inhalt: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Abgelegt {
+    /// SHA-256 of the content, hex: the page reference of `beleg.einliefern`.
+    pub hash: String,
+    pub groesse: usize,
+    pub medientyp: String,
+}
+
+/// Stores one file unchanged in the Belegablage (the upload route `POST /v1/dateien` runs it).
+pub struct DateiAblegen;
+
+impl Command for DateiAblegen {
+    const NAME: &'static str = "datei.ablegen";
+    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const SECRET: &'static [&'static str] = &["inhalt"];
+    type Payload = DateiPayload;
+    type Output = Abgelegt;
+    async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<Abgelegt, Error> {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(p.inhalt.as_bytes())
+            .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
+        let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
+        grenzen.pruefen(&p.medientyp, &bytes)?;
+        let groesse = bytes.len();
+        let ablage = ctx.services.get::<Ablage>()?;
+        let hash = ablage.ablegen(ctx, bytes, &p.medientyp).await?;
+        Ok(Abgelegt {
+            hash: hex::encode(hash),
+            groesse,
+            medientyp: p.medientyp,
+        })
+    }
+}
+
+// ---------- Belegdaten ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Zustand {
+    Gelesen,
+    BittePruefen,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Feld<T> {
+    pub wert: T,
+    pub zustand: Zustand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Belegart {
+    Rechnung,
+    Kleinbetragsrechnung,
+    Fahrausweis,
+    Vertrag,
+    Sonstiges,
+    Eigenbeleg,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZeileFelder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kategorie: Option<Feld<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub netto: Option<Feld<Betrag>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<Feld<Betrag>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuer: Option<Feld<Betrag>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<Feld<Betrag>>,
+}
+
+/// The fields of one Belegdaten record; a field that is absent was not read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Felder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegart: Option<Feld<Belegart>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller: Option<Feld<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdatum: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistungsdatum: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechnungsnummer: Option<Feld<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<Feld<Betrag>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zeilen: Vec<ZeileFelder>,
+}
+
+impl Felder {
+    /// Some field still needs a look ("bitte prüfen").
+    pub fn zu_pruefen(&self) -> bool {
+        let z = |f: Option<Zustand>| f == Some(Zustand::BittePruefen);
+        z(self.belegart.as_ref().map(|f| f.zustand))
+            || z(self.aussteller.as_ref().map(|f| f.zustand))
+            || z(self.belegdatum.as_ref().map(|f| f.zustand))
+            || z(self.leistungsdatum.as_ref().map(|f| f.zustand))
+            || z(self.rechnungsnummer.as_ref().map(|f| f.zustand))
+            || z(self.brutto.as_ref().map(|f| f.zustand))
+            || self.zeilen.iter().any(|l| {
+                [&l.netto, &l.steuersatz, &l.steuer, &l.brutto]
+                    .iter()
+                    .any(|f| z(f.as_ref().map(|f| f.zustand)))
+                    || z(l.kategorie.as_ref().map(|f| f.zustand))
+            })
+    }
+}
+
+/// One record of Belegdaten.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Belegdaten {
+    pub id: Uuid,
+    pub beleg_id: Uuid,
+    /// person, port or struktur.
+    pub quelle: String,
+    pub erfasst_von: Value,
+    pub erfasst_am: DateTime<Utc>,
+    pub begruendung: Option<String>,
+    /// The record this one corrects.
+    pub ersetzt: Option<Uuid>,
+    pub felder: Felder,
+}
+
+type BelegdatenRow = (
+    Uuid,
+    Uuid,
+    String,
+    Value,
+    DateTime<Utc>,
+    Option<String>,
+    Option<Uuid>,
+    Value,
+);
+
+/// Every record of a Beleg, newest first.
+pub(crate) async fn verlauf(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Belegdaten>, Error> {
+    let rows: Vec<BelegdatenRow> = sqlx::query_as(
+        "select id, beleg_id, quelle, actor, erfasst_am, begruendung, ersetzt, felder from belegdaten
+         where beleg_id = $1 order by erfasst_am desc, id desc",
+    )
+    .bind(beleg)
+    .fetch_all(ctx.db())
+    .await?;
+    rows.into_iter()
+        .map(
+            |(id, beleg_id, quelle, erfasst_von, erfasst_am, begruendung, ersetzt, felder)| {
+                Ok(Belegdaten {
+                    id,
+                    beleg_id,
+                    quelle,
+                    erfasst_von,
+                    erfasst_am,
+                    begruendung,
+                    ersetzt,
+                    felder: serde_json::from_value(felder).map_err(internal)?,
+                })
+            },
+        )
+        .collect()
+}
+
+/// Writes a Belegdaten record naming the one it follows.
+pub(crate) async fn belegdaten_schreiben(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    quelle: &str,
+    felder: &Felder,
+    begruendung: Option<&str>,
+) -> Result<Uuid, Error> {
+    let vorher: Option<Uuid> =
+        sqlx::query_scalar("select id from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1")
+            .bind(beleg)
+            .fetch_optional(ctx.db())
+            .await?;
+    let id = Uuid::new_v4();
+    // Records of one Command share its time; the order of ids is random, so each later record of
+    // the same instant gets a microsecond more.
+    let at: DateTime<Utc> = sqlx::query_scalar(
+        "select greatest($2::timestamptz, coalesce((select max(erfasst_am) from belegdaten where beleg_id = $1) + interval '1 microsecond', $2))",
+    )
+    .bind(beleg)
+    .bind(ctx.now)
+    .fetch_one(ctx.db())
+    .await?;
+    sqlx::query(
+        "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder, begruendung, ersetzt)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(beleg)
+    .bind(quelle)
+    .bind(actor_json(ctx)?)
+    .bind(at)
+    .bind(json(felder)?)
+    .bind(begruendung)
+    .bind(vorher)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+/// Another Beleg with the same issuer, invoice number, date and gross amount (a duplicate by
+/// content). Never refused, never merged: it becomes the Rückfrage "Ist das derselbe Beleg?".
+pub(crate) async fn inhaltsdublette(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Option<Uuid>, Error> {
+    let (Some(a), Some(n), Some(d), Some(b)) = (&f.aussteller, &f.rechnungsnummer, &f.belegdatum, &f.brutto) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar(
+        "select b.id from beleg b
+         join lateral (select felder from belegdaten d where d.beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+         where b.id <> $1 and lower(d.felder->'aussteller'->>'wert') = lower($2)
+           and d.felder->'rechnungsnummer'->>'wert' = $3 and d.felder->'belegdatum'->>'wert' = $4
+           and (d.felder->'brutto'->>'wert')::numeric = $5
+         order by b.nummer limit 1",
+    )
+    .bind(beleg)
+    .bind(a.wert.trim())
+    .bind(n.wert.trim())
+    .bind(d.wert.to_string())
+    .bind(b.wert)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// Opens the Rückfrage "Ist das derselbe Beleg?" on a Vorgang.
+pub(crate) async fn rueckfrage_dublette(ctx: &mut Ctx, vorgang: Uuid, andere: Uuid) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, andere_beleg_id, zustand, erstellt_am)
+         values ($1, $2, $3, 'dublette_inhalt', $4, $5, 'offen', $6)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(vorgang)
+    .bind(json!(["derselbe", "nicht_derselbe"]))
+    .bind(andere)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    Ok(id)
+}
+
+pub(crate) async fn zustand_setzen(ctx: &mut Ctx, vorgang: Uuid, zustand: &str) -> Result<(), Error> {
+    sqlx::query("update vorgang set zustand = $2, geaendert_am = $3 where id = $1")
+        .bind(vorgang)
+        .bind(zustand)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    Ok(())
+}
+
+/// Marks a Vorgang gebucht and remembers its state before, for "Rückgängig".
+pub(crate) async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    let actor = actor_json(ctx)?;
+    let n = sqlx::query(
+        "update vorgang set vorher = zustand, zustand = 'gebucht', gebucht_von = $2, gebucht_am = $3, geaendert_am = $3
+         where id = $1 and zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+    )
+    .bind(vorgang)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
+            .de("Dieser Vorgang ist schon gebucht oder erledigt.")
+            .next("Correct the Buchung with buchung.korrigieren instead.")
+            .next_de("Korrigiere stattdessen die Buchung (buchung.korrigieren)."));
+    }
+    Ok(())
+}
+
+// ---------- Einlieferung ----------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Kanal {
+    App,
+    #[default]
+    Api,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EinliefernPayload {
+    /// The SHA-256 of the stored files (`datei.ablegen`), in page order.
+    pub seiten: Vec<String>,
+    #[serde(default)]
+    pub kanal: Kanal,
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Eingeliefert {
+    pub einlieferung_id: Uuid,
+    pub beleg_id: Uuid,
+    pub vorgang_id: Option<Uuid>,
+    pub dublette_von: Option<Uuid>,
+    pub zustand: Option<String>,
+    pub belegdaten: Option<Belegdaten>,
+}
+
+fn hash_bytes(h: &str) -> Option<Vec<u8>> {
+    hex::decode(h).ok().filter(|b| b.len() == 32)
+}
+
+pub(crate) async fn dubletten_einstellung(ctx: &mut Ctx) -> Result<String, Error> {
+    Ok(
+        sqlx::query_scalar::<_, String>("select dubletten from eingang_einstellung")
+            .fetch_optional(ctx.db())
+            .await?
+            .unwrap_or_else(|| "ablehnen".into()),
+    )
+}
+
+/// Turns stored files into one Beleg: records the Einlieferung, applies the duplicates rule,
+/// opens a Vorgang (a Mandant without Betrieb has none), and asks the reading port if there is
+/// one; then the Vorgang is gelesen, vorgeschlagen, or a Rückfrage for a duplicate by content.
+pub struct Einliefern;
+
+impl Command for Einliefern {
+    const NAME: &'static str = "beleg.einliefern";
+    const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = EinliefernPayload;
+    type Output = Eingeliefert;
+    async fn handle(p: EinliefernPayload, ctx: &mut Ctx) -> Result<Eingeliefert, Error> {
+        let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
+        if p.seiten.is_empty() || p.seiten.len() > grenzen.max_seiten {
+            return Err(validation(
+                format!("a Beleg has 1 to {} pages, not {}", grenzen.max_seiten, p.seiten.len()),
+                format!(
+                    "Ein Beleg hat 1 bis {} Seiten, nicht {}.",
+                    grenzen.max_seiten,
+                    p.seiten.len()
+                ),
+            )
+            .next("Split the pages into several Belege.")
+            .next_de("Teile die Seiten auf mehrere Belege auf."));
+        }
+        let seiten: Vec<Vec<u8>> = p
+            .seiten
+            .iter()
+            .map(|h| hash_bytes(h))
+            .collect::<Option<_>>()
+            .ok_or_else(|| validation("a page is a SHA-256 in hex", "Eine Seite ist ein SHA-256 in Hex."))?;
+        let da: Vec<(Vec<u8>, String)> = sqlx::query_as("select hash, medientyp from datei where hash = any($1)")
+            .bind(&seiten)
+            .fetch_all(ctx.db())
+            .await?;
+        if let Some(fehlt) = p
+            .seiten
+            .iter()
+            .zip(&seiten)
+            .find(|(_, s)| !da.iter().any(|(h, _)| h == *s))
+        {
+            return Err(validation(
+                format!("no stored file {}", fehlt.0),
+                format!("Keine abgelegte Datei {}.", fehlt.0),
+            )
+            .next("Upload the file first (POST /v1/dateien or datei.ablegen).")
+            .next_de("Lade die Datei zuerst hoch (POST /v1/dateien oder datei.ablegen)."));
+        }
+        let betrieb = if hat_betrieb(ctx).await? {
+            Some(betrieb(ctx, p.betrieb_id).await?)
+        } else {
+            None
+        };
+        let identitaet = sha256(&seiten.concat());
+        let einlieferung = Uuid::new_v4();
+        let schluessel = ctx.idempotency_key.clone().unwrap_or_else(|| hex::encode(&identitaet));
+        sqlx::query(
+            "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(einlieferung)
+        .bind(if p.kanal == Kanal::App { "app" } else { "api" })
+        .bind(actor_json(ctx)?)
+        .bind(schluessel)
+        .bind(&seiten)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        let frueher: Option<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
+            "select id, nummer, vorgang_id from beleg where identitaet = $1 and dublette_von is null order by nummer limit 1",
+        )
+        .bind(&identitaet)
+        .fetch_optional(ctx.db())
+        .await?;
+        let mut dublette_von = None;
+        if let Some((id, nummer, vorgang)) = frueher {
+            ctx.warn(
+                "dublette",
+                &format!("The same file exists already as Beleg {nummer} ({id})."),
+                &format!("Dieselbe Datei gibt es schon als Beleg {nummer} ({id})."),
+            );
+            if dubletten_einstellung(ctx).await? == "ablehnen" {
+                let zustand = match vorgang {
+                    Some(v) => {
+                        sqlx::query_scalar("select zustand from vorgang where id = $1")
+                            .bind(v)
+                            .fetch_optional(ctx.db())
+                            .await?
+                    }
+                    None => None,
+                };
+                return Ok(Eingeliefert {
+                    einlieferung_id: einlieferung,
+                    beleg_id: id,
+                    vorgang_id: vorgang,
+                    dublette_von: None,
+                    zustand,
+                    belegdaten: verlauf(ctx, id).await?.into_iter().next(),
+                });
+            }
+            dublette_von = Some(id);
+        }
+        let vorgang = match betrieb {
+            Some(b) => Some(vorgang_anlegen(ctx, b).await?),
+            None => None,
+        };
+        let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, dublette_von, &[], None).await?;
+        let mut belegdaten = None;
+        if let Ok(port) = ctx.services.get::<Lesung>() {
+            let ablage = ctx.services.get::<Ablage>()?;
+            let mut s = vec![];
+            let decuma_commands::Target::Mandant(m) = ctx.target else {
+                return Err(internal("a Beleg belongs to a Mandant"));
+            };
+            for (h, hex_) in seiten.iter().zip(&p.seiten) {
+                let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
+                let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
+                s.push(Seite {
+                    hash: hex_.clone(),
+                    medientyp: d.medientyp,
+                    inhalt,
+                });
+            }
+            // ponytail: the port is asked inside the Command's transaction; a real provider
+            // (ports ticket) reads after the commit and appends its record by a Command.
+            if let Some(felder) = port.0.lesen(&s).await.map_err(internal)? {
+                let felder: Felder = serde_json::from_value(felder)
+                    .map_err(|e| internal(format!("the reading port answered fields of another shape: {e}")))?;
+                belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
+                if let Some(v) = vorgang {
+                    let zustand = match vorschlag_aus(beleg, &felder) {
+                        Some(vs) => {
+                            sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                                .bind(v)
+                                .bind(json(&vs)?)
+                                .execute(ctx.db())
+                                .await?;
+                            "vorgeschlagen"
+                        }
+                        None => "gelesen",
+                    };
+                    zustand_setzen(ctx, v, zustand).await?;
+                    if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
+                        rueckfrage_dublette(ctx, v, andere).await?;
+                    }
+                }
+                belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
+            }
+        }
+        let zustand = match vorgang {
+            Some(v) => Some(
+                sqlx::query_scalar("select zustand from vorgang where id = $1")
+                    .bind(v)
+                    .fetch_one(ctx.db())
+                    .await?,
+            ),
+            None => None,
+        };
+        Ok(Eingeliefert {
+            einlieferung_id: einlieferung,
+            beleg_id: beleg,
+            vorgang_id: vorgang,
+            dublette_von,
+            zustand,
+            belegdaten,
+        })
+    }
+}
+
+pub(crate) async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error> {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+         values ($1, $2, $3, 'neu', $4, $5, $4)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(betrieb)
+    .bind(ctx.now)
+    .bind(actor_json(ctx)?)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+/// The Vorschlag a complete reading allows: every field read without doubt and a Kategorie per
+/// line. "Wie bezahlt?" stays open (the person answers it, or it is booked as noch offen).
+fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
+    if f.zu_pruefen() || f.zeilen.is_empty() || f.belegdatum.is_none() {
+        return None;
+    }
+    let zeilen = f
+        .zeilen
+        .iter()
+        .map(|z| {
+            Some(crate::erfassung::ZeileErfassung {
+                kategorie: Some(z.kategorie.as_ref()?.wert.clone()),
+                netto: z.netto.as_ref().map(|x| x.wert),
+                steuersatz: z.steuersatz.as_ref().map(|x| x.wert),
+                steuer: z.steuer.as_ref().map(|x| x.wert),
+                brutto: z.brutto.as_ref().map(|x| x.wert),
+                steuerschluessel: None,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let satz = format!(
+        "{}, {} brutto",
+        f.aussteller.as_ref().map_or("Beleg", |a| a.wert.as_str()),
+        f.brutto.as_ref().map_or_else(String::new, |b| b.wert.to_string())
+    );
+    Some(Vorschlag {
+        satz,
+        erfassung: Erfassung {
+            beleg_id: Some(beleg),
+            eigenbeleg: None,
+            vorgang_id: None,
+            betrieb_id: None,
+            belegdaten: crate::erfassung::BelegdatenEingabe {
+                belegart: f.belegart.as_ref().map(|x| x.wert),
+                aussteller: f.aussteller.as_ref().map(|x| x.wert.clone()),
+                belegdatum: f.belegdatum.as_ref().map(|x| x.wert),
+                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert),
+                rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
+                brutto: f.brutto.as_ref().map(|x| x.wert),
+                zeilen,
+            },
+            erstattung: false,
+            bezahlt: None,
+            text: None,
+        },
+    })
+}
+
+/// A Vorschlag: the sentence, and the capture that "Passt" books.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Vorschlag {
+    pub satz: String,
+    pub erfassung: Erfassung,
+}
+
+// ---------- settings ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Dubletten {
+    Ablehnen,
+    Zulassen,
+}
+
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EingangEinstellungen {
+    /// The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked).
+    pub dubletten: Dubletten,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+pub struct Einstellungen;
+
+impl Command for Einstellungen {
+    const NAME: &'static str = "eingang.einstellungen";
+    const DESCRIPTION: &'static str = "The settings of the Eingang: what happens to the same file sent twice.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = EingangEinstellungen;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
+        let d = dubletten_einstellung(ctx).await?;
+        Ok(EingangEinstellungen {
+            dubletten: serde_json::from_value(Value::String(d)).map_err(internal)?,
+        })
+    }
+}
+
+pub struct EinstellungenSetzen;
+
+impl Command for EinstellungenSetzen {
+    const NAME: &'static str = "eingang.einstellungen_setzen";
+    const DESCRIPTION: &'static str = "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).";
+    type Payload = EingangEinstellungen;
+    type Output = EingangEinstellungen;
+    async fn handle(p: EingangEinstellungen, ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
+        sqlx::query(
+            "insert into eingang_einstellung (mandant_id, dubletten, geaendert_am) values ($1, $2, $3)
+             on conflict (mandant_id) do update set dubletten = excluded.dubletten, geaendert_am = excluded.geaendert_am",
+        )
+        .bind(ctx.target.id())
+        .bind(json(&p.dubletten)?.as_str().unwrap_or("ablehnen"))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(p)
+    }
+}
+
+// ---------- reading the Eingang ----------
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Schritt {
+    /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
+    pub code: String,
+    pub text: String,
+}
+
+pub(crate) fn naechster_schritt(zustand: &str, s: Sprache) -> Schritt {
+    let (code, en, de) = match zustand {
+        "neu" => ("erfassen", "Capture the Beleg.", "Erfasse den Beleg."),
+        "gelesen" => ("pruefen", "Check the fields read.", "Prüfe die gelesenen Felder."),
+        "vorgeschlagen" => (
+            "buchen",
+            "Check the Vorschlag and book it.",
+            "Prüfe den Vorschlag und buche ihn.",
+        ),
+        "rueckfrage" => ("beantworten", "Answer the Rückfrage.", "Beantworte die Rückfrage."),
+        "gebucht" => (
+            "korrigieren",
+            "Booked; correct it if something is wrong.",
+            "Gebucht; korrigiere, wenn etwas nicht stimmt.",
+        ),
+        _ => ("keiner", "Nothing to do.", "Nichts zu tun."),
+    };
+    Schritt {
+        code: code.into(),
+        text: s.pick(en, de).into(),
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorgangszeile {
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+    /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
+    pub zeile: String,
+    pub betrag: Option<Betrag>,
+    pub naechster_schritt: Schritt,
+    pub erstellt_am: DateTime<Utc>,
+    pub rueckfrage_offen: bool,
+    pub beleg_ids: Vec<Uuid>,
+    pub erstellt_von: Value,
+}
+
+const EINGANG: Spalten = Spalten {
+    text: &["zeile"],
+    datum: Some("erstellt_am"),
+    kategorien: &["zustand"],
+    sortierbar: &["erstellt_am", "betrag", "zustand"],
+    csv: Some(&[
+        "vorgang_id",
+        "zustand",
+        "zeile",
+        "betrag",
+        "erstellt_am",
+        "rueckfrage_offen",
+    ]),
+};
+
+type VorgangRow = (
+    Uuid,
+    String,
+    DateTime<Utc>,
+    Value,
+    Option<Vec<Uuid>>,
+    Option<Value>,
+    Option<DateTime<Utc>>,
+    bool,
+);
+
+async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    let rows: Vec<VorgangRow> = sqlx::query_as(
+        "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
+           (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
+           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
+             order by d.erfasst_am desc, d.id desc limit 1),
+           (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
+           exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen')
+         from vorgang v order by v.erstellt_am desc, v.id",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let s = ctx.sprache;
+    let zone = ctx.zeitzone();
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen)| {
+                let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                let tag = zone.tag(eingang.unwrap_or(erstellt_am));
+                let zeile = match (&f.aussteller, &f.belegdatum) {
+                    (Some(a), Some(d)) => format!("{}, {}", a.wert, d.wert),
+                    (Some(a), None) => a.wert.clone(),
+                    _ => s
+                        .pick(&format!("Beleg of {tag}"), &format!("Beleg vom {tag}"))
+                        .to_string(),
+                };
+                Vorgangszeile {
+                    vorgang_id: id,
+                    naechster_schritt: naechster_schritt(&zustand, s),
+                    zustand,
+                    zeile,
+                    betrag: f.brutto.map(|b| b.wert),
+                    erstellt_am,
+                    rueckfrage_offen: offen,
+                    beleg_ids: belege.unwrap_or_default(),
+                    erstellt_von,
+                }
+            },
+        )
+        .collect())
+}
+
+pub struct EingangListe;
+
+impl Command for EingangListe {
+    const NAME: &'static str = "eingang.liste";
+    const DESCRIPTION: &'static str = "The Eingang: the Vorgänge with state, one line, amount and the next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = Liste<Vorgangszeile>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Vorgangszeile>, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let z = vorgangszeilen(ctx).await?;
+        q.anwenden(z, &EINGANG)
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zahlen {
+    /// Vorgänge neither gebucht nor erledigt.
+    pub offen: i64,
+    /// Of those, the ones with an open Rückfrage.
+    pub rueckfragen: i64,
+}
+
+pub struct Zaehler;
+
+impl Command for Zaehler {
+    const NAME: &'static str = "eingang.zaehler";
+    const DESCRIPTION: &'static str = "The count of the Eingang: open Vorgänge and those with an open Rückfrage.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Zahlen;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Zahlen, Error> {
+        let (offen, rueckfragen): (i64, i64) = sqlx::query_as(
+            "select count(*), count(*) filter (where exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'))
+             from vorgang v where zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+        )
+        .fetch_one(ctx.db())
+        .await?;
+        Ok(Zahlen { offen, rueckfragen })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SeiteInfo {
+    pub hash: String,
+    pub medientyp: String,
+    pub groesse: i64,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Beleg {
+    pub beleg_id: Uuid,
+    pub nummer: i64,
+    /// SHA-256 over the ordered page hashes, hex.
+    pub identitaet: String,
+    pub eingang_am: DateTime<Utc>,
+    pub seiten: Vec<SeiteInfo>,
+    pub eigenbeleg: Option<Value>,
+    pub dublette_von: Option<Uuid>,
+    pub ersetzt: Vec<Uuid>,
+    pub vorgang_id: Option<Uuid>,
+    /// The current record.
+    pub belegdaten: Option<Belegdaten>,
+    /// Every record, newest first.
+    pub verlauf: Vec<Belegdaten>,
+    pub buchungen: Vec<Uuid>,
+}
+
+type BelegRow = (
+    Uuid,
+    i64,
+    Vec<u8>,
+    DateTime<Utc>,
+    Vec<Vec<u8>>,
+    Option<Value>,
+    Option<Uuid>,
+    Vec<Uuid>,
+    Option<Uuid>,
+);
+
+pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error> {
+    let row: Option<BelegRow> = sqlx::query_as(
+        "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id from beleg where id = $1",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    let (beleg_id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id) =
+        row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    let mut info = vec![];
+    for h in &seiten {
+        let (medientyp, groesse): (String, i64) =
+            sqlx::query_as("select medientyp, groesse from datei where hash = $1")
+                .bind(h)
+                .fetch_one(ctx.db())
+                .await?;
+        info.push(SeiteInfo {
+            hash: hex::encode(h),
+            medientyp,
+            groesse,
+        });
+    }
+    let verlauf = verlauf(ctx, beleg_id).await?;
+    let buchungen: Vec<Uuid> =
+        sqlx::query_scalar("select buchung_id from buchung_beleg where beleg_id = $1 order by hinzugefuegt_am")
+            .bind(beleg_id)
+            .fetch_all(ctx.db())
+            .await?;
+    Ok(Beleg {
+        beleg_id,
+        nummer,
+        identitaet: hex::encode(identitaet),
+        eingang_am,
+        seiten: info,
+        eigenbeleg,
+        dublette_von,
+        ersetzt,
+        vorgang_id,
+        belegdaten: verlauf.first().cloned(),
+        verlauf,
+        buchungen,
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BelegId {
+    pub beleg_id: Uuid,
+}
+
+pub struct BelegLesen;
+
+impl Command for BelegLesen {
+    const NAME: &'static str = "beleg.lesen";
+    const DESCRIPTION: &'static str =
+        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BelegId;
+    type Output = Beleg;
+    async fn handle(p: BelegId, ctx: &mut Ctx) -> Result<Beleg, Error> {
+        beleg_lesen(ctx, p.beleg_id).await
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Rueckfrage {
+    pub rueckfrage_id: Uuid,
+    pub art: String,
+    pub frage: String,
+    pub antworten: Vec<Schritt>,
+    /// offen, beantwortet or zurueckgezogen.
+    pub zustand: String,
+    pub antwort: Option<String>,
+    pub andere_beleg_id: Option<Uuid>,
+}
+
+fn antwort_text(code: &str, s: Sprache) -> String {
+    match code {
+        "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
+        "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
+        other => other,
+    }
+    .into()
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BuchungVerweis {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub storno_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Erledigt {
+    pub grund: String,
+    pub notiz: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorgang {
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+    pub erstellt_am: DateTime<Utc>,
+    pub erstellt_von: Value,
+    /// Its Belege, and further Belege of its Buchungen.
+    pub belege: Vec<Beleg>,
+    pub vorschlag: Option<Vorschlag>,
+    pub rueckfragen: Vec<Rueckfrage>,
+    pub buchungen: Vec<BuchungVerweis>,
+    pub gebucht_von: Option<Value>,
+    pub gebucht_am: Option<DateTime<Utc>>,
+    pub erledigt: Option<Erledigt>,
+    pub naechster_schritt: Schritt,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VorgangId {
+    pub vorgang_id: Uuid,
+}
+
+type VorgangVoll = (
+    String,
+    DateTime<Utc>,
+    Value,
+    Option<Value>,
+    Option<Value>,
+    Option<DateTime<Utc>>,
+    Option<String>,
+    Option<String>,
+);
+
+type RueckfrageRow = (Uuid, String, Value, String, Option<String>, Option<Uuid>);
+
+pub struct VorgangLesen;
+
+impl Command for VorgangLesen {
+    const NAME: &'static str = "vorgang.lesen";
+    const DESCRIPTION: &'static str =
+        "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = VorgangId;
+    type Output = Vorgang;
+    async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Vorgang, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let row: Option<VorgangVoll> = sqlx::query_as(
+            "select zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, erledigt_grund, erledigt_notiz
+             from vorgang where id = $1",
+        )
+        .bind(p.vorgang_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let (zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, grund, notiz) =
+            row.ok_or_else(|| not_found("Vorgang", "Diesen Vorgang"))?;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "select id from beleg where vorgang_id = $1
+             union select bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id = $1",
+        )
+        .bind(p.vorgang_id)
+        .fetch_all(ctx.db())
+        .await?;
+        let mut belege = vec![];
+        for id in ids {
+            belege.push(beleg_lesen(ctx, id).await?);
+        }
+        belege.sort_by_key(|b| b.nummer);
+        let rf: Vec<RueckfrageRow> = sqlx::query_as(
+            "select id, art, antworten, zustand, antwort, andere_beleg_id from rueckfrage where vorgang_id = $1 order by erstellt_am",
+        )
+        .bind(p.vorgang_id)
+        .fetch_all(ctx.db())
+        .await?;
+        let s = ctx.sprache;
+        let rueckfragen = rf
+            .into_iter()
+            .map(|(id, art, antworten, zustand, antwort, andere)| Rueckfrage {
+                rueckfrage_id: id,
+                frage: match art.as_str() {
+                    "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?"),
+                    _ => "",
+                }
+                .into(),
+                art,
+                antworten: antworten
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|a| a.as_str())
+                    .map(|c| Schritt {
+                        code: c.into(),
+                        text: antwort_text(c, s),
+                    })
+                    .collect(),
+                zustand,
+                antwort,
+                andere_beleg_id: andere,
+            })
+            .collect();
+        let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
+            "select b.id, b.nummer, (select s.id from buchung s where s.storno_von = b.id)
+             from buchung b where b.vorgang_id = $1 and b.storno_von is null order by b.nummer",
+        )
+        .bind(p.vorgang_id)
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(Vorgang {
+            vorgang_id: p.vorgang_id,
+            naechster_schritt: naechster_schritt(&zustand, s),
+            zustand,
+            erstellt_am,
+            erstellt_von,
+            belege,
+            vorschlag: vorschlag.and_then(|v| serde_json::from_value(v).ok()),
+            rueckfragen,
+            buchungen: buchungen
+                .into_iter()
+                .map(|(buchung_id, nummer, storno_id)| BuchungVerweis {
+                    buchung_id,
+                    nummer,
+                    storno_id,
+                })
+                .collect(),
+            gebucht_von,
+            gebucht_am,
+            erledigt: grund.map(|grund| Erledigt { grund, notiz }),
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Belegzeile {
+    pub beleg_id: Uuid,
+    pub nummer: i64,
+    pub eingang_am: DateTime<Utc>,
+    pub belegart: Option<Belegart>,
+    pub aussteller: Option<String>,
+    pub belegdatum: Option<NaiveDate>,
+    pub rechnungsnummer: Option<String>,
+    pub brutto: Option<Betrag>,
+    /// gebucht, ohne_buchung, erledigt or abgelegt (a Mandant without Betrieb).
+    pub status: String,
+    /// For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.
+    pub warum_offen: Option<String>,
+    /// For ohne_buchung: buchen, zuordnen, nicht_relevant.
+    pub naechste_schritte: Vec<String>,
+    pub vorgang_id: Option<Uuid>,
+    pub buchung_ids: Vec<Uuid>,
+}
+
+const BELEGE: Spalten = Spalten {
+    text: &["aussteller", "rechnungsnummer", "nummer"],
+    datum: Some("eingang_am"),
+    kategorien: &["status", "belegart"],
+    sortierbar: &["eingang_am", "belegdatum", "brutto", "nummer"],
+    csv: Some(&[
+        "nummer",
+        "eingang_am",
+        "belegart",
+        "aussteller",
+        "belegdatum",
+        "rechnungsnummer",
+        "brutto",
+        "status",
+        "warum_offen",
+    ]),
+};
+
+type BelegListeRow = (
+    Uuid,
+    i64,
+    DateTime<Utc>,
+    Option<Uuid>,
+    Option<Value>,
+    Option<Value>,
+    Option<String>,
+    Vec<Uuid>,
+);
+
+pub struct BelegeListe;
+
+impl Command for BelegeListe {
+    const NAME: &'static str = "belege.liste";
+    const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = Liste<Belegzeile>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Belegzeile>, Error> {
+        // A Beleg counts as gebucht while a Buchung cites it that is neither a Storno nor reversed.
+        let rows: Vec<BelegListeRow> = sqlx::query_as(
+            "select b.id, b.nummer, b.eingang_am, b.vorgang_id, b.eigenbeleg,
+               (select d.felder from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.id desc limit 1),
+               v.zustand,
+               coalesce((select array_agg(x.id order by x.nummer) from buchung_beleg bb join buchung x on x.id = bb.buchung_id
+                 where bb.beleg_id = b.id and x.storno_von is null
+                   and not exists(select 1 from buchung s where s.storno_von = x.id)), '{}')
+             from beleg b left join vorgang v on v.id = b.vorgang_id order by b.nummer",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let zeilen = rows
+            .into_iter()
+            .map(
+                |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen)| {
+                    let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                    let status = if !buchungen.is_empty() {
+                        "gebucht"
+                    } else if vorgang_id.is_none() && eigen.is_none() {
+                        "abgelegt"
+                    } else if zustand.as_deref() == Some("erledigt_ohne_buchung") {
+                        "erledigt"
+                    } else {
+                        "ohne_buchung"
+                    };
+                    let warum_offen = (status == "ohne_buchung").then(|| {
+                        match zustand.as_deref() {
+                            Some("rueckfrage") => "rueckfrage_offen",
+                            Some("vorgeschlagen") => "vorschlag_wartet",
+                            _ => "noch_nicht_erfasst",
+                        }
+                        .to_string()
+                    });
+                    Belegzeile {
+                        beleg_id: id,
+                        nummer,
+                        eingang_am,
+                        belegart: if eigen.is_some() {
+                            Some(Belegart::Eigenbeleg)
+                        } else {
+                            f.belegart.map(|x| x.wert)
+                        },
+                        aussteller: f.aussteller.map(|x| x.wert),
+                        belegdatum: f.belegdatum.map(|x| x.wert),
+                        rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
+                        brutto: f.brutto.map(|x| x.wert),
+                        naechste_schritte: if status == "ohne_buchung" {
+                            ["buchen", "zuordnen", "nicht_relevant"].map(String::from).to_vec()
+                        } else {
+                            vec![]
+                        },
+                        status: status.into(),
+                        warum_offen,
+                        vorgang_id,
+                        buchung_ids: buchungen,
+                    }
+                },
+            )
+            .collect();
+        q.anwenden(zeilen, &BELEGE)
+    }
+}
+
+// ---------- closing, joining, assigning ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Grund {
+    KeinGeschaeftsvorfall,
+    Privat,
+    Doppelt,
+    KeinBeleg,
+    Sonstiges,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ErledigenPayload {
+    pub vorgang_id: Uuid,
+    /// Why it is closed without a Buchung; required.
+    #[serde(default)]
+    pub grund: Option<Grund>,
+    /// Required with grund sonstiges.
+    #[serde(default)]
+    pub notiz: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct VorgangZustand {
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+}
+
+pub(crate) async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<&str>) -> Result<(), Error> {
+    let zustand: Option<String> = sqlx::query_scalar("select zustand from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_optional(ctx.db())
+        .await?;
+    match zustand.as_deref() {
+        None => return Err(not_found("Vorgang", "Diesen Vorgang")),
+        Some("gebucht") => {
+            return Err(Error::new(
+                Code::Conflict,
+                "this Vorgang is booked; it is not closed without a Buchung",
+            )
+            .de("Dieser Vorgang ist gebucht; er wird nicht ohne Buchung erledigt.")
+            .next("Reverse the Buchung first (buchung.stornieren), then close the Vorgang.")
+            .next_de("Storniere zuerst die Buchung, dann erledige den Vorgang."));
+        }
+        Some("erledigt_ohne_buchung") => {
+            return Err(
+                Error::new(Code::Conflict, "this Vorgang is closed already").de("Dieser Vorgang ist schon erledigt.")
+            );
+        }
+        _ => {}
+    }
+    sqlx::query(
+        "update vorgang set zustand = 'erledigt_ohne_buchung', erledigt_grund = $2, erledigt_notiz = $3, geaendert_am = $4 where id = $1",
+    )
+    .bind(vorgang)
+    .bind(grund)
+    .bind(notiz)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    sqlx::query("update rueckfrage set zustand = 'zurueckgezogen' where vorgang_id = $1 and zustand = 'offen'")
+        .bind(vorgang)
+        .execute(ctx.db())
+        .await?;
+    Ok(())
+}
+
+/// "Ohne Buchung erledigen" and "Nicht relevant": closes a Vorgang with a reason; it counts nowhere.
+pub struct OhneBuchungErledigen;
+
+impl Command for OhneBuchungErledigen {
+    const NAME: &'static str = "vorgang.ohne_buchung_erledigen";
+    const DESCRIPTION: &'static str = "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ErledigenPayload;
+    type Output = VorgangZustand;
+    async fn handle(p: ErledigenPayload, ctx: &mut Ctx) -> Result<VorgangZustand, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let Some(grund) = p.grund else {
+            return Err(validation(
+                "say why the Vorgang is closed without a Buchung (grund)",
+                "Sag, warum der Vorgang ohne Buchung erledigt wird (grund).",
+            )
+            .next("Give grund: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a notiz.")
+            .next_de(
+                "Gib einen Grund an: kein_geschaeftsvorfall, privat, doppelt, kein_beleg oder sonstiges mit Notiz.",
+            ));
+        };
+        let notiz = p.notiz.as_deref().map(str::trim).filter(|n| !n.is_empty());
+        if grund == Grund::Sonstiges && notiz.is_none() {
+            return Err(validation(
+                "with grund sonstiges, a notiz says why",
+                "Beim Grund sonstiges sagt eine Notiz, warum.",
+            ));
+        }
+        let g = json(&grund)?;
+        erledigen(ctx, p.vorgang_id, g.as_str().unwrap_or_default(), notiz).await?;
+        Ok(VorgangZustand {
+            vorgang_id: p.vorgang_id,
+            zustand: "erledigt_ohne_buchung".into(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZuordnenPayload {
+    pub beleg_id: Uuid,
+    pub buchung_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zugeordnet {
+    pub beleg_id: Uuid,
+    pub buchung_id: Uuid,
+}
+
+/// "Zu einer Buchung hinzufügen": the Beleg becomes further evidence of an existing Buchung.
+pub struct Zuordnen;
+
+impl Command for Zuordnen {
+    const NAME: &'static str = "beleg.zuordnen";
+    const DESCRIPTION: &'static str =
+        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZuordnenPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let vorgang: Option<Option<Uuid>> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
+            .bind(p.beleg_id)
+            .fetch_optional(ctx.db())
+            .await?;
+        let vorgang = vorgang.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+        let buchung: Option<(i64, Option<Uuid>)> =
+            sqlx::query_as("select nummer, storno_von from buchung where id = $1")
+                .bind(p.buchung_id)
+                .fetch_optional(ctx.db())
+                .await?;
+        let (nummer, storno) = buchung.ok_or_else(|| not_found("Buchung", "Diese Buchung"))?;
+        if storno.is_some() {
+            return Err(Error::new(Code::Conflict, "a Storno takes no further Beleg")
+                .de("Ein Storno bekommt keinen weiteren Beleg."));
+        }
+        sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        )
+        .bind(ctx.target.id())
+        .bind(p.buchung_id)
+        .bind(p.beleg_id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        if let Some(v) = vorgang {
+            erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?;
+        }
+        Ok(Zugeordnet {
+            beleg_id: p.beleg_id,
+            buchung_id: p.buchung_id,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZusammenPayload {
+    /// Two or more Belege, in page order.
+    pub beleg_ids: Vec<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zusammengefuehrt {
+    pub beleg_id: Uuid,
+    pub vorgang_id: Option<Uuid>,
+}
+
+type FuehrenRow = (Vec<Vec<u8>>, Option<Uuid>, bool, bool);
+
+/// Joins Belege into a new one that names those it replaces; both stay.
+pub struct Zusammenfuehren;
+
+impl Command for Zusammenfuehren {
+    const NAME: &'static str = "beleg.zusammenfuehren";
+    const DESCRIPTION: &'static str = "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZusammenPayload;
+    type Output = Zusammengefuehrt;
+    async fn handle(p: ZusammenPayload, ctx: &mut Ctx) -> Result<Zusammengefuehrt, Error> {
+        if p.beleg_ids.len() < 2 {
+            return Err(validation(
+                "join at least two Belege",
+                "Führe mindestens zwei Belege zusammen.",
+            ));
+        }
+        let mut seiten = vec![];
+        let mut vorgaenge = vec![];
+        for id in &p.beleg_ids {
+            let row: Option<FuehrenRow> = sqlx::query_as(
+                "select seiten, vorgang_id, eigenbeleg is not null,
+                   exists(select 1 from buchung_beleg bb join buchung x on x.id = bb.buchung_id where bb.beleg_id = beleg.id
+                     and x.storno_von is null and not exists(select 1 from buchung s where s.storno_von = x.id))
+                 from beleg where id = $1",
+            )
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+            let (s, v, eigen, gebucht) = row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+            if gebucht || eigen {
+                return Err(
+                    Error::new(Code::Conflict, "a booked Beleg or an Eigenbeleg is not joined")
+                        .de("Ein gebuchter Beleg oder ein Eigenbeleg wird nicht zusammengeführt.")
+                        .next("Reverse its Buchung first, or add the Beleg to the Buchung (beleg.zuordnen).")
+                        .next_de("Storniere zuerst die Buchung oder ordne den Beleg der Buchung zu."),
+                );
+            }
+            seiten.extend(s);
+            vorgaenge.extend(v);
+        }
+        let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
+        if seiten.len() > grenzen.max_seiten {
+            return Err(validation(
+                format!(
+                    "together they have {} pages; a Beleg has at most {}",
+                    seiten.len(),
+                    grenzen.max_seiten
+                ),
+                format!(
+                    "Zusammen haben sie {} Seiten; ein Beleg hat höchstens {}.",
+                    seiten.len(),
+                    grenzen.max_seiten
+                ),
+            ));
+        }
+        let betrieb: Option<Uuid> = match vorgaenge.first() {
+            Some(v) => {
+                sqlx::query_scalar("select betrieb_id from vorgang where id = $1")
+                    .bind(v)
+                    .fetch_optional(ctx.db())
+                    .await?
+            }
+            None => None,
+        };
+        let vorgang = match betrieb {
+            Some(b) => Some(vorgang_anlegen(ctx, b).await?),
+            None => None,
+        };
+        let beleg = neuer_beleg(ctx, &seiten, None, vorgang, None, &p.beleg_ids, None).await?;
+        for v in vorgaenge {
+            let z: String = sqlx::query_scalar("select zustand from vorgang where id = $1")
+                .bind(v)
+                .fetch_one(ctx.db())
+                .await?;
+            if z != "erledigt_ohne_buchung" {
+                erledigen(ctx, v, "zusammengefuehrt", None).await?;
+            }
+        }
+        Ok(Zusammengefuehrt {
+            beleg_id: beleg,
+            vorgang_id: vorgang,
+        })
+    }
+}
+
+// ---------- Rückfrage ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AntwortPayload {
+    pub rueckfrage_id: Uuid,
+    /// One of the Rückfrage's answer codes.
+    pub antwort: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Beantwortet {
+    pub rueckfrage_id: Uuid,
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+    /// When the answer completed the Vorschlag and it was booked at once.
+    pub buchung_id: Option<Uuid>,
+}
+
+async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, String, Value), Error> {
+    let row: Option<(Uuid, String, Value, String)> =
+        sqlx::query_as("select vorgang_id, art, antworten, zustand from rueckfrage where id = $1")
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+    let (v, art, antworten, zustand) = row.ok_or_else(|| not_found("Rückfrage", "Diese Rückfrage"))?;
+    if zustand != "offen" {
+        return Err(
+            Error::new(Code::Conflict, format!("this Rückfrage is {zustand} already"))
+                .de(format!("Diese Rückfrage ist schon {zustand}.")),
+        );
+    }
+    Ok((v, art, antworten))
+}
+
+/// The state a Vorgang goes back to when nothing holds it: vorgeschlagen with a Vorschlag,
+/// gelesen with Belegdaten, else neu.
+async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error> {
+    let (vorschlag, daten): (bool, bool) = sqlx::query_as(
+        "select vorschlag is not null, exists(select 1 from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id)
+         from vorgang v where id = $1",
+    )
+    .bind(vorgang)
+    .fetch_one(ctx.db())
+    .await?;
+    Ok(if vorschlag {
+        "vorgeschlagen"
+    } else if daten {
+        "gelesen"
+    } else {
+        "neu"
+    })
+}
+
+pub struct RueckfrageBeantworten;
+
+impl Command for RueckfrageBeantworten {
+    const NAME: &'static str = "rueckfrage.beantworten";
+    const DESCRIPTION: &'static str =
+        "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AntwortPayload;
+    type Output = Beantwortet;
+    async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
+        let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        let codes: Vec<&str> = antworten
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|a| a.as_str())
+            .collect();
+        if !codes.contains(&p.antwort.as_str()) {
+            return Err(validation(
+                format!(
+                    "{} is no answer to this Rückfrage; answers: {}",
+                    p.antwort,
+                    codes.join(", ")
+                ),
+                format!(
+                    "{} ist keine Antwort auf diese Rückfrage; Antworten: {}",
+                    p.antwort,
+                    codes.join(", ")
+                ),
+            ));
+        }
+        sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
+            .bind(p.rueckfrage_id)
+            .bind(&p.antwort)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let mut buchung_id = None;
+        if art == "dublette_inhalt" && p.antwort == "derselbe" {
+            erledigen(ctx, vorgang, "doppelt", None).await?;
+        } else {
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
+            let vorschlag: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
+                .bind(vorgang)
+                .fetch_one(ctx.db())
+                .await?;
+            if let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) {
+                let mut e = v.erfassung;
+                e.vorgang_id = Some(vorgang);
+                buchung_id = crate::erfassung::erfassen(ctx, e, None, None).await?.buchung_id;
+            }
+        }
+        let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")
+            .bind(vorgang)
+            .fetch_one(ctx.db())
+            .await?;
+        Ok(Beantwortet {
+            rueckfrage_id: p.rueckfrage_id,
+            vorgang_id: vorgang,
+            zustand,
+            buchung_id,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RueckfrageId {
+    pub rueckfrage_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zurueckgezogen {
+    pub rueckfrage_id: Uuid,
+    pub vorgang_id: Uuid,
+    pub zustand: String,
+}
+
+pub struct RueckfrageZurueckziehen;
+
+impl Command for RueckfrageZurueckziehen {
+    const NAME: &'static str = "rueckfrage.zurueckziehen";
+    const DESCRIPTION: &'static str = "Withdraw an open Rückfrage; the Vorgang returns to the state before it.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RueckfrageId;
+    type Output = Zurueckgezogen;
+    async fn handle(p: RueckfrageId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
+        let (vorgang, _, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
+            .bind(p.rueckfrage_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let z = ruhezustand(ctx, vorgang).await?;
+        zustand_setzen(ctx, vorgang, z).await?;
+        Ok(Zurueckgezogen {
+            rueckfrage_id: p.rueckfrage_id,
+            vorgang_id: vorgang,
+            zustand: "zurueckgezogen".into(),
+        })
+    }
+}

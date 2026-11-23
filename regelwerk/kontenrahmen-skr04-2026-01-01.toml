@@ -1,0 +1,487 @@
+# Kontenrahmen with numbers compatible with the standard chart SKR04, so that books can be
+# exchanged. The labels are the project's own, formed from the wording of the statutory position
+# each Konto is anchored to (§ 266 HGB balance sheet, § 275 Abs. 2 HGB profit and loss); no label
+# of the publisher's list is taken over and that list is not reproduced. Only the Konten this block
+# needs: those of its Kategorien, the tax Konten, bank, Kasse, Forderungen, Verbindlichkeiten and
+# equity. The full chart follows with the reports and year-end tickets.
+#
+# Per entry: klasse, art (aktiv, passiv, eigenkapital, ertrag, aufwand, steuer), posten (the
+# statutory position), norm, steuerschluessel (default key, optional), nummer_geprueft (true when
+# the number was checked against the publisher's list for 2026; false when only the range of the
+# position is documented and the number is chosen inside it, to be checked before release).
+art = "kontenrahmen"
+kennung = "skr04"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # some numbers are only range-checked (nummer_geprueft = false)
+zweite_ableitung = false
+golden_tests = false
+
+# ---------- Klasse 1: Umlaufvermögen ----------
+
+[[eintrag]]
+schluessel = "1200"
+bezeichnung = "Forderungen aus Lieferungen und Leistungen"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 1."
+norm = "§ 266 Abs. 2 B. II. 1. HGB"
+nummer_geprueft = true
+
+[[eintrag]]
+schluessel = "1401"
+bezeichnung = "Vorsteuer aus Rechnungen, 7 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1402"
+bezeichnung = "Vorsteuer aus innergemeinschaftlichem Erwerb"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1406"
+bezeichnung = "Vorsteuer aus Rechnungen, 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1407"
+bezeichnung = "Vorsteuer aus Steuer, die du als Leistungsempfänger schuldest (§ 13b UStG)"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1600"
+bezeichnung = "Kassenbestand"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. IV."
+norm = "§ 266 Abs. 2 B. IV. HGB"
+nummer_geprueft = false
+
+[[eintrag]]
+schluessel = "1800"
+bezeichnung = "Guthaben bei Kreditinstituten"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. IV. (Saldo im Haben: Passiva C. 2.)"
+norm = "§ 266 Abs. 2 B. IV. HGB"
+nummer_geprueft = true
+
+# ---------- Klasse 2: Eigenkapital ----------
+
+[[eintrag]]
+schluessel = "2180"
+bezeichnung = "Einlagen des Inhabers aus seinem Privatvermögen"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
+norm = "§ 247 Abs. 1 HGB"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "2900"
+bezeichnung = "Gezeichnetes Kapital"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. I."
+norm = "§ 266 Abs. 3 A. I. HGB"
+nummer_geprueft = true
+
+[[eintrag]]
+schluessel = "2970"
+bezeichnung = "Gewinnvortrag oder Verlustvortrag"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. IV."
+norm = "§ 266 Abs. 3 A. IV. HGB"
+nummer_geprueft = true
+
+# ---------- Klasse 3: Fremdkapital ----------
+
+[[eintrag]]
+schluessel = "3300"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 4."
+norm = "§ 266 Abs. 3 C. 4. HGB"
+nummer_geprueft = true
+
+[[eintrag]]
+schluessel = "3640"
+bezeichnung = "Sonstige Verbindlichkeiten gegenüber Gesellschaftern"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+nummer_geprueft = true
+
+[[eintrag]]
+schluessel = "3801"
+bezeichnung = "Umsatzsteuer, 7 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 2 UStG"
+nummer_geprueft = false
+
+[[eintrag]]
+schluessel = "3802"
+bezeichnung = "Umsatzsteuer aus innergemeinschaftlichem Erwerb"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 1 Abs. 1 Nr. 5, § 1a UStG"
+nummer_geprueft = false
+
+[[eintrag]]
+schluessel = "3806"
+bezeichnung = "Umsatzsteuer, 19 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 1 UStG"
+nummer_geprueft = true
+
+[[eintrag]]
+schluessel = "3837"
+bezeichnung = "Umsatzsteuer, die du als Leistungsempfänger schuldest (§ 13b UStG)"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
+nummer_geprueft = true
+
+# ---------- Klasse 4: Umsatzerlöse ----------
+
+[[eintrag]]
+schluessel = "4100"
+bezeichnung = "Umsatzerlöse, steuerfrei ohne Vorsteuerabzug"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 8 bis 29 UStG"
+steuerschluessel = "FREI_OHNE_VST"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4120"
+bezeichnung = "Umsatzerlöse, steuerfrei mit Vorsteuerabzug (Ausfuhr)"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 1 Buchst. a UStG"
+steuerschluessel = "FREI_MIT_VST"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4125"
+bezeichnung = "Umsatzerlöse, steuerfreie innergemeinschaftliche Lieferungen"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 1 Buchst. b, § 6a UStG"
+steuerschluessel = "FREI_IGL"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4300"
+bezeichnung = "Umsatzerlöse, Inland, 7 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 12 Abs. 2 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4336"
+bezeichnung = "Umsatzerlöse, sonstige Leistungen an Unternehmer im übrigen Gemeinschaftsgebiet"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 3a Abs. 2, § 18b Satz 1 Nr. 2 UStG"
+steuerschluessel = "NSTB_EU_B2B"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4337"
+bezeichnung = "Umsatzerlöse, für die der Leistungsempfänger die Steuer schuldet"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 13b Abs. 5 UStG"
+steuerschluessel = "UST_13B_AUSGANG"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4338"
+bezeichnung = "Umsatzerlöse, nicht steuerbare Leistungen mit Leistungsort im Drittland"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 3a Abs. 2 UStG"
+steuerschluessel = "NSTB_AUSLAND"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "4400"
+bezeichnung = "Umsatzerlöse, Inland, 19 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 12 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+# ---------- Klassen 5 und 6: betriebliche Aufwendungen ----------
+
+[[eintrag]]
+schluessel = "5000"
+bezeichnung = "Aufwendungen für bezogene Waren"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB"
+nummer_geprueft = true # first Konto of the position
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "5900"
+bezeichnung = "Aufwendungen für bezogene Leistungen"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. b)"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB"
+nummer_geprueft = true # first Konto of the position
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "5923"
+bezeichnung = "Bezogene Leistungen von Unternehmern im übrigen Gemeinschaftsgebiet (§ 13b UStG)"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. b)"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB; § 13b Abs. 1 UStG"
+steuerschluessel = "RC_EU_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "5925"
+bezeichnung = "Bezogene Leistungen von Unternehmern im Ausland außerhalb der EU (§ 13b UStG)"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. b)"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB; § 13b Abs. 2 Nr. 1 UStG"
+steuerschluessel = "RC_AUSLAND_19"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6300"
+bezeichnung = "Sonstige betriebliche Aufwendungen"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true # first Konto of the position
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6310"
+bezeichnung = "Miete für Räume"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6400"
+bezeichnung = "Versicherungsbeiträge"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_KEINE"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6600"
+bezeichnung = "Werbung und Anzeigen"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6805"
+bezeichnung = "Telefon, Mobilfunk und Internet"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6815"
+bezeichnung = "Bürobedarf und Verbrauchsmaterial"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6820"
+bezeichnung = "Fachbücher und Fachzeitschriften"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_7"
+nummer_geprueft = false
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6825"
+bezeichnung = "Rechts- und Beratungskosten"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6827"
+bezeichnung = "Kosten des Jahresabschlusses und seiner Prüfung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6837"
+bezeichnung = "Software und Cloud-Dienste, Inland"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6855"
+bezeichnung = "Kosten des Zahlungsverkehrs"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_KEINE"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23

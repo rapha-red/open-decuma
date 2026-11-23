@@ -89,11 +89,16 @@ pub struct Api {
     pub secure_cookie: bool,
 }
 
+/// The body limit of Commands and queries: a file of 25 MB as base64 with room to spare.
+pub const BODY_LIMIT: usize = 40 * 1024 * 1024;
+
 pub fn router(api: Api) -> Router {
     Router::new()
         .route("/v1/commands/{name}", post(command))
         .route("/v1/queries/{name}", post(query))
         .route("/v1/openapi.json", get(openapi_route))
+        // A file sent base64 inside a Command (datei.ablegen from CLI, MCP or an agent).
+        .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(api)
 }
 

@@ -1,0 +1,1602 @@
+//! The Journal of a Betrieb: Buchungen with balanced Buchungszeilen, insert-only; Storno and
+//! Korrektur as Buchungen of their own; the Kontenplan with its own Konten; the account sheet.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use decuma_commands::liste::{Format, Liste, Listenabfrage, Spalten};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Version};
+use crate::{actor_json, betrieb, not_found, sha256, validation};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Seite {
+    Soll,
+    Haben,
+}
+
+impl Seite {
+    pub fn gegen(self) -> Self {
+        match self {
+            Seite::Soll => Seite::Haben,
+            Seite::Haben => Seite::Soll,
+        }
+    }
+    fn as_str(self) -> &'static str {
+        match self {
+            Seite::Soll => "soll",
+            Seite::Haben => "haben",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        if s == "soll" { Seite::Soll } else { Seite::Haben }
+    }
+}
+
+/// What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
+/// that is owed but not deductible and therefore a cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Rolle {
+    Basis,
+    Steuer,
+    Vorsteuer,
+    NichtAbziehbar,
+}
+
+impl Rolle {
+    fn as_str(self) -> &'static str {
+        match self {
+            Rolle::Basis => "basis",
+            Rolle::Steuer => "steuer",
+            Rolle::Vorsteuer => "vorsteuer",
+            Rolle::NichtAbziehbar => "nicht_abziehbar",
+        }
+    }
+    fn parse(s: &str) -> Option<Self> {
+        serde_json::from_value(Value::String(s.into())).ok()
+    }
+}
+
+/// A Buchungszeile as it is stored.
+#[derive(Clone, Debug)]
+pub struct Zeile {
+    pub konto: String,
+    pub seite: Seite,
+    pub betrag: Betrag,
+    pub steuerschluessel: Option<String>,
+    pub steuerschluessel_ab: Option<NaiveDate>,
+    pub rolle: Option<Rolle>,
+    pub meldedatum: Option<NaiveDate>,
+}
+
+/// A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Konto {
+    pub nummer: String,
+    pub bezeichnung: String,
+    pub klasse: u8,
+    /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    pub art: String,
+    pub posten: Option<String>,
+    pub norm: Option<String>,
+    /// Default Steuerschlüssel.
+    pub steuerschluessel: Option<String>,
+    /// An own Konto of the Betrieb.
+    pub eigenes: bool,
+    /// The number was checked against the publisher's list of the standard chart.
+    pub nummer_geprueft: bool,
+    pub quelle_url: Option<String>,
+    pub abgerufen_am: Option<NaiveDate>,
+    /// Soll minus Haben, where a query computes it.
+    pub saldo: Option<Betrag>,
+}
+
+/// The Kontenplan of a Betrieb with the Steuerschlüssel valid on the day of a Buchung.
+pub struct Plan {
+    pub betrieb: Uuid,
+    pub version: Version,
+    pub konten: BTreeMap<String, Konto>,
+    pub schluessel_ab: NaiveDate,
+    pub schluessel: Vec<SchluesselRegel>,
+}
+
+impl Plan {
+    pub fn regel(&self, key: &str) -> Result<&SchluesselRegel, Error> {
+        self.schluessel.iter().find(|s| s.schluessel == key).ok_or_else(|| {
+            let gueltig: Vec<_> = self.schluessel.iter().map(|s| s.schluessel.as_str()).collect();
+            validation(
+                format!("Steuerschlüssel {key} is not valid here"),
+                format!("Den Steuerschlüssel {key} gibt es hier nicht."),
+            )
+            .next(format!("Use one of: {}", gueltig.join(", ")))
+            .next_de(format!("Nimm einen von: {}", gueltig.join(", ")))
+        })
+    }
+}
+
+/// The Kontenplan of a Betrieb: the Kontenrahmen version it started from (on its first Buchung or
+/// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
+/// Steuerschlüssel valid on `datum`.
+pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
+    let row: Option<NaiveDate> = sqlx::query_scalar("select kontenrahmen_ab from kontenplan where betrieb_id = $1")
+        .bind(betrieb)
+        .fetch_optional(ctx.db())
+        .await?;
+    let version = match row {
+        Some(ab) => regeln::version_ab(ctx, "kontenrahmen", KONTENRAHMEN, ab).await?,
+        None => {
+            let v = regeln::version(ctx, "kontenrahmen", KONTENRAHMEN, datum).await?;
+            if anlegen {
+                sqlx::query(
+                    "insert into kontenplan (mandant_id, betrieb_id, kontenrahmen, kontenrahmen_ab, angelegt_am)
+                     values ($1, $2, $3, $4, $5)",
+                )
+                .bind(ctx.target.id())
+                .bind(betrieb)
+                .bind(KONTENRAHMEN)
+                .bind(v.gueltig_ab)
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+            }
+            v
+        }
+    };
+    let mut konten = BTreeMap::new();
+    for k in regeln::konten(&version)? {
+        let (url, am) = regeln::quelle_konto(&k, &version);
+        konten.insert(
+            k.nummer.clone(),
+            Konto {
+                nummer: k.nummer,
+                bezeichnung: k.bezeichnung,
+                klasse: k.klasse,
+                art: k.art,
+                posten: Some(k.posten),
+                norm: Some(k.norm),
+                steuerschluessel: k.steuerschluessel,
+                eigenes: false,
+                nummer_geprueft: k.nummer_geprueft,
+                quelle_url: Some(url),
+                abgerufen_am: Some(am),
+                saldo: None,
+            },
+        );
+    }
+    let eigene: Vec<(String, String, String)> =
+        sqlx::query_as("select nummer, art, bezeichnung from konto_eigen where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_all(ctx.db())
+            .await?;
+    for (nummer, art, bezeichnung) in eigene {
+        konten.insert(
+            nummer.clone(),
+            Konto {
+                klasse: klasse(&nummer),
+                nummer,
+                bezeichnung,
+                art,
+                posten: None,
+                norm: None,
+                steuerschluessel: None,
+                eigenes: true,
+                nummer_geprueft: false,
+                quelle_url: None,
+                abgerufen_am: None,
+                saldo: None,
+            },
+        );
+    }
+    let (sv, schluessel) = regeln::schluessel(ctx, datum).await?;
+    Ok(Plan {
+        betrieb,
+        version,
+        konten,
+        schluessel_ab: sv.gueltig_ab,
+        schluessel,
+    })
+}
+
+fn klasse(nummer: &str) -> u8 {
+    nummer.chars().next().and_then(|c| c.to_digit(10)).unwrap_or(9) as u8
+}
+
+/// A base line with a Steuerschlüssel, before the tax lines are derived.
+pub struct Basis {
+    pub konto: String,
+    pub seite: Seite,
+    pub betrag: Betrag,
+    pub ist_brutto: bool,
+    pub steuer: Option<Betrag>,
+    pub schluessel: String,
+    pub vorsteuer_abziehbar: bool,
+}
+
+/// Net amount, tax and gross of a derived line.
+pub struct Abgeleitet {
+    pub zeilen: Vec<Zeile>,
+    pub netto: Betrag,
+    pub steuer: Betrag,
+}
+
+/// The lines of one base line: the base amount, and from the Steuerschlüssel the tax owed and the
+/// Vorsteuer (both for reverse charge and Erwerb; owed but not deductible tax becomes a cost on
+/// the base Konto). Each carries the key, its version and the day that decides its Meldezeitraum.
+pub(crate) fn ableiten(
+    plan: &Plan,
+    b: &Basis,
+    leistung: Option<NaiveDate>,
+    beleg: Option<NaiveDate>,
+) -> Result<Abgeleitet, Error> {
+    let regel = plan.regel(&b.schluessel)?;
+    if b.betrag <= Betrag::ZERO {
+        return Err(validation(
+            format!("the amount of a line must be positive, not {}", b.betrag),
+            format!("Der Betrag einer Zeile muss positiv sein, nicht {}.", b.betrag),
+        )
+        .next("For money back from the issuer, mark the capture as erstattung.")
+        .next_de("Für Geld zurück vom Aussteller markiere die Erfassung als Erstattung."));
+    }
+    let meldedatum = regeln::meldedatum(regel, leistung, beleg).map_err(|feld| {
+        validation(
+            format!(
+                "the {feld} is missing; it decides the Meldezeitraum of {}",
+                regel.schluessel
+            ),
+            format!(
+                "Das {feld} fehlt; es bestimmt den Meldezeitraum für {}.",
+                regel.schluessel
+            ),
+        )
+        .next(format!("Enter the {feld} from the Beleg."))
+        .next_de(format!("Trag das {feld} vom Beleg ein."))
+    })?;
+    let (netto, steuer) = match regel.satz {
+        None => {
+            if b.steuer.is_some_and(|s| !s.is_zero()) {
+                return Err(validation(
+                    format!("Steuerschlüssel {} has no tax; leave steuer out", regel.schluessel),
+                    format!(
+                        "Der Steuerschlüssel {} hat keine Steuer; lass den Steuerbetrag weg.",
+                        regel.schluessel
+                    ),
+                ));
+            }
+            (b.betrag, Betrag::ZERO)
+        }
+        Some(satz) if b.ist_brutto => {
+            let st = b.steuer.unwrap_or_else(|| regeln::steuer_aus_brutto(b.betrag, satz));
+            (b.betrag - st, st)
+        }
+        Some(satz) => (
+            b.betrag,
+            b.steuer.unwrap_or_else(|| regeln::steuer_aus_netto(b.betrag, satz)),
+        ),
+    };
+    let zeile = |konto: &str, seite, betrag, rolle| Zeile {
+        konto: konto.to_string(),
+        seite,
+        betrag,
+        steuerschluessel: Some(regel.schluessel.clone()),
+        steuerschluessel_ab: Some(plan.schluessel_ab),
+        rolle: Some(rolle),
+        meldedatum,
+    };
+    let mut zeilen = vec![zeile(&b.konto, b.seite, netto, Rolle::Basis)];
+    if steuer > Betrag::ZERO {
+        let empfaenger_schuldet = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+        if let Some(k) = &regel.konto_steuer {
+            let seite = if empfaenger_schuldet { b.seite.gegen() } else { b.seite };
+            zeilen.push(zeile(k, seite, steuer, Rolle::Steuer));
+        }
+        if let Some(k) = &regel.konto_vorsteuer {
+            if b.vorsteuer_abziehbar {
+                zeilen.push(zeile(k, b.seite, steuer, Rolle::Vorsteuer));
+            } else {
+                zeilen.push(zeile(&b.konto, b.seite, steuer, Rolle::NichtAbziehbar));
+            }
+        }
+    }
+    Ok(Abgeleitet { zeilen, netto, steuer })
+}
+
+/// Soll minus Haben of lines.
+pub(crate) fn saldo(zeilen: &[Zeile]) -> Betrag {
+    zeilen
+        .iter()
+        .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
+        .sum()
+}
+
+/// A Buchung to post.
+pub struct Neu {
+    pub betrieb: Uuid,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub zeilen: Vec<Zeile>,
+    pub belege: Vec<Uuid>,
+    pub vorgang: Option<Uuid>,
+    pub storno_von: Option<Uuid>,
+    pub korrektur_von: Option<Uuid>,
+    /// The capture it came from, so that a correction of the Belegdaten can book it again.
+    pub erfassung: Option<Value>,
+}
+
+/// Posts a Buchung: every Konto in the Kontenplan, Soll equals Haben, at least one Beleg or
+/// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
+/// because the Command holds the chain lock of the Mandant.
+pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
+    if neu.zeilen.len() < 2 {
+        return Err(validation(
+            "a Buchung has at least two lines",
+            "Eine Buchung hat mindestens zwei Zeilen.",
+        ));
+    }
+    for z in &neu.zeilen {
+        if !plan.konten.contains_key(&z.konto) {
+            return Err(validation(
+                format!("Konto {} is not in the Kontenplan", z.konto),
+                format!("Das Konto {} steht nicht im Kontenplan.", z.konto),
+            )
+            .next("Choose a Konto from kontenplan.lesen, or add an own one with konto.anlegen.")
+            .next_de("Wähle ein Konto aus dem Kontenplan oder lege ein eigenes an (konto.anlegen)."));
+        }
+        if z.betrag <= Betrag::ZERO || z.betrag.scale() > 2 {
+            return Err(validation(
+                format!("{} is no amount of a line: positive, at most two decimals", z.betrag),
+                format!(
+                    "{} ist kein Betrag einer Zeile: positiv, höchstens zwei Nachkommastellen.",
+                    z.betrag
+                ),
+            ));
+        }
+    }
+    let d = saldo(&neu.zeilen);
+    if !d.is_zero() {
+        let (kurz_en, kurz_de) = if d > Betrag::ZERO {
+            ("Haben", "Haben")
+        } else {
+            ("Soll", "Soll")
+        };
+        return Err(validation(
+            format!("Soll and Haben differ by {}; the {kurz_en} side is short", d.abs()),
+            format!(
+                "Soll und Haben weichen um {} ab; im {kurz_de} fehlt der Betrag.",
+                d.abs()
+            ),
+        )
+        .next(format!("Add {} on the {kurz_en} side or correct a line.", d.abs()))
+        .next_de(format!("Ergänze {} im {kurz_de} oder korrigiere eine Zeile.", d.abs())));
+    }
+    if neu.belege.is_empty() {
+        return Err(ohne_beleg());
+    }
+    let eigen: Vec<bool> = sqlx::query_scalar("select eigenbeleg is not null from beleg where id = any($1)")
+        .bind(&neu.belege)
+        .fetch_all(ctx.db())
+        .await?;
+    if eigen.len() != neu.belege.len() {
+        return Err(not_found("Beleg", "Diesen Beleg"));
+    }
+    if neu.storno_von.is_none() && eigen.iter().all(|e| *e) {
+        for z in &neu.zeilen {
+            if let Some(k) = &z.steuerschluessel {
+                eigenbeleg_pruefen(plan, k)?;
+            }
+        }
+    }
+    let nummer: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) + 1 from buchung where betrieb_id = $1")
+        .bind(neu.betrieb)
+        .fetch_one(ctx.db())
+        .await?;
+    let id = Uuid::new_v4();
+    let mandant = ctx.target.id();
+    let actor = actor_json(ctx)?;
+    sqlx::query(
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id,
+           erfassung, erstellt_am, actor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(mandant)
+    .bind(id)
+    .bind(neu.betrieb)
+    .bind(nummer)
+    .bind(neu.datum)
+    .bind(&neu.text)
+    .bind(neu.storno_von)
+    .bind(neu.korrektur_von)
+    .bind(neu.vorgang)
+    .bind(&neu.erfassung)
+    .bind(ctx.now)
+    .bind(actor)
+    .execute(ctx.db())
+    .await?;
+    for (pos, z) in neu.zeilen.iter().enumerate() {
+        sqlx::query(
+            "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
+               steuerschluessel_ab, rolle, meldedatum) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(mandant)
+        .bind(id)
+        .bind(pos as i32 + 1)
+        .bind(&z.konto)
+        .bind(z.seite.as_str())
+        .bind(z.betrag)
+        .bind(&z.steuerschluessel)
+        .bind(z.steuerschluessel_ab)
+        .bind(z.rolle.map(Rolle::as_str))
+        .bind(z.meldedatum)
+        .execute(ctx.db())
+        .await?;
+    }
+    for b in &neu.belege {
+        sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        )
+        .bind(mandant)
+        .bind(id)
+        .bind(b)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    if neu.zeilen.iter().filter_map(|z| z.meldedatum).any(festgeschrieben) {
+        ctx.warn(
+            "zeitraum_bereits_gemeldet",
+            "The day that decides the Meldezeitraum lies in a period already filed; a Berichtigung follows.",
+            "Der maßgebliche Tag liegt in einem schon gemeldeten Zeitraum; eine Berichtigung folgt.",
+        );
+    }
+    Ok((id, nummer))
+}
+
+/// Whether the Meldezeitraum of a day is festgeschrieben. The hook Filing 1 fills; until a
+/// Meldung can be transmitted no period is.
+fn festgeschrieben(_tag: NaiveDate) -> bool {
+    false
+}
+
+pub(crate) fn ohne_beleg() -> Error {
+    validation(
+        "a Buchung without evidence: it cites no Beleg and no Eigenbeleg",
+        "Eine Buchung ohne Nachweis: sie nennt keinen Beleg und keinen Eigenbeleg.",
+    )
+    .next("Give a Beleg or create an Eigenbeleg with a Begründung.")
+    .next_de("Beleg angeben oder Eigenbeleg mit Begründung erstellen")
+}
+
+/// An Eigenbeleg is no invoice under §§ 14, 14a UStG: it allows only keys without Vorsteuer from
+/// an invoice (rule data `eigenbeleg_zulaessig`, kb buchfuehrung/eigenbeleg.md).
+pub(crate) fn eigenbeleg_pruefen(plan: &Plan, key: &str) -> Result<(), Error> {
+    if plan.regel(key)?.eigenbeleg_zulaessig {
+        return Ok(());
+    }
+    let erlaubt: Vec<_> = plan
+        .schluessel
+        .iter()
+        .filter(|s| s.eigenbeleg_zulaessig && s.richtung == "eingang")
+        .map(|s| s.schluessel.as_str())
+        .collect();
+    Err(validation(
+        format!("an Eigenbeleg allows no Vorsteuer: Steuerschlüssel {key} needs an invoice"),
+        format!("Ein Eigenbeleg erlaubt keinen Vorsteuerabzug: {key} braucht eine Rechnung."),
+    )
+    .next(format!(
+        "Use a key without Vorsteuer or a reverse-charge key: {}; or give the invoice as Beleg.",
+        erlaubt.join(", ")
+    ))
+    .next_de(format!(
+        "Nimm einen Schlüssel ohne Vorsteuer oder mit Steuerschuld des Empfängers: {}; oder gib die Rechnung als Beleg an.",
+        erlaubt.join(", ")
+    )))
+}
+
+/// Writes an Eigenbeleg as a Beleg without pages, with the fields the GoBD name: a number assigned
+/// here, date, amount, recipient, purpose, author and why no document from outside exists.
+pub(crate) async fn eigenbeleg_anlegen(
+    ctx: &mut Ctx,
+    e: &EigenbelegEingabe,
+    datum: NaiveDate,
+    betrag: Betrag,
+    vorgang: Option<Uuid>,
+) -> Result<Uuid, Error> {
+    for (feld, wert) in [
+        ("begruendung", &e.begruendung),
+        ("empfaenger", &e.empfaenger),
+        ("zweck", &e.zweck),
+    ] {
+        if wert.trim().is_empty() {
+            return Err(validation(
+                format!("an Eigenbeleg needs {feld}"),
+                format!("Ein Eigenbeleg braucht {feld}."),
+            )
+            .next("Say who received the payment, what it was for, and why no document from outside exists.")
+            .next_de("Sag, wer das Geld bekam, wofür, und warum es keinen fremden Beleg gibt."));
+        }
+    }
+    let n: i64 = sqlx::query_scalar("select count(*) + 1 from beleg where eigenbeleg is not null")
+        .fetch_one(ctx.db())
+        .await?;
+    let inhalt = json!({
+        "nummer": format!("EB-{n:05}"),
+        "datum": datum,
+        "betrag": betrag,
+        "empfaenger": e.empfaenger,
+        "zweck": e.zweck,
+        "aussteller": crate::actor_text(&ctx.actor),
+        "begruendung": e.begruendung,
+    });
+    neuer_beleg(ctx, &[], None, vorgang, None, &[], Some(&inhalt)).await
+}
+
+/// Inserts a Beleg with the next number of the Mandant.
+pub(crate) async fn neuer_beleg(
+    ctx: &mut Ctx,
+    seiten: &[Vec<u8>],
+    einlieferung: Option<Uuid>,
+    vorgang: Option<Uuid>,
+    dublette_von: Option<Uuid>,
+    ersetzt: &[Uuid],
+    eigenbeleg: Option<&Value>,
+) -> Result<Uuid, Error> {
+    let identitaet = match eigenbeleg {
+        Some(e) => sha256(e.to_string().as_bytes()),
+        None => sha256(&seiten.concat()),
+    };
+    let nummer: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) + 1 from beleg")
+        .fetch_one(ctx.db())
+        .await?;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into beleg (mandant_id, id, nummer, identitaet, seiten, einlieferung_id, vorgang_id, dublette_von,
+           ersetzt, eigenbeleg, eingang_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(nummer)
+    .bind(identitaet)
+    .bind(seiten)
+    .bind(einlieferung)
+    .bind(vorgang)
+    .bind(dublette_von)
+    .bind(ersetzt)
+    .bind(eigenbeleg)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EigenbelegEingabe {
+    /// Why no document from outside exists.
+    pub begruendung: String,
+    /// Who received the payment.
+    pub empfaenger: String,
+    /// What it was for.
+    pub zweck: String,
+}
+
+// ---------- manual Buchung ----------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BetragIst {
+    #[default]
+    Netto,
+    Brutto,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZeileEingabe {
+    pub konto: String,
+    pub seite: Seite,
+    pub betrag: Betrag,
+    /// A base line: the tax lines are derived from it.
+    #[serde(default)]
+    pub steuerschluessel: Option<String>,
+    /// Whether `betrag` of a base line is net (default) or gross.
+    #[serde(default)]
+    pub betrag_ist: BetragIst,
+    /// The tax as the invoice states it; computed when absent.
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+    /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
+    #[serde(default)]
+    pub vorsteuer_abziehbar: Option<bool>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ManuelleBuchung {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub zeilen: Vec<ZeileEingabe>,
+    /// The evidence: Belege of the Mandant.
+    #[serde(default)]
+    pub belege: Vec<Uuid>,
+    /// Or an Eigenbeleg written by the product.
+    #[serde(default)]
+    pub eigenbeleg: Option<EigenbelegEingabe>,
+    /// For the Meldezeitraum where the Belegdaten of the Beleg name none.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    pub vorgang_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Gebucht {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+}
+
+/// Leistungsdatum and Belegdatum of the current Belegdaten of a Beleg.
+pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<(Option<NaiveDate>, Option<NaiveDate>), Error> {
+    let felder: Option<Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    let tag = |f: &str| {
+        felder
+            .as_ref()
+            .and_then(|v| v[f]["wert"].as_str())
+            .and_then(|s| s.parse().ok())
+    };
+    let (l, b) = (tag("leistungsdatum"), tag("belegdatum"));
+    if l.is_some() || b.is_some() {
+        return Ok((l, b));
+    }
+    let eigen: Option<Value> = sqlx::query_scalar("select eigenbeleg from beleg where id = $1")
+        .bind(beleg)
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+    let d = eigen.and_then(|e| e["datum"].as_str().and_then(|s| s.parse().ok()));
+    Ok((d, d))
+}
+
+pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
+    let betrieb = betrieb(ctx, p.betrieb_id).await?;
+    let plan = plan(ctx, betrieb, p.datum, true).await?;
+    let mut belege = p.belege.clone();
+    let (mut leistung, mut beleg) = (p.leistungsdatum, None);
+    if let Some(b) = belege.first() {
+        let (l, d) = belegtage(ctx, *b).await?;
+        leistung = leistung.or(l);
+        beleg = d;
+    }
+    let mut zeilen = Vec::new();
+    for z in &p.zeilen {
+        match &z.steuerschluessel {
+            None => zeilen.push(Zeile {
+                konto: z.konto.clone(),
+                seite: z.seite,
+                betrag: z.betrag,
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+            }),
+            Some(k) => {
+                let tage = if p.eigenbeleg.is_some() {
+                    (leistung.or(Some(p.datum)), Some(p.datum))
+                } else {
+                    (leistung, beleg)
+                };
+                let a = ableiten(
+                    &plan,
+                    &Basis {
+                        konto: z.konto.clone(),
+                        seite: z.seite,
+                        betrag: z.betrag,
+                        ist_brutto: z.betrag_ist == BetragIst::Brutto,
+                        steuer: z.steuer,
+                        schluessel: k.clone(),
+                        vorsteuer_abziehbar: z.vorsteuer_abziehbar.unwrap_or(true),
+                    },
+                    tage.0,
+                    tage.1,
+                )?;
+                zeilen.extend(a.zeilen);
+            }
+        }
+    }
+    if let Some(e) = &p.eigenbeleg {
+        if !belege.is_empty() {
+            return Err(validation(
+                "give either belege or an eigenbeleg",
+                "Gib entweder Belege oder einen Eigenbeleg an.",
+            ));
+        }
+        for z in &zeilen {
+            if let Some(k) = &z.steuerschluessel {
+                eigenbeleg_pruefen(&plan, k)?;
+            }
+        }
+        let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
+        belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);
+    }
+    let (buchung_id, nummer) = buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb,
+            datum: p.datum,
+            text: p.text.clone(),
+            zeilen,
+            belege,
+            vorgang: p.vorgang_id,
+            storno_von: None,
+            korrektur_von,
+            erfassung: None,
+        },
+    )
+    .await?;
+    if let Some(v) = p.vorgang_id {
+        crate::eingang::als_gebucht(ctx, v).await?;
+    }
+    Ok(Gebucht { buchung_id, nummer })
+}
+
+/// The manual Buchung of the Profi-Ansicht.
+pub struct Buchen;
+
+impl Command for Buchen {
+    const NAME: &'static str = "buchung.buchen";
+    const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = ManuelleBuchung;
+    type Output = Gebucht;
+    async fn handle(p: ManuelleBuchung, ctx: &mut Ctx) -> Result<Gebucht, Error> {
+        manuell(ctx, p, None).await
+    }
+}
+
+// ---------- Storno and Korrektur ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BuchungId {
+    pub buchung_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Storniert {
+    pub storno_id: Uuid,
+    pub nummer: i64,
+    pub vorgang_id: Option<Uuid>,
+    pub vorgang_zustand: Option<String>,
+}
+
+type ZeileRow = (
+    String,
+    String,
+    Betrag,
+    Option<String>,
+    Option<NaiveDate>,
+    Option<String>,
+    Option<NaiveDate>,
+);
+
+/// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
+/// state before. A Buchung is reversed at most once; a Storno is not reversed.
+pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
+        sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+    let (betrieb, nummer, storno_von, vorgang) = row.ok_or_else(|| not_found("Buchung", "Diese Buchung"))?;
+    if storno_von.is_some() {
+        return Err(Error::new(
+            Code::Conflict,
+            format!("Buchung {nummer} is a Storno; a Storno is not reversed"),
+        )
+        .de(format!(
+            "Buchung {nummer} ist ein Storno; ein Storno wird nicht storniert."
+        ))
+        .next("Book the entry anew instead.")
+        .next_de("Buche den Vorgang stattdessen neu."));
+    }
+    let schon: Option<i64> = sqlx::query_scalar("select nummer from buchung where storno_von = $1")
+        .bind(id)
+        .fetch_optional(ctx.db())
+        .await?;
+    if let Some(s) = schon {
+        return Err(Error::new(
+            Code::Conflict,
+            format!("Buchung {nummer} is already reversed by Storno {s}"),
+        )
+        .de(format!("Buchung {nummer} ist schon durch Storno {s} storniert."))
+        .next(format!("Nothing to do; read Buchung {s}, or book anew."))
+        .next_de(format!("Nichts zu tun; sieh dir Buchung {s} an oder buche neu.")));
+    }
+    let zeilen: Vec<ZeileRow> = sqlx::query_as(
+        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum
+         from buchungszeile where buchung_id = $1 order by pos",
+    )
+    .bind(id)
+    .fetch_all(ctx.db())
+    .await?;
+    let belege: Vec<Uuid> =
+        sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1 order by hinzugefuegt_am")
+            .bind(id)
+            .fetch_all(ctx.db())
+            .await?;
+    let heute = ctx.heute();
+    let plan = plan(ctx, betrieb, heute, true).await?;
+    // The reversal keeps the key, its version and the deciding day of each line, so it cancels
+    // the original in the original's Meldezeitraum.
+    let zeilen = zeilen
+        .into_iter()
+        .map(|(konto, seite, betrag, s, ab, rolle, md)| Zeile {
+            konto,
+            seite: Seite::parse(&seite).gegen(),
+            betrag,
+            steuerschluessel: s,
+            steuerschluessel_ab: ab,
+            rolle: rolle.as_deref().and_then(Rolle::parse),
+            meldedatum: md,
+        })
+        .collect();
+    let (storno_id, snummer) = buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb,
+            datum: heute,
+            text: format!("Storno von Buchung {nummer}"),
+            zeilen,
+            belege,
+            vorgang,
+            storno_von: Some(id),
+            korrektur_von: None,
+            erfassung: None,
+        },
+    )
+    .await?;
+    let mut vorgang_zustand = None;
+    if let Some(v) = vorgang {
+        vorgang_zustand = Some(
+            sqlx::query_scalar(
+                "update vorgang set zustand = coalesce(vorher, 'vorgeschlagen'), vorher = null, gebucht_von = null,
+                   gebucht_am = null, geaendert_am = $2 where id = $1 returning zustand",
+            )
+            .bind(v)
+            .bind(ctx.now)
+            .fetch_one(ctx.db())
+            .await?,
+        );
+    }
+    Ok(Storniert {
+        storno_id,
+        nummer: snummer,
+        vorgang_id: vorgang,
+        vorgang_zustand,
+    })
+}
+
+pub struct Stornieren;
+
+impl Command for Stornieren {
+    const NAME: &'static str = "buchung.stornieren";
+    const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\").";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = BuchungId;
+    type Output = Storniert;
+    async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Storniert, Error> {
+        stornieren(ctx, p.buchung_id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Ersatz {
+    Buchung(ManuelleBuchung),
+    Erfassung(crate::erfassung::Erfassung),
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KorrigierenPayload {
+    pub buchung_id: Uuid,
+    /// The replacement: a manual Buchung or a capture.
+    pub neu: Ersatz,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Korrigiert {
+    pub storno_id: Uuid,
+    pub buchung_id: Uuid,
+}
+
+pub struct Korrigieren;
+
+impl Command for Korrigieren {
+    const NAME: &'static str = "buchung.korrigieren";
+    const DESCRIPTION: &'static str = "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = KorrigierenPayload;
+    type Output = Korrigiert;
+    async fn handle(p: KorrigierenPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {
+        let s = stornieren(ctx, p.buchung_id).await?;
+        let buchung_id = match p.neu {
+            Ersatz::Buchung(m) => manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id,
+            Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None)
+                .await?
+                .buchung_id
+                .ok_or_else(|| {
+                    validation(
+                        "the replacement became a Rückfrage, not a Buchung",
+                        "Der Ersatz wurde zur Rückfrage, nicht zur Buchung.",
+                    )
+                })?,
+        };
+        Ok(Korrigiert {
+            storno_id: s.storno_id,
+            buchung_id,
+        })
+    }
+}
+
+// ---------- reading the Journal ----------
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Buchungszeile {
+    pub pos: i32,
+    pub konto: String,
+    pub konto_bezeichnung: Option<String>,
+    pub seite: Seite,
+    pub betrag: Betrag,
+    pub steuerschluessel: Option<String>,
+    pub steuerschluessel_version: Option<NaiveDate>,
+    pub rolle: Option<Rolle>,
+    /// The day that decides the Meldezeitraum.
+    pub meldedatum: Option<NaiveDate>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct BelegKurz {
+    pub beleg_id: Uuid,
+    pub nummer: i64,
+    pub rechnungsnummer: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Buchung {
+    pub buchung_id: Uuid,
+    pub betrieb_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    pub text: String,
+    /// buchung or storno.
+    pub art: String,
+    pub storno_von: Option<Uuid>,
+    pub storniert_durch: Option<Uuid>,
+    pub korrektur_von: Option<Uuid>,
+    pub korrigiert_durch: Option<Uuid>,
+    pub zeilen: Vec<Buchungszeile>,
+    pub belege: Vec<BelegKurz>,
+    pub vorgang_id: Option<Uuid>,
+    pub erstellt_am: DateTime<Utc>,
+    pub actor: Value,
+    pub begruendung: Option<String>,
+    pub soll: Betrag,
+    pub haben: Betrag,
+}
+
+type BuchungRow = (
+    Uuid,
+    Uuid,
+    i64,
+    NaiveDate,
+    String,
+    Option<Uuid>,
+    Option<Uuid>,
+    Option<Uuid>,
+    DateTime<Utc>,
+    Value,
+);
+
+type ZeileVoll = (
+    Uuid,
+    i32,
+    String,
+    String,
+    Betrag,
+    Option<String>,
+    Option<NaiveDate>,
+    Option<String>,
+    Option<NaiveDate>,
+);
+
+/// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
+pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>, Error> {
+    let rows: Vec<BuchungRow> = sqlx::query_as(
+        "select id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor
+         from buchung where ($1::uuid is null or id = $1) order by betrieb_id, nummer",
+    )
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let zeilen: Vec<ZeileVoll> = sqlx::query_as(
+        "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum
+             from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
+    )
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let belege: Vec<(Uuid, Uuid, i64, Option<String>)> = sqlx::query_as(
+        "select bb.buchung_id, b.id, b.nummer,
+           (select d.felder->'rechnungsnummer'->>'wert' from belegdaten d where d.beleg_id = b.id
+             order by d.erfasst_am desc, d.id desc limit 1)
+         from buchung_beleg bb join beleg b on b.id = bb.beleg_id
+         where ($1::uuid is null or bb.buchung_id = $1) order by bb.hinzugefuegt_am, b.nummer",
+    )
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let log: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "select result->>'buchung_id', result->>'storno_id', begruendung from command_log
+         where begruendung is not null and (result ? 'buchung_id' or result ? 'storno_id')",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let mut begruendung: BTreeMap<String, String> = BTreeMap::new();
+    for (b, s, g) in log {
+        if let Some(g) = g {
+            for id in [b, s].into_iter().flatten() {
+                begruendung.entry(id).or_insert(g.clone());
+            }
+        }
+    }
+    let mut namen: BTreeMap<Uuid, BTreeMap<String, String>> = BTreeMap::new();
+    let betriebe: BTreeSet<Uuid> = rows.iter().map(|r| r.1).collect();
+    let heute = ctx.heute();
+    for b in betriebe {
+        let p = plan(ctx, b, heute, false).await?;
+        namen.insert(b, p.konten.into_iter().map(|(k, v)| (k, v.bezeichnung)).collect());
+    }
+    let storniert: BTreeMap<Uuid, Uuid> = rows.iter().filter_map(|r| r.5.map(|s| (s, r.0))).collect();
+    let korrigiert: BTreeMap<Uuid, Uuid> = rows.iter().filter_map(|r| r.6.map(|k| (k, r.0))).collect();
+    let mut out = Vec::new();
+    for (id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor) in rows {
+        let z: Vec<Buchungszeile> = zeilen
+            .iter()
+            .filter(|z| z.0 == id)
+            .map(|(_, pos, konto, seite, betrag, s, ab, rolle, md)| Buchungszeile {
+                pos: *pos,
+                konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
+                konto: konto.clone(),
+                seite: Seite::parse(seite),
+                betrag: *betrag,
+                steuerschluessel: s.clone(),
+                steuerschluessel_version: *ab,
+                rolle: rolle.as_deref().and_then(Rolle::parse),
+                meldedatum: *md,
+            })
+            .collect();
+        let soll = z.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
+        let haben = z.iter().filter(|z| z.seite == Seite::Haben).map(|z| z.betrag).sum();
+        out.push(Buchung {
+            buchung_id: id,
+            betrieb_id,
+            nummer,
+            datum,
+            text,
+            art: if storno_von.is_some() { "storno" } else { "buchung" }.into(),
+            storno_von,
+            storniert_durch: storniert.get(&id).copied(),
+            korrektur_von,
+            korrigiert_durch: korrigiert.get(&id).copied(),
+            zeilen: z,
+            belege: belege
+                .iter()
+                .filter(|b| b.0 == id)
+                .map(|(_, beleg_id, nummer, rn)| BelegKurz {
+                    beleg_id: *beleg_id,
+                    nummer: *nummer,
+                    rechnungsnummer: rn.clone(),
+                })
+                .collect(),
+            vorgang_id,
+            erstellt_am,
+            actor,
+            begruendung: begruendung.get(&id.to_string()).cloned(),
+            soll,
+            haben,
+        });
+    }
+    Ok(out)
+}
+
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "buchung.lesen";
+    const DESCRIPTION: &'static str =
+        "Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BuchungId;
+    type Output = Buchung;
+    async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Buchung, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        buchungen(ctx, Some(p.buchung_id))
+            .await?
+            .pop()
+            .ok_or_else(|| not_found("Buchung", "Diese Buchung"))
+    }
+}
+
+/// A row of the Journal list: a Buchung with what the list filters and searches by.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct JournalZeile {
+    #[serde(flatten)]
+    pub buchung: Buchung,
+    /// The Konten of its lines (the filter `konto`).
+    pub konten: Vec<String>,
+    /// Amounts, Beleg numbers and Rechnungsnummern, for the text search.
+    pub suchtext: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Journal {
+    #[serde(flatten)]
+    pub liste: Liste<JournalZeile>,
+    /// Over every filtered Buchung; with a Konto filter over the lines of those Konten.
+    pub soll: Betrag,
+    pub haben: Betrag,
+    pub saldo: Betrag,
+}
+
+const JOURNAL: Spalten = Spalten {
+    text: &["text", "suchtext"],
+    datum: Some("datum"),
+    kategorien: &["konto", "betrieb_id", "art"],
+    sortierbar: &["nummer", "datum"],
+    csv: Some(&[
+        "nummer",
+        "datum",
+        "text",
+        "pos",
+        "konto",
+        "konto_bezeichnung",
+        "seite",
+        "betrag",
+        "steuerschluessel",
+        "rolle",
+        "meldedatum",
+        "belege",
+    ]),
+};
+
+/// One CSV row per Buchungszeile.
+#[derive(Serialize)]
+struct CsvZeile {
+    nummer: i64,
+    datum: NaiveDate,
+    text: String,
+    pos: i32,
+    konto: String,
+    konto_bezeichnung: Option<String>,
+    seite: Seite,
+    betrag: Betrag,
+    steuerschluessel: Option<String>,
+    rolle: Option<Rolle>,
+    meldedatum: Option<NaiveDate>,
+    belege: String,
+    betrieb_id: Uuid,
+    art: String,
+    suchtext: String,
+}
+
+pub struct JournalListe;
+
+impl Command for JournalListe {
+    const NAME: &'static str = "journal.liste";
+    const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = Journal;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {
+        betrieb(ctx, None).await.or_else(|e| match e.code {
+            Code::Validation => Ok(Uuid::nil()),
+            _ => Err(e),
+        })?;
+        let zeilen: Vec<JournalZeile> = buchungen(ctx, None)
+            .await?
+            .into_iter()
+            .map(|b| {
+                let mut such: Vec<String> = b.zeilen.iter().map(|z| z.betrag.to_string()).collect();
+                such.extend(b.belege.iter().map(|x| x.nummer.to_string()));
+                such.extend(b.belege.iter().filter_map(|x| x.rechnungsnummer.clone()));
+                JournalZeile {
+                    konten: b.zeilen.iter().map(|z| z.konto.clone()).collect(),
+                    suchtext: such.join(" "),
+                    buchung: b,
+                }
+            })
+            .collect();
+        let konto_filter = q.filter.get("konto").cloned();
+        let (_, idx) = q.auswahl(&zeilen, &JOURNAL)?;
+        let (mut soll, mut haben) = (Betrag::ZERO, Betrag::ZERO);
+        for i in &idx {
+            for z in &zeilen[*i].buchung.zeilen {
+                if konto_filter.as_ref().is_none_or(|k| k.contains(&z.konto)) {
+                    match z.seite {
+                        Seite::Soll => soll += z.betrag,
+                        Seite::Haben => haben += z.betrag,
+                    }
+                }
+            }
+        }
+        let liste = if q.format == Format::Csv {
+            let csv: Vec<CsvZeile> = zeilen
+                .iter()
+                .flat_map(|j| {
+                    let b = &j.buchung;
+                    b.zeilen.iter().map(move |z| CsvZeile {
+                        nummer: b.nummer,
+                        datum: b.datum,
+                        text: b.text.clone(),
+                        pos: z.pos,
+                        konto: z.konto.clone(),
+                        konto_bezeichnung: z.konto_bezeichnung.clone(),
+                        seite: z.seite,
+                        betrag: z.betrag,
+                        steuerschluessel: z.steuerschluessel.clone(),
+                        rolle: z.rolle,
+                        meldedatum: z.meldedatum,
+                        belege: b
+                            .belege
+                            .iter()
+                            .map(|x| x.nummer.to_string())
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        betrieb_id: b.betrieb_id,
+                        art: b.art.clone(),
+                        suchtext: j.suchtext.clone(),
+                    })
+                })
+                .collect();
+            let l = q.anwenden(csv, &JOURNAL)?;
+            let mut j = q.anwenden(zeilen, &JOURNAL)?;
+            j.csv = l.csv;
+            j
+        } else {
+            q.anwenden(zeilen, &JOURNAL)?
+        };
+        Ok(Journal {
+            liste,
+            soll,
+            haben,
+            saldo: soll - haben,
+        })
+    }
+}
+
+// ---------- Kontenplan and account sheet ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KontenplanPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    /// Balances up to this day (default today).
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Klasse {
+    pub klasse: u8,
+    pub bezeichnung: String,
+    pub saldo: Betrag,
+    pub konten: Vec<Konto>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Kontenplan {
+    pub kontenrahmen: Version,
+    pub klassen: Vec<Klasse>,
+}
+
+/// Names of the Kontenklassen, from the wording of §§ 266, 275 HGB.
+fn klassenname(k: u8) -> &'static str {
+    match k {
+        0 => "Anlagevermögen",
+        1 => "Umlaufvermögen",
+        2 => "Eigenkapital",
+        3 => "Rückstellungen und Verbindlichkeiten",
+        4 => "Umsatzerlöse und sonstige betriebliche Erträge",
+        5 => "Materialaufwand",
+        6 => "Personalaufwand, Abschreibungen und sonstige betriebliche Aufwendungen",
+        7 => "Finanzergebnis und Steuern",
+        _ => "Vortragskonten",
+    }
+}
+
+async fn salden(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    von: Option<NaiveDate>,
+    bis: Option<NaiveDate>,
+) -> Result<BTreeMap<String, Betrag>, Error> {
+    let rows: Vec<(String, Betrag)> = sqlx::query_as(
+        "select z.konto, sum(case when z.seite = 'soll' then z.betrag else -z.betrag end)
+         from buchungszeile z join buchung b on b.id = z.buchung_id
+         where b.betrieb_id = $1 and ($2::date is null or b.datum >= $2) and ($3::date is null or b.datum <= $3)
+         group by z.konto",
+    )
+    .bind(betrieb)
+    .bind(von)
+    .bind(bis)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+pub struct KontenplanLesen;
+
+impl Command for KontenplanLesen {
+    const NAME: &'static str = "kontenplan.lesen";
+    const DESCRIPTION: &'static str =
+        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.";
+    const KIND: Kind = Kind::Query;
+    type Payload = KontenplanPayload;
+    type Output = Kontenplan;
+    async fn handle(p: KontenplanPayload, ctx: &mut Ctx) -> Result<Kontenplan, Error> {
+        let betrieb = betrieb(ctx, p.betrieb_id).await?;
+        let bis = p.bis.unwrap_or(ctx.heute());
+        let plan = plan(ctx, betrieb, bis, false).await?;
+        let salden = salden(ctx, betrieb, None, Some(bis)).await?;
+        let mut klassen: BTreeMap<u8, Klasse> = BTreeMap::new();
+        for (_, mut k) in plan.konten {
+            k.saldo = Some(salden.get(&k.nummer).copied().unwrap_or_default());
+            let e = klassen.entry(k.klasse).or_insert_with(|| Klasse {
+                klasse: k.klasse,
+                bezeichnung: klassenname(k.klasse).into(),
+                saldo: Betrag::ZERO,
+                konten: vec![],
+            });
+            e.saldo += k.saldo.unwrap_or_default();
+            e.konten.push(k);
+        }
+        Ok(Kontenplan {
+            kontenrahmen: plan.version,
+            klassen: klassen.into_values().collect(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BlattPayload {
+    pub konto: String,
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    #[serde(default)]
+    pub von: Option<NaiveDate>,
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BlattZeile {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub gegenkonten: Vec<String>,
+    pub soll: Betrag,
+    pub haben: Betrag,
+    /// The running balance after this line, Soll minus Haben.
+    pub saldo: Betrag,
+    pub beleg_ids: Vec<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Blatt {
+    pub konto: Konto,
+    pub anfangssaldo: Betrag,
+    pub zeilen: Vec<BlattZeile>,
+    pub endsaldo: Betrag,
+}
+
+pub struct KontoBlatt;
+
+impl Command for KontoBlatt {
+    const NAME: &'static str = "konto.blatt";
+    const DESCRIPTION: &'static str =
+        "The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BlattPayload;
+    type Output = Blatt;
+    async fn handle(p: BlattPayload, ctx: &mut Ctx) -> Result<Blatt, Error> {
+        let betrieb = betrieb(ctx, p.betrieb_id).await?;
+        let heute = ctx.heute();
+        let plan = plan(ctx, betrieb, heute, false).await?;
+        let konto = plan
+            .konten
+            .get(&p.konto)
+            .cloned()
+            .ok_or_else(|| not_found("Konto", "Dieses Konto"))?;
+        let anfangssaldo = match p.von {
+            Some(v) => salden(ctx, betrieb, None, v.pred_opt())
+                .await?
+                .get(&p.konto)
+                .copied()
+                .unwrap_or_default(),
+            None => Betrag::ZERO,
+        };
+        let alle: Vec<Buchung> = buchungen(ctx, None).await?;
+        let mut zeilen = vec![];
+        for b in alle.iter().filter(|b| {
+            b.betrieb_id == betrieb && p.von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
+        }) {
+            for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
+                let (soll, haben) = match z.seite {
+                    Seite::Soll => (z.betrag, Betrag::ZERO),
+                    Seite::Haben => (Betrag::ZERO, z.betrag),
+                };
+                let gegen: BTreeSet<String> = b
+                    .zeilen
+                    .iter()
+                    .filter(|x| x.konto != p.konto)
+                    .map(|x| x.konto.clone())
+                    .collect();
+                zeilen.push(BlattZeile {
+                    buchung_id: b.buchung_id,
+                    nummer: b.nummer,
+                    datum: b.datum,
+                    text: b.text.clone(),
+                    gegenkonten: gegen.into_iter().collect(),
+                    soll,
+                    haben,
+                    saldo: Betrag::ZERO,
+                    beleg_ids: b.belege.iter().map(|x| x.beleg_id).collect(),
+                });
+            }
+        }
+        zeilen.sort_by_key(|z| (z.datum, z.nummer));
+        let mut s = anfangssaldo;
+        for z in &mut zeilen {
+            s += z.soll - z.haben;
+            z.saldo = s;
+        }
+        Ok(Blatt {
+            konto,
+            anfangssaldo,
+            endsaldo: s,
+            zeilen,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KontoNeu {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    /// Four digits; the first is the Kontenklasse.
+    pub nummer: String,
+    /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    pub art: String,
+    pub bezeichnung: String,
+}
+
+/// The Kontenklassen a kind of Konto may lie in (the class structure of the standard chart, kb
+/// accounting/kontenrahmen-skr04.md).
+fn klassen_der_art(art: &str) -> Option<&'static [u8]> {
+    Some(match art {
+        "aktiv" => &[0, 1],
+        "eigenkapital" => &[2],
+        "passiv" => &[3],
+        "steuer" => &[1, 3],
+        "ertrag" => &[4, 7],
+        "aufwand" => &[5, 6, 7],
+        _ => return None,
+    })
+}
+
+pub struct KontoAnlegen;
+
+impl Command for KontoAnlegen {
+    const NAME: &'static str = "konto.anlegen";
+    const DESCRIPTION: &'static str = "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = KontoNeu;
+    type Output = Konto;
+    async fn handle(p: KontoNeu, ctx: &mut Ctx) -> Result<Konto, Error> {
+        let betrieb = betrieb(ctx, p.betrieb_id).await?;
+        let Some(klassen) = klassen_der_art(&p.art) else {
+            return Err(validation(
+                format!("{} is no kind of Konto", p.art),
+                format!("{} ist keine Kontoart.", p.art),
+            )
+            .next("Use aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.")
+            .next_de("Nimm aktiv, passiv, eigenkapital, ertrag, aufwand oder steuer."));
+        };
+        if p.nummer.len() != 4 || !p.nummer.chars().all(|c| c.is_ascii_digit()) {
+            return Err(validation(
+                format!("{} is no Kontonummer: four digits", p.nummer),
+                format!("{} ist keine Kontonummer: vier Ziffern.", p.nummer),
+            ));
+        }
+        let k = klasse(&p.nummer);
+        if !klassen.contains(&k) {
+            let liste: Vec<String> = klassen.iter().map(u8::to_string).collect();
+            return Err(validation(
+                format!(
+                    "a Konto of kind {} lies in Kontenklasse {}, not {k}",
+                    p.art,
+                    liste.join(" or ")
+                ),
+                format!(
+                    "Ein Konto der Art {} liegt in Kontenklasse {}, nicht {k}.",
+                    p.art,
+                    liste.join(" oder ")
+                ),
+            ));
+        }
+        if p.bezeichnung.trim().is_empty() {
+            return Err(validation("give the Konto a label", "Gib dem Konto eine Bezeichnung."));
+        }
+        let heute = ctx.heute();
+        let plan = plan(ctx, betrieb, heute, true).await?;
+        if let Some(k) = plan.konten.get(&p.nummer) {
+            let (en, de) = if k.eigenes {
+                ("an own Konto", "ein eigenes Konto")
+            } else {
+                ("a Konto of the Kontenrahmen", "ein Konto des Kontenrahmens")
+            };
+            return Err(Error::new(Code::Conflict, format!("{} is {en} already", p.nummer))
+                .de(format!("{} ist schon {de}.", p.nummer))
+                .next("Choose a free number.")
+                .next_de("Wähle eine freie Nummer."));
+        }
+        sqlx::query(
+            "insert into konto_eigen (mandant_id, betrieb_id, nummer, art, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(ctx.target.id())
+        .bind(betrieb)
+        .bind(&p.nummer)
+        .bind(&p.art)
+        .bind(&p.bezeichnung)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Konto {
+            klasse: k,
+            nummer: p.nummer,
+            bezeichnung: p.bezeichnung,
+            art: p.art,
+            posten: None,
+            norm: None,
+            steuerschluessel: None,
+            eigenes: true,
+            nummer_geprueft: false,
+            quelle_url: None,
+            abgerufen_am: None,
+            saldo: None,
+        })
+    }
+}

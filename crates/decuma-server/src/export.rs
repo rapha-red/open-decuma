@@ -30,9 +30,10 @@ use crate::App;
 /// How long a download reference is valid.
 pub const GUELTIG: Duration = Duration::minutes(10);
 
-/// The kind of file a reference stands for, as stored in `datei_ref.inhalt`. Books 1 adds the
-/// original file of a Beleg.
+/// The kind of file a reference stands for, as stored in `datei_ref.inhalt`: the export of the
+/// Mandant, or the ZIP of the original files of its Belege.
 const EXPORT: &str = "export";
+const BELEGE: &str = "belege";
 
 fn sha256(b: &[u8]) -> Vec<u8> {
     Sha256::digest(b).to_vec()
@@ -59,34 +60,54 @@ impl Command for Exportieren {
     type Payload = Leer;
     type Output = Export;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Export, Error> {
-        let gueltig_bis = ctx.now + GUELTIG;
-        let id = Uuid::new_v4();
-        let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-        let now = ctx.now;
-        // Expired references of the Mandant go when a new one is made.
-        sqlx::query("delete from datei_ref where gueltig_bis <= $1")
-            .bind(now)
-            .execute(ctx.db())
-            .await?;
-        sqlx::query(
-            "insert into datei_ref (mandant_id, id, token_hash, inhalt, actor, sitzung_id, gueltig_bis, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)",
-        )
-        .bind(ctx.target.id())
-        .bind(id)
-        .bind(sha256(secret.as_bytes()))
-        .bind(EXPORT)
-        .bind(sqlx::types::Json(&ctx.actor))
-        .bind(ctx.session)
-        .bind(gueltig_bis)
+        verweis(ctx, EXPORT).await
+    }
+}
+
+/// A download reference of one kind, bound to the Actor and session that asked.
+async fn verweis(ctx: &mut Ctx, inhalt: &str) -> Result<Export, Error> {
+    let gueltig_bis = ctx.now + GUELTIG;
+    let id = Uuid::new_v4();
+    let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let now = ctx.now;
+    // Expired references of the Mandant go when a new one is made.
+    sqlx::query("delete from datei_ref where gueltig_bis <= $1")
         .bind(now)
         .execute(ctx.db())
         .await?;
-        let r = format!("{}.{secret}", id.simple());
-        Ok(Export {
-            download_url: format!("/v1/dateien/{r}"),
-            gueltig_bis,
-        })
+    sqlx::query(
+        "insert into datei_ref (mandant_id, id, token_hash, inhalt, actor, sitzung_id, gueltig_bis, erstellt_am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(sha256(secret.as_bytes()))
+    .bind(inhalt)
+    .bind(sqlx::types::Json(&ctx.actor))
+    .bind(ctx.session)
+    .bind(gueltig_bis)
+    .bind(now)
+    .execute(ctx.db())
+    .await?;
+    let r = format!("{}.{secret}", id.simple());
+    Ok(Export {
+        download_url: format!("/v1/dateien/{r}"),
+        gueltig_bis,
+    })
+}
+
+/// "Originaldateien (ZIP)": the original files of every Beleg, as one ZIP.
+pub struct BelegeZip;
+
+impl Command for BelegeZip {
+    const NAME: &'static str = "belege.zip_exportieren";
+    const DESCRIPTION: &'static str = "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.";
+    const SCOPE: Scope = Scope::Mandant;
+    const SECRET: &'static [&'static str] = &["download_url"];
+    type Payload = Leer;
+    type Output = Export;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Export, Error> {
+        verweis(ctx, BELEGE).await
     }
 }
 
@@ -97,8 +118,12 @@ fn unbekannt() -> Error {
         .next_de("Erstelle den Export noch einmal und lade ihn innerhalb von 10 Minuten herunter.")
 }
 
-/// `GET /v1/dateien/{ref}`: the file, for the session or key that asked for it.
+/// `GET /v1/dateien/{ref}`: a stored file of a Beleg by its hash, or the ZIP of a reference for
+/// the session or key that asked for it.
 pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: HeaderMap) -> Response {
+    if r.len() == 64 && r.chars().all(|c| c.is_ascii_hexdigit()) {
+        return crate::dateien::laden(&app, &r, &headers).await;
+    }
     let sprache = decuma_api::accept_language(&headers).unwrap_or_default();
     let now = app.exec.clock.now();
     let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
@@ -115,9 +140,10 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
         Ok(g) => g,
         Err(e) => return decuma_api::problem(&e, sprache),
     };
-    if !gefunden {
+    let Some(inhalt) = gefunden else {
         return decuma_api::problem(&unbekannt(), sprache);
-    }
+    };
+    let originale_zip = inhalt == BELEGE;
     let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
         Ok(a) => a,
         Err(e) => return decuma_api::problem(&e, sprache),
@@ -125,7 +151,12 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let pool = app.exec.pool.clone();
     tokio::spawn(async move {
-        if let Err(e) = schreiben(&pool, &ablage, mandant, now, &tx).await {
+        let r = if originale_zip {
+            originale(&pool, &ablage, mandant, now, &tx).await
+        } else {
+            schreiben(&pool, &ablage, mandant, now, &tx).await
+        };
+        if let Err(e) = r {
             tracing::warn!(error = %e, "export aborted");
             let _ = tx.send(Err(std::io::Error::other(e.to_string()))).await;
         }
@@ -134,7 +165,8 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
         rx.recv().await.map(|chunk| (chunk, rx))
     }));
     let zone = app.exec.services.get::<Zeitzone>().map(|z| *z).unwrap_or_default();
-    let name = format!("decuma-export-{mandant}-{}.zip", zone.tag(now));
+    let art = if originale_zip { "belege" } else { "export" };
+    let name = format!("decuma-{art}-{mandant}-{}.zip", zone.tag(now));
     (
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),
@@ -145,7 +177,7 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
         .into_response()
 }
 
-/// Whether `r` is a valid export reference of the Mandant for this Actor and session: the
+/// The kind of a valid reference of the Mandant for this Actor and session, if `r` is one: the
 /// lookup runs under the Mandant's row-level security, so another Mandant's reference is absent.
 async fn datei(
     pool: &PgPool,
@@ -154,24 +186,23 @@ async fn datei(
     actor: &Actor,
     session: Option<Uuid>,
     now: DateTime<Utc>,
-) -> Result<bool, Error> {
+) -> Result<Option<String>, Error> {
     let Some((id, secret)) = r.split_once('.').and_then(|(i, s)| Some((Uuid::parse_str(i).ok()?, s))) else {
-        return Ok(false);
+        return Ok(None);
     };
     let mut db = decuma_store::begin_mandant(pool, mandant)
         .await
         .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
     Ok(sqlx::query_scalar(
-        "select exists(select 1 from datei_ref where id = $1 and token_hash = $2 and inhalt = $3
-           and actor = $4 and sitzung_id is not distinct from $5 and gueltig_bis > $6)",
+        "select inhalt from datei_ref where id = $1 and token_hash = $2
+           and actor = $3 and sitzung_id is not distinct from $4 and gueltig_bis > $5",
     )
     .bind(id)
     .bind(sha256(secret.as_bytes()))
-    .bind(EXPORT)
     .bind(sqlx::types::Json(actor))
     .bind(session)
     .bind(now)
-    .fetch_one(&mut *db)
+    .fetch_optional(&mut *db)
     .await?)
 }
 
@@ -276,7 +307,7 @@ async fn schreiben(
     jsonl.push('\n');
     w.datei("verlauf/command_log.jsonl".into(), jsonl.as_bytes()).await?;
 
-    let hashes: Vec<Vec<u8>> = sqlx::query_scalar("select hash from beleg order by hash")
+    let hashes: Vec<Vec<u8>> = sqlx::query_scalar("select hash from datei order by hash")
         .fetch_all(&mut *db)
         .await?;
     for h in hashes {
@@ -289,6 +320,65 @@ async fn schreiben(
     }
     db.rollback().await?;
 
+    let manifest = serde_json::to_vec_pretty(&serde_json::json!({
+        "format": 1,
+        "mandant_id": mandant,
+        "erstellt_am": now,
+        "dateien": w.manifest,
+    }))?;
+    w.zip.start_file("manifest.json", Schreiber::optionen())?;
+    w.zip.write_all(&manifest)?;
+    let Schreiber { zip, puffer, tx, .. } = w;
+    zip.finish()?;
+    let chunk = std::mem::take(&mut *puffer.0.lock().expect("export buffer"));
+    tx.send(Ok(Bytes::from(chunk))).await?;
+    Ok(())
+}
+
+fn endung(medientyp: &str) -> &'static str {
+    match medientyp {
+        "application/pdf" => ".pdf",
+        "image/jpeg" => ".jpg",
+        "image/png" => ".png",
+        "image/webp" => ".webp",
+        "image/heic" => ".heic",
+        _ => "",
+    }
+}
+
+/// Writes the ZIP of the original files: `<Beleg number>/<page>-<sha256><extension>`, then
+/// `manifest.json`.
+async fn originale(
+    pool: &PgPool,
+    ablage: &decuma_belege::Ablage,
+    mandant: MandantId,
+    now: DateTime<Utc>,
+    tx: &mpsc::Sender<Result<Bytes, std::io::Error>>,
+) -> anyhow::Result<()> {
+    let puffer = Puffer::default();
+    let mut w = Schreiber {
+        zip: zip::ZipWriter::new_stream(puffer.clone()),
+        puffer,
+        manifest: Vec::new(),
+        tx,
+    };
+    let mut db = decuma_store::begin_mandant(pool, mandant).await?;
+    sqlx::query("set transaction read only").execute(&mut *db).await?;
+    let belege: Vec<(i64, Vec<Vec<u8>>)> = sqlx::query_as("select nummer, seiten from beleg order by nummer")
+        .fetch_all(&mut *db)
+        .await?;
+    for (nummer, seiten) in belege {
+        for (i, h) in seiten.iter().enumerate() {
+            let hash: decuma_belege::Hash = h.as_slice().try_into()?;
+            let (datei, inhalt) = ablage
+                .lesen(&mut db, mandant, &hash)
+                .await
+                .map_err(anyhow::Error::msg)?;
+            let pfad = format!("{nummer}/{}-{}{}", i + 1, hex::encode(hash), endung(&datei.medientyp));
+            w.datei(pfad, &inhalt).await?;
+        }
+    }
+    db.rollback().await?;
     let manifest = serde_json::to_vec_pretty(&serde_json::json!({
         "format": 1,
         "mandant_id": mandant,

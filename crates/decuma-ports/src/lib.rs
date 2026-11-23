@@ -1,5 +1,5 @@
 //! Ports: the small traits through which an installation reaches outside itself, each with an
-//! open provider (ADR 0008). So far the mail port, for the two Account messages.
+//! open provider (ADR 0008): the mail port, and the OCR port with its fake.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -118,6 +118,60 @@ impl Post for Sammler {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
         self.0.lock().expect("sink lock").push(n.clone());
         Box::pin(async { Ok(()) })
+    }
+}
+
+/// One page of a Beleg handed to the reading port.
+pub struct Seite {
+    /// SHA-256 of the content, hex.
+    pub hash: String,
+    pub medientyp: String,
+    pub inhalt: Vec<u8>,
+}
+
+/// The OCR port: reads the fields of a Beleg. The answer is the `felder` object of a Belegdaten
+/// record (each field `{wert, zustand}`), or None when nothing could be read. The only provider
+/// of the open build is the fake of `decuma dev`; the generic HTTP provider follows with the ports
+/// ticket. Without a provider a Beleg is stored unread.
+pub trait Lesen: Send + Sync {
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Option<serde_json::Value>, String>>;
+}
+
+/// The reading port of the installation, as a service of the command layer.
+#[derive(Clone)]
+pub struct Lesung(pub Arc<dyn Lesen>);
+
+/// The fake of `decuma dev` and the tests: answers with what was set for the hash of a Beleg's
+/// first page (`PUT /dev/lesung/{hash}`), else nothing; keeps every answer for `GET /dev/lesung`.
+#[derive(Default)]
+pub struct LesungFake {
+    antworten: Mutex<std::collections::HashMap<String, serde_json::Value>>,
+    gelesen: Mutex<Vec<serde_json::Value>>,
+}
+
+impl LesungFake {
+    pub fn setzen(&self, hash: &str, felder: serde_json::Value) {
+        self.antworten
+            .lock()
+            .expect("fake lock")
+            .insert(hash.to_string(), felder);
+    }
+    pub fn gelesen(&self) -> Vec<serde_json::Value> {
+        self.gelesen.lock().expect("fake lock").clone()
+    }
+}
+
+impl Lesen for LesungFake {
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Option<serde_json::Value>, String>> {
+        let hash = seiten.first().map(|s| s.hash.clone()).unwrap_or_default();
+        let antwort = self.antworten.lock().expect("fake lock").get(&hash).cloned();
+        if let Some(felder) = &antwort {
+            self.gelesen
+                .lock()
+                .expect("fake lock")
+                .push(serde_json::json!({ "hash": hash, "felder": felder }));
+        }
+        Box::pin(async move { Ok(antwort) })
     }
 }
 

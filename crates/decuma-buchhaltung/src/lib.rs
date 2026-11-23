@@ -1,0 +1,115 @@
+//! Books 1: the Eingang (Einlieferung, Beleg with pages, Belegdaten, Vorgang, Rückfrage), the
+//! capture of a Beleg into a Buchung, and the insert-only, balanced Journal per Betrieb with its
+//! Kontenplan, Steuerschlüssel and Kategorien from the Regelwerk (issue #113, ADR 0024).
+
+use decuma_commands::{Actor, Code, Ctx, Entry, Error, entry};
+use decuma_core::Uuid;
+use sha2::{Digest, Sha256};
+
+pub mod eingang;
+pub mod erfassung;
+pub mod journal;
+pub mod regeln;
+
+pub use eingang::Grenzen;
+
+pub fn commands() -> Vec<Entry> {
+    vec![
+        entry::<regeln::SteuerschluesselGueltig>(),
+        entry::<regeln::KategorieListe>(),
+        entry::<journal::Buchen>(),
+        entry::<journal::Stornieren>(),
+        entry::<journal::Korrigieren>(),
+        entry::<journal::Lesen>(),
+        entry::<journal::JournalListe>(),
+        entry::<journal::KontenplanLesen>(),
+        entry::<journal::KontoBlatt>(),
+        entry::<journal::KontoAnlegen>(),
+        entry::<eingang::DateiAblegen>(),
+        entry::<eingang::Einliefern>(),
+        entry::<eingang::Einstellungen>(),
+        entry::<eingang::EinstellungenSetzen>(),
+        entry::<eingang::EingangListe>(),
+        entry::<eingang::Zaehler>(),
+        entry::<eingang::VorgangLesen>(),
+        entry::<eingang::BelegLesen>(),
+        entry::<eingang::BelegeListe>(),
+        entry::<eingang::OhneBuchungErledigen>(),
+        entry::<eingang::Zuordnen>(),
+        entry::<eingang::Zusammenfuehren>(),
+        entry::<eingang::RueckfrageBeantworten>(),
+        entry::<eingang::RueckfrageZurueckziehen>(),
+        entry::<erfassung::Erfassen>(),
+        entry::<erfassung::BelegdatenKorrigieren>(),
+    ]
+}
+
+pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+pub(crate) fn sha256(b: &[u8]) -> Vec<u8> {
+    Sha256::digest(b).to_vec()
+}
+
+pub(crate) fn json<T: serde::Serialize>(v: &T) -> Result<serde_json::Value, Error> {
+    serde_json::to_value(v).map_err(internal)
+}
+
+pub(crate) fn actor_json(ctx: &Ctx) -> Result<serde_json::Value, Error> {
+    json(&ctx.actor)
+}
+
+/// The Actor in one line, for the author of an Eigenbeleg.
+pub(crate) fn actor_text(a: &Actor) -> String {
+    match a {
+        Actor::Human { account_id } => format!("Person (Account {account_id})"),
+        Actor::ApiSchluessel { id } => format!("API-Schlüssel {id}"),
+        Actor::Regel { id } => format!("Regel {id}"),
+        Actor::Agent { id } => format!("Agent {id}"),
+        Actor::Anonymous => "anonym".into(),
+        Actor::System { name } => format!("System ({name})"),
+    }
+}
+
+pub(crate) fn not_found(was: &str, de: &str) -> Error {
+    Error::new(Code::NotFound, format!("no such {was}"))
+        .de(format!("{de} gibt es nicht."))
+        .next(format!("Check the id; list what exists first ({was} lists)."))
+        .next_de("Prüfe die Id; lies zuerst die Liste.")
+}
+
+pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Validation, en).de(de)
+}
+
+/// The Betrieb a Journal Command acts on: the given one, or the only one. A Mandant without a
+/// Betrieb ("Privat") has no Journal; every Journal Command refuses it with `not_allowed`.
+pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
+        .fetch_all(ctx.db())
+        .await?;
+    match (id, ids.as_slice()) {
+        (_, []) => Err(Error::new(
+            Code::NotAllowed,
+            "this Mandant has no Betrieb and therefore no Journal; nothing is booked here",
+        )
+        .de("Dieser Mandant hat keinen Betrieb und damit kein Journal; hier wird nichts gebucht.")
+        .next("Collect and download Belege (beleg.einliefern, belege.liste); book in a Mandant with a Betrieb.")
+        .next_de("Lege Belege ab und lade sie herunter; gebucht wird in einem Mandanten mit Betrieb.")),
+        (Some(i), all) if all.contains(&i) => Ok(i),
+        (Some(_), _) => Err(not_found("Betrieb", "Diesen Betrieb")),
+        (None, [one]) => Ok(*one),
+        (None, _) => Err(validation(
+            "this Mandant has several Betriebe; give betrieb_id",
+            "Dieser Mandant hat mehrere Betriebe; gib betrieb_id an.",
+        )),
+    }
+}
+
+/// Whether the Mandant has a Betrieb at all.
+pub(crate) async fn hat_betrieb(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select exists(select 1 from betrieb)")
+        .fetch_one(ctx.db())
+        .await?)
+}

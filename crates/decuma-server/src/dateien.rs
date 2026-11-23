@@ -1,0 +1,121 @@
+//! The file routes of a Beleg: `POST /v1/dateien` stores the raw bytes of one file through the
+//! Command `datei.ablegen` (so the upload is logged like any Command), `GET /v1/dateien/{hash}`
+//! serves a stored file of the Mandant with its hash verified. The one documented exception to
+//! "every route comes from the registry" (ADR 0024): a multipart or base64 body would make the
+//! browser and every client encode what is already bytes.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, header};
+use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use decuma_commands::{Call, Code, Error, Scope, Target};
+use decuma_ports::LesungFake;
+
+use crate::App;
+
+fn sprache(headers: &HeaderMap) -> decuma_commands::Sprache {
+    decuma_api::accept_language(headers).unwrap_or_default()
+}
+
+/// `POST /v1/dateien`: one file as the body, its media type as `Content-Type`.
+pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Response {
+    let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
+        Ok(c) => c,
+        Err(e) => return decuma_api::problem(&e, sprache(&headers)),
+    };
+    let sprache = decuma_api::accept_language(&headers)
+        .or(caller.sprache)
+        .unwrap_or_default();
+    let medientyp = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(';').next().unwrap_or_default().trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let call = Call {
+        actor: caller.actor,
+        session: caller.session,
+        address: caller.address,
+        sprache,
+        target: caller.target,
+        name: "datei.ablegen".into(),
+        payload: serde_json::json!({
+            "medientyp": medientyp,
+            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
+        }),
+        idempotency_key: None,
+        begruendung: None,
+    };
+    match app.exec.execute(call).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => decuma_api::problem(&e, sprache),
+    }
+}
+
+/// `GET /v1/dateien/{hash}`: a stored file of the Mandant, verified against its hash.
+pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
+    let caller = match app.auth.authenticate(headers, Scope::Mandant, false).await {
+        Ok(c) => c,
+        Err(e) => return decuma_api::problem(&e, sprache(headers)),
+    };
+    let sprache = decuma_api::accept_language(headers)
+        .or(caller.sprache)
+        .unwrap_or_default();
+    let Target::Mandant(mandant) = caller.target else {
+        return decuma_api::problem(&Error::new(Code::NotFound, "no such file"), sprache);
+    };
+    let Some(h) = hex::decode(hash).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()) else {
+        return decuma_api::problem(&Error::new(Code::NotFound, "no such file"), sprache);
+    };
+    let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
+        Ok(a) => a,
+        Err(e) => return decuma_api::problem(&e, sprache),
+    };
+    let gelesen = async {
+        let mut db = decuma_store::begin_mandant(&app.exec.pool, mandant)
+            .await
+            .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
+        let r = ablage.lesen(&mut db, mandant, &h).await;
+        db.rollback().await?;
+        r
+    }
+    .await;
+    match gelesen {
+        Ok((datei, inhalt)) => (
+            [
+                (header::CONTENT_TYPE, datei.medientyp),
+                (header::CONTENT_DISPOSITION, format!("inline; filename=\"{hash}\"")),
+                (header::CACHE_CONTROL, "private, max-age=31536000, immutable".into()),
+            ],
+            inhalt,
+        )
+            .into_response(),
+        Err(e) => {
+            let e = if e.code == Code::NotFound {
+                e.de("Diese Datei gibt es nicht.")
+                    .next_de("Prüfe den Hash; er steht in den Seiten des Belegs (beleg.lesen).")
+            } else {
+                e
+            };
+            decuma_api::problem(&e, sprache)
+        }
+    }
+}
+
+/// `PUT /dev/lesung/{hash}`: what the OCR fake answers for a Beleg whose first page has the hash.
+pub async fn lesung_setzen(
+    State(fake): State<Arc<LesungFake>>,
+    Path(hash): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Json<serde_json::Value> {
+    fake.setzen(&hash, body["felder"].clone());
+    Json(serde_json::json!({ "hash": hash }))
+}
+
+/// `GET /dev/lesung`: the readings the fake gave.
+pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
+    Json(fake.gelesen())
+}

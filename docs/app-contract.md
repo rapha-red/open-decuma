@@ -20,6 +20,7 @@ What the web app (`app/`) uses of the instance: every Command, query and route, 
 | `GET /health` | `{status, time}` |
 | `GET /v1/openapi.json` | the OpenAPI document of this instance |
 | `GET /v1/dateien/{ref}` | download of a file reference (`download_url` of `mandant.exportieren`). Same credentials and headers as a Mandant query (`X-Decuma-Client: web`, the cookie, `Decuma-Mandant`); the app fetches it and saves the blob. Bound to the session or key that asked for it; expires at `gueltig_bis`. |
+| `POST /v1/dateien` and `GET /v1/dateien/{hash}` | upload and download of a Beleg's file (section Books 1) |
 | `GET /dev/post` | `decuma dev` only: the mail sink, `[{an, betreff, text, link}]`, oldest first |
 | `PUT /dev/clock` | `decuma dev` only: `{time}` moves the instance clock |
 
@@ -104,3 +105,104 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 After `mandant.loeschen` of the last Mandant the Account stays (`mandant.liste` is empty: onboarding). After `account.loeschen` every session of the Account is gone.
 
 A revoked or expired API-Schlüssel is `not_authenticated` with `next_step` "neuen Schlüssel erstellen".
+
+## Books 1
+
+Eingang, Belege, capture, Journal, Kontenplan, Steuerschlüssel and Kategorien (issue #113, ADR 0024). Every name below is Mandant-scoped unless marked "public". Amounts are decimal strings (`"119.00"`), dates `YYYY-MM-DD` (days in the installation's time zone), ids UUIDs. Every Command and query of the Journal, the capture and the Vorgang refuses a Mandant without a Betrieb (a "Privat" Mandant) with `not_allowed`; such a Mandant uses only `datei.ablegen`, `beleg.einliefern`, `beleg.lesen`, `belege.liste`, `belege.zip_exportieren` and the file routes. `betrieb_id` is optional everywhere: without it the Mandant's only Betrieb is meant; with several Betriebe it is required (`validation`).
+
+### Files: upload and download
+
+| Route or name | Payload or body | Result and refusals |
+|---|---|---|
+| `POST /v1/dateien` (route) | the raw bytes of one file; `Content-Type` its media type; same credentials and headers as a Mandant Command | `{hash, groesse, medientyp}`: the file stored unchanged in the Belegablage (the route runs `datei.ablegen`, so it is logged). `validation` for a type that is not accepted or does not match the content (`detail` names the accepted types) and for a file over the limit (`detail` names the limit); nothing is stored |
+| `datei.ablegen` | `{medientyp, inhalt}` (`inhalt` base64; for CLI, MCP and agents) | as the route. `inhalt` is not written to the Command-Log; the hash in the result is |
+| `GET /v1/dateien/{hash}` (route) | `hash` = SHA-256 hex of a stored file of the Mandant | the original bytes with their media type; the hash is verified on the way out (`internal` on a mismatch, nothing served); `not_found` for a hash the Mandant does not have |
+| `belege.zip_exportieren` | `{}` | `{download_url, gueltig_bis}` like `mandant.exportieren`: a ZIP of the original files of every Beleg (`<beleg nummer>/<seite>-<hash>`), the "Originaldateien (ZIP)" of the export menu |
+
+Accepted: `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `image/heic`; 25 MB per file; 20 pages per Beleg. Configuration: `DECUMA_BELEG_TYPEN` (comma-separated), `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN`.
+
+### Eingang, Beleg, Vorgang
+
+`beleg.einliefern` turns stored files into one Beleg; the scanning view calls it once per Beleg after "Fertig" ("Als getrennte Belege": one call per file).
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `beleg.einliefern` (idempotent) | `{seiten: [hash, ...], kanal?: "app" \| "api"}`; `seiten` in page order, 1 to 20 | `{einlieferung_id, beleg_id, vorgang_id, dublette_von, zustand, belegdaten}`. With the duplicates setting `ablehnen` and the same pages in the same order already there, `beleg_id` and `vorgang_id` are the existing ones; with `zulassen` a new Beleg is created and `dublette_von` names the earlier one. Warning `dublette` (names the existing Beleg) in both cases. `belegdaten` is the reading of the OCR port (null without a provider). `zustand` of the Vorgang: `neu` (unread), `gelesen`, `vorgeschlagen`, `rueckfrage` (content duplicate). `vorgang_id` and `zustand` are null for a Mandant without Betrieb. The same `Idempotency-Key` returns the first result without a new Einlieferung. `validation`: unknown hash, no pages, more than 20 |
+| `eingang.einstellungen` (query) | `{}` | `{dubletten: "ablehnen" \| "zulassen"}` (default `ablehnen`) |
+| `eingang.einstellungen_setzen` | `{dubletten}` | as the query |
+| `eingang.liste` (query) | `Listenabfrage` | `Liste` of `Vorgangszeile`; text `zeile`; date `erstellt_am`; categorical `zustand`; sortable `erstellt_am`, `betrag`, `zustand`; CSV yes |
+| `eingang.zaehler` (query) | `{}` | `{offen, rueckfragen}`: Vorgänge neither `gebucht` nor `erledigt_ohne_buchung`, and of those the ones with an open Rückfrage (the count in the navigation, amber when `rueckfragen > 0`) |
+| `vorgang.lesen` (query) | `{vorgang_id}` | `Vorgang` |
+| `beleg.lesen` (query) | `{beleg_id}` | `Beleg` |
+| `belege.liste` (query) | `Listenabfrage` | `Liste` of `Belegzeile`; text `aussteller`, `rechnungsnummer`, `nummer`; date `eingang_am`; categorical `status` (`gebucht`, `ohne_buchung`, `erledigt`, `abgelegt`) and `belegart`; sortable `eingang_am`, `belegdatum`, `brutto`, `nummer`; CSV yes. The tab "Ohne Buchung" is `filter: {status: ["ohne_buchung"]}` |
+| `belegdaten.korrigieren` | `{beleg_id, belegdaten: BelegdatenEingabe, korrektur_buchen?: bool}`; Begründung in the envelope (`begruendung`) | `{belegdaten_id, storno_id, buchung_id}`: a new Belegdaten record (the earlier stays readable). On a gebuchter Vorgang it is refused with `conflict` (the Korrektur must be confirmed) unless `korrektur_buchen: true`; then it also posts the Storno and the new Buchung from the corrected values with the Kategorien and "Wie bezahlt?" of the booked capture (`storno_id`, `buchung_id` set, else null) |
+| `vorgang.ohne_buchung_erledigen` | `{vorgang_id, grund, notiz?}`; `grund`: `kein_geschaeftsvorfall`, `privat`, `doppelt`, `kein_beleg`, `sonstiges` (`notiz` required with `sonstiges`) | `{vorgang_id, zustand: "erledigt_ohne_buchung"}` ("Nicht relevant", "Ohne Buchung erledigen"). `validation` without `grund`; `conflict` on a gebuchter Vorgang (korrigieren first) |
+| `beleg.zuordnen` | `{beleg_id, buchung_id}` | `{beleg_id, buchung_id}`: the Beleg becomes further evidence of the Buchung ("Zu einer Buchung hinzufügen"); its own Vorgang is closed `erledigt_ohne_buchung` with grund `weiterer_beleg`. No second Buchung |
+| `beleg.zusammenfuehren` | `{beleg_ids: [a, b, ...]}` (2 or more, in page order) | `{beleg_id, vorgang_id}`: a new Beleg with the pages of all, naming those it replaces (`ersetzt`); both stay, their Vorgänge are closed with grund `zusammengefuehrt`. `conflict` when one is booked |
+| `rueckfrage.beantworten` | `{rueckfrage_id, antwort}`; `antwort` one of the Rückfrage's `antworten[].code` | `{rueckfrage_id, vorgang_id, zustand, buchung_id}`. For "Ist das derselbe Beleg?": `derselbe` closes the Vorgang `erledigt_ohne_buchung` (grund `doppelt`); `nicht_derselbe` returns it to `vorgeschlagen` and books at once when the Vorschlag is complete (`buchung_id` set; the toast "Rückgängig" is `buchung.stornieren`), else to `gelesen` or `neu`. `conflict` when the Rückfrage is not `offen` |
+| `rueckfrage.zurueckziehen` | `{rueckfrage_id}` | `{rueckfrage_id, vorgang_id, zustand: "zurueckgezogen"}` |
+
+Shapes:
+
+- `Feld<T>` = `{wert: T, zustand: "gelesen" | "bitte_pruefen"}`.
+- `Belegdaten` (one record) = `{id, beleg_id, quelle: "person" | "port" | "struktur", erfasst_von (Actor), erfasst_am, begruendung, ersetzt (id of the record it corrects, or null), felder}`, with `felder` = `{belegart?: Feld<Belegart>, aussteller?: Feld<string>, belegdatum?: Feld<date>, leistungsdatum?: Feld<date>, rechnungsnummer?: Feld<string>, brutto?: Feld<decimal>, zeilen?: [{kategorie?: Feld<string>, netto?: Feld<decimal>, steuersatz?: Feld<decimal>, steuer?: Feld<decimal>, brutto?: Feld<decimal>}]}`. A field absent from `felder` was not read.
+- `BelegdatenEingabe` (what a person or caller types) = `{belegart?, aussteller?, belegdatum?, leistungsdatum?, rechnungsnummer?, brutto?, zeilen?: [{kategorie?, netto?, steuersatz?, steuer?, brutto?}]}` with plain values; stored with `zustand: "gelesen"`.
+- `Belegart`: `rechnung`, `kleinbetragsrechnung`, `fahrausweis`, `vertrag`, `sonstiges`; an Eigenbeleg has `eigenbeleg`.
+- `Beleg` = `{beleg_id, nummer, identitaet, eingang_am, seiten: [{hash, medientyp, groesse}], eigenbeleg: Eigenbeleg | null, dublette_von, ersetzt: [beleg_id], vorgang_id, belegdaten: Belegdaten | null (the current record), verlauf: [Belegdaten] (newest first), buchungen: [buchung_id]}`; `identitaet` is the SHA-256 over the ordered page hashes.
+- `Eigenbeleg` = `{nummer, datum, betrag, empfaenger, zweck, aussteller, begruendung}`, written by the product; `aussteller` names the Actor.
+- `Vorgang` = `{vorgang_id, zustand, erstellt_am, erstellt_von (Actor), belege: [Beleg], vorschlag: Vorschlag | null, rueckfragen: [Rueckfrage], buchungen: [{buchung_id, nummer, storno_id}], gebucht_von (Actor or null), gebucht_am, erledigt: {grund, notiz} | null, naechster_schritt: {code, text}}`; `naechster_schritt.code`: `erfassen` (neu), `pruefen` (gelesen), `buchen` (vorgeschlagen), `beantworten` (rueckfrage), `korrigieren` (gebucht), `keiner`.
+- `Vorschlag` = `{satz, zeilen: [{kategorie, konto, steuerschluessel, netto, steuer, brutto}], bezahlt}`: `satz` is the sentence; `konto` and `steuerschluessel` are for the Profi-Ansicht.
+- `Rueckfrage` = `{rueckfrage_id, art, frage, antworten: [{code, text}], zustand: "offen" | "beantwortet" | "zurueckgezogen", antwort, andere_beleg_id}`; `art` `dublette_inhalt` ("Ist das derselbe Beleg?"; `andere_beleg_id` is the other document for the side-by-side view).
+- `Vorgangszeile` = `{vorgang_id, zustand, zeile, betrag, naechster_schritt, erstellt_am, rueckfrage_offen, beleg_ids, erstellt_von}`; `zeile` is one line (Aussteller and Belegdatum, or "Beleg vom <Eingang>").
+- `Belegzeile` = `{beleg_id, nummer, eingang_am, belegart, aussteller, belegdatum, rechnungsnummer, brutto, status, warum_offen, naechste_schritte: [code], vorgang_id, buchung_ids}`; `warum_offen` for `ohne_buchung`: `noch_nicht_erfasst`, `rueckfrage_offen`, `vorschlag_wartet`; `naechste_schritte` codes `buchen`, `zuordnen`, `nicht_relevant`.
+
+### Capture and Journal
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `buchung.erfassen` | `Erfassung` | `{buchung_id, nummer, vorgang_id, beleg_id, belegdaten_id}`: the Vorgang (created if absent), the Belegdaten record and the Buchung. Warnings `betrag_weicht_vom_beleg_ab`, `betraege_unstimmig`, `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet`. Refusals below |
+| `buchung.buchen` | `ManuelleBuchung` | `{buchung_id, nummer}`: the manual Buchung of the Profi-Ansicht (the form is the Entwurf; it becomes a Buchung by this Command) |
+| `buchung.stornieren` | `{buchung_id}` (Begründung in the envelope) | `{storno_id, nummer, vorgang_id, vorgang_zustand}`: the full reversal as a Buchung of its own; its Vorgang returns to the state before the Buchung ("Rückgängig"). `conflict` for a second Storno (`detail` names the Storno's number) and for reversing a Storno |
+| `buchung.korrigieren` | `{buchung_id, neu: {buchung: ManuelleBuchung} \| {erfassung: Erfassung}}` | `{storno_id, buchung_id}`: Storno and replacement in one transaction; when the replacement is refused nothing is written |
+| `buchung.lesen` (query) | `{buchung_id}` | `Buchung` |
+| `journal.liste` (query) | `Listenabfrage` | `Liste` of `Buchung` plus `{soll, haben, saldo}` over every filtered row (the footer; with `filter.konto` the sums of those Konten's lines). Text over `text`, amounts, Beleg numbers and Rechnungsnummern; date `datum`; categorical `konto` (any line), `betrieb_id`, `art` (`buchung`, `storno`); sortable `nummer`, `datum`; CSV yes (one row per Buchungszeile) |
+| `kontenplan.lesen` (query) | `{betrieb_id?, bis?}` | `{kontenrahmen: {kennung, gueltig_ab, quelle_url, abgerufen_am, verifikation}, klassen: [{klasse, bezeichnung, saldo, konten: [Konto]}]}`; balances up to `bis` (default today), Soll minus Haben |
+| `konto.blatt` (query) | `{konto, betrieb_id?, von?, bis?}` | `{konto: Konto, anfangssaldo, zeilen: [{buchung_id, nummer, datum, text, gegenkonten, soll, haben, saldo, beleg_ids}], endsaldo}`: the account sheet with the running balance |
+| `konto.anlegen` | `{betrieb_id?, nummer, art, bezeichnung}` | `Konto`. `conflict`: the number is a Konto of the Kontenrahmen or exists; `validation`: not four digits, or outside the Kontenklasse of its `art` |
+| `steuerschluessel.gueltig` (query, public) | `{datum}` | `{version, eintraege: [Steuerschluessel]}`: the keys valid on the day, with label and source |
+| `kategorie.liste` (query, public) | `{datum, richtung?: "ausgabe" \| "einnahme"}` | `{version, eintraege: [Kategorie]}` |
+
+Shapes:
+
+- `Erfassung` = `{beleg_id?, eigenbeleg?: {begruendung, empfaenger, zweck}, vorgang_id?, betrieb_id?, belegdaten: BelegdatenEingabe, erstattung?: bool, bezahlt?: "noch_offen" | "bank" | "bar" | "privat_ausgelegt", text?}`. Exactly one of `beleg_id` (a document) and `eigenbeleg` (manual entry without a document; the product writes the Eigenbeleg with number, date, amount, recipient, purpose, author and Begründung). `belegdaten.belegdatum` is required. Every `zeilen[]` needs `kategorie`, one of `netto` and `brutto`, and `steuersatz` where the Kategorie has more than one Steuerschlüssel; `steuer` is taken as typed (the amount on the invoice) or computed per line to the cent (kaufmännisch gerundet). A line may carry `steuerschluessel` (Profi-Ansicht) to override the Kategorie's key. `erstattung: true` books the opposite sign. Without `bezahlt` the Buchung goes against Verbindlichkeiten (ausgabe) or Forderungen (einnahme) with the warning `gegenkonto_fehlt`.
+- `ManuelleBuchung` = `{betrieb_id?, datum, text, zeilen: [{konto, seite: "soll" | "haben", betrag, steuerschluessel?, betrag_ist?: "netto" | "brutto", steuer?, vorsteuer_abziehbar?: bool}], belege?: [beleg_id], eigenbeleg?: {begruendung, empfaenger, zweck}, leistungsdatum?, vorgang_id?}`. A line with a `steuerschluessel` is a base line: the handler adds the tax lines (Umsatzsteuer, Vorsteuer, both for reverse charge and Erwerb unless `vorsteuer_abziehbar: false`); the caller never names a tax Konto. Soll must equal Haben after that.
+- `Buchung` = `{buchung_id, betrieb_id, nummer, datum, text, art: "buchung" | "storno", storno_von, storniert_durch, korrektur_von, korrigiert_durch, zeilen: [Buchungszeile], belege: [{beleg_id, nummer}], vorgang_id, erstellt_am, actor, begruendung, soll, haben}`; `actor` and `begruendung` come from the Command-Log.
+- `Buchungszeile` = `{pos, konto, konto_bezeichnung, seite, betrag, steuerschluessel, steuerschluessel_version, rolle: "basis" | "steuer" | "vorsteuer" | null, meldedatum}`; `meldedatum` is the day that decides the Meldezeitraum, by the rule of the key from the Belegdaten (never the Buchung date).
+- `Konto` = `{nummer, bezeichnung, klasse, art: "aktiv" | "passiv" | "eigenkapital" | "ertrag" | "aufwand" | "steuer", posten, norm, steuerschluessel, eigenes, quelle_url, abgerufen_am, saldo}`.
+- `Steuerschluessel` = `{schluessel, bezeichnung, richtung: "ausgang" | "eingang", satz, behandlung, steuer_schuldet: "leistender" | "empfaenger" | null, vorsteuer: bool, meldezeitraum: "leistung" | "leistung_und_rechnung" | "rechnung_spaetestens_folgemonat" | "keine", zusammenfassende_meldung: bool, eigenbeleg_zulaessig: bool, norm, quelle_url, abgerufen_am}`.
+- `Kategorie` = `{schluessel, satz, richtung, konto, steuerschluessel: {"<satz>": schluessel}, kb, quelle_url, abgerufen_am}`; `satz` is the sentence the user sees; `konto` and `steuerschluessel` only in the Profi-Ansicht.
+
+Refusals (`detail` and `next_step` in German and English):
+
+| Case | Code | `next_step` |
+|---|---|---|
+| Soll unequal Haben (`detail` names the difference and the side that is short) | `validation` | the side to correct |
+| A Buchung without `belege` or `eigenbeleg` | `validation` | "Beleg angeben oder Eigenbeleg mit Begründung erstellen" |
+| A Steuerschlüssel the kind of Beleg does not allow (a Vorsteuer key on an Eigenbeleg) | `validation` | lists the allowed keys |
+| An Eigenbeleg without `begruendung` | `validation` | |
+| A second Storno of a Buchung | `conflict` | names the Storno |
+| A Journal, capture or Vorgang Command for a Mandant without a Betrieb | `not_allowed` | |
+| A Kategorie or Steuerschlüssel not valid on the day; a Kategorie with several rates and no `steuersatz` | `validation` | lists what is valid |
+
+Warnings (`warnungen`, never blocking; the app shows each beside its field): `betrag_weicht_vom_beleg_ab` (an amount differs from the Belegdaten read by the port; `text` names the field and both values), `betraege_unstimmig` (net, tax and gross do not fit each other or the rate), `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet` (a hook Filing 1 fills; not raised yet), `dublette`.
+
+### Readiness
+
+`mandant.bereitschaft` gains `abzugeben` and `grund`: `[{meldung, abzugeben, grund, bereit, fehlend, naechster_schritt}]`. `abzugeben: false`, with `grund` (one sentence, also in `naechster_schritt`) and an empty `fehlend`, for a Mandant without a Betrieb (no Unternehmer, § 2 Abs. 1 UStG) and for a Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG), unless the Journal holds tax under § 13b Abs. 5 UStG or for an innergemeinschaftlicher Erwerb (§ 18 Abs. 4a UStG; then `abzugeben: true` and `grund` says so).
+
+### Dev only
+
+| Route | Use |
+|---|---|
+| `PUT /dev/lesung/{hash}` | `decuma dev --lesung fake`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder}` in the shape of `Belegdaten.felder` |
+| `GET /dev/lesung` | the readings the fake gave, oldest first: `[{beleg_id, hash, felder}]` |
