@@ -63,7 +63,8 @@ pub enum Builtin {
         /// Feature flags that are on, comma-separated.
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
-        /// Belegablage: file:/absolute/path or s3://bucket (S3 settings from the AWS_* variables).
+        /// Belegablage: file:/absolute/path or s3://bucket (endpoint, region, credentials and
+        /// AWS_VIRTUAL_HOSTED_STYLE_REQUEST from the AWS_* variables).
         #[arg(long, env = "DECUMA_ABLAGE")]
         ablage: String,
     },

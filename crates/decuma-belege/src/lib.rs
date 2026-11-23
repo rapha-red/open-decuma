@@ -46,7 +46,7 @@ fn key(mandant: MandantId, hash: &Hash) -> Path {
 
 impl Ablage {
     /// From the configuration `DECUMA_ABLAGE`: `file:/absolute/path` or `s3://bucket`; the S3
-    /// settings come from the standard `AWS_*` variables (`AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, ...).
+    /// settings come from the standard `AWS_*` variables (`AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST`; path-style by default).
     pub fn new(config: &str) -> anyhow::Result<Self> {
         let store: Arc<dyn ObjectStore> = if let Some(dir) = config.strip_prefix("file:") {
             if !std::path::Path::new(dir).is_absolute() {
