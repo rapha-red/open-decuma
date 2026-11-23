@@ -906,6 +906,9 @@ td.act {
 .card-btn:hover {
   border-color: var(--accent);
 }
+.card-btn > svg {
+  flex: none;
+}
 .card-btn > span {
   display: flex;
   flex-direction: column;
@@ -975,12 +978,20 @@ td.act {
     height: 44px;
   }
   .link-btn,
-  .term,
   .crumbs a,
   .transcript .link-btn {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
+  }
+  /* a term inside a sentence keeps its line; only its hit area grows to 44 px */
+  .term {
+    position: relative;
+  }
+  .term::after {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
   }
   .check {
     min-height: 44px;
