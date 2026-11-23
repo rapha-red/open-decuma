@@ -49,6 +49,18 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
             "{}",
             s.schluessel
         );
+        assert!(
+            [
+                "leistung",
+                "leistung_und_rechnung",
+                "rechnung_spaetestens_folgemonat",
+                "keine",
+                "nicht_belegt"
+            ]
+            .contains(&s.meldezeitraum.as_str()),
+            "{}: a rule regeln::meldedatum knows",
+            s.schluessel
+        );
         // §§ 14, 14a UStG: an Eigenbeleg allows no Vorsteuer from an invoice; § 13b tax is
         // deductible without one (kb buchfuehrung/eigenbeleg.md).
         if s.eigenbeleg_zulaessig && s.konto_vorsteuer.is_some() {

@@ -10,7 +10,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Version};
+use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Status, Tage, Version};
 use crate::{actor_json, betrieb, not_found, sha256, validation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -228,12 +228,7 @@ pub struct Abgeleitet {
 /// The lines of one base line: the base amount, and from the Steuerschlüssel the tax owed and the
 /// Vorsteuer (both for reverse charge and Erwerb; owed but not deductible tax becomes a cost on
 /// the base Konto). Each carries the key, its version and the day that decides its Meldezeitraum.
-pub(crate) fn ableiten(
-    plan: &Plan,
-    b: &Basis,
-    leistung: Option<NaiveDate>,
-    beleg: Option<NaiveDate>,
-) -> Result<Abgeleitet, Error> {
+pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
     let regel = plan.regel(&b.schluessel)?;
     if b.betrag <= Betrag::ZERO {
         return Err(validation(
@@ -243,20 +238,7 @@ pub(crate) fn ableiten(
         .next("For money back from the issuer, mark the capture as erstattung.")
         .next_de("Für Geld zurück vom Aussteller markiere die Erfassung als Erstattung."));
     }
-    let meldedatum = regeln::meldedatum(regel, leistung, beleg).map_err(|feld| {
-        validation(
-            format!(
-                "the {feld} is missing; it decides the Meldezeitraum of {}",
-                regel.schluessel
-            ),
-            format!(
-                "Das {feld} fehlt; es bestimmt den Meldezeitraum für {}.",
-                regel.schluessel
-            ),
-        )
-        .next(format!("Enter the {feld} from the Beleg."))
-        .next_de(format!("Trag das {feld} vom Beleg ein."))
-    })?;
+    let meldedatum = regeln::meldedatum(regel, tage).map_err(|feld| fehlender_tag(regel, feld, tage))?;
     let (netto, steuer) = match regel.satz {
         None => {
             if b.steuer.is_some_and(|s| !s.is_zero()) {
@@ -279,6 +261,9 @@ pub(crate) fn ableiten(
             b.steuer.unwrap_or_else(|| regeln::steuer_aus_netto(b.betrag, satz)),
         ),
     };
+    if let (Some(satz), Some(typed)) = (regel.satz, b.steuer) {
+        steuer_pruefen(regel, satz, netto, typed)?;
+    }
     let zeile = |konto: &str, seite, betrag, rolle| Zeile {
         konto: konto.to_string(),
         seite,
@@ -304,6 +289,174 @@ pub(crate) fn ableiten(
         }
     }
     Ok(Abgeleitet { zeilen, netto, steuer })
+}
+
+/// A derived base line with what the tax per invoice needs.
+pub(crate) struct Teil {
+    pub schluessel: String,
+    pub ist_brutto: bool,
+    /// The tax was typed from the invoice.
+    pub getippt: bool,
+    pub betrag: Betrag,
+    pub a: Abgeleitet,
+}
+
+/// Tax per invoice and rate: the tax of an invoice is computed to the cent on its amount per rate
+/// (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md),
+/// not per line. Lines of one Beleg with the same key and no typed tax get the tax of their sum;
+/// the cent difference to the rounding per line goes to the last of them.
+pub(crate) fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
+    let mut gruppen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, t) in teile.iter().enumerate() {
+        if !t.getippt {
+            gruppen.entry(t.schluessel.as_str()).or_default().push(i);
+        }
+    }
+    let mut aenderungen = vec![];
+    for (key, idx) in gruppen {
+        let Some(satz) = plan.regel(key)?.satz else { continue };
+        if idx.len() < 2 {
+            continue;
+        }
+        let soll = if idx.iter().all(|&i| teile[i].ist_brutto) {
+            regeln::steuer_aus_brutto(idx.iter().map(|&i| teile[i].betrag).sum(), satz)
+        } else {
+            regeln::steuer_aus_netto(idx.iter().map(|&i| teile[i].a.netto).sum(), satz)
+        };
+        let delta = soll - idx.iter().map(|&i| teile[i].a.steuer).sum::<Betrag>();
+        if !delta.is_zero() {
+            aenderungen.push((*idx.last().expect("two lines"), delta));
+        }
+    }
+    for (i, delta) in aenderungen {
+        let t = &mut teile[i];
+        t.a.steuer += delta;
+        if t.ist_brutto {
+            t.a.netto -= delta;
+        }
+        for z in &mut t.a.zeilen {
+            match z.rolle {
+                Some(Rolle::Basis) if t.ist_brutto => z.betrag -= delta,
+                Some(Rolle::Steuer | Rolle::Vorsteuer | Rolle::NichtAbziehbar) => z.betrag += delta,
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
+    let key = &regel.schluessel;
+    if feld == "rechnung_erhalten_am" {
+        let tag = |d: Option<NaiveDate>| d.map_or("-".to_string(), |d| d.to_string());
+        let (r, g) = (tag(t.rechnung), tag(t.eingang));
+        return validation(
+            format!(
+                "{key}: the Vorsteuer belongs to the period in which the performance is done and the invoice is in your possession (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); the invoice date ({r}) and the Eingang in Decuma ({g}) do not settle the month, or rechnung_erhalten_am lies outside them"
+            ),
+            format!(
+                "{key}: Die Vorsteuer gehört in den Zeitraum, in dem die Leistung ausgeführt ist und du die Rechnung besitzt (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); Rechnungsdatum ({r}) und Eingang in Decuma ({g}) legen den Monat nicht fest, oder rechnung_erhalten_am liegt außerhalb davon."
+            ),
+        )
+        .next("Enter rechnung_erhalten_am: the day the invoice reached you, between the invoice date and the Eingang.")
+        .next_de("Trag rechnung_erhalten_am ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
+    }
+    validation(
+        format!("the {feld} is missing; it decides the Meldezeitraum of {key}"),
+        format!("Das {feld} fehlt; es bestimmt den Meldezeitraum für {key}."),
+    )
+    .next(format!("Enter the {feld} from the Beleg."))
+    .next_de(format!("Trag das {feld} vom Beleg ein."))
+}
+
+/// A tax amount typed from the invoice, against the rate on the net amount (§ 12 Abs. 1 and 2
+/// UStG). Own turnover and tax the recipient computes himself (§ 13b, Erwerb: Abschnitt 13b.13
+/// Abs. 1 Satz 2 UStAE) take the computed tax only: a higher amount on an own invoice is owed on
+/// top under § 14c Abs. 1 UStG, which this version does not book. Vorsteuer is deductible only as
+/// the tax owed by law (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): more than the computed tax is refused; a
+/// lower amount stated on the invoice is taken as stated (the capture warns).
+fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: Betrag) -> Result<(), Error> {
+    let soll = regeln::steuer_aus_netto(netto, satz);
+    let selbst = regel.richtung == "ausgang" || regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if typed == soll || (!selbst && typed < soll) {
+        return Ok(());
+    }
+    let key = &regel.schluessel;
+    let p = regeln::satz_text(Some(satz));
+    let (en, de, next_en, next_de) = if regel.richtung == "ausgang" {
+        (
+            format!("{key}: the tax on {netto} is {soll} ({p}%, § 12 UStG), not {typed}"),
+            format!("{key}: Die Steuer auf {netto} beträgt {soll} ({p} %, § 12 UStG), nicht {typed}."),
+            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice and clear it with your Steuerberater.",
+            "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung und kläre das mit deinem Steuerberater.",
+        )
+    } else if selbst {
+        (
+            format!("{key}: you compute this tax yourself from the net amount: {soll} ({p}% of {netto}), not {typed}"),
+            format!(
+                "{key}: Diese Steuer berechnest du selbst vom Nettobetrag: {soll} ({p} % von {netto}), nicht {typed}."
+            ),
+            "Leave the tax out; it is computed (Abschnitt 13b.13 Abs. 1 Satz 2 UStAE).",
+            "Lass den Steuerbetrag weg; er wird berechnet (Abschnitt 13b.13 Abs. 1 Satz 2 UStAE).",
+        )
+    } else {
+        (
+            format!(
+                "{key}: {typed} is more than the tax owed by law on {netto} ({soll}, {p}%); only that is deductible (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)"
+            ),
+            format!(
+                "{key}: {typed} ist mehr als die gesetzlich geschuldete Steuer auf {netto} ({soll}, {p} %); abziehbar ist nur diese (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)."
+            ),
+            "Check the amounts. If the invoice states more, ask the issuer for a corrected invoice and book the tax owed by law.",
+            "Prüfe die Beträge. Weist die Rechnung mehr aus, fordere eine berichtigte Rechnung an und buche die gesetzlich geschuldete Steuer.",
+        )
+    };
+    Err(validation(en, de).next(next_en).next_de(next_de))
+}
+
+/// Which keys the Umsatzsteuer status of the Mandant allows, and whether Vorsteuer is deductible.
+/// A Kleinunternehmer may use only keys without Vorsteuer and the reverse-charge and Erwerb keys,
+/// whose tax he owes without deduction (§ 19 Abs. 1 Satz 1 and 2, § 15 Abs. 2 Satz 1 Nr. 1 UStG;
+/// kb umsatzsteuer/steuerschluessel-und-kennzahlen.md and kleinunternehmer-19-ustg.md). Under
+/// Istversteuerung the tax on own turnover arises with the payment (§ 13 Abs. 1 Nr. 1 Buchst. b,
+/// § 20 UStG), whose day this version does not record: refused rather than assigned to the
+/// performance.
+pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status) -> Result<bool, Error> {
+    let key = &regel.schluessel;
+    let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if st.kleinunternehmer && !(regel.richtung == "eingang" && (empfaenger || !regel.vorsteuer())) {
+        let (en, de) = if regel.richtung == "eingang" {
+            (
+                format!(
+                    "as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"
+                ),
+                format!(
+                    "Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."
+                ),
+            )
+        } else {
+            (
+                format!(
+                    "your turnover as a Kleinunternehmer is tax-free under § 19 Abs. 1 UStG; {key} does not fit, and this version has no key for it"
+                ),
+                format!(
+                    "Deine Umsätze als Kleinunternehmer sind nach § 19 Abs. 1 UStG steuerfrei; {key} passt nicht, und einen Schlüssel dafür hat diese Version nicht."
+                ),
+            )
+        };
+        return Err(validation(en, de)
+            .next("Expenses: use VST_KEINE (reverse-charge keys book the tax without deduction). Revenue: book it by hand without a Steuerschlüssel (buchung.buchen). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater.")
+            .next_de("Ausgaben: nimm VST_KEINE (bei § 13b wird die Steuer ohne Abzug gebucht). Einnahmen: buche sie von Hand ohne Steuerschlüssel (buchung.buchen). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater."));
+    }
+    if st.ist && regel.richtung == "ausgang" && regel.steuer_schuldet.as_deref() == Some("leistender") {
+        return Err(validation(
+            format!("under Istversteuerung the tax of {key} arises in the period of the payment (§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG); this version does not record the day of the payment"),
+            format!("Bei Istversteuerung entsteht die Steuer für {key} im Zeitraum der Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG); den Tag der Zahlung erfasst diese Version noch nicht."),
+        )
+        .next("Revenue with tax under Istversteuerung comes with the matching of payments; until then clear the Buchung with your Steuerberater.")
+        .next_de("Einnahmen mit Steuer bei Istversteuerung kommen mit dem Zahlungsabgleich; kläre die Buchung bis dahin mit deinem Steuerberater."));
+    }
+    Ok(!st.kleinunternehmer)
 }
 
 /// Soll minus Haben of lines.
@@ -390,6 +543,20 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
                 eigenbeleg_pruefen(plan, k)?;
             }
         }
+    }
+    let offen: BTreeSet<&str> = neu
+        .zeilen
+        .iter()
+        .filter_map(|z| z.steuerschluessel.as_deref())
+        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "nicht_belegt"))
+        .collect();
+    if neu.storno_von.is_none() && !offen.is_empty() {
+        let keys = offen.into_iter().collect::<Vec<_>>().join(", ");
+        ctx.warn(
+            "meldezeitraum_nicht_belegt",
+            &format!("For {keys} the sources do not settle in which Voranmeldungszeitraum the amount is reported; the line carries no deciding day. Clear it with your Steuerberater before you file."),
+            &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
+        );
     }
     let nummer: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) + 1 from buchung where betrieb_id = $1")
         .bind(neu.betrieb)
@@ -630,6 +797,10 @@ pub struct ManuelleBuchung {
     /// For the Meldezeitraum where the Belegdaten of the Beleg name none.
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
+    /// Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie
+    /// in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+    #[serde(default)]
+    pub rechnung_erhalten_am: Option<NaiveDate>,
     #[serde(default)]
     pub vorgang_id: Option<Uuid>,
 }
@@ -640,8 +811,9 @@ pub struct Gebucht {
     pub nummer: i64,
 }
 
-/// Leistungsdatum and Belegdatum of the current Belegdaten of a Beleg.
-pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<(Option<NaiveDate>, Option<NaiveDate>), Error> {
+/// The deciding days of a Beleg: Leistungsdatum and Belegdatum of its current Belegdaten (an
+/// Eigenbeleg is no invoice, so it has no Rechnung date) and the day of its Eingang.
+pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error> {
     let felder: Option<Value> = sqlx::query_scalar(
         "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
     )
@@ -654,33 +826,40 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<(Option<Naiv
             .and_then(|v| v[f]["wert"].as_str())
             .and_then(|s| s.parse().ok())
     };
-    let (l, b) = (tag("leistungsdatum"), tag("belegdatum"));
-    if l.is_some() || b.is_some() {
-        return Ok((l, b));
-    }
-    let eigen: Option<Value> = sqlx::query_scalar("select eigenbeleg from beleg where id = $1")
-        .bind(beleg)
-        .fetch_optional(ctx.db())
-        .await?
-        .flatten();
-    let d = eigen.and_then(|e| e["datum"].as_str().and_then(|s| s.parse().ok()));
-    Ok((d, d))
+    let (eigen, eingang): (bool, DateTime<Utc>) =
+        sqlx::query_as("select eigenbeleg is not null, eingang_am from beleg where id = $1")
+            .bind(beleg)
+            .fetch_optional(ctx.db())
+            .await?
+            .ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    Ok(Tage {
+        leistung: tag("leistungsdatum"),
+        rechnung: if eigen { None } else { tag("belegdatum") },
+        erhalten: None,
+        eingang: Some(ctx.zeitzone().tag(eingang)),
+    })
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
     let mut belege = p.belege.clone();
-    let (mut leistung, mut beleg) = (p.leistungsdatum, None);
+    let mut tage = Tage::default();
     if let Some(b) = belege.first() {
-        let (l, d) = belegtage(ctx, *b).await?;
-        leistung = leistung.or(l);
-        beleg = d;
+        tage = belegtage(ctx, *b).await?;
     }
-    let mut zeilen = Vec::new();
+    tage.leistung = p.leistungsdatum.or(tage.leistung);
+    tage.erhalten = p.rechnung_erhalten_am;
+    if p.eigenbeleg.is_some() {
+        tage.rechnung = None;
+    }
+    let status = regeln::status(ctx, tage.leistung.unwrap_or(p.datum)).await?;
+    // Lines in order; a keyed line waits for the tax per invoice.
+    let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
+    let mut teile: Vec<Teil> = Vec::new();
     for z in &p.zeilen {
         match &z.steuerschluessel {
-            None => zeilen.push(Zeile {
+            None => zeilen.push(Ok(Zeile {
                 konto: z.konto.clone(),
                 seite: z.seite,
                 betrag: z.betrag,
@@ -688,13 +867,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 steuerschluessel_ab: None,
                 rolle: None,
                 meldedatum: None,
-            }),
+            })),
             Some(k) => {
-                let tage = if p.eigenbeleg.is_some() {
-                    (leistung.or(Some(p.datum)), Some(p.datum))
-                } else {
-                    (leistung, beleg)
-                };
+                let abziehbar = zulassen(plan.regel(k)?, status)?;
                 let a = ableiten(
                     &plan,
                     &Basis {
@@ -704,15 +879,30 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                         ist_brutto: z.betrag_ist == BetragIst::Brutto,
                         steuer: z.steuer,
                         schluessel: k.clone(),
-                        vorsteuer_abziehbar: z.vorsteuer_abziehbar.unwrap_or(true),
+                        vorsteuer_abziehbar: abziehbar && z.vorsteuer_abziehbar.unwrap_or(true),
                     },
-                    tage.0,
-                    tage.1,
+                    &tage,
                 )?;
-                zeilen.extend(a.zeilen);
+                zeilen.push(Err(teile.len()));
+                teile.push(Teil {
+                    schluessel: k.clone(),
+                    ist_brutto: z.betrag_ist == BetragIst::Brutto,
+                    getippt: z.steuer.is_some(),
+                    betrag: z.betrag,
+                    a,
+                });
             }
         }
     }
+    je_rechnung(&plan, &mut teile)?;
+    let mut abgeleitet: Vec<Option<Vec<Zeile>>> = teile.into_iter().map(|t| Some(t.a.zeilen)).collect();
+    let zeilen: Vec<Zeile> = zeilen
+        .into_iter()
+        .flat_map(|z| match z {
+            Ok(z) => vec![z],
+            Err(i) => abgeleitet[i].take().unwrap_or_default(),
+        })
+        .collect();
     if let Some(e) = &p.eigenbeleg {
         if !belege.is_empty() {
             return Err(validation(

@@ -218,6 +218,7 @@ fn zwei_saetze(beleg: &Value) -> Value {
         "belegdaten": {
             "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
             "leistungsdatum": "2026-03-09", "rechnungsnummer": "R-100", "brutto": "226.00",
+            "rechnung_erhalten_am": "2026-03-10",
             "zeilen": [
                 { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" },
                 { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "7" }
@@ -466,7 +467,7 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
         json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
             "aussteller": "Telefon Muster AG", "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
-            "rechnungsnummer": n, "brutto": brutto,
+            "rechnung_erhalten_am": "2026-03-05", "rechnungsnummer": n, "brutto": brutto,
             "zeilen": [{ "kategorie": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
     };
     let mut ergebnisse = vec![];
@@ -747,8 +748,8 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
         json!({
             "belegart": { "wert": "rechnung", "zustand": "gelesen" },
             "aussteller": { "wert": "Software Muster GmbH", "zustand": "gelesen" },
-            "belegdatum": { "wert": "2026-03-01", "zustand": "gelesen" },
-            "leistungsdatum": { "wert": "2026-03-01", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+            "leistungsdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
             "rechnungsnummer": { "wert": "S-1", "zustand": "gelesen" },
             "brutto": { "wert": "119.00", "zustand": "gelesen" },
             "zeilen": [{ "kategorie": { "wert": "software_inland", "zustand": "gelesen" },
@@ -1058,5 +1059,140 @@ async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipi
     let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
     assert_eq!(r[0]["abzugeben"], true, "{r}");
     assert!(r[0]["grund"].as_str().unwrap().contains("13b"));
+    // He owes the § 13b tax without deduction, and a Vorsteuer key is refused (§ 15 Abs. 2 UStG).
+    let j = i.q(&t, &m, "journal.liste", json!({})).await;
+    let rollen: Vec<_> = j["zeilen"][0]["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["rolle"].clone())
+        .collect();
+    assert!(
+        rollen.contains(&json!("nicht_abziehbar")) && !rollen.contains(&json!("vorsteuer")),
+        "{rollen:?}"
+    );
+    let b = i.beleg(&t, &m, "Telefon").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": {
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "zeilen": [{ "kategorie": "telefon_internet", "netto": "100.00", "steuersatz": "19" }] } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Kleinunternehmer"), "{r}");
+    i.ende().await;
+}
+
+/// What the capture cannot decide from its input is refused with the norm, never assigned to a
+/// guessed period: tax above the legal amount, an Anzahlung, a refund, a revenue under
+/// Istversteuerung, § 13b without a Leistungsdatum; a key whose period no source settles books
+/// without a deciding day and warns.
+#[tokio::test]
+async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("regeln@example.com").await;
+    let zeile = |kategorie: &str, extra: Value| {
+        let mut z = json!({ "kategorie": kategorie, "netto": "100.00", "steuersatz": "19" });
+        z.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        z
+    };
+    let mut faelle = vec![
+        (
+            "vorsteuer_zu_hoch",
+            json!({ "belegdaten": { "leistungsdatum": "2026-04-01",
+            "zeilen": [zeile("telefon_internet", json!({ "steuer": "20.00" }))] } }),
+            "§ 15 Abs. 1 Satz 1 Nr. 1",
+        ),
+        (
+            "anzahlung",
+            json!({ "bezahlt": "bank", "belegdaten": { "leistungsdatum": "2026-05-01",
+            "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
+            "Anzahlung",
+        ),
+        (
+            "erstattung",
+            json!({ "erstattung": true, "belegdaten": { "leistungsdatum": "2026-04-01",
+            "zeilen": [zeile("telefon_internet", json!({}))] } }),
+            "§ 17 Abs. 1 Satz 8",
+        ),
+        (
+            "ohne_leistungsdatum",
+            json!({ "eigenbeleg": { "begruendung": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
+            "belegdaten": { "zeilen": [zeile("software_eu", json!({}))] } }),
+            "leistungsdatum",
+        ),
+    ];
+    for (name, mut e, norm) in faelle.drain(..) {
+        if e.get("eigenbeleg").is_none() {
+            e["beleg_id"] = i.beleg(&t, &m, name).await["beleg_id"].clone();
+        }
+        e["belegdaten"]["belegdatum"] = json!("2026-04-01");
+        let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
+        assert_eq!(s, 422, "{name}: {r}");
+        assert!(r["detail"].as_str().unwrap().contains(norm), "{name}: {r}");
+        assert!(!r["next_step"].as_str().unwrap().is_empty(), "{name}");
+    }
+    // Two lines at 19 percent on one invoice: the tax of their sum, 20.06 x 19 % = 3.81, not
+    // 1.91 + 1.91 per line (Abschnitt 14.5 Abs. 20 UStAE).
+    let b = i.beleg(&t, &m, "Zwei Zeilen").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01", "brutto": "23.87", "zeilen": [
+                { "kategorie": "buerobedarf", "netto": "10.03", "steuersatz": "19" },
+                { "kategorie": "telefon_internet", "netto": "10.03", "steuersatz": "19" }] } }),
+        )
+        .await;
+    assert!(codes(&r).is_empty(), "{r}");
+    let g = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let vorsteuer: Vec<_> = g["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["rolle"] == "vorsteuer")
+        .map(|z| z["betrag"].clone())
+        .collect();
+    assert_eq!(vorsteuer, [json!("1.91"), json!("1.90")]);
+    let b = i.beleg(&t, &m, "Drittland").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
+        )
+        .await;
+    assert_eq!(codes(&r), ["meldezeitraum_nicht_belegt"]);
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    let b = i.beleg(&t, &m, "Ist").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Istversteuerung"), "{r}");
     i.ende().await;
 }

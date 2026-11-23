@@ -1,7 +1,10 @@
 # Kontenrahmen with numbers compatible with the standard chart SKR04, so that books can be
 # exchanged. The labels are the project's own, formed from the wording of the statutory position
 # each Konto is anchored to (§ 266 HGB balance sheet, § 275 Abs. 2 HGB profit and loss); no label
-# of the publisher's list is taken over and that list is not reproduced. Only the Konten this block
+# of the publisher's list is taken over and that list is not reproduced. The file's source is the
+# publisher's list for 2026 (Art.-Nr. 11175, Stand 2026-01-01): every number was checked against it
+# (the Konto exists there with the same class, position, rate and direction). An entry's own source
+# is the statute of its position or tax treatment. Only the Konten this block
 # needs: those of its Kategorien, the tax Konten, bank, Kasse, Forderungen, Verbindlichkeiten and
 # equity. The full chart follows with the reports and year-end tickets.
 #
@@ -9,16 +12,27 @@
 # statutory position), norm, steuerschluessel (default key, optional), nummer_geprueft (true when
 # the number was checked against the publisher's list for 2026; false when only the range of the
 # position is documented and the number is chosen inside it, to be checked before release).
+#
+# Notes from the check against the list (no schema fields):
+# - 6805 is the list's Konto for telephone; internet has its own Konto there (6810). A contract that
+#   covers both is booked on 6805 here.
+# - 6837 is the list's Konto for the time-limited use of rights (licences), marked there for the
+#   trade tax and corporate tax programs; § 8 Nr. 1 Buchst. f GewStG adds back a quarter of such
+#   expenses. Whether a software or cloud subscription is such a right: StB-Frage.
+# - 5923 and 5925 are the list's § 13b Konten at 19 percent (automatic Vorsteuer and Umsatzsteuer
+#   at 19 percent), placed under GuV 5. b); their 7 percent counterparts are not in this subset.
+# - 2180 is the list's Konto for Privateinlagen under Vollhafter/Einzelunternehmer; the list also
+#   has a variant marked for Einzelunternehmen only (2181).
 art = "kontenrahmen"
 kennung = "skr04"
 gueltig_ab = 2026-01-01
 
 [quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
 abgerufen_am = 2026-11-23
 
 [verifikation]
-quelle = false # some numbers are only range-checked (nummer_geprueft = false)
+quelle = true # every number checked against the publisher's list for 2026
 zweite_ableitung = false
 golden_tests = false
 
@@ -32,6 +46,9 @@ art = "aktiv"
 posten = "Aktiva B. II. 1."
 norm = "§ 266 Abs. 2 B. II. 1. HGB"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "1401"
@@ -40,19 +57,31 @@ klasse = 1
 art = "steuer"
 posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "1402"
-bezeichnung = "Vorsteuer aus innergemeinschaftlichem Erwerb"
+bezeichnung = "Vorsteuer aus innergemeinschaftlichem Erwerb, übrige Sätze"
 klasse = 1
 art = "steuer"
 posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1404"
+bezeichnung = "Vorsteuer aus innergemeinschaftlichem Erwerb, 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
@@ -71,7 +100,19 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "1407"
-bezeichnung = "Vorsteuer aus Steuer, die du als Leistungsempfänger schuldest (§ 13b UStG)"
+bezeichnung = "Vorsteuer aus Steuer, die du als Leistungsempfänger schuldest (§ 13b UStG), 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1408"
+bezeichnung = "Vorsteuer aus Steuer, die du als Leistungsempfänger schuldest (§ 13b UStG), übrige Sätze"
 klasse = 1
 art = "steuer"
 posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
@@ -88,7 +129,10 @@ klasse = 1
 art = "aktiv"
 posten = "Aktiva B. IV."
 norm = "§ 266 Abs. 2 B. IV. HGB"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "1800"
@@ -98,6 +142,9 @@ art = "aktiv"
 posten = "Aktiva B. IV. (Saldo im Haben: Passiva C. 2.)"
 norm = "§ 266 Abs. 2 B. IV. HGB"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 # ---------- Klasse 2: Eigenkapital ----------
 
@@ -108,7 +155,7 @@ klasse = 2
 art = "eigenkapital"
 posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
 norm = "§ 247 Abs. 1 HGB"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__247.html"
 abgerufen_am = 2026-11-23
@@ -121,15 +168,33 @@ art = "eigenkapital"
 posten = "Passiva A. I."
 norm = "§ 266 Abs. 3 A. I. HGB"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "2970"
-bezeichnung = "Gewinnvortrag oder Verlustvortrag"
+bezeichnung = "Gewinnvortrag"
 klasse = 2
 art = "eigenkapital"
 posten = "Passiva A. IV."
 norm = "§ 266 Abs. 3 A. IV. HGB"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "2978"
+bezeichnung = "Verlustvortrag"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. IV."
+norm = "§ 266 Abs. 3 A. IV. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 # ---------- Klasse 3: Fremdkapital ----------
 
@@ -141,6 +206,9 @@ art = "passiv"
 posten = "Passiva C. 4."
 norm = "§ 266 Abs. 3 C. 4. HGB"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "3640"
@@ -150,6 +218,9 @@ art = "passiv"
 posten = "Passiva C. 8."
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "3801"
@@ -158,16 +229,34 @@ klasse = 3
 art = "steuer"
 posten = "Passiva C. 8. (davon aus Steuern)"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 2 UStG"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "3802"
-bezeichnung = "Umsatzsteuer aus innergemeinschaftlichem Erwerb"
+bezeichnung = "Umsatzsteuer aus innergemeinschaftlichem Erwerb, übrige Sätze"
 klasse = 3
 art = "steuer"
 posten = "Passiva C. 8. (davon aus Steuern)"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 1 Abs. 1 Nr. 5, § 1a UStG"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "3804"
+bezeichnung = "Umsatzsteuer aus innergemeinschaftlichem Erwerb, 19 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 1 Abs. 1 Nr. 5, § 1a UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "3806"
@@ -177,15 +266,33 @@ art = "steuer"
 posten = "Passiva C. 8. (davon aus Steuern)"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 1 UStG"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
-schluessel = "3837"
-bezeichnung = "Umsatzsteuer, die du als Leistungsempfänger schuldest (§ 13b UStG)"
+schluessel = "3835"
+bezeichnung = "Umsatzsteuer, die du als Leistungsempfänger schuldest (§ 13b UStG), übrige Sätze"
 klasse = 3
 art = "steuer"
 posten = "Passiva C. 8. (davon aus Steuern)"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
 nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "3837"
+bezeichnung = "Umsatzsteuer, die du als Leistungsempfänger schuldest (§ 13b UStG), 19 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-23
 
 # ---------- Klasse 4: Umsatzerlöse ----------
 
@@ -197,7 +304,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 8 bis 29 UStG"
 steuerschluessel = "FREI_OHNE_VST"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -210,7 +317,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 1 Buchst. a UStG"
 steuerschluessel = "FREI_MIT_VST"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -223,7 +330,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 4 Nr. 1 Buchst. b, § 6a UStG"
 steuerschluessel = "FREI_IGL"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -236,7 +343,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 12 Abs. 2 UStG"
 steuerschluessel = "UST_7"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -262,7 +369,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 13b Abs. 5 UStG"
 steuerschluessel = "UST_13B_AUSGANG"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -275,7 +382,7 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 3a Abs. 2 UStG"
 steuerschluessel = "NSTB_AUSLAND"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -340,7 +447,7 @@ art = "aufwand"
 posten = "GuV 5. b)"
 norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB; § 13b Abs. 2 Nr. 1 UStG"
 steuerschluessel = "RC_AUSLAND_19"
-nummer_geprueft = false
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -383,6 +490,19 @@ url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "6420"
+bezeichnung = "Beiträge an Kammern und Verbände"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_KEINE"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
 schluessel = "6600"
 bezeichnung = "Werbung und Anzeigen"
 klasse = 6
@@ -390,7 +510,19 @@ art = "aufwand"
 posten = "GuV 8."
 norm = "§ 275 Abs. 2 Nr. 8 HGB"
 steuerschluessel = "VST_19"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6800"
+bezeichnung = "Porto und Versand"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -429,7 +561,20 @@ art = "aufwand"
 posten = "GuV 8."
 norm = "§ 275 Abs. 2 Nr. 8 HGB"
 steuerschluessel = "VST_7"
-nummer_geprueft = false
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6821"
+bezeichnung = "Fortbildung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -461,8 +606,21 @@ url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "6830"
+bezeichnung = "Buchführung durch Dritte"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
 schluessel = "6837"
-bezeichnung = "Software und Cloud-Dienste, Inland"
+bezeichnung = "Zeitlich befristete Überlassung von Rechten (Softwarelizenzen und -abonnements)"
 klasse = 6
 art = "aufwand"
 posten = "GuV 8."

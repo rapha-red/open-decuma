@@ -676,6 +676,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 belegdatum: f.belegdatum.as_ref().map(|x| x.wert),
                 leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
+                rechnung_erhalten_am: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
                 zeilen,
             },

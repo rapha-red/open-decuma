@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::eingang::{self, Belegart, Feld, Felder, Vorschlag, ZeileFelder, Zustand};
-use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Zeile};
-use crate::regeln::{self, satz_text};
+use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Teil, Zeile};
+use crate::regeln::{self, Tage, satz_text};
 use crate::{betrieb, internal, json, not_found, validation};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -46,6 +46,11 @@ pub struct BelegdatenEingabe {
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
     pub rechnungsnummer: Option<String>,
+    /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
+    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
+    /// capture, not in the Belegdaten record.
+    #[serde(default)]
+    pub rechnung_erhalten_am: Option<NaiveDate>,
     /// The gross total of the Beleg.
     #[serde(default)]
     pub brutto: Option<Betrag>,
@@ -170,10 +175,28 @@ pub(crate) async fn erfassen(
     }
     let (_, kategorien) = regeln::kategorien(ctx, belegdatum).await?;
     let plan = journal::plan(ctx, betrieb, belegdatum, true).await?;
+    let eingang = match e.beleg_id {
+        Some(b) => journal::belegtage(ctx, b).await?.eingang,
+        None => None,
+    };
+    let tage = Tage {
+        leistung: d.leistungsdatum,
+        // An Eigenbeleg is no invoice (§ 14 Abs. 1 UStG; kb buchfuehrung/eigenbeleg.md).
+        rechnung: if e.eigenbeleg.is_some() { None } else { Some(belegdatum) },
+        erhalten: d.rechnung_erhalten_am,
+        eingang,
+    };
+    // The status of the day of the performance (Abschnitt 13.6 Abs. 3 UStAE: on a change the
+    // conditions at the performance decide); without a Leistungsdatum only keys without a period
+    // reach this, and the Belegdatum stands in.
+    let status = regeln::status(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+    let heute = ctx.heute();
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
     let mut satz_erster = None;
+    let mut teile: Vec<Teil> = vec![];
+    let mut zusatz = vec![];
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let kname = z.kategorie.as_deref().unwrap_or_default();
@@ -243,6 +266,24 @@ pub(crate) async fn erfassen(
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
         }
+        let abziehbar = journal::zulassen(&regel, status)?;
+        if e.erstattung && regel.meldezeitraum != "keine" {
+            return Err(validation(
+                format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
+                format!("Zeile {n}: Eine Erstattung ändert die Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); diesen Tag erfasst die Erfassung nicht, deshalb wird {key} nicht als Erstattung gebucht."),
+            )
+            .next("Refunds with tax come with the matching of payments; until then clear the Buchung with your Steuerberater.")
+            .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; kläre die Buchung bis dahin mit deinem Steuerberater."));
+        }
+        let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+        if regel.anzahlung_bei_zahlung && bezahlt && d.leistungsdatum.is_some_and(|l| l > heute) {
+            return Err(validation(
+                format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
+                format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
+            )
+            .next("Capture it as noch_offen if it is not paid yet; Anzahlungen come with the matching of payments, until then clear them with your Steuerberater.")
+            .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, kläre sie bis dahin mit deinem Steuerberater."));
+        }
         let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
         let (betrag, ist_brutto) = match (z.netto, z.brutto) {
             (Some(net), _) => (net, false),
@@ -267,11 +308,21 @@ pub(crate) async fn erfassen(
                 ist_brutto,
                 steuer: z.steuer,
                 schluessel: key.clone(),
-                vorsteuer_abziehbar: true,
+                vorsteuer_abziehbar: abziehbar,
             },
-            d.leistungsdatum.or(e.eigenbeleg.as_ref().map(|_| belegdatum)),
-            Some(belegdatum),
+            &tage,
         )?;
+        teile.push(Teil {
+            schluessel: key.clone(),
+            ist_brutto,
+            getippt: z.steuer.is_some(),
+            betrag,
+            a,
+        });
+        zusatz.push((n, z.clone(), regel.clone(), empfaenger));
+    }
+    journal::je_rechnung(&plan, &mut teile)?;
+    for (a, (n, z, regel, empfaenger)) in teile.into_iter().map(|t| t.a).zip(zusatz) {
         // Consistency of what was typed: net, tax and gross against each other and the rate.
         if let Some(satz) = regel.satz {
             let soll_steuer = regeln::steuer_aus_netto(a.netto, satz);

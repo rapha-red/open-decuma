@@ -1452,6 +1452,14 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * Format: date
+             * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
+             *     Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
+             *     capture, not in the Belegdaten record.
+             * @default null
+             */
+            rechnung_erhalten_am?: string | null;
             /** @default null */
             rechnungsnummer?: string | null;
             /** @default [] */
@@ -2292,6 +2300,13 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * Format: date
+             * @description Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie
+             *     in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+             * @default null
+             */
+            rechnung_erhalten_am?: string | null;
             text: string;
             /**
              * Format: uuid
@@ -2467,6 +2482,12 @@ export interface components {
         Steuerschluessel: {
             /** Format: date */
             abgerufen_am: string;
+            /**
+             * @description A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
+             *     Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
+             * @default false
+             */
+            anzahlung_bei_zahlung?: boolean;
             behandlung: string;
             bezeichnung: string;
             /** @description Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg). */
@@ -2485,7 +2506,10 @@ export interface components {
              * @default null
              */
             konto_vorsteuer?: string | null;
-            /** @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat or keine. */
+            /**
+             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+             *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
+             */
             meldezeitraum: string;
             norm: string;
             quelle?: components["schemas"]["Quelle"] | null;

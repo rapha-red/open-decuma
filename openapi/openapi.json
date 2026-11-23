@@ -585,6 +585,15 @@
               "null"
             ]
           },
+          "rechnung_erhalten_am": {
+            "default": null,
+            "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the\ncapture, not in the Belegdaten record.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rechnungsnummer": {
             "default": null,
             "type": [
@@ -3198,6 +3207,15 @@
               "null"
             ]
           },
+          "rechnung_erhalten_am": {
+            "default": null,
+            "description": "Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie\nin different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
             "type": "string"
           },
@@ -3743,6 +3761,11 @@
             "format": "date",
             "type": "string"
           },
+          "anzahlung_bei_zahlung": {
+            "default": false,
+            "description": "A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1\nBuchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.",
+            "type": "boolean"
+          },
           "behandlung": {
             "type": "string"
           },
@@ -3781,7 +3804,7 @@
             ]
           },
           "meldezeitraum": {
-            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat or keine.",
+            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
           "norm": {
