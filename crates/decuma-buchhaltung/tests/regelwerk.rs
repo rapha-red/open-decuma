@@ -8,11 +8,14 @@ use decuma_regelwerk::Art;
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art, kennung: Option<&str>) -> Vec<T> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    let (_, _, _, inhalt) = alle
+    // Every rule set of the art (Kategorien live in several, Books 4), or the one named.
+    let inhalt: Vec<serde_json::Value> = alle
         .into_iter()
-        .find(|v| v.0 == art && kennung.is_none_or(|k| v.1 == k))
-        .expect("a version of the art");
-    serde_json::from_value(inhalt).expect("entries parse into their schema")
+        .filter(|v| v.0 == art && kennung.is_none_or(|k| v.1 == k))
+        .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
+        .collect();
+    assert!(!inhalt.is_empty(), "a version of the art");
+    serde_json::from_value(serde_json::Value::Array(inhalt)).expect("entries parse into their schema")
 }
 
 /// Another Kontenrahmen (SKR03): every Konto names its SKR04 counterpart, which exists and stands

@@ -37,6 +37,8 @@ pub enum Art {
     /// Formats of the USt-IdNr. per member state (Books 3).
     Ustid,
     Einkommensteuer,
+    /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
+    Kurs,
 }
 
 impl Art {
@@ -55,6 +57,7 @@ impl Art {
             Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",
             Art::Einkommensteuer => "einkommensteuer",
+            Art::Kurs => "kurs",
         }
     }
 }

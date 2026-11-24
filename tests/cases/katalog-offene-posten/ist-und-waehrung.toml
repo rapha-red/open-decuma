@@ -53,10 +53,10 @@ erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "89.27", rechnung 
 
 [[fall]]
 id = "op-waehrung-002"
-quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Kursänderungen) und „Anwendung“ (belasteter Betrag); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Offene Punkte“ (Fremdwährungszahlungen nicht behandelt)"
-norm = "§ 16 Abs. 6 Satz 1 und 3 UStG; Abschnitt 16.4 Abs. 1 Satz 2 UStAE"
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" }, zahlung = { datum = "2026-11-12", belastung_eur = "91.50", art = "Kartenzahlung, Kurs und Entgelt der Bank enthalten" } }
-erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "89.27", aenderung_durch_zahlung = false, differenz_zum_belasteten_betrag = "2.23", behandlung_der_differenz = { status = "nicht_berechenbar" } }
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Kursänderungen), „Kursdifferenz bei der Zahlung“ (Was feststeht, Buchung) und „Anwendung“ (Beispiel Zahlung)"
+norm = "§ 16 Abs. 6 Satz 1 und 3 UStG; Abschnitt 16.4 Abs. 1 Satz 2 UStAE; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" }, gebuchter_betrag_eur = "89.27", zahlung = { datum = "2026-11-12", belastung_eur = "91.50", art = "Kartenzahlung über den vollen Betrag von 100,00 USD, Kurs der Bank, kein getrennt ausgewiesenes Entgelt" } }
+erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "89.27", aenderung_durch_zahlung = false, differenz_zum_belasteten_betrag = "2.23", posten = { offen = "0.00", status = "ausgeglichen" }, buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "89.27" }, { konto = "Kursaufwand bei der Zahlung", betrag = "2.23" }], haben = [{ konto = "Bank", betrag = "91.50" }] }, steuerschluessel_der_differenz = "keiner", guv_posten_der_differenz = "sonstige betriebliche Aufwendungen (§ 275 Abs. 2 Nr. 8 HGB)", umsatzsteuer = [] }
 
 [[fall]]
 id = "op-waehrung-003"
@@ -81,7 +81,7 @@ gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollverst
 
 [[fall]]
 id = "op-waehrung-006"
-quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Fundstelle der Kurse) und „Offene Punkte“ (Kurs November und Dezember 2026)"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Amtliche Kurse 2026“ (Fundstelle, Form und Zeitpunkt; Monat noch nicht veröffentlicht) und „Offene Punkte“ (Kurs November und Dezember 2026)"
 norm = "§ 16 Abs. 6 Satz 1 UStG"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-11" }, stand_der_kursdaten = "2026-11-24" }
@@ -92,3 +92,31 @@ quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (
 norm = "§ 16 Abs. 6 Satz 1 und 2 UStG"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-11" } }
+
+[[fall]]
+id = "op-waehrung-008"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursdifferenz bei der Zahlung“ (Buchung) und „Anwendung“ (Beispiel Zahlung, zweite Hälfte)"
+norm = "Abschnitt 16.4 Abs. 1 Satz 2 UStAE; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" }, gebuchter_betrag_eur = "89.27", zahlung = { datum = "2026-11-12", belastung_eur = "88.00", art = "Überweisung über den vollen Betrag von 100,00 USD, kein getrennt ausgewiesenes Entgelt" } }
+erwartet = { bemessungsgrundlage_eur = "89.27", aenderung_durch_zahlung = false, posten = { offen = "0.00", status = "ausgeglichen" }, buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "89.27" }], haben = [{ konto = "Bank", betrag = "88.00" }, { konto = "Kursertrag bei der Zahlung", betrag = "1.27" }] }, steuerschluessel_der_differenz = "keiner", guv_posten_der_differenz = "sonstige betriebliche Erträge (§ 275 Abs. 2 Nr. 4 HGB)", umsatzsteuer = [] }
+
+[[fall]]
+id = "op-waehrung-009"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Amtliche Kurse 2026“ (Kurstabelle, Zeile Schweiz) und „Anwendung“ (Beispiel andere Währung)"
+norm = "§ 16 Abs. 6 Satz 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "CHF", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_chf = "0.9282", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "107.74", rechnung = "100,00 / 0,9282 = 107,7354" }
+
+[[fall]]
+id = "op-waehrung-010"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Amtliche Kurse 2026“ (Währungen; Währung nicht aufgeführt) und „Offene Punkte“"
+norm = "§ 16 Abs. 6 Satz 1 und 3 UStG; Abschnitt 16.4 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "eine Währung ohne Zeile mit Kurs in der Übersicht 2026", betrag_netto = "10000.00", leistungsmonat = "2026-10" } }
+
+[[fall]]
+id = "op-waehrung-011"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursdifferenz bei der Zahlung“ (Was eine Person entscheidet) und „Folgen für die Software“"
+norm = "§ 256a HGB"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", abschlussstichtag = "2026-12-31" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", faelligkeit = "2027-01-15" }, gebuchter_betrag_eur = "89.27", zahlung = "bis zum 31.12.2026 keine" }

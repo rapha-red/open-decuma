@@ -4,21 +4,6 @@
 
 # Engine findings: the source settles the value, the engine does otherwise.
 
-[[abweichung]]
-id = "ustva-rc-anzahlung-001"
-urteil = "fix_engine"
-herleitung = "Books 4 (Anzahlungen): § 13b Abs. 4 Satz 2 UStG (payment before the service) is not built; the line carries the Leistung as deciding day, so 46/47/67 land in February instead of January."
-
-[[abweichung]]
-id = "ustva-soll-anzahlung-001"
-urteil = "fix_engine"
-herleitung = "Books 4 (Anzahlungen): § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG is not built; a payment before the Leistung only warns (zahlung_vor_leistung), the whole Entgelt lands in May."
-
-[[abweichung]]
-id = "ustva-vst-012"
-urteil = "nicht_gebaut"
-herleitung = "Books 4 (Einfuhrumsatzsteuer): the rule data have no key EUST (Kz 62 is a line without rule); the capture refuses it."
-
 # Rule-data decisions: the catalog takes the kb's inference, the rule data do not guess.
 
 # Open in the source, the engine computes without blocking or asking.
@@ -66,24 +51,9 @@ urteil = "nicht_vergleichbar"
 herleitung = "Arithmetic-only case: the other Buchungen of September are not in the given events; and the late invoice without its day of receipt (rechnung_erhalten) is refused because invoice date (28.09.) and Eingang (20.10.) lie in different months."
 
 [[abweichung]]
-id = "ustva-rund-006"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-kor-skonto-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a change of the base (§ 17 UStG, Skonto) is no event of the product."
-
-[[abweichung]]
 id = "ustva-kor-rueckzahlung-001"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-kor-uneinbringlich-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: uncollectibility (§ 17 Abs. 2 Nr. 1 UStG) is no event of the product; Kz 50 is a line without rule."
 
 [[abweichung]]
 id = "ustva-kor-gutschrift-eu-001"
@@ -94,11 +64,6 @@ herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of 
 id = "ustva-kor-rueckzahlung-frei-001"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-vst-008"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a Skonto received as change of the base (§ 17 UStG) is no event of the product."
 
 [[abweichung]]
 id = "ustva-vst-007"

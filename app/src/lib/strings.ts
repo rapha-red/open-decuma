@@ -1041,6 +1041,7 @@ export const S = {
   'ustva.z37': { de: 'Umsatzsteuer zusammen', en: 'Output VAT in total' },
   'ustva.kz66': { de: 'Vorsteuer aus Rechnungen', en: 'Input VAT from invoices' },
   'ustva.kz61': { de: 'Vorsteuer aus EU-Einkäufen', en: 'Input VAT from EU purchases' },
+  'ustva.kz62': { de: 'Einfuhrumsatzsteuer', en: 'Import VAT' },
   'ustva.kz67': { de: 'Vorsteuer aus Leistungen, für die du die Steuer schuldest', en: 'Input VAT on services for which you owe the VAT' },
   'ustva.z45': { de: 'Verbleibender Betrag', en: 'Remaining amount' },
   'ustva.kz69': { de: 'Zu hoch oder unberechtigt in Rechnungen ausgewiesene Steuer', en: 'VAT shown too high or without right on invoices' },

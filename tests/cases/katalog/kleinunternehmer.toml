@@ -1,5 +1,5 @@
 # Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/kleinunternehmer.toml` of the knowledge base (commit in
-# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -78,3 +78,31 @@ quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis
 norm = "§ 14c Abs. 1 UStG; § 34a UStDV; Abschnitt 14c.1 Abs. 2 Satz 1 UStAE"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-12", gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-ku-012"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Gesamtumsatz: Skonto, Erstattung, Forderungsausfall“ (Tabelle, Zeilen Skonto und voller Betrag; Beispiel Rechnungen 1 und 2)"
+norm = "§ 19 Abs. 1 Satz 1, Abs. 2 Satz 1 UStG; Abschnitt 19.2 Abs. 1 Satz 1, Abschnitt 10.3 Abs. 1 Satz 1 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", betrag = "20000.00", rechnungsdatum = "2026-02-02", zahlungen = [{ datum = "2026-02-10", betrag = "19600.00" }], skonto = "400.00" }, { nr = 2, richtung = "Ausgang", betrag = "5300.00", rechnungsdatum = "2026-05-20", zahlungen = [{ datum = "2026-06-03", betrag = "5300.00" }] }] }
+erwartet = { gesamtumsatz = [{ jahr = 2026, betrag = "24900.00" }], grenze_vorjahr_ueberschritten = false, status_folgejahr = { jahr = 2027, besteuerung = "Kleinunternehmer (§ 19 UStG), solange der Gesamtumsatz 2027 100.000 Euro nicht überschreitet" } }
+
+[[fall]]
+id = "ustva-ku-013"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Gesamtumsatz: Skonto, Erstattung, Forderungsausfall“ (Tabelle, Zeilen Forderungsausfall und Zahlung im neuen Jahr; Beispiel Rechnungen 3 und 4)"
+norm = "§ 19 Abs. 2 Satz 1 UStG; Abschnitt 19.2 Abs. 1 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", betrag = "24000.00", rechnungsdatum = "2026-03-02", zahlungen = [{ datum = "2026-03-20", betrag = "24000.00" }] }, { nr = 2, richtung = "Ausgang", betrag = "3000.00", rechnungsdatum = "2026-07-06", zahlungen = [] }, { nr = 3, richtung = "Ausgang", betrag = "2000.00", rechnungsdatum = "2026-12-14", zahlungen = [{ datum = "2027-01-10", betrag = "2000.00" }] }] }
+erwartet = { gesamtumsatz = [{ jahr = 2026, betrag = "24000.00" }, { jahr = 2027, betrag = "2000.00", stand = "2027-01-10" }], grenze_vorjahr_ueberschritten = false, status_folgejahr = { jahr = 2027, besteuerung = "Kleinunternehmer (§ 19 UStG), solange der Gesamtumsatz 2027 100.000 Euro nicht überschreitet" } }
+
+[[fall]]
+id = "ustva-ku-014"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Gesamtumsatz: Skonto, Erstattung, Forderungsausfall“ (Tabelle, Zeile Erstattung im selben Kalenderjahr; Variante Erstattung im selben Jahr)"
+norm = "§ 19 Abs. 2 Satz 1 UStG; Abschnitt 19.2 Abs. 2 Satz 4, Abschnitt 10.3 Abs. 1 Satz 1 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", betrag = "20000.00", rechnungsdatum = "2026-02-02", zahlungen = [{ datum = "2026-02-10", betrag = "19600.00" }], skonto = "400.00" }, { nr = 2, richtung = "Ausgang", betrag = "5300.00", rechnungsdatum = "2026-05-20", zahlungen = [{ datum = "2026-06-03", betrag = "5300.00" }, { datum = "2026-08-17", betrag = "-300.00", art = "Erstattung an den Kunden" }] }] }
+erwartet = { gesamtumsatz = [{ jahr = 2026, betrag = "24600.00" }], grenze_vorjahr_ueberschritten = false }
+
+[[fall]]
+id = "ustva-ku-015"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Gesamtumsatz: Skonto, Erstattung, Forderungsausfall“ (Tabelle, Zeile Erstattung in einem späteren Kalenderjahr; Variante Erstattung im Folgejahr) und „Offene Punkte“"
+norm = "§ 19 Abs. 1 Satz 1, Abs. 2 Satz 1 UStG; Abschnitt 19.2 UStAE; Abschnitt 17.1 Abs. 2 Satz 3 UStAE (nur zu § 17 UStG)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG) im Jahr 2026", gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", betrag = "20000.00", rechnungsdatum = "2026-02-02", zahlungen = [{ datum = "2026-02-10", betrag = "20000.00" }] }, { nr = 2, richtung = "Ausgang", betrag = "5300.00", rechnungsdatum = "2026-05-20", zahlungen = [{ datum = "2026-06-03", betrag = "5300.00" }, { datum = "2027-01-12", betrag = "-400.00", art = "Erstattung an den Kunden" }] }] }

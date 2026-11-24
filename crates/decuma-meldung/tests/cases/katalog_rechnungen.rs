@@ -75,8 +75,13 @@ fn kategorie_von(steuerfall: &str) -> Result<&'static str, String> {
 
 fn kategorien() -> Vec<KategorieRegel> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    let v = alle.into_iter().find(|v| v.0 == Art::Kategorie).expect("kategorie");
-    serde_json::from_value(v.3).expect("entries parse")
+    // Every rule set of the art (Kategorien live in several, Books 4).
+    let inhalt: Vec<serde_json::Value> = alle
+        .into_iter()
+        .filter(|v| v.0 == Art::Kategorie)
+        .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
+        .collect();
+    serde_json::from_value(serde_json::Value::Array(inhalt)).expect("entries parse")
 }
 
 /// The Steuerschlüssel of a Kategorie at its only rate.

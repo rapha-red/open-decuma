@@ -19,7 +19,6 @@ Generated from `regelwerk/formulardefinition-ustva-2026-01-01.toml` by `crates/d
 | 94 | 29 | Neue Fahrzeuge: nicht unterstützt |
 | 96 | 29 | Neue Fahrzeuge: nicht unterstützt |
 | 42 | 33 | Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt |
-| 62 | 40 | Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg) |
 | 63 | 42 | Durchschnittssätze: nicht unterstützt |
 | 59 | 43 | Neue Fahrzeuge: nicht unterstützt |
 | 64 | 44 | Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt |

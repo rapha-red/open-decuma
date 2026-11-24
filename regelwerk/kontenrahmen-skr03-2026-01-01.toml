@@ -269,7 +269,6 @@ posten = "Passiva C. 8."
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
-rolle = "gesellschafter"
 skr04 = "3640"
 seitenwechsel = "je_gesellschafter"
 nummer_geprueft = true
@@ -1456,4 +1455,139 @@ skr04 = "3740"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+# ---------- Books 4 (#124): SKR03 counterparts named by kb accounting/konten-je-funktion-skr03-skr04.md (Konten je Funktion) ----------
+
+[[eintrag]]
+schluessel = "1588"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 2 UStG"
+steuerschluessel = "EUST"
+skr04 = "1433"
+seitenwechsel = "saldiert_finanzamt"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1700"
+bezeichnung = "Sonstige Verbindlichkeiten (Erstattung privat ausgelegter Betriebsausgaben eines Arbeitnehmers)"
+klasse = 1
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3500"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0730"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern"
+klasse = 0
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+rolle = "gesellschafter"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+skr04 = "3510"
+seitenwechsel = "je_gesellschafter"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2660"
+bezeichnung = "Erträge aus der Währungsumrechnung"
+klasse = 2
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+skr04 = "4840"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2661"
+bezeichnung = "Kursertrag bei der Zahlung"
+klasse = 2
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+skr04 = "4847"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4650"
+bezeichnung = "Bewirtung, abziehbarer Anteil"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2 EStG"
+skr04 = "6640"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4654"
+bezeichnung = "Bewirtung, nicht abziehbarer Anteil"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG"
+skr04 = "6644"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2150"
+bezeichnung = "Aufwendungen aus der Währungsumrechnung"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6880"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2151"
+bezeichnung = "Kursaufwand bei der Zahlung"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6881"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24

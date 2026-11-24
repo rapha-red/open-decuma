@@ -85,6 +85,10 @@ pub struct Buchung {
     /// Reversed by a Storno on this day.
     #[serde(default)]
     pub storniert: Option<NaiveDate>,
+    /// A reduction of the base of an earlier line (§ 17 UStG; Books 4: Skonto, Forderungsausfall):
+    /// the line on the opposite side with its key, dated on the change.
+    #[serde(default)]
+    pub minderung: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
@@ -204,7 +208,7 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                         "aufwand"
                     }
                     .into(),
-                    seite: if regel.richtung == "ausgang" {
+                    seite: if (regel.richtung == "ausgang") != b.minderung {
                         Seite::Haben
                     } else {
                         Seite::Soll
@@ -272,17 +276,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             }
             let rechnung: Vec<(JZeile, zahlung::Zaehlt)> = zeilen
                 .iter()
-                .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer)) && !l.bei_zahlung)
+                .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer | Rolle::Vorsteuer)) && !l.bei_zahlung)
                 .filter(|l| l.steuerschluessel.is_some())
                 .map(|l| {
-                    let eigen = l
-                        .steuerschluessel
-                        .as_deref()
-                        .and_then(|k| r.regel(k))
-                        .is_some_and(|x| x.eigene_steuer());
-                    let zaehlt = match l.meldedatum {
-                        Some(d) if eigen && st.ist(d) => zahlung::Zaehlt::Ist,
-                        Some(_) if eigen => zahlung::Zaehlt::Mehrbetrag,
+                    let zaehlt = match (l.steuerschluessel.as_deref().and_then(|k| r.regel(k)), l.meldedatum) {
+                        (Some(x), Some(d)) => zahlung::zaehlt(x, Some(d), z.datum, st.ist(d), betrag),
                         _ => zahlung::Zaehlt::Nein,
                     };
                     (l.clone(), zaehlt)

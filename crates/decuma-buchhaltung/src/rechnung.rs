@@ -1882,6 +1882,7 @@ async fn buchen_mit_beleg(
         bezahlt: Some(Bezahlt::NochOffen),
         text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
         geschaeftspartner_id: Some(kunde.geschaeftspartner_id),
+        bewirtung: None,
     };
     crate::erfassung::erfassen(ctx, e, korrektur, None, None)
         .await?

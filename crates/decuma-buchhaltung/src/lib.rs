@@ -7,20 +7,27 @@ use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
 pub mod abgleich;
+pub mod ausfall;
+pub mod ausgaben;
 pub mod bank;
 pub mod bankformat;
 pub mod eingang;
 pub mod erechnung;
+pub mod erechnung_lesen;
 pub mod erfassung;
 pub mod journal;
+pub mod kasse;
 pub mod kleinunternehmer;
 pub mod kostenstelle;
 pub mod mahnung;
 pub mod partner;
 pub mod pdf;
 pub mod rechnung;
+pub mod rechnungspruefung;
 pub mod regeln;
 pub mod serie;
+pub mod skonto;
+pub mod waehrung;
 pub mod zahlung;
 
 pub use eingang::Grenzen;
@@ -53,6 +60,17 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
+        entry::<waehrung::KursErfassen>(),
+        entry::<waehrung::KursListe>(),
+        entry::<ausfall::ForderungAusbuchen>(),
+        entry::<kasse::KasseAnlegen>(),
+        entry::<kasse::KasseListe>(),
+        entry::<kasse::Eintragen>(),
+        entry::<kasse::Stornieren>(),
+        entry::<kasse::KassensturzErfassen>(),
+        entry::<kasse::Lesen>(),
+        entry::<rechnungspruefung::Lesen>(),
+        entry::<rechnungspruefung::EingangsrechnungListe>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

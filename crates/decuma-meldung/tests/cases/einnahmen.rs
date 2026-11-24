@@ -298,6 +298,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 let h: Vec<rechnung::RechnungHinweis> = vec![];
                 let (pdf, _) = rechnung::zugferd(&g.beleg, &formate(r), &h, None, None).map_err(|x| x.message)?;
                 golden_datei(&g.datei, &pdf)?;
+                zurueckgelesen(decuma_buchhaltung::erechnung_lesen::pdf(&pdf), &g.beleg)?;
                 return Ok(Gedeckt::new());
             }
             let syntax = match g.syntax.as_str() {
@@ -312,6 +313,8 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                             return Err(format!("mutation: {von:?} not in the file"));
                         }
                         x = x.replacen(von.as_str(), zu, 1);
+                    } else {
+                        zurueckgelesen(decuma_buchhaltung::erechnung_lesen::xml(&x), &g.beleg)?;
                     }
                     golden_datei(&g.datei, x.as_bytes())?;
                     Ok(Gedeckt::new())
@@ -490,5 +493,33 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             gleich(ist, erwartet(f)?)
         }
         t => Err(format!("unknown topic {t}")),
+    }
+}
+
+/// Books 4: the reader of incoming E-Rechnungen reads every file of the writers (accepted by the
+/// KoSIT validator and Mustang in the oracle run) back to its number, date and total.
+fn zurueckgelesen(g: decuma_buchhaltung::erechnung_lesen::Gelesen, b: &erechnung::Beleg) -> Result<(), String> {
+    use decuma_buchhaltung::erechnung_lesen::Gelesen;
+    let Gelesen::ERechnung { felder: f, .. } = g else {
+        return Err(format!("reader: {g:?}"));
+    };
+    let netto: decuma_core::Betrag = b.zeilen.iter().map(|z| z.menge * z.preis_netto).sum();
+    let gelesen_netto: decuma_core::Betrag = f.zeilen.iter().filter_map(|z| z.netto.as_ref().map(|n| n.wert)).sum();
+    let ist = (
+        f.rechnungsnummer.map(|x| x.wert),
+        f.belegdatum.map(|x| x.wert),
+        f.leistungsdatum.map(|x| x.wert),
+        gelesen_netto.round_dp(2),
+    );
+    let soll = (
+        Some(b.nummer.clone()),
+        Some(b.rechnungsdatum),
+        b.leistungsdatum,
+        netto.round_dp(2),
+    );
+    if ist == soll {
+        Ok(())
+    } else {
+        Err(format!("read back {ist:?}, written {soll:?}"))
     }
 }

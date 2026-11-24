@@ -35,6 +35,7 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0032 | [Reports 1: Auswertungen from the Journal, Gliederung as rule data, exports from CSV](0032-reports-1.md) | accepted |
 | 0029 | [Books 3: Einnahmen (Geschäftspartner, Rechnungen, Angebote, series, Mahnungen)](0029-books-3-einnahmen.md) | accepted |
 | 0030 | [Work 1: Zugriffe, Regel engine, webhooks, e-mail receiver, notifications](0030-work-1.md) | accepted |
+| 0031 | [Books 4: foreign currency, differences at payment, invoice check, E-Rechnung reading, Skonto, Anzahlung, Forderungsausfall, Bewirtung, Einfuhrumsatzsteuer, Kassenbuch](0031-books-4-ausgaben.md) | accepted |
 | 0036 | [Self-hosting setup, first access without SMTP, second factor for critical actions](0036-self-hosting-setup-and-first-access.md) | accepted |
 | 0037 | [A Meldung whose values come from records other than Buchungen](0037-meldung-from-records.md) | accepted |
 | 0038 | [Domain test kit: case files, invariants, coverage of the rule data](0038-domain-test-kit.md) | accepted |

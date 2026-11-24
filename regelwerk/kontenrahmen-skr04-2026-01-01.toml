@@ -256,7 +256,6 @@ posten = "Passiva C. 8."
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
-rolle = "gesellschafter"
 seitenwechsel = "je_gesellschafter"
 nummer_geprueft = true
 [eintrag.quelle]
@@ -1607,6 +1606,281 @@ art = "aufwand"
 posten = "GuV 6.b"
 position = "guv.6.b"
 norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+# ---------- Books 4 (#124, ADR 0031): Konten of Bewirtung, Skonti, Forderungsverluste, exchange differences, Einfuhrumsatzsteuer, Privat and Auslage; each checked against the publisher's list 2026 (kb accounting/konten-je-funktion-skr03-skr04.md) ----------
+
+[[eintrag]]
+schluessel = "1433"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+seitenwechsel = "saldiert_finanzamt"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 2 UStG"
+steuerschluessel = "EUST"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3500"
+bezeichnung = "Sonstige Verbindlichkeiten (Erstattung privat ausgelegter Betriebsausgaben eines Arbeitnehmers)"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3510"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+seitenwechsel = "je_gesellschafter"
+rolle = "gesellschafter"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4730"
+bezeichnung = "Gewährte Skonti ohne Umsatzsteuer"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4731"
+bezeichnung = "Gewährte Skonti, 7 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4736"
+bezeichnung = "Gewährte Skonti, 19 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4830"
+bezeichnung = "Sonstige betriebliche Erträge"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4840"
+bezeichnung = "Erträge aus der Währungsumrechnung"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4847"
+bezeichnung = "Kursertrag bei der Zahlung"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4925"
+bezeichnung = "Erträge aus abgeschriebenen Forderungen"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 17 Abs. 2 Nr. 1 Satz 2 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "5731"
+bezeichnung = "Erhaltene Skonti, 7 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "5736"
+bezeichnung = "Erhaltene Skonti, 19 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6640"
+bezeichnung = "Bewirtung, abziehbarer Anteil"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6643"
+bezeichnung = "Aufmerksamkeiten bei Besprechungen"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6644"
+bezeichnung = "Bewirtung, nicht abziehbarer Anteil"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6880"
+bezeichnung = "Aufwendungen aus der Währungsumrechnung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6881"
+bezeichnung = "Kursaufwand bei der Zahlung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6930"
+bezeichnung = "Forderungsverluste ohne Umsatzsteuer"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 253 Abs. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6931"
+bezeichnung = "Forderungsverluste, 7 Prozent"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6936"
+bezeichnung = "Forderungsverluste, 19 Prozent"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_19"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"

@@ -296,9 +296,18 @@ pub async fn schluessel(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec
 
 pub async fn kategorien(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<KategorieRegel>), Error> {
     let v = version(ctx, "kategorie", KATEGORIEN, datum).await?;
-    let e = v.eintraege()?;
+    let mut e: Vec<KategorieRegel> = v.eintraege()?;
+    // Further Kategorien in their own rule sets (Books 4: `ausgaben`).
+    for kennung in WEITERE_KATEGORIEN {
+        if let Ok(w) = version(ctx, "kategorie", kennung, datum).await {
+            e.extend(w.eintraege::<KategorieRegel>()?);
+        }
+    }
     Ok((v, e))
 }
+
+/// Kategorien kept in rule sets of their own, beside `KATEGORIEN`.
+pub const WEITERE_KATEGORIEN: [&str; 1] = ["ausgaben"];
 
 pub(crate) fn konten(v: &Version) -> Result<Vec<KontoRegel>, Error> {
     v.eintraege()

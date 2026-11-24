@@ -92,13 +92,21 @@ pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
 /// The payments received in a year for revenue Buchungen (vereinnahmte Entgelte), without those a
 /// person answered do not count. Entgelt is net of the Umsatzsteuer (§ 10 Abs. 1 Satz 2 UStG), so
 /// each payment counts with the share of its Posten that is Bemessungsgrundlage of a revenue key;
-/// a Forderung without revenue lines counts nothing.
+/// a Forderung without revenue lines counts nothing. A Skonto granted at payment was not received
+/// and is taken off (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Gesamtumsatz: Skonto,
+/// Erstattung, Forderungsausfall"); a written-off rest was never received.
 pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     let summe: Betrag = sqlx::query_scalar(concat!(
         "with rolle as (",
         crate::zahlung::rollen!(),
         ") select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
                                   else z.betrag * e.entgelt / nullif(e.brutto, 0) end), 0)
+              - coalesce((select sum(l.betrag) from zahlung z2 join buchungszeile l on l.buchung_id = z2.buchung_id
+                 where z2.art = 'forderung' and z2.posten_id <> z2.buchung_id and extract(year from z2.datum) = $1
+                   and l.seite = 'soll' and l.rolle = 'basis' and l.steuerschluessel in (
+                     select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+                     where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')
+                   and not exists (select 1 from buchung s where s.storno_von = z2.buchung_id)), 0)
          from zahlung z
          cross join lateral (
            select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
@@ -138,6 +146,26 @@ async fn vorjahresumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
         Some(b) => Ok(b),
         None => gesamtumsatz(ctx, jahr - 1).await,
     }
+}
+
+/// The Entgelte received per calendar year (§ 19 Abs. 2 Satz 1 UStG, kb
+/// umsatzsteuer/kleinunternehmer-19-ustg.md, "Gesamtumsatz: Skonto, Erstattung,
+/// Forderungsausfall"): a payment counts in the year it arrives, a refund in the same year
+/// reduces it. A refund in a later year than the payment it returns is open in the kb (which year
+/// it reduces): Err, the product asks.
+pub fn vereinnahmt(zahlungen: &[(NaiveDate, Betrag)]) -> Result<std::collections::BTreeMap<i32, Betrag>, &'static str> {
+    let mut jahre = std::collections::BTreeMap::new();
+    for (d, b) in zahlungen {
+        if *b < Betrag::ZERO
+            && !zahlungen
+                .iter()
+                .any(|(d2, b2)| *b2 > Betrag::ZERO && d2.year() == d.year())
+        {
+            return Err("a refund in a later year than the payment it returns");
+        }
+        *jahre.entry(d.year()).or_insert(Betrag::ZERO) += *b;
+    }
+    Ok(jahre)
 }
 
 /// The day the business began, as the master data state it.

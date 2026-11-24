@@ -31,9 +31,16 @@ pub struct Grenzen {
 impl Default for Grenzen {
     fn default() -> Self {
         Self {
-            typen: ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"]
-                .map(String::from)
-                .to_vec(),
+            typen: [
+                "application/pdf",
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "image/heic",
+                "application/xml",
+            ]
+            .map(String::from)
+            .to_vec(),
             max_bytes: 25 * 1024 * 1024,
             max_seiten: 20,
             ku_warnung_prozent: Betrag::from(90),
@@ -111,6 +118,11 @@ impl Grenzen {
 fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
     match medientyp {
         "application/pdf" => b.starts_with(b"%PDF-"),
+        // An E-Rechnung in XRechnung (Books 4): an XML document.
+        "application/xml" => {
+            let b = b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b);
+            b.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'<')
+        }
         "image/jpeg" => b.starts_with(&[0xFF, 0xD8, 0xFF]),
         "image/png" => b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/webp" => b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP",
@@ -243,6 +255,27 @@ pub struct Felder {
     pub rechnungsnummer: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
+    /// ISO 4217 code of the amounts; absent is EUR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<Feld<String>>,
+    /// full address of the issuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_anschrift: Option<Feld<String>>,
+    /// the issuer's Steuernummer or USt-IdNr..
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_steuernummer: Option<Feld<String>>,
+    /// the recipient's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger: Option<Feld<String>>,
+    /// the recipient's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger_anschrift: Option<Feld<String>>,
+    /// quantity and kind of the goods, or extent and kind of the service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistung: Option<Feld<String>>,
+    /// The agreed cash discount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
 }
@@ -623,7 +656,17 @@ impl Command for Einliefern {
         };
         let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, dublette_von, &[], None).await?;
         let mut belegdaten = None;
-        if let Ok(port) = ctx.services.get::<Lesung>() {
+        // A structured E-Rechnung is read from its data, without any model (Books 4).
+        if let Some(felder) = strukturiert_lesen(ctx, &seiten).await? {
+            belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
+            if let Some(v) = vorgang {
+                zustand_setzen(ctx, v, "gelesen").await?;
+                if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
+                    rueckfrage_dublette(ctx, v, andere).await?;
+                }
+            }
+            belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
+        } else if let Ok(port) = ctx.services.get::<Lesung>() {
             let ablage = ctx.services.get::<Ablage>()?;
             let mut s = vec![];
             let decuma_commands::Target::Mandant(m) = ctx.target else {
@@ -744,12 +787,20 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
+                waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
+                skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
+                aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
+                aussteller_steuernummer: f.aussteller_steuernummer.as_ref().map(|x| x.wert.clone()),
+                empfaenger: f.empfaenger.as_ref().map(|x| x.wert.clone()),
+                empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
+                leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
             },
             erstattung: false,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
+            bewirtung: None,
         },
     })
 }
@@ -1166,6 +1217,8 @@ pub struct Vorgang {
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     pub umsatz_id: Option<Uuid>,
+    /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
+    pub umrechnung: Option<Value>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1273,7 +1326,13 @@ impl Command for VorgangLesen {
                 .bind(p.vorgang_id)
                 .fetch_optional(ctx.db())
                 .await?;
+        let aktuell = buchungen.iter().rev().find(|b| b.2.is_none()).map(|b| b.0);
+        let umrechnung = match aktuell {
+            Some(b) => crate::waehrung::der_buchung(ctx, b).await?,
+            None => None,
+        };
         Ok(Vorgang {
+            umrechnung,
             umsatz_id,
             vorgang_id: p.vorgang_id,
             naechster_schritt: naechster_schritt(&zustand, s),
@@ -1756,6 +1815,20 @@ impl Command for RueckfrageBeantworten {
     type Output = Beantwortet;
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        if art == "kurs_fehlt" {
+            return Err(
+                Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
+                    .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
+                    .next(format!(
+                        "kurs.erfassen with the rate of the official publication and rueckfrage_id {}",
+                        p.rueckfrage_id
+                    ))
+                    .next_de(format!(
+                        "kurs.erfassen mit dem Kurs der amtlichen Veröffentlichung und rueckfrage_id {}",
+                        p.rueckfrage_id
+                    )),
+            );
+        }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
                 "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",
@@ -1961,4 +2034,63 @@ pub async fn rueckfrage_ohne_beleg(
     let b = betrieb(ctx, None).await?;
     let v = vorgang_anlegen(ctx, b).await?;
     Ok(Some(rueckfrage_anlegen(ctx, v, art, antworten, bezug).await?))
+}
+
+/// Answers the Rückfrage `kurs_fehlt` once its rate exists: books the waiting Vorschlag.
+pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
+    let (vorgang, art, _) = offene_rueckfrage(ctx, id).await?;
+    if art != "kurs_fehlt" {
+        return Err(validation(
+            "this Rückfrage does not ask for a rate",
+            "Diese Rückfrage fragt nicht nach einem Kurs.",
+        ));
+    }
+    sqlx::query(
+        "update rueckfrage set zustand = 'beantwortet', antwort = 'kurs_erfasst', beantwortet_am = $2 where id = $1",
+    )
+    .bind(id)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    let z = ruhezustand(ctx, vorgang).await?;
+    zustand_setzen(ctx, vorgang, z).await?;
+    let vorschlag: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+    let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) else {
+        return Ok(None);
+    };
+    let mut e = v.erfassung;
+    e.vorgang_id = Some(vorgang);
+    Ok(crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id)
+}
+
+/// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with
+/// an embedded `factur-x.xml`); a structured file of a profile that does not meet the standard
+/// warns `kein_e_rechnung_profil` and is kept as an ordinary document.
+async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<Felder>, Error> {
+    let decuma_commands::Target::Mandant(m) = ctx.target else {
+        return Ok(None);
+    };
+    let ablage = ctx.services.get::<Ablage>()?;
+    for h in seiten {
+        let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
+        let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
+        let g = match d.medientyp.as_str() {
+            "application/xml" => crate::erechnung_lesen::xml(&String::from_utf8_lossy(&inhalt)),
+            "application/pdf" => crate::erechnung_lesen::pdf(&inhalt),
+            _ => continue,
+        };
+        match g {
+            crate::erechnung_lesen::Gelesen::ERechnung { felder, .. } => return Ok(Some(*felder)),
+            crate::erechnung_lesen::Gelesen::KeinStandard { kennung } => ctx.warn(
+                "kein_e_rechnung_profil",
+                &format!("The file carries invoice data of the profile {kennung:?}, which is no E-Rechnung under § 14 Abs. 1 UStG; it is kept as an ordinary document and its data are not read."),
+                &format!("Die Datei enthält Rechnungsdaten des Profils {kennung:?}, das keine E-Rechnung nach § 14 Abs. 1 UStG ist; sie wird als gewöhnlicher Beleg abgelegt, ihre Daten werden nicht gelesen."),
+            ),
+            crate::erechnung_lesen::Gelesen::Keine => {}
+        }
+    }
+    Ok(None)
 }

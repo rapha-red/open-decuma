@@ -1,5 +1,5 @@
 # Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/zeitraumgrenzen.toml` of the knowledge base (commit in
-# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]

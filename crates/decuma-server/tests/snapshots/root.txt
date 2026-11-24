@@ -199,6 +199,8 @@ Commands:
           Create or rotate the inbound webhook of the Mandant; the secret is shown once.
   eingang_webhook.lesen
           The inbound webhook of the Mandant (without its secret) and the last refused requests.
+  eingangsrechnung.liste
+          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
   einladung.annehmen
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
   einladung.erneut_senden
@@ -247,6 +249,8 @@ Commands:
           Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
+  forderung.ausbuchen
+          Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.
   formulardefinition.est
           The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.
   formulardefinition.lesen
@@ -291,6 +295,18 @@ Commands:
           What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
+  kasse.anlegen
+          Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
+  kasse.liste
+          The Kassen of the Mandant with opening balance and current balance.
+  kassenbuch.eintragen
+          Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day.
+  kassenbuch.lesen
+          The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
+  kassenbuch.stornieren
+          Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew.
+  kassensturz.erfassen
+          Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg.
   kategorie.liste
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
   kleinunternehmer.status
@@ -313,6 +329,10 @@ Commands:
           Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
   krankenkasse.anlegen
           Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.
+  kurs.erfassen
+          Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
+  kurs.liste
+          The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
   lohn.einstellungen_setzen
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
   lohnlauf.abrechnen
@@ -427,6 +447,8 @@ Commands:
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   rechnungsangaben.setzen
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  rechnungspruefung.lesen
+          The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
   regel.aendern
           Change a Regel; one paused by the loop limit may be switched on again afterwards.
   regel.aktivieren

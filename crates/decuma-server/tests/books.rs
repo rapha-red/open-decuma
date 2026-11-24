@@ -276,7 +276,8 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
         "unread: {b}"
     );
     let r = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
-    assert_eq!(codes(&r), ["gegenkonto_fehlt"]);
+    // Books 4: the capture states no invoice data, so the check of the invoice names them.
+    assert_eq!(codes(&r), ["gegenkonto_fehlt", "rechnungsangabe_fehlt"]);
     let j = i.q(&t, &m, "journal.liste", json!({})).await;
     assert_eq!(
         (j["soll"].as_str(), j["haben"].as_str()),
@@ -410,6 +411,13 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         "{r}"
     );
 
+    i.ok(
+        &t,
+        &m,
+        "kasse.anlegen",
+        json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
+    )
+    .await;
     let eigen = |key: &str| {
         json!({ "eigenbeleg": { "begruendung": "Quittung verloren", "empfaenger": "Parkhaus", "zweck": "Parken" },
                 "bezahlt": "bar",
@@ -496,7 +504,8 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     };
     let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
         json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
-            "aussteller": "Telefon Muster AG", "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
+            "aussteller": "Telefon Muster AG", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt", "leistung": "Mobilfunk Februar",
+            "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
             "rechnung_erhalten_am": "2026-03-05", "rechnungsnummer": n, "brutto": brutto,
             "zeilen": [{ "kategorie": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
     };
@@ -1191,7 +1200,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             &m,
             "buchung.erfassen",
             json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
-            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01", "brutto": "23.87", "zeilen": [
+            "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01", "brutto": "23.87",
+            "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "leistung": "Büromaterial und Prepaid-Guthaben", "zeilen": [
                 { "kategorie": "buerobedarf", "netto": "10.03", "steuersatz": "19" },
                 { "kategorie": "telefon_internet", "netto": "10.03", "steuersatz": "19" }] } }),
         )

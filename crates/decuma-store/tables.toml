@@ -63,6 +63,11 @@ zustellung = "a delivery is a fact; a later state is a row of its own"
 ustid_abfrage = "a confirmation query of a USt-IdNr. and the record received are proof (Abschnitt 18e.1 Abs. 2 UStAE); a new query is a new row"
 buchung_partner = "the Geschäftspartner of an immutable Buchung"
 steuerausweis_berichtigung = "a consent of the Finanzamt to a correction under § 14c Abs. 2 UStG is a fact"
+kurs_eingabe = "a rate entered from the official publication is a fact; a correction is not offered"
+umrechnung = "the conversion of an immutable Buchung"
+forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchung"
+kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
+kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -91,6 +96,9 @@ lohnlauf_korrektur = "payroll is not part of the reference seed yet (Lohn 1 scre
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
+kurs_eingabe = "the reference seed uses the rates of the rule data"
+umrechnung = "the reference seed books in euro only"
+forderungsausfall = "the reference seed writes nothing off"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

@@ -1022,3 +1022,116 @@ Automatic: with `automatisch_erstellen` the instance clock creates the Entwurf o
 ### Export and isolation
 
 The export of the Mandant contains the new tables (`geschaeftspartner`, `produkt`, `rechnung` with its positions, `rechnungsangaben` with the Nummernkreis, `zustellung`, `angebot`, `serie`, `serie_lauf`, `mahnwesen`, `mahnung`, `mahnfall_aussetzung`, `buchung_partner`) and the rendered files under `belege/`; the isolation suite covers them.
+
+## Books 4: Ausgaben
+
+Foreign currency on a Beleg, the capture at a bank line whose amount differs from the Beleg, the check of the invoice requirements for the Vorsteuer, structured E-Rechnungen read without a model, Skonto, Anzahlung, Forderungsausfall, Bewirtung, Einfuhrumsatzsteuer and the Kassenbuch (issue #124, ADR 0031; priority of #141). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings, dates `YYYY-MM-DD`, months `YYYY-MM`.
+
+Not built yet (ADR 0031 says why and what each waits for): Fixkosten, the mixed-use and low-value-asset cases, the Rückfragen of a wrong recipient and of the supplier's seat, "als Kleindifferenz ausbuchen", a Kandidat reason `skonto`, the Anzahlungsrechnung and Schlussrechnung as documents of Books 3, foreign-currency Bankumsätze.
+
+### Belegdaten grow
+
+`BelegdatenEingabe` and `Belegdaten.felder` (section Books 1) gain, each optional: `waehrung` (ISO 4217 code of every amount of the Beleg; absent is EUR), `skonto` (`{prozent, tage?}`: the agreed cash discount, percent of the gross amount when paid within `tage` days of the Belegdatum), and the invoice data `aussteller_anschrift`, `aussteller_steuernummer` (Steuernummer or USt-IdNr. of the issuer), `empfaenger`, `empfaenger_anschrift`, `leistung` (quantity and kind, or extent and kind of the service). `Erfassung` gains `bewirtung?: {anlass, teilnehmer: [string]}`.
+
+### Foreign currency
+
+Rule data `regelwerk/kurs-bmf_<jahr>_<monat>-<jahr>-01-01.toml` (art `kurs`, one version per run of `scripts/bmf-kurse.py`, which reads the CSV of the BMF data portal; owner decision D-280): the BMF monthly average rates (§ 16 Abs. 6 Satz 1 UStG), one entry per currency and month (`waehrung`, `monat`, `kurs` = units per euro, `fundstelle` the BMF-Schreiben), with source. This build carries 29 currencies for January to October 2026; the newest version wins for a month two list. A month is published on the first working day of the following month; until then, and for a currency not listed, the Rückfrage `kurs_fehlt` asks for the official rate.
+
+- A capture with `waehrung` other than EUR keeps the Belegdaten in the currency and converts every amount of each line, before any sum: euro = amount / rate, to the cent, half away from zero; the tax per invoice and rate is computed on the converted lines. The month of the rate: the month of the `leistungsdatum`; paid before the performance, the month of the payment (Abschnitt 13.5 Abs. 7 UStAE); own revenue under Istversteuerung, the month of receipt (§ 16 Abs. 6 Satz 2 UStG).
+- `Vorgang` gains `umrechnung: {waehrung, monat, kurs, quelle: "regelwerk" | "person", fundstelle, quelle_url, betraege: [{zeile, netto, steuer, brutto, netto_euro, steuer_euro, brutto_euro}]} | null`, the conversion of its current Buchung.
+- No rate for the currency and month: nothing is booked; the capture is stored as the Vorschlag and the Vorgang gets the Rückfrage `kurs_fehlt` (result `buchung_id: null`, `rueckfrage_id`). The same capture again while it is open is `conflict` naming it. `rueckfrage.beantworten` on it is `conflict` with `next_step` naming `kurs.erfassen`.
+- Refused (`validation`): a foreign currency without `leistungsdatum`; an Eigenbeleg in a foreign currency; revenue under Istversteuerung not paid at once; tax the recipient owes (§ 13b) under Istversteuerung (the month is not decided by the product; `next_step` to clarify it and capture in euro). A daily rate is never used.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `kurs.erfassen` | `{waehrung, monat, kurs, veroeffentlicht_am, fundstelle, rueckfrage_id?}` | `{waehrung, monat, kurs, buchung_id}`: the rate as the official publication states it, stored as entered by a person (insert-only). With `rueckfrage_id` the waiting Vorschlag is booked (`buchung_id`), warning `kurs_von_hand`. `conflict` when a rate for currency and month exists; `validation` for EUR, a code that is not three capitals, a rate not above zero, a future month, no `fundstelle` |
+| `kurs.liste` (query) | `{waehrung?}` | `[{waehrung, monat, kurs, quelle, fundstelle, quelle_url, veroeffentlicht_am}]` |
+
+Every Buchung converted with a rate entered by a person warns `kurs_von_hand`.
+
+### A bank line in another amount than its Beleg
+
+`bankumsatz.zuordnen` `differenz` gains `kursdifferenz` and `skonto`, and `bankgebuehr` applies to both directions; with `erfassung` it accepts `kursdifferenz` and `bankgebuehr` too:
+
+- `erfassung` with `differenz`: the Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz settles that Posten in the same call. Without `differenz` a capture whose amount differs from the Bankumsatz is `validation`, `next_step` naming the two answers.
+- `kursdifferenz` (only for a Posten booked from a foreign currency, else `validation`): the Posten is settled; the difference is booked on Kursaufwand bei der Zahlung (`6881`, less came in or more went out) or Kursertrag bei der Zahlung (`4847`). The tax of the Rechnung stays as converted (Abschnitt 16.4 Abs. 1 Satz 2 UStAE). For one Posten from a foreign currency, and for `erfassung` with a foreign `waehrung`, this is the default: the difference is booked without a question. `6880` and `4840` are for the valuation at the balance-sheet date (year-end track).
+- `bankgebuehr`: a credit shorter, or a debit longer, than the remainder; the difference is booked through the Kategorie `bankgebuehren`, the Posten settled. Otherwise `validation`.
+- `skonto`: below.
+
+### Check of the invoice requirements
+
+Every capture with a line whose Vorsteuer comes from an invoice (`VST_19`, `VST_7`) is checked (the capture form carries the invoice fields): up to 250.00 euro gross in total (after conversion) as a small-amount invoice (§ 33 Satz 1 UStDV: issuer with address, date, kind of the service, amount and rate per line), above as a full invoice (§ 14 Abs. 4 Satz 1 Nr. 1 to 8 UStG). A missing datum warns `rechnungsangabe_fehlt` (`text` names each datum with its norm); whether Vorsteuer is taken is the person's decision, and the product books none on its own. A Vorsteuer key on a Beleg of `belegart` `sonstiges` or `kontoauszug` is `validation` (no invoice, § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; `next_step` to book without Vorsteuer or request the invoice).
+
+| Name | Payload | Result |
+|---|---|---|
+| `rechnungspruefung.lesen` (query) | `{beleg_id}` | `{kleinbetrag, pruefungen: [{code, ok, norm, angabe}]}` on the current Belegdaten |
+
+### Skonto
+
+A payment of one Posten whose amount is the remainder less `skonto.prozent` of the gross amount of the Posten (to the cent), on a day at most `skonto.tage` days after the Belegdatum, is inside the terms of the Beleg.
+
+- `zahlung.erfassen` gains `differenz?: "skonto"` (one Posten, `betrag` the amount paid); `bankumsatz.zuordnen` takes `differenz: "skonto"`. The Posten is settled; in the same Buchung the deduction is split over the lines of the Rechnung in proportion to their gross amounts and into Entgelt and tax with each line's rate (tax rounded to the cent, Entgelt the rest) and booked with the line's key on the payment day (§ 17 Abs. 1 Satz 8 UStG): supplier side Erhaltene Skonti (`5736` 19 %, `5731` 7 %), or the asset Konto of a line in Kontenklasse 0 (§ 255 Abs. 1 Satz 3 HGB), reducing the Vorsteuer; customer side Gewährte Skonti (`4736`, `4731`), reducing the Umsatzsteuer. The Rechnung's period is untouched.
+- The same difference after the period: `differenz: "skonto"` is `validation`; without it the rest stays open and the result warns `skonto_ausserhalb_der_frist`.
+- Refused (`validation`): no terms or another difference; a customer-side Skonto under Istversteuerung; a line with another key than those four.
+
+### Forderungsausfall
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `forderung.ausbuchen` (idempotent; the app asks for confirmation) | `{posten_id, datum, grund: "insolvenz" \| "uneinbringlich"}`; Begründung in the envelope, required | `{buchung_id, nummer, posten_id}`: the remainder is split over the Rechnung's lines and booked on Forderungsverluste (`6936` 19 %, `6931` 7 %, `6930` without tax) with each line's key against Forderungen, dated `datum`: the Umsatzsteuer is corrected in its period (§ 17 Abs. 2 Nr. 1 Satz 1 UStG). `insolvenz`: the day the proceedings opened (Abschnitt 17.1 Abs. 16 UStAE); `uneinbringlich`: the person's decision. Refused: no Begründung, a Verbindlichkeit, `datum` before the Posten or after today, Istversteuerung (`validation`); written off already (`conflict`); settled (`conflict`) |
+
+- `OffenerPosten` gains `ausfall: {buchung_id, datum, grund, betrag} | null`; `zustand` gains `ausgebucht` (`rest` 0.00). A Storno of the write-off Buchung reopens it.
+- A later payment (`zahlung.erfassen` with one Posten and its `betrag`, or `bankumsatz.zuordnen` with `posten`) posts the reversal as a Buchung of its own: the money Konto against Erträge aus abgeschriebenen Forderungen (`4925`) with each line's key, dated on the payment (§ 17 Abs. 2 Nr. 1 Satz 2 UStG). The Posten stays `ausgebucht`; the payment is listed in its `zahlungen`.
+
+### Anzahlung
+
+A payment (by hand or by Abgleich) of a Posten before the deciding day of one of its lines with a key that moves the tax to an earlier payment (`anzahlung_bei_zahlung`): own tax under Sollversteuerung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) and tax the recipient owes (§ 13b Abs. 4 Satz 2 UStG). The paid share of each such line (base and tax in proportion to the gross amount) is due in the period of the payment and taken off again on the line's own deciding day, as a pair of lines on the same Konto in the payment Buchung, so no balance changes. Warning `zahlung_vor_leistung` names it. A Vorsteuer from an invoice paid in advance and the Anzahlungsrechnung and Schlussrechnung as documents are not built.
+
+### Einfuhrumsatzsteuer
+
+Steuerschlüssel `EUST` (kb umsatzsteuer/steuerschluessel-und-kennzahlen.md): the line is the amount of the Einfuhrumsatzsteuer from the customs notice (Kategorie `einfuhrumsatzsteuer`, Konto `1433`), its `leistungsdatum` the day it arose; it enters Kennzahl 62 (Zeile 40) and not Zeile 37. An Eigenbeleg is not accepted.
+
+### Wie bezahlt?
+
+"privat ausgelegt" books against `3510` (refund owed to the Gesellschafter) for a juristische Person and `2181` (Privateinlage) for an Einzelunternehmen (kb buchfuehrung/zahlungsstand-eines-belegs.md); a Personengesellschaft keeps `2180`. "bar" needs a Kasse (below).
+
+### Kleinunternehmer: Gesamtumsatz
+
+The Gesamtumsatz counts the Entgelte received (§ 19 Abs. 2 Satz 1 UStG): a Skonto granted at payment is taken off (for a Kleinunternehmer on `4730`), a written-off rest never counts, a refund in the year of its payment reduces it. A refund in another year than the payment it returns is refused for a Kleinunternehmer (`validation`, next step to clarify the year).
+
+### Eingangsrechnungen (section Ausgaben)
+
+| Name | Payload | Result |
+|---|---|---|
+| `eingangsrechnung.liste` (query) | `Listenabfrage` | `Liste` of `{vorgang_id, beleg_id, zustand, lieferant, rechnungsnummer, belegdatum, brutto, waehrung, zahlung, rest, posten_id, pruefung, rueckfrage_offen, buchung_id}`: every Vorgang whose Beleg is an incoming invoice (Belegart `rechnung` or `kleinbetragsrechnung`, or booked against Verbindlichkeiten). Text `lieferant`, `rechnungsnummer`; date `belegdatum`; categorical `zustand`, `zahlung` (`offen`, `teilweise`, `bezahlt`, `ohne_posten`), `pruefung` (`ok`, `fehlgeschlagen`, `nicht_geprueft`); sortable `belegdatum`, `brutto`; CSV yes. A row opens the drawer from `vorgang.lesen`, `beleg.lesen` and `rechnungspruefung.lesen` |
+
+### Kategorien
+
+Kategorien of their own rule set `kategorie-ausgaben`: `bewirtung`, `einfuhrumsatzsteuer`, and for § 13b: `werbung_eu`, `werbung_drittland`, `plattform_eu`, `plattform_drittland` (a platform fee that is an exempt payment service belongs to `bankgebuehren`).
+
+### Structured E-Rechnungen
+
+`beleg.einliefern` reads a structured E-Rechnung from its data, without any model: an XML page (`application/xml`, now accepted by `POST /v1/dateien`) in XRechnung UBL (Invoice, CreditNote) or CII, or a PDF with an embedded `factur-x.xml` (ZUGFeRD). The Belegdaten record has `quelle: "struktur"`, every field `gelesen`: number, date, Leistungsdatum, issuer with address and tax number, recipient with address, the kind of the service, currency, gross total and one line per VAT breakdown (net, tax, rate); the Vorgang is `gelesen`. The file stays the Beleg unchanged. A file whose specification identifier (BT-24) is not one of XRechnung 3.0, EN 16931, ZUGFeRD BASIC or EXTENDED is kept as an ordinary document and warns `kein_e_rechnung_profil`.
+
+### Kassenbuch
+
+Owner decision D-279 (kb buchfuehrung/kassenbuch-und-bargeld.md, "Folgen für die Software"). It exists only once a Kasse is added; it is no cash register (no sales dialog, no receipt for a cash customer, no change).
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `kasse.anlegen` | `{betrieb_id?, name, konto?, anfangsbestand, eroeffnet_am}`; `konto` of kind aktiv (default `1600`) | `Kasse` = `{kasse_id, name, konto, anfangsbestand, eroeffnet_am, bestand}`. `conflict`: a Kasse with this Konto exists |
+| `kasse.liste` (query) | `{}` | `[Kasse]` |
+| `kassenbuch.eintragen` (idempotent) | `{kasse_id, art, datum, betrag?, text?, zur_bank?, erfassung?, tagesabschluss?: {nummer, beleg_id, summen: [{steuersatz, brutto, zahlungsart: "bar"}]}, beleg_id?, eigenbeleg?}`; `art` `betriebseinnahme` and `betriebsausgabe` (with `erfassung`, a capture paid bar), `privateinlage` and `privatentnahme` (with `betrag` and `eigenbeleg`; not for a juristische Person), `geldtransit` (with `betrag`, `zur_bank`, a deposit slip or Eigenbeleg; through `1460`), `tagesabschluss` (cash sums per rate of an external register with its Beleg) | `{eintrag_id, nummer, buchung_id, bestand}`. Every entry is a Buchung against the Kasse Konto, numbered without gaps per Kasse. `conflict` when the balance would end any day below zero (late entries are sorted into the order of days and every following day is checked; `detail` names the day and the balance, `next_step` the missing entry, e.g. a Privateinlage or a Geldtransit from the bank). Warning `kasse_spaet_erfasst` when more than one business day lies between the day of the event and the recording |
+| `kassenbuch.stornieren` (idempotent) | `{eintrag_id}` | the Storno entry naming the entry, with the Storno of its Buchung; `conflict` for a second Storno. An entry is never changed (the table is insert-only; the application role cannot update it) |
+| `kassensturz.erfassen` (idempotent) | `{kasse_id, datum, gezaehlt, buchen?}` | `{sollbestand, gezaehlt, differenz, eintrag}`; with `buchen` the difference is an entry `kassendifferenz` with an Eigenbeleg (Fehlbetrag on `6300`, Überschuss on `4830`) |
+| `kassenbuch.lesen` (query) | `{kasse_id, von?, bis?}` | `{kasse, anfangsbestand, eintraege: [{eintrag_id, nummer, datum, erfasst_am, spaet, art, betrag, bestand, text, beleg_id, buchung_id, storno_von}], endbestand}` |
+
+"bar" in "Wie bezahlt?" (`buchung.erfassen`, `zahlung.erfassen`) needs a Kasse (`validation` naming `kasse.anlegen`); with one Kasse it writes the entry. The opening balance is a fixed figure of the Kasse, not a Buchung: the balance of the Kasse Konto plus the opening balance equals the running balance.
+
+### Bewirtung
+
+The Kategorie `bewirtung` (rule data `regelwerk/kategorie-ausgaben-2026-01-01.toml`, kennung `ausgaben`, listed by `kategorie.liste` with the others; 7 and 19 percent) needs `bewirtung` with `anlass` and at least one `teilnehmer`, else `validation` (`next_step`: without a business occasion close the Vorgang with `grund: "privat"`). The net amount of each line splits into 70 percent on `6640` and 30 percent on `6644` (the 30 percent share rounded to the cent); the Vorsteuer stays in full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
+
+### Export and isolation
+
+New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse` and `kassenbuch_eintrag` (all insert-only) are in the export of the Mandant and in the isolation suite.

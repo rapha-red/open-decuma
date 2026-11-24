@@ -1396,6 +1396,7 @@ impl Command for Stornieren {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[allow(clippy::large_enum_variant)] // a payload, parsed once per Command
 pub enum Ersatz {
     Buchung(ManuelleBuchung),
     Erfassung(crate::erfassung::Erfassung),

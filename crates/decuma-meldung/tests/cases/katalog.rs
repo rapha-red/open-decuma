@@ -76,6 +76,7 @@ struct KGegeben {
 struct Mandant {
     art: String,
     besteuerung: String,
+    #[serde(default)]
     zeitraumart: String,
     #[serde(default)]
     dauerfristverlaengerung: bool,
@@ -148,6 +149,13 @@ struct Vorgang {
     unternehmerischer_anteil_prozent: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
+    /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
+    #[serde(default)]
+    #[allow(dead_code)]
+    betrag: Option<Betrag>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    skonto: Option<Betrag>,
     #[serde(default)]
     zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
     #[serde(default)]
@@ -174,7 +182,12 @@ struct Vorgang {
 #[serde(deny_unknown_fields)]
 struct KZahlung {
     datum: NaiveDate,
+    #[serde(alias = "betrag")]
     brutto: Betrag,
+    /// A refund to the customer (Kleinunternehmer cases).
+    #[serde(default)]
+    #[allow(dead_code)]
+    art: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -426,6 +439,38 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             });
             continue;
         }
+        // A change of the base (§ 17 UStG) of an earlier line as the product books it for a Skonto or
+        // a Forderungsausfall: a line with the same key on the day of the change (Books 4).
+        // Only the changes the product books are expressed: a Skonto (zahlung.erfassen and
+        // bankumsatz.zuordnen with differenz skonto) and a Forderungsausfall (forderung.ausbuchen
+        // and the later payment). A refund or a credit note is no such event yet.
+        const SKONTO_ODER_AUSFALL: [&str; 4] = [
+            "ustva-kor-skonto-001",
+            "ustva-kor-uneinbringlich-001",
+            "ustva-vst-008",
+            "ustva-rund-006",
+        ];
+        if let (true, Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)")) = (
+            SKONTO_ODER_AUSFALL.contains(&k.id.as_str()),
+            v.zu_vorgang,
+            v.wirksam_am,
+            v.behandlung.as_deref(),
+        ) && let Some(key) = nr_index
+            .get(&zu)
+            .and_then(|i| g.buchung.get(*i))
+            .map(|b| b.schluessel.clone())
+            && let Some(n) = v.netto
+        {
+            g.buchung.push(Buchung {
+                schluessel: key,
+                netto: Some(n.abs()),
+                steuer: v.steuer.map(|x| x.abs()),
+                tag: Some(am),
+                minderung: n < Betrag::ZERO,
+                ..Default::default()
+            });
+            continue;
+        }
         if v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some() {
             return Err(nicht_abbildbar(
                 "a change of the base (§ 17 UStG) is no event of the product",
@@ -460,6 +505,9 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         let (netto, brutto, steuer) = if key == "UST_14C" {
             // The amount of the line is the tax of § 14c itself.
             (v.steuer, None, None)
+        } else if key == "EUST" {
+            // The line of the Einfuhrumsatzsteuer is the tax itself, from the customs notice.
+            (None, v.steuer, None)
         } else if key == "VST_KEINE" && v.steuer.is_some() {
             // The gross of an expense without deduction is the cost.
             (None, v.netto.zip(v.steuer).map(|(n, s)| n + s), None)
@@ -736,7 +784,48 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
     Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
 }
 
+/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -015): the Entgelte received per year
+/// (§ 19 Abs. 2 Satz 1 UStG), as decuma_buchhaltung::kleinunternehmer::vereinnahmt computes them.
+fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
+    let zahlungen: Vec<(NaiveDate, Betrag)> = k
+        .gegeben
+        .vorgaenge
+        .iter()
+        .flat_map(|v| v.zahlungen.iter().map(|z| (z.datum, z.brutto)))
+        .collect();
+    let r = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
+    if k.erwartet_status.as_deref() == Some("nicht_berechenbar") {
+        return match r {
+            Err(_) => Ok(Gedeckt::new()),
+            Ok(x) => Err(format!("computed {x:?}, expected nicht_berechenbar")),
+        };
+    }
+    let r = r.map_err(|e| e.to_string())?;
+    let erwartet = k
+        .erwartet
+        .get("gesamtumsatz")
+        .and_then(|v| v.as_array())
+        .ok_or("gesamtumsatz")?;
+    for e in erwartet {
+        let jahr = e.get("jahr").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
+        let betrag: Betrag = e
+            .get("betrag")
+            .and_then(|x| x.as_str())
+            .ok_or("betrag")?
+            .parse()
+            .map_err(|_| "betrag")?;
+        let ist = r.get(&jahr).copied().unwrap_or_default();
+        if ist != betrag {
+            return Err(format!("{jahr}: {ist}, expected {betrag}"));
+        }
+    }
+    Ok(Gedeckt::new())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
+        return gesamtumsatz_fall(k);
+    }
     let g = abbilden(r, k)?;
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
     if let Some(Err(_)) = minderung_14c(k)

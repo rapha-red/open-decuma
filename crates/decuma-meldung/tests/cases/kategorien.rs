@@ -150,12 +150,14 @@ fn key(behandlung: &str, satz: Option<&str>) -> Option<&'static str> {
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art) -> Vec<T> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    // The catalog names SKR04 Konten; another Kontenrahmen is translated through `skr04`.
-    let v = alle
+    // Every rule set of the art (Kategorien live in several, Books 4). The catalog names SKR04
+    // Konten; another Kontenrahmen is translated through `skr04`.
+    let inhalt: Vec<serde_json::Value> = alle
         .into_iter()
-        .find(|v| v.0 == art && (art != Art::Kontenrahmen || v.1 == "skr04"))
-        .expect("a version of the art");
-    serde_json::from_value(v.3).expect("entries parse")
+        .filter(|v| v.0 == art && (art != Art::Kontenrahmen || v.1 == "skr04"))
+        .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
+        .collect();
+    serde_json::from_value(serde_json::Value::Array(inhalt)).expect("entries parse")
 }
 
 fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall) -> Result<(), String> {

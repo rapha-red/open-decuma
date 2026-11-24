@@ -311,6 +311,13 @@ async fn the_manual_way_alone() {
         (dec(&l["zeilen"][0]["rest"]), dec(&l["summe_verbindlichkeiten"])),
         (b("119.00"), b("119.00"))
     );
+    i.ok(
+        &t,
+        &m,
+        "kasse.anlegen",
+        json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
+    )
+    .await;
     let z = i
         .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": e["buchung_id"], "betrag": "19.00" }], "datum": "2026-03-10", "weg": "bar" }))
         .await;

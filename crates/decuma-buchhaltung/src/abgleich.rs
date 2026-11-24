@@ -4,6 +4,7 @@
 //! A link posts the payment Buchung, or links a payment recorded before without booking twice.
 //! "Zuordnung lösen" ends a link; a Buchung the link posted is reversed by a Storno.
 
+use chrono::Datelike;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
@@ -591,7 +592,14 @@ impl Command for BankumsatzLesen {
 #[serde(rename_all = "snake_case")]
 pub enum Differenz {
     RestOffen,
+    /// The bank kept a fee: a credit shorter, or a debit longer, than the remainder.
     Bankgebuehr,
+    /// A Posten booked from a foreign currency settled at another euro amount: the difference is
+    /// an exchange difference of the payment (Erträge or Aufwendungen aus der Währungsumrechnung);
+    /// the tax of the Rechnung stays as converted (Abschnitt 16.4 Abs. 1 Satz 2 UStAE).
+    Kursdifferenz,
+    /// The difference is the Skonto the Beleg's terms allow, paid within their period.
+    Skonto,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -685,6 +693,39 @@ async fn an_posten(
     let betrag = u.betrag.abs();
     let passend = (art == Art::Forderung) == (u.betrag > Betrag::ZERO);
     let (konto, _) = l.konto(u.bankkonto_id);
+    // A Posten booked from a foreign currency settled at another euro amount: the difference is an
+    // exchange difference of the payment and is booked (kb umsatzsteuer/waehrungsumrechnung.md,
+    // "Kursdifferenz bei der Zahlung"); the tax of the Rechnung does not change.
+    let differenz = match (differenz, posten.as_slice()) {
+        (None, [p])
+            if passend && p.rest != betrag && crate::waehrung::der_buchung(ctx, p.buchung_id).await?.is_some() =>
+        {
+            Some(Differenz::Kursdifferenz)
+        }
+        (d, _) => d,
+    };
+    if let [p] = posten.as_slice()
+        && p.ausfall.is_some()
+        && passend
+    {
+        let (id, _) = crate::ausfall::nachzahlung(
+            ctx,
+            p,
+            betrag,
+            u.buchungstag,
+            Weg::Bank,
+            &konto,
+            Some(u.bankkonto_id),
+            vec![u.beleg_id],
+        )
+        .await?;
+        verknuepfen(ctx, u, id, true).await?;
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: id,
+            posten: zahlung::staende(ctx, &[p.posten_id]).await?,
+        });
+    }
     let mut extra = vec![];
     let teile: Vec<(OffenerPosten, Betrag)> = if !passend {
         let [p] = posten.as_slice() else {
@@ -717,6 +758,23 @@ async fn an_posten(
                 ),
             ));
         }
+        // A refund in a later year than the payment it returns: which year's Gesamtumsatz of a
+        // Kleinunternehmer it reduces is open (kb umsatzsteuer/kleinunternehmer-19-ustg.md,
+        // catalog ustva-ku-015); not booked on its own.
+        if art == Art::Forderung
+            && crate::regeln::status(ctx, u.buchungstag).await?.kleinunternehmer
+            && !p
+                .zahlungen
+                .iter()
+                .any(|z| !z.storniert && z.betrag > Betrag::ZERO && z.datum.year() == u.buchungstag.year())
+        {
+            return Err(validation(
+                "a refund in another year than the payment it returns is not booked by this product for a Kleinunternehmer",
+                "Eine Rückzahlung in einem anderen Jahr als die Zahlung, die sie zurückgibt, bucht dieses Produkt für einen Kleinunternehmer nicht.",
+            )
+            .next("Clarify with your Steuerberater which year's Gesamtumsatz the refund reduces, then book it by hand.")
+            .next_de("Kläre mit deinem Steuerberater, welches Jahr die Rückzahlung beim Gesamtumsatz mindert, und buche sie dann von Hand."));
+        }
         vec![(p.clone(), -betrag)]
     } else {
         if let Some(p) = posten.iter().find(|p| p.rest <= Betrag::ZERO) {
@@ -728,7 +786,10 @@ async fn an_posten(
         let mut t = Vec::new();
         for (i, p) in posten.iter().enumerate() {
             let x = if i + 1 == n {
-                if differenz == Some(Differenz::Bankgebuehr) && rest < p.rest {
+                if matches!(
+                    differenz,
+                    Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz | Differenz::Skonto)
+                ) {
                     p.rest
                 } else {
                     rest
@@ -741,13 +802,63 @@ async fn an_posten(
         }
         let diff = gesamt - betrag;
         match differenz {
-            Some(Differenz::Bankgebuehr) => {
-                if u.betrag < Betrag::ZERO || diff <= Betrag::ZERO {
+            Some(Differenz::Skonto) => {
+                let [p] = posten.as_slice() else {
                     return Err(validation(
-                        "bankgebuehr applies only to a credit shortened by a fee of the bank",
-                        "Bankgebühr gilt nur für eine Gutschrift, die um ein Entgelt der Bank gekürzt ist.",
+                        "a Skonto applies to one Posten",
+                        "Ein Skonto gilt für einen Posten.",
                     ));
+                };
+                extra = crate::skonto::pruefen_und_zeilen(ctx, p, betrag, u.buchungstag).await?;
+            }
+            _ if !diff.is_zero()
+                && posten.len() == 1
+                && crate::skonto::ausserhalb(ctx, &posten[0], betrag, u.buchungstag).await? => {}
+            Some(Differenz::Kursdifferenz) => {
+                if diff.is_zero() {
+                    return Err(validation("there is no difference", "Es gibt keine Differenz."));
                 }
+                for p in &posten {
+                    if crate::waehrung::der_buchung(ctx, p.buchung_id).await?.is_none() {
+                        return Err(validation(
+                            format!("kursdifferenz applies to a Posten booked from a foreign currency; Posten {} is in euro", p.nummer),
+                            format!("Eine Kursdifferenz gibt es nur bei einem Posten aus fremder Währung; der Posten {} ist in Euro.", p.nummer),
+                        )
+                        .next("Choose rest_offen or bankgebuehr.")
+                        .next_de("Wähle Rest bleibt offen oder Bankgebühr."));
+                    }
+                }
+                // Less came in, or more went out, than the Posten: a loss; else a gain.
+                let verlust = (u.betrag > Betrag::ZERO) == (diff > Betrag::ZERO);
+                extra = vec![journal::Zeile {
+                    // kb accounting/konten-je-funktion-skr03-skr04.md: the difference at payment
+                    // (6880 and 4840 are for the valuation at the balance-sheet date).
+                    konto: crate::zahlung::regel_konto(ctx, u.buchungstag, if verlust { "6881" } else { "4847" })
+                        .await?,
+                    seite: if verlust { Seite::Soll } else { Seite::Haben },
+                    betrag: diff.abs(),
+                    steuerschluessel: None,
+                    steuerschluessel_ab: None,
+                    rolle: None,
+                    meldedatum: None,
+                    bei_zahlung: false,
+                    leistung_meldedatum: None,
+                    kostenstelle_id: None,
+                }];
+            }
+            Some(Differenz::Bankgebuehr) => {
+                // A fee shortens a credit or lengthens a debit (kb banking/zahlungsabgleich-und-offene-posten.md:
+                // the bank's charge is an own expense).
+                let gebuehr = if u.betrag > Betrag::ZERO { diff } else { -diff };
+                if gebuehr <= Betrag::ZERO {
+                    return Err(validation(
+                        "bankgebuehr applies to a credit shorter, or a debit longer, than the remainder",
+                        "Bankgebühr gilt für eine Gutschrift, die kleiner, oder eine Belastung, die größer ist als der Rest.",
+                    )
+                    .next("Choose rest_offen, or link the excess as an overpayment.")
+                    .next_de("Wähle Rest bleibt offen, oder ordne den Mehrbetrag als Überzahlung zu."));
+                }
+                let diff = gebuehr;
                 let b = betrieb(ctx, None).await?;
                 let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
                 let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
@@ -989,6 +1100,21 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         });
     }
     let mut e = p.erfassung.expect("counted above");
+    let fremd = e.belegdaten.waehrung.as_deref().is_some_and(|w| w != "EUR");
+    let differenz = p.differenz.or(fremd.then_some(Differenz::Kursdifferenz));
+    if matches!(differenz, Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz)) {
+        // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
+        // settles that Posten with the difference as answered.
+        e.bezahlt = Some(Bezahlt::NochOffen);
+        let r = erfassung::erfassen(ctx, e, None, None, None).await?;
+        let id = r.buchung_id.ok_or_else(|| {
+            validation(
+                "the capture became a Rückfrage, not a Buchung; answer it first",
+                "Die Erfassung wurde zur Rückfrage, nicht zur Buchung; beantworte sie zuerst.",
+            )
+        })?;
+        return an_posten(ctx, &l, &u, &[id], differenz).await;
+    }
     e.bezahlt = Some(Bezahlt::Bank);
     let id = mit_erfassung(ctx, &u, e, konto).await?;
     Ok(Zugeordnet {
@@ -1019,8 +1145,8 @@ async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: Strin
             format!("the capture moves {bank} on the bank Konto, the Bankumsatz {}", u.betrag),
             format!("Die Erfassung bewegt {bank} auf dem Bankkonto, der Bankumsatz {}.", u.betrag),
         )
-        .next("The gross amount of the Beleg must equal the Bankumsatz; correct the amounts or link the Beleg by hand later.")
-        .next_de("Der Bruttobetrag des Belegs muss dem Bankumsatz entsprechen; korrigiere die Beträge."));
+        .next("Correct the amounts, or send differenz: kursdifferenz (a Beleg in a foreign currency) or bankgebuehr (a fee of the bank).")
+        .next_de("Korrigiere die Beträge, oder schick differenz: kursdifferenz (Beleg in fremder Währung) oder bankgebuehr (Entgelt der Bank)."));
     }
     verknuepfen(ctx, u, id, true).await?;
     Ok(id)
@@ -1311,6 +1437,7 @@ impl Command for Klaeren {
                     bezahlt: Some(Bezahlt::Bank),
                     text: None,
                     geschaeftspartner_id: None,
+                    bewirtung: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }
