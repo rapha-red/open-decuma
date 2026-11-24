@@ -1424,7 +1424,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product. */
+        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
         post: operations["organkreis.beantworten"];
         delete?: never;
         options?: never;
@@ -4821,7 +4821,15 @@ export interface components {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
             kleinunternehmer?: boolean | null;
+            /** @description offen, ja or nein. */
             organkreis: string;
+            /**
+             * Format: date
+             * @description "ja" from this day (null: from the beginning) to `organkreis_bis` (null: open-ended).
+             */
+            organkreis_ab?: string | null;
+            /** Format: date */
+            organkreis_bis?: string | null;
             sondervorauszahlungen: components["schemas"]["SvzZeile"][];
             steuernummer?: string | null;
             unter_altem_wert: components["schemas"]["AlterWert"][];
@@ -5179,6 +5187,12 @@ export interface components {
             /** @description `stand_hash` of the Meldung the person saw. */
             hash: string;
             meldung: string;
+            /**
+             * @description Under Istversteuerung: every incoming Bankumsatz of the period without a link
+             *     (`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.
+             * @default []
+             */
+            ohne_bankumsaetze?: components["schemas"]["OhneBankumsatz"][];
             /**
              * @description Every open Vorgang of the period the person releases without.
              * @default []
@@ -6477,6 +6491,11 @@ export interface components {
             meldung: string;
             meldungsart: string;
             naechster_schritt: components["schemas"]["Schritt2"];
+            /**
+             * @description Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
+             *     a confirmation at the Freigabe (`bestaetigen`).
+             */
+            offene_bankumsaetze: components["schemas"]["OffenerBankumsatz"][];
             offene_vorgaenge: components["schemas"]["OffenerVorgang"][];
             ohne_buchungen: boolean;
             organkreis: string;
@@ -6581,6 +6600,25 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
         };
+        /**
+         * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
+         *     it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
+         *     turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
+         *     under Istversteuerung every incoming one not linked in full.
+         */
+        OffenerBankumsatz: {
+            /**
+             * @description Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
+             *     the person with a reason (`ohne_bankumsaetze`).
+             */
+            bestaetigen: boolean;
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            /** Format: uuid */
+            umsatz_id: string;
+            zeile: string;
+        };
         OffenerPosten: {
             /** Format: int64 */
             alter_tage: number;
@@ -6625,19 +6663,41 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        OhneBankumsatz: {
+            /** @description Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts). */
+            grund: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         Ok_: {
             ok: boolean;
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
         OrgankreisAntwort: {
+            /** Format: date */
+            ab?: string | null;
             antwort: string;
             /** Format: date-time */
             beantwortet_am: string;
+            /** Format: date */
+            bis?: string | null;
         };
         OrgankreisPayload: {
+            /**
+             * Format: date
+             * @description ja: the first day the business belongs to the Organkreis (required).
+             * @default null
+             */
+            ab?: string | null;
             /** @description ja or nein. */
             antwort: string;
+            /**
+             * Format: date
+             * @description ja: the last day, when it has left or will leave the Organkreis.
+             * @default null
+             */
+            bis?: string | null;
         };
         PartnerAkte: {
             /** Format: date-time */

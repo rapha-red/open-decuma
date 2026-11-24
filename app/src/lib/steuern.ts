@@ -13,7 +13,7 @@ export type Kennzahlwert = S['Kennzahlwert']
 export type Beitrag = S['Beitrag']
 export type Rundungsparameter = S['Rundungsparameter']
 /** The generated shape, with the few fields the OpenAPI document leaves open narrowed. */
-export type Meldung = Omit<S['Meldung'], 'stand' | 'zustand' | 'organkreis'> & { stand: { werte: Record<string, string> }; zustand: Zustand; organkreis: 'offen' | 'ja' | 'nein' }
+export type Meldung = Omit<S['Meldung'], 'stand' | 'zustand' | 'organkreis'> & { stand: { werte: Record<string, string> }; zustand: Zustand; organkreis: 'offen' | 'ja' | 'nein' | 'wechsel' }
 export type Meldungszeile = Omit<S['Meldungszeile'], 'zustand'> & { zustand: Zustand }
 export type Eingabeblatt = Omit<S['EingabeblattAusgabe'], 'zeitraum'> & { zeitraum: { von: string; bis: string; bezeichnung: string } }
 export type Einstellungen = S['EinstellungenAusgabe']

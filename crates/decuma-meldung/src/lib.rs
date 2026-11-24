@@ -542,11 +542,51 @@ async fn abzug(ctx: &mut Ctx, meldung: &str) -> Result<Option<Betrag>, Error> {
     .await?)
 }
 
-pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<String, Error> {
-    Ok(sqlx::query_scalar("select antwort from organkreis_antwort")
-        .fetch_optional(ctx.db())
-        .await?
-        .unwrap_or_else(|| "offen".into()))
+/// The Stammdatum Organkreis: the answer, and for "ja" the days it holds from and to (#141).
+#[derive(Clone, Default, Serialize, schemars::JsonSchema)]
+pub struct OrgankreisStand {
+    /// offen (not answered), ja or nein.
+    pub antwort: String,
+    /// "ja" from this day; null: from the beginning.
+    pub ab: Option<NaiveDate>,
+    /// "ja" up to this day; null: open-ended.
+    pub bis: Option<NaiveDate>,
+}
+
+impl OrgankreisStand {
+    /// What it means for one Voranmeldungszeitraum: offen, ja (the whole period inside: the
+    /// Mandant files no Voranmeldung of its own), nein (no day of the period inside: it files) or
+    /// wechsel (the period straddles the start or the end: a Rückfrage, filed by hand).
+    pub fn im_zeitraum(&self, z: &Zeitraum) -> &'static str {
+        match self.antwort.as_str() {
+            "offen" => "offen",
+            "nein" => "nein",
+            _ => {
+                let (ab, bis) = (self.ab.unwrap_or(NaiveDate::MIN), self.bis.unwrap_or(NaiveDate::MAX));
+                if ab <= z.von && bis >= z.bis {
+                    "ja"
+                } else if bis < z.von || ab > z.bis {
+                    "nein"
+                } else {
+                    "wechsel"
+                }
+            }
+        }
+    }
+}
+
+pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<OrgankreisStand, Error> {
+    let r: Option<(String, Option<NaiveDate>, Option<NaiveDate>)> =
+        sqlx::query_as("select antwort, ab, bis from organkreis_antwort")
+            .fetch_optional(ctx.db())
+            .await?;
+    Ok(r.map_or(
+        OrgankreisStand {
+            antwort: "offen".into(),
+            ..Default::default()
+        },
+        |(antwort, ab, bis)| OrgankreisStand { antwort, ab, bis },
+    ))
 }
 
 /// The Frist of the period from the Fristen part; none where no Fristen rule data cover it.
@@ -572,6 +612,7 @@ pub(crate) struct Stand {
     pub abweichend: bool,
     pub freigabe: Option<FreigabeRow>,
     pub freigabe_zustand: Option<&'static str>,
+    /// offen, ja, nein or wechsel for this period ([`OrgankreisStand::im_zeitraum`]).
     pub organkreis: String,
     pub frist: Option<Frist>,
     /// The caller's language, for the texts of the result.
@@ -678,7 +719,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
             "verfallen"
         }
     });
-    let organkreis = organkreis(ctx).await?;
+    let organkreis = organkreis(ctx).await?.im_zeitraum(&z).to_string();
     let mut frist = frist(ctx, &z).await?;
     // A period with a transmitted version met its Frist (or was filed late once); a Berichtigung
     // is due without delay (§ 153 Abs. 1 AO), not late, so the late consequence is not shown
@@ -885,4 +926,37 @@ async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirk
         }
     }
     Ok(Some(Wirkung { zahllast: summe }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn organkreis_dates_decide_the_period() {
+        let q = |von: &str, bis: &str| Zeitraum {
+            von: von.parse().unwrap(),
+            bis: bis.parse().unwrap(),
+        };
+        let ja = |ab: Option<&str>, bis: Option<&str>| OrgankreisStand {
+            antwort: "ja".into(),
+            ab: ab.map(|d| d.parse().unwrap()),
+            bis: bis.map(|d| d.parse().unwrap()),
+        };
+        let q2 = q("2026-04-01", "2026-06-30");
+        assert_eq!(ja(None, None).im_zeitraum(&q2), "ja");
+        assert_eq!(ja(Some("2026-04-01"), None).im_zeitraum(&q2), "ja");
+        assert_eq!(ja(Some("2026-07-01"), None).im_zeitraum(&q2), "nein");
+        assert_eq!(ja(None, Some("2026-03-31")).im_zeitraum(&q2), "nein");
+        assert_eq!(ja(Some("2026-05-15"), None).im_zeitraum(&q2), "wechsel");
+        assert_eq!(ja(Some("2026-01-01"), Some("2026-06-29")).im_zeitraum(&q2), "wechsel");
+        assert_eq!(
+            OrgankreisStand {
+                antwort: "nein".into(),
+                ..Default::default()
+            }
+            .im_zeitraum(&q2),
+            "nein"
+        );
+    }
 }

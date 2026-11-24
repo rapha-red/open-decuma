@@ -349,6 +349,9 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
             Some(r),
         ));
     }
+    if s.organkreis == "wechsel" {
+        return Some(schritt("organkreis_wechsel", organkreis_wechsel_text(sp), Some(r)));
+    }
     if s.steuernummer.is_none() {
         return Some(schritt(
             "steuernummer_fehlt",
@@ -413,6 +416,16 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
     ))
 }
 
+/// A period that straddles the start or the end of the Organkreis (#141): which turnover of it the
+/// Mandant files itself Decuma does not split; a Rückfrage with the way out.
+fn organkreis_wechsel_text(sp: Sprache) -> String {
+    tx(
+        sp,
+        "The Organkreis begins or ends within this period: for the days outside it the business files itself, for the days inside it the Organträger files. Decuma does not split one period. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere, or correct the dates of the Organkreis.",
+        "Der Organkreis beginnt oder endet innerhalb dieses Zeitraums: für die Tage außerhalb meldet das Unternehmen selbst, für die Tage darin der Organträger. Einen Zeitraum teilt Decuma nicht auf. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben, oder korrigiere die Daten des Organkreises.",
+    )
+}
+
 fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     if betrag < Betrag::ZERO {
         let e = eur(-betrag, sp);
@@ -466,7 +479,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
             None,
         );
     }
-    if s.organkreis == "offen" {
+    if s.organkreis == "offen" || (s.organkreis == "wechsel" && s.gesendet.is_empty()) {
         return fehlt.unwrap();
     }
     if s.bereits_uebermittelt() {
@@ -1181,7 +1194,11 @@ pub struct EinstellungenAusgabe {
     pub finanzamt: Option<String>,
     pub steuernummer: Option<String>,
     pub weg: String,
+    /// offen, ja or nein.
     pub organkreis: String,
+    /// "ja" from this day (null: from the beginning) to `organkreis_bis` (null: open-ended).
+    pub organkreis_ab: Option<NaiveDate>,
+    pub organkreis_bis: Option<NaiveDate>,
     pub sondervorauszahlungen: Vec<SvzZeile>,
     pub unter_altem_wert: Vec<AlterWert>,
 }
@@ -1231,6 +1248,7 @@ impl Command for Einstellungen {
                 }
             }
         }
+        let o = crate::organkreis(ctx).await?;
         Ok(EinstellungenAusgabe {
             voranmeldungszeitraum: v.vaz(heute),
             besteuerungsart: v.am("besteuerungsart", heute),
@@ -1238,7 +1256,9 @@ impl Command for Einstellungen {
             finanzamt,
             steuernummer,
             weg: "von_hand".into(),
-            organkreis: crate::organkreis(ctx).await?,
+            organkreis: o.antwort,
+            organkreis_ab: o.ab,
+            organkreis_bis: o.bis,
             sondervorauszahlungen: svz
                 .into_iter()
                 .map(|r| SvzZeile {
@@ -1325,6 +1345,14 @@ impl Command for Freigeben {
                     "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
                     "Answer the question above the Meldung (organkreis.beantworten).",
                     "Rückfrage über der Meldung beantworten",
+                ));
+            }
+            "wechsel" => {
+                return Err(conflict(
+                    organkreis_wechsel_text(Sprache::En),
+                    organkreis_wechsel_text(Sprache::De),
+                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (meldung.extern_erfassen), or correct the dates (organkreis.beantworten).",
+                    "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
                 ));
             }
             "ja" => {
@@ -1927,11 +1955,19 @@ impl Command for ExternErfassen {
 pub struct OrgankreisPayload {
     /// ja or nein.
     pub antwort: String,
+    /// ja: the first day the business belongs to the Organkreis (required).
+    #[serde(default)]
+    pub ab: Option<NaiveDate>,
+    /// ja: the last day, when it has left or will leave the Organkreis.
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct OrgankreisAntwort {
     pub antwort: String,
+    pub ab: Option<NaiveDate>,
+    pub bis: Option<NaiveDate>,
     pub beantwortet_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -1940,26 +1976,49 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.beantworten";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {
         if !["ja", "nein"].contains(&p.antwort.as_str()) {
             return Err(validation("antwort is ja or nein", "Die Antwort ist ja oder nein."));
         }
+        match (p.antwort.as_str(), p.ab, p.bis) {
+            ("ja", None, _) => {
+                return Err(validation(
+                    "give ab, the first day the business belongs to the Organkreis",
+                    "Gib ab an: den ersten Tag, an dem das Unternehmen zum Organkreis gehört.",
+                ));
+            }
+            ("ja", Some(ab), Some(bis)) if bis < ab => {
+                return Err(validation("bis lies before ab", "bis liegt vor ab."));
+            }
+            ("nein", Some(_), _) | ("nein", _, Some(_)) => {
+                return Err(validation(
+                    "nein takes no dates; for an Organkreis that ended, answer ja with ab and bis",
+                    "Nein hat keine Daten; für einen beendeten Organkreis antworte ja mit ab und bis.",
+                ));
+            }
+            _ => {}
+        }
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
-            "insert into organkreis_antwort (mandant_id, antwort, beantwortet_am, actor) values ($1, $2, $3, $4)
-             on conflict (mandant_id) do update set antwort = excluded.antwort, beantwortet_am = excluded.beantwortet_am, actor = excluded.actor",
+            "insert into organkreis_antwort (mandant_id, antwort, ab, bis, beantwortet_am, actor) values ($1, $2, $3, $4, $5, $6)
+             on conflict (mandant_id) do update set antwort = excluded.antwort, ab = excluded.ab, bis = excluded.bis,
+               beantwortet_am = excluded.beantwortet_am, actor = excluded.actor",
         )
         .bind(ctx.target.id())
         .bind(&p.antwort)
+        .bind(p.ab)
+        .bind(p.bis)
         .bind(ctx.now)
         .bind(actor)
         .execute(ctx.db())
         .await?;
         Ok(OrgankreisAntwort {
             antwort: p.antwort,
+            ab: p.ab,
+            bis: p.bis,
             beantwortet_am: ctx.now,
         })
     }

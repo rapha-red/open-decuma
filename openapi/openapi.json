@@ -3536,7 +3536,23 @@
             ]
           },
           "organkreis": {
+            "description": "offen, ja or nein.",
             "type": "string"
+          },
+          "organkreis_ab": {
+            "description": "\"ja\" from this day (null: from the beginning) to `organkreis_bis` (null: open-ended).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organkreis_bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sondervorauszahlungen": {
             "items": {
@@ -4770,6 +4786,14 @@
           },
           "meldung": {
             "type": "string"
+          },
+          "ohne_bankumsaetze": {
+            "default": [],
+            "description": "Under Istversteuerung: every incoming Bankumsatz of the period without a link\n(`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.",
+            "items": {
+              "$ref": "#/components/schemas/OhneBankumsatz"
+            },
+            "type": "array"
           },
           "ohne_vorgaenge": {
             "default": [],
@@ -8678,6 +8702,13 @@
           "naechster_schritt": {
             "$ref": "#/components/schemas/Schritt2"
           },
+          "offene_bankumsaetze": {
+            "description": "Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need\na confirmation at the Freigabe (`bestaetigen`).",
+            "items": {
+              "$ref": "#/components/schemas/OffenerBankumsatz"
+            },
+            "type": "array"
+          },
           "offene_vorgaenge": {
             "items": {
               "$ref": "#/components/schemas/OffenerVorgang"
@@ -8763,6 +8794,7 @@
           "formular",
           "regeln",
           "offene_vorgaenge",
+          "offene_bankumsaetze",
           "versionen",
           "abweichungen",
           "organkreis",
@@ -9070,6 +9102,41 @@
         },
         "type": "object"
       },
+      "OffenerBankumsatz": {
+        "description": "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full.",
+        "properties": {
+          "bestaetigen": {
+            "description": "Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by\nthe person with a reason (`ohne_bankumsaetze`).",
+            "type": "boolean"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "buchungstag",
+          "betrag",
+          "zeile",
+          "bestaetigen"
+        ],
+        "type": "object"
+      },
       "OffenerPosten": {
         "properties": {
           "alter_tage": {
@@ -9222,6 +9289,24 @@
         ],
         "type": "object"
       },
+      "OhneBankumsatz": {
+        "additionalProperties": false,
+        "properties": {
+          "grund": {
+            "description": "Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).",
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "grund"
+        ],
+        "type": "object"
+      },
       "Ok_": {
         "properties": {
           "ok": {
@@ -9249,12 +9334,26 @@
       },
       "OrgankreisAntwort": {
         "properties": {
+          "ab": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "antwort": {
             "type": "string"
           },
           "beantwortet_am": {
             "format": "date-time",
             "type": "string"
+          },
+          "bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -9266,9 +9365,27 @@
       "OrgankreisPayload": {
         "additionalProperties": false,
         "properties": {
+          "ab": {
+            "default": null,
+            "description": "ja: the first day the business belongs to the Organkreis (required).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "antwort": {
             "description": "ja or nein.",
             "type": "string"
+          },
+          "bis": {
+            "default": null,
+            "description": "ja: the last day, when it has left or will leave the Organkreis.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -21815,7 +21932,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.",
+        "summary": "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.",
         "tags": [
           "organkreis"
         ],

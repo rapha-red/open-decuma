@@ -184,7 +184,10 @@ impl Definition {
         }
         d.param("bemessungsgrundlage")?;
         d.param("steuer_basis")?;
-        d.param("kz70_folgemeldungen")?;
+        // Optional: without it Kennzahl 70 is not repeated.
+        if d.parameter.iter().any(|p| p.schluessel == "kz70_folgemeldungen") {
+            d.param("kz70_folgemeldungen")?;
+        }
         Ok(d)
     }
 
