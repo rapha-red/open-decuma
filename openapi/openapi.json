@@ -1756,6 +1756,30 @@
         ],
         "type": "string"
       },
+      "AnnehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a\nprefill only; einladung.lesen shows it). Required for a Berater, refused otherwise."
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "Anrechnung": {
         "description": "One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.",
         "properties": {
@@ -3907,6 +3931,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Beruf": {
+        "description": "The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.",
+        "enum": [
+          "steuerberater",
+          "wirtschaftspruefer",
+          "rechtsanwalt",
+          "buchhalter"
+        ],
+        "type": "string"
+      },
+      "BerufPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beruf": {
+            "$ref": "#/components/schemas/Beruf"
+          }
+        },
+        "required": [
+          "beruf"
+        ],
         "type": "object"
       },
       "Bestaetigung": {
@@ -6078,6 +6124,23 @@
       "EinladenPayload": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart",
+            "default": "teammitglied",
+            "description": "teammitglied (default) or berater: a Berater works with the same switches, never with the\nFreigabe, and can record a Prüfvermerk."
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Beruf of a Berater as the person states it; required for a Berater."
+          },
           "email": {
             "type": "string"
           },
@@ -6123,6 +6186,19 @@
       },
       "EinladungInfo": {
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "eingeladen_von": {
             "type": "string"
           },
@@ -6151,6 +6227,7 @@
           "eingeladen_von",
           "email",
           "rechte",
+          "art",
           "laeuft_ab_am"
         ],
         "type": "object"
@@ -9065,6 +9142,30 @@
         ],
         "type": "string"
       },
+      "FesthaltenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "kommentar": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meldung": {
+            "description": "The Meldung, as in its screen (`ustva-2026-03`).",
+            "type": "string"
+          },
+          "umfang": {
+            "$ref": "#/components/schemas/Umfang"
+          }
+        },
+        "required": [
+          "meldung",
+          "umfang"
+        ],
+        "type": "object"
+      },
       "FlagState": {
         "properties": {
           "description": {
@@ -11513,6 +11614,63 @@
         ],
         "type": "object"
       },
+      "KanzleiZeile": {
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "meldungen_ohne_pruefvermerk": {
+            "description": "Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "naechste_frist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NaechsteFrist"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest Frist of a Meldung not transmitted yet (also a passed one)."
+          },
+          "rueckfragen_offen": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "zugriff_seit": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandant_id",
+          "anzeigename",
+          "art",
+          "zugriff_seit",
+          "rueckfragen_offen",
+          "meldungen_ohne_pruefvermerk"
+        ],
+        "type": "object"
+      },
       "Kasse": {
         "properties": {
           "anfangsbestand": {
@@ -13160,6 +13318,10 @@
         "type": "object"
       },
       "Leer18": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer19": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -15807,8 +15969,18 @@
       "Meiner": {
         "properties": {
           "art": {
-            "description": "inhaber or teammitglied.",
+            "description": "inhaber, teammitglied or berater.",
             "type": "string"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "freigabe_erlaubt": {
             "type": "boolean"
@@ -16046,6 +16218,18 @@
         "properties": {
           "meldung": {
             "description": "ustva-2026-12 or ustva-2026-Q4.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung"
+        ],
+        "type": "object"
+      },
+      "MeldungPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
             "type": "string"
           }
         },
@@ -16695,6 +16879,26 @@
         },
         "required": [
           "monat"
+        ],
+        "type": "object"
+      },
+      "NaechsteFrist": {
+        "properties": {
+          "abgabe_bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "bezeichnung",
+          "abgabe_bis"
         ],
         "type": "object"
       },
@@ -18423,6 +18627,76 @@
         ],
         "type": "object"
       },
+      "Pruefvermerk": {
+        "properties": {
+          "actor": {
+            "description": "The Actor that recorded it (the person or their API-Schlüssel)."
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beruf as the Berater stated it; always self-declared."
+          },
+          "beruf_selbst_angegeben": {
+            "type": "boolean"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gilt_fuer_stand": {
+            "description": "The Meldung still has exactly the reviewed values.",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "SHA-256 of the reviewed Meldungsstand, hex.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kommentar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "umfang": {
+            "$ref": "#/components/schemas/Umfang"
+          },
+          "version": {
+            "description": "The version of the Meldung that was reviewed.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "meldung",
+          "version",
+          "hash",
+          "umfang",
+          "name",
+          "beruf_selbst_angegeben",
+          "actor",
+          "erstellt_am",
+          "gilt_fuer_stand"
+        ],
+        "type": "object"
+      },
       "PushId": {
         "additionalProperties": false,
         "properties": {
@@ -19453,6 +19727,18 @@
               "string",
               "null"
             ]
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For the invitation of a Berater: the Beruf the person confirms, as in einladung.annehmen."
           },
           "passwort": {
             "type": "string"
@@ -21687,8 +21973,19 @@
       "Teamzeile": {
         "properties": {
           "art": {
-            "description": "inhaber, teammitglied or einladung.",
+            "description": "inhaber, teammitglied, berater or einladung.",
             "type": "string"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater, also on an invitation of one."
           },
           "email": {
             "type": "string"
@@ -22106,6 +22403,25 @@
           "zugriff_id"
         ],
         "type": "object"
+      },
+      "Umfang": {
+        "oneOf": [
+          {
+            "const": "ganz",
+            "description": "The whole Meldung.",
+            "type": "string"
+          },
+          {
+            "const": "umsatz",
+            "description": "Sales only.",
+            "type": "string"
+          },
+          {
+            "const": "vorsteuer",
+            "description": "Input VAT only.",
+            "type": "string"
+          }
+        ]
       },
       "Umsatz": {
         "properties": {
@@ -25158,6 +25474,20 @@
             "format": "uuid",
             "type": "string"
           },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater."
+          },
           "email": {
             "type": "string"
           },
@@ -25204,6 +25534,7 @@
           "email",
           "rechte",
           "nur_lesen",
+          "art",
           "zustand",
           "erteilt_am"
         ],
@@ -25214,6 +25545,20 @@
           "account_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater."
           },
           "email": {
             "type": "string"
@@ -25268,6 +25613,7 @@
           "email",
           "rechte",
           "nur_lesen",
+          "art",
           "zustand",
           "erteilt_am",
           "verlauf"
@@ -25286,6 +25632,14 @@
           "zugriff_id"
         ],
         "type": "object"
+      },
+      "Zugriffsart": {
+        "description": "The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same\nswitches, never with the Freigabe, and can record a Prüfvermerk.",
+        "enum": [
+          "teammitglied",
+          "berater"
+        ],
+        "type": "string"
       },
       "ZuordnenPayload": {
         "additionalProperties": false,
@@ -30846,7 +31200,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/TokenPayload2"
+                    "$ref": "#/components/schemas/AnnehmenPayload"
                   }
                 },
                 "type": "object"
@@ -36470,6 +36824,86 @@
         }
       }
     },
+    "/v1/commands/pruefvermerk.festhalten": {
+      "post": {
+        "operationId": "pruefvermerk.festhalten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FesthaltenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pruefvermerk"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.",
+        "tags": [
+          "pruefvermerk"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/push.abbestellen": {
       "post": {
         "operationId": "push.abbestellen",
@@ -39347,7 +39781,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -40124,6 +40558,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/zugriff.beruf_aendern": {
+      "post": {
+        "operationId": "zugriff.beruf_aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BerufPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugriff"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.",
+        "tags": [
+          "zugriff"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -44671,6 +45185,78 @@
         }
       }
     },
+    "/v1/queries/kanzlei.liste": {
+      "post": {
+        "operationId": "kanzlei.liste",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer12"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KanzleiZeile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
+        "tags": [
+          "kanzlei"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/kasse.liste": {
       "post": {
         "operationId": "kasse.liste",
@@ -44697,7 +45283,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46136,7 +46722,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -46219,7 +46805,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -46810,6 +47396,89 @@
         "summary": "Produkte and Leistungen with search, filters, sorting and CSV.",
         "tags": [
           "produkt"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/pruefvermerk.liste": {
+      "post": {
+        "operationId": "pruefvermerk.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MeldungPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pruefvermerk"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.",
+        "tags": [
+          "pruefvermerk"
         ],
         "x-decuma": {
           "flag": null,
@@ -47964,7 +48633,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -48499,7 +49168,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -48582,7 +49251,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -49292,7 +49961,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -49618,7 +50287,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"

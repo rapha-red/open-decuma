@@ -1470,6 +1470,7 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
             ("einladung.zurueckziehen", json!({ "einladung_id": offen })),
             ("einladung.erneut_senden", json!({ "einladung_id": offen })),
             ("mandant.loeschen", json!({ "passwort": PASSWORT })),
+            ("inhaberschaft.uebertragen", json!({ "zugriff_id": eigene })),
             (
                 "freigaberichtlinie.zelle_setzen",
                 json!({ "freigabeklasse": "filing", "spalte": "api_schluessel", "entscheidung": "darf_allein" }),
@@ -3655,7 +3656,6 @@ async fn the_ceiling_of_persons_counts_the_inhaber_and_open_invitations() {
     );
     i.ende().await;
 }
-
 
 /// R1 "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
 /// Zugriff is accepted, only by the Inhaber, only with the second factor, at once; the former
