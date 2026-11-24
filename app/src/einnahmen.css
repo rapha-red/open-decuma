@@ -247,3 +247,8 @@
     gap: 0;
   }
 }
+
+/* Several actions in the foot of a sheet wrap on a phone instead of leaving the screen. */
+.sheet-foot:has(> :nth-child(3)) {
+  flex-wrap: wrap;
+}
