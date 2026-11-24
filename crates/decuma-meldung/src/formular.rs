@@ -82,7 +82,8 @@ pub struct Parameter {
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
     pub schluessel: String,
-    /// vorzeichen (not negative) or pflicht (always filled).
+    /// vorzeichen (not negative), pflicht (always filled) or paar (a Bemessungsgrundlage and its
+    /// tax, entered together).
     pub code: String,
     pub felder: Vec<String>,
     pub fundstelle: String,
@@ -532,7 +533,8 @@ pub fn text(w: &Wert) -> String {
 /// field without a value stays empty, not 0. In a Berichtigung (`vorher`: the values of the
 /// transmitted version it corrects) a Kennzahl reported before that falls to zero is sent as 0
 /// (kb rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz": a Nullwert only in a
-/// Berichtigung).
+/// Berichtigung). A Bemessungsgrundlage and its tax named by a check `paar` are entered together:
+/// one with a value brings the other, with 0 (same section: "nur gemeinsam").
 pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, String>>) -> BTreeMap<String, String> {
     let pflicht: BTreeSet<&str> = d
         .pruefungen
@@ -540,7 +542,8 @@ pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, Stri
         .filter(|p| p.code == "pflicht")
         .flat_map(|p| p.felder.iter().map(String::as_str))
         .collect();
-    r.werte
+    let mut out: BTreeMap<String, String> = r
+        .werte
         .iter()
         .filter(|w| {
             !w.gemeldet.is_zero()
@@ -548,7 +551,15 @@ pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, Stri
                 || w.feld.kennzahl.is_some() && vorher.is_some_and(|v| v.contains_key(&w.feld.schluessel))
         })
         .map(|w| (w.feld.schluessel.clone(), text(w)))
-        .collect()
+        .collect();
+    for p in d.pruefungen.iter().filter(|p| p.code == "paar") {
+        if p.felder.iter().any(|f| out.contains_key(f)) {
+            for w in r.werte.iter().filter(|w| p.felder.contains(&w.feld.schluessel)) {
+                out.entry(w.feld.schluessel.clone()).or_insert_with(|| text(w));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

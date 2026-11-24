@@ -907,6 +907,10 @@ pub struct Blattzeile {
     pub wert: String,
     pub wert_roh: String,
     pub art: String,
+    /// Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
+    /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
+    /// rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+    pub eingeben: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -950,6 +954,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
                     wert: formatiert(&feld.einheit, roh),
                     wert_roh: roh.clone(),
                     art: feld.art.clone(),
+                    eingeben: feld.kennzahl.is_some(),
                 })
             })
             .collect();

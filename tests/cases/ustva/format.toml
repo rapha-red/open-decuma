@@ -159,6 +159,19 @@ werte = [["70", "2026-09-14"], ["83", "0.00"]]
 [fall.erwartet]
 regel = "datum:70"
 
+[[fall]]
+id = "ustva.format.paar_getrennt"
+titel = "Kennzahl 47 ohne Kennzahl 46: abgewiesen, Bemessungsgrundlage und Steuer nur gemeinsam"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Bemessungsgrundlage ohne Steuer oder umgekehrt)"
+norm = "§ 18 Abs. 1 UStG; ERiC-Prüfbibliothek UStVA 2026"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["47", "0.08"], ["67", "0.08"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "paar:46_47"
+
 # E-Rechnung (XRechnung, UBL): the official open validator run locally by
 # scripts/orakel/e-rechnung-pruefen.sh (DECUMA_ORAKEL=1). No writer exists yet; the fixtures are the
 # worked example of the kb with new synthetic identifiers, and one mutation.

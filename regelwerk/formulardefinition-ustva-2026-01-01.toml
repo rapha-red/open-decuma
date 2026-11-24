@@ -492,6 +492,27 @@ code = "pflicht"
 felder = ["83"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 50: Bitte in jedem Fall ausfüllen"
 
+[[eintrag]]
+schluessel = "46_47.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["46", "47"]
+fundstelle = "Kennzahl 46 und 47 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz46 und Kz47 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "73_74.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["73", "74"]
+fundstelle = "Kennzahl 73 und 74 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz73 und Kz74 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "84_85.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["84", "85"]
+fundstelle = "Kennzahl 84 und 85 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz84 und Kz85 sind gemeinsam einzugeben.“)"
+
 # ---------- Every Kennzahl of the form (kb rundung-und-berechnung-voranmeldung.md, read from the form) ----------
 
 [[eintrag]]

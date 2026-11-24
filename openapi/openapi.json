@@ -1570,6 +1570,10 @@
           "bezeichnung": {
             "type": "string"
           },
+          "eingeben": {
+            "description": "Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,\nlines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb\nrundung-und-berechnung-voranmeldung.md, \"Elektronischer Datensatz\").",
+            "type": "boolean"
+          },
           "kennzahl": {
             "type": [
               "string",
@@ -1597,7 +1601,8 @@
           "bezeichnung",
           "wert",
           "wert_roh",
-          "art"
+          "art",
+          "eingeben"
         ],
         "type": "object"
       },
@@ -6617,6 +6622,11 @@
             "description": "A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1\nBuchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.",
             "type": "boolean"
           },
+          "anzahlung_offen": {
+            "default": false,
+            "description": "Whether a payment before the performance decides the period is open in the sources: such a\npayment is refused (ADR 0039 gate).",
+            "type": "boolean"
+          },
           "behandlung": {
             "type": "string"
           },
@@ -6701,6 +6711,11 @@
             ]
           },
           "vorsteuer": {
+            "type": "boolean"
+          },
+          "zeitraum_auch_bei_ist": {
+            "default": false,
+            "description": "The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll\nfrom Ist); without it an own tax-free or non-taxable turnover is refused under Ist.",
             "type": "boolean"
           },
           "zusammenfassende_meldung": {

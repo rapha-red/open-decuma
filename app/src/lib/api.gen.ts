@@ -2285,6 +2285,12 @@ export interface components {
         Blattzeile: {
             art: string;
             bezeichnung: string;
+            /**
+             * @description Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
+             *     lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
+             *     rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+             */
+            eingeben: boolean;
             kennzahl?: string | null;
             label: string;
             wert: string;
@@ -3841,6 +3847,12 @@ export interface components {
              * @default false
              */
             anzahlung_bei_zahlung?: boolean;
+            /**
+             * @description Whether a payment before the performance decides the period is open in the sources: such a
+             *     payment is refused (ADR 0039 gate).
+             * @default false
+             */
+            anzahlung_offen?: boolean;
             behandlung: string;
             bezeichnung: string;
             /** @description Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg). */
@@ -3881,6 +3893,12 @@ export interface components {
              */
             steuer_schuldet?: string | null;
             vorsteuer: boolean;
+            /**
+             * @description The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
+             *     from Ist); without it an own tax-free or non-taxable turnover is refused under Ist.
+             * @default false
+             */
+            zeitraum_auch_bei_ist?: boolean;
             zusammenfassende_meldung: boolean;
         };
         Storniert: {
