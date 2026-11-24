@@ -4,7 +4,7 @@
   // proposal, "Nicht relevant" sets it aside and can be taken back.
   import { command } from './api'
   import { t } from './i18n.svelte'
-  import { est, tun, eur, KB, JAHR, type Erklaerung, type KbDok } from './est.svelte'
+  import { est, tun, eur, ohneNorm, KB, JAHR, type Erklaerung, type KbDok } from './est.svelte'
   import Quelle from './Quelle.svelte'
 
   let { e, detail = false }: { e: Erklaerung; detail?: boolean } = $props()
@@ -24,7 +24,7 @@
       {#each offen as h (h.id ?? h.code)}
         <li data-hinweis={h.code ?? h.id}>
           <div>
-            <strong>{h.titel}</strong><br /><span class="small">{h.text}</span>
+            <strong>{h.titel}</strong><br /><span class="small">{detail ? h.text : ohneNorm(h.text)}</span>
             <details open={detail}><summary class="small">{t('es.h.woher')}</summary><p class="small">{h.norm}{#if kb(h)} · <Quelle kb={KB[kb(h)!]} />{/if}</p></details>
           </div>
           <span class="num"><strong>{Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}</strong></span>

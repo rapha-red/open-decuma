@@ -190,7 +190,7 @@
                   {#if a?.beleg_ids.length}
                     <p><span class="status an">{t('es.ar.abgelegt')}</span> <a href={'#/belege/' + a.beleg_ids[0]}>{t('es.ansehen')}</a></p>
                   {:else}
-                    <label class="drop small"><Icon name="hochladen" size={16} /> {t('es.ar.drop', { name: vorname(p.name) })}<input class="sr" type="file" accept="application/pdf,image/*" onchange={(ev) => belegZu('lohnsteuerbescheinigung', p.id, ev.currentTarget.files)} /></label>
+                    <label class="ablage small"><Icon name="hochladen" size={16} /> {t('es.ar.drop', { name: vorname(p.name) })}<input class="sr" type="file" accept="application/pdf,image/*" onchange={(ev) => belegZu('lohnsteuerbescheinigung', p.id, ev.currentTarget.files)} /></label>
                     <p class="small quiet">{t('es.ar.oder')}</p>
                   {/if}
                   {#each LSB as [k, n] (k)}{@render geldfeld(`${k}:${p.id}`, 'lsb.' + n, a, (v) => setze('lohnsteuerbescheinigung', p.id, { [k]: v }), p.name)}{/each}
@@ -432,7 +432,7 @@
     min-width: 0;
     text-align: right;
   }
-  .drop {
+  .ablage {
     display: flex;
     gap: var(--s2);
     align-items: center;

@@ -1,0 +1,164 @@
+// Privat 1: the Einkommensteuererklärung of a household in the browser. The base household of the
+// worked example typed through the interview, the result "Einfach" and "Im Detail", the Belege by
+// kind, the Freigabe of the joint Erklärung with the input sheet and the Transferticket, Konto >
+// Haushalt; German and English, at 390 and 1280 px (the two projects).
+import { test, expect, a11y, api, konto, keinQuerscrollen, png } from './hilfe'
+import type { Page } from '@playwright/test'
+
+/** A household Mandant with the master data of the worked example; returns its header. */
+async function haushalt(page: Page) {
+  await konto(page)
+  const m = await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Muster-Haushalt', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Max', nachname: 'Mustermann' }, { vorname: 'Erika', nachname: 'Mustermann' }] })
+  const h = { 'Decuma-Mandant': m.body.mandant_id }
+  const info = (await api(page.request, 'queries', 'mandant.lesen', {}, h)).body
+  const [max, erika] = info.personen.map((p: { id: string }) => p.id)
+  for (const [n, p] of [
+    ['erklaerung.anlegen', { jahr: 2025 }],
+    ['privat.stamm_setzen', { art: 'ehe', werte: { verheiratet_am: '2010-06-01' } }],
+    ['privat.stamm_setzen', { art: 'person', bezug: max, werte: { identifikationsnummer: 'IDNR-MUSTER-A' } }], // leakguard: allow
+    ['privat.stamm_setzen', { art: 'person', bezug: erika, werte: { identifikationsnummer: 'IDNR-MUSTER-B' } }], // leakguard: allow
+    ['privat.stamm_setzen', { art: 'kind', werte: { name: 'Kind Mustermann', monate: 12 } }],
+  ] as const) expect((await api(page.request, 'commands', n, p, h)).status, n).toBe(200)
+  await page.goto('/#/startseite')
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), m.body.mandant_id)
+  return { h, max, erika }
+}
+
+async function feld(page: Page, label: RegExp, wert: string) {
+  const f = page.getByRole('textbox', { name: label })
+  await f.fill(wert)
+  await f.press('Tab')
+  await expect(page.getByRole('textbox', { name: label })).toHaveValue(new RegExp(wert.replace('.', '\\.') + ',00$'))
+}
+
+test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechenbeispiels; Ergebnis, Belege, Freigabe', async ({ page, isMobile }) => {
+  test.setTimeout(180_000)
+  const { h } = await haushalt(page)
+  await page.goto('/#/privat/est/personen')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wer gibt die Erklärung ab?')
+  await expect(page.getByRole('radio', { name: /Zusammenveranlagung/ })).toBeChecked()
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByRole('button', { name: 'Weiter' }).click()
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Was steht auf euren Lohnsteuerbescheinigungen?')
+  const lsb = { Max: ['60000', '10000', '5580', '5580', '4800', '1100', '780'], Erika: ['36000', '4500', '3348', '3348', '2900', '650', '470'] }
+  for (const [name, w] of Object.entries(lsb)) {
+    const nr = ['3 · Bruttoarbeitslohn', '4 · Einbehaltene Lohnsteuer', '22a', '23a', '25', '26', '27']
+    for (const [i, n] of nr.entries()) await feld(page, new RegExp(`^Nr\\. ${n}.* ${name} Mustermann$`), w[i])
+  }
+  await a11y(page)
+  await page.getByRole('button', { name: 'Weiter' }).click()
+
+  await expect(page).toHaveURL(/#\/privat\/est\/wege$/)
+  for (const [label, w] of [[/^Einfache Entfernung.* Max/, '30'], [/^Arbeitstage im Betrieb Max/, '150'], [/^Tage ausschließlich im Homeoffice Max/, '70'], [/^Einfache Entfernung.* Erika/, '8'], [/^Arbeitstage im Betrieb Erika/, '200']] as const) {
+    const f = page.getByRole('spinbutton', { name: label })
+    await f.fill(w)
+    await f.press('Tab')
+    await expect(page.getByRole('spinbutton', { name: label })).toHaveValue(w)
+  }
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page).toHaveURL(/arbeitsmittel$/)
+  for (const [label, w] of [[/^Arbeitsmittel und Fachliteratur Max/, '200'], [/^Fortbildung Max/, '500'], [/^Kontoführung Max/, '16'], [/^Kontoführung Erika/, '16']] as const) await feld(page, label, w)
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page).toHaveURL(/vorsorge$/)
+  await feld(page, /^Weitere Versicherungen/, '100')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page).toHaveURL(/kinder$/)
+  await feld(page, /^Kinderbetreuung/, '3000')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await feld(page, /^Spenden und Mitgliedsbeiträge/, '500')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await feld(page, /^Haushaltsnahe Dienstleistungen/, '500')
+  await feld(page, /^Handwerker, Arbeitskosten/, '1000')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await feld(page, /^Krankheitskosten/, '1500')
+  await expect(page.getByTestId('dieser')).toBeVisible()
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stimmt alles?')
+  // the estimate beside the fields: the Erstattung of the worked example (kb beispiel-muster-haushalt-2025.md)
+  await expect(page.getByTestId('schaetzung')).toHaveText('2.904,00 €')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByRole('button', { name: 'Ergebnis ansehen' }).click()
+
+  // Einfach: one sentence, one figure above the fold, four lines that open one level
+  await expect(page).toHaveURL(/#\/privat\/est\/ergebnis$/)
+  await expect(page.getByTestId('satz')).toContainText('Ihr bekommt voraussichtlich 2.904,00 € zurück.')
+  await expect(page.getByTestId('satz')).toBeInViewport()
+  await expect(page.locator('.kurz > li')).toHaveCount(4)
+  await expect(page.getByTestId('schema')).toHaveCount(0)
+  expect(await page.locator('main').innerText()).not.toMatch(/§|Zeile \d/)
+  await a11y(page)
+  await keinQuerscrollen(page)
+  // Im Detail: the scheme as a tree with norm and source as a link, the comparison and the open points
+  await page.getByRole('button', { name: 'Im Detail' }).click()
+  await page.getByRole('button', { name: 'Alle aufklappen' }).click()
+  const baum = page.getByTestId('schema')
+  await expect(baum).toContainText('Zu versteuerndes Einkommen')
+  await expect(baum.getByRole('link', { name: /Überblick und Veranlagung/ }).first()).toHaveAttribute('href', /^https:\/\/decuma\.de\/wissen\/einkommensteuer\//)
+  await expect(page.locator('#vergleich')).toContainText('249,00 €')
+  await a11y(page)
+  await keinQuerscrollen(page)
+
+  // Belege: kinds with "n von m da", a missing Lohnsteuerbescheinigung, an upload filed and linked
+  await page.goto('/#/belege')
+  const lsbGruppe = page.locator('[data-art="lohnsteuerbescheinigung"]')
+  await expect(lsbGruppe).toContainText('0 von 2 da')
+  await lsbGruppe.locator('input[type=file]').first().setInputFiles({ name: 'lsb.png', mimeType: 'image/png', buffer: png() })
+  await expect(lsbGruppe).toContainText('1 von 2 da')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await lsbGruppe.getByRole('link', { name: 'Ansehen' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Lohnsteuerbescheinigung')
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click()
+
+  // Freigabe of the joint Erklärung: values with the hash, the estimate, the open points, both Personen
+  const e = (await api(page.request, 'queries', 'erklaerung.lesen', { jahr: 2025 }, h)).body
+  for (const a of e.abschnitte) await api(page.request, 'commands', 'erklaerung.abschnitt', { jahr: 2025, abschnitt: a.abschnitt, erledigt: true }, h)
+  await page.goto('/#/steuern/est-2025/freigabe')
+  await expect(page.getByTestId('hash')).toBeVisible()
+  await expect(page.getByTestId('haftung')).toContainText('§ 44 Abs. 1 AO')
+  await expect(page.getByRole('button', { name: 'Freigeben und Eingabeblatt öffnen' })).toBeDisabled()
+  const gelesen = page.getByLabel('Ich habe die offenen Punkte gelesen und gebe trotzdem frei.')
+  if (await gelesen.count()) await gelesen.check()
+  await page.getByLabel(/Wir geben gemeinsam frei/).check()
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByRole('button', { name: 'Freigeben und Eingabeblatt öffnen' }).click()
+  await expect(page.getByTestId('eingabeblatt')).toContainText('Bruttoarbeitslohn')
+  await a11y(page)
+  await page.getByLabel('Transferticket').fill('et-muster-0001')
+  await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
+  await expect(page.getByTestId('transferticket')).toHaveText('et-muster-0001')
+  await expect(page.getByRole('heading', { name: 'Wie es weitergeht' })).toBeVisible()
+  // Startseite after filing: the next step says so, the Frist of the Antrag stands as one line
+  await page.goto('/#/startseite')
+  await expect(page.locator('.naechster')).toContainText('abgegeben')
+  await expect(page.getByTestId('est-frist')).toContainText('31.12.2029')
+  if (!isMobile) await a11y(page)
+})
+
+test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async ({ page }) => {
+  const { h } = await haushalt(page)
+  await page.goto('/#/konto/unternehmen/haushalt')
+  await expect(page.getByTestId('hh-personen')).toContainText('Erika Mustermann')
+  await expect(page.getByTestId('hh-kinder')).toContainText('Kind Mustermann')
+  await a11y(page)
+  await page.goto('/#/privat/est/anlagen')
+  await expect(page.getByRole('link', { name: 'Zur API-Beschreibung' })).toHaveAttribute('href', '/v1/openapi.json')
+  await a11y(page)
+  // Frist in fristen.liste, as on the Startseite
+  const f = (await api(page.request, 'queries', 'fristen.liste', { jahr: 2025 }, h)).body
+  expect(f.fristen.filter((x: { meldungsart: string }) => x.meldungsart === 'einkommensteuer')).toHaveLength(1)
+  // English
+  await api(page.request, 'commands', 'account.daten_setzen', { sprache: 'en', anzeigename: 'Max' })
+  await page.goto('/#/privat/est/ergebnis')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'In detail' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einkommensteuererklärung 2025')
+  await page.goto('/#/privat/est/arbeit')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What do your Lohnsteuerbescheinigungen say?')
+  await a11y(page)
+  await keinQuerscrollen(page)
+})

@@ -6,7 +6,7 @@ import { starte } from './instanz'
 import { ROUTES } from '../src/lib/routes'
 import { S } from '../src/lib/strings'
 
-test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Einkommensteuer kommt bald, kein Chat', async ({ page }) => {
+test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseite mit der Einkommensteuererklärung, kein Chat', async ({ page }) => {
   await konto(page)
   await page.goto('/#/start')
   await page.getByRole('button', { name: /^Privatperson/ }).click()
@@ -26,10 +26,9 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Einkommen
   expect(info.personen).toHaveLength(2)
   expect(info.betriebe).toHaveLength(0)
 
-  const bald = page.locator('[data-bald="einkommensteuer"]')
-  await expect(bald).toContainText('Einkommensteuererklärung')
-  await expect(bald).toContainText('kommt bald')
-  await expect(bald.locator('a, button, input, select')).toHaveCount(0)
+  // The household's Startseite: its Einkommensteuererklärung with the next step (Privat 1).
+  await expect(page.getByRole('heading', { name: 'Einkommensteuererklärung 2025' })).toBeVisible()
+  await expect(page.locator('.naechster')).toContainText('Personen')
   await expect(page.getByText(/chat/i)).toHaveCount(0)
   await a11y(page)
   // No route and no Command for the chat.

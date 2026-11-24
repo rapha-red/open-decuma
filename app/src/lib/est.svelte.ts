@@ -63,7 +63,14 @@ export function angaben(e: Erklaerung, art: string, bezug: string | null = null,
 }
 
 /** Writes one field of an Angabe (creating it when absent): the record as it is, with the change. */
+// Writes run one after the other: each builds on the record as the previous write left it.
+let kette: Promise<unknown> = Promise.resolve()
 export function setze(art: string, bezug: string | null, patch: Record<string, unknown>, aufwand?: string, beleg?: string) {
+  const r = kette.then(() => schreiben(art, bezug, patch, aufwand, beleg))
+  kette = r.catch(() => null)
+  return r
+}
+function schreiben(art: string, bezug: string | null, patch: Record<string, unknown>, aufwand?: string, beleg?: string) {
   const e = est.e
   if (!e) return Promise.resolve(null)
   const a = angaben(e, art, bezug, aufwand)[0]
@@ -165,3 +172,5 @@ export const fragen = (e: Erklaerung) =>
   e.offene_punkte.filter((p) => !['abschnitt_offen', 'beleg_fehlt', 'hinweis_offen'].includes(p.code)).map((p) => ({ ...p, href: ANTWORT[p.code] ?? (p.abschnitt ? pfad(p.abschnitt) : null) }))
 /** Is a point of this code open? */
 export const offen = (e: Erklaerung | null, code: string) => !!e?.offene_punkte.some((p) => p.code === code)
+/** A sentence of the instance without its paragraph in brackets: the simple view names no paragraph. */
+export const ohneNorm = (s: string) => s.replace(/\s*\((§|§§)[^)]*\)/g, '')

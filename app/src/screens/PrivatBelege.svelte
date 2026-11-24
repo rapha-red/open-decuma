@@ -70,7 +70,7 @@
   <p class="quiet lead">{t('eb.line')}</p>
   <Refusal error={est.error} />
 
-  <div class="drop">
+  <div class="ablage">
     <Icon name="hochladen" size={24} />
     <p><strong>{t('eb.drop')}</strong><br /><span class="small">{t('eb.drop.line')}</span></p>
     {#if fehlt.length}
@@ -128,7 +128,7 @@
   .lead {
     max-width: 70ch;
   }
-  .drop {
+  .ablage {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s3) var(--s4);
@@ -137,7 +137,15 @@
     border: 1px dashed var(--line-strong, var(--line));
     border-radius: 8px;
   }
-  .drop p {
+  .ablage .field {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .ablage select {
+    width: 100%;
+    max-width: 100%;
+  }
+  .ablage p {
     margin: 0;
     flex: 1 1 220px;
   }

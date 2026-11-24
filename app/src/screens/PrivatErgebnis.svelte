@@ -8,7 +8,7 @@
   import { t } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, eur, naechster, meldungenLesen, imDetail, setDetail, zwei, vorname, KB, type KbDok, type Rechnung, type EstMeldung } from '../lib/est.svelte'
+  import { est, laden, eur, ohneNorm, naechster, meldungenLesen, imDetail, setDetail, zwei, vorname, KB, type KbDok, type Rechnung, type EstMeldung } from '../lib/est.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Quelle from '../lib/Quelle.svelte'
@@ -130,7 +130,7 @@
       {#if e.einfach.vergleich}
         <section class="block">
           <h2 class="label"><span>{t('es.vgl')}</span></h2>
-          <p>{e.einfach.vergleich} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>
+          <p>{ohneNorm(e.einfach.vergleich)} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>
         </section>
       {/if}
     {:else}

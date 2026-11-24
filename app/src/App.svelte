@@ -108,6 +108,8 @@
   $effect(() => {
     void route.path
     main?.scrollTo(0, 0)
+    // the full screens (interview, Freigabe) scroll the window
+    scrollTo(0, 0)
   })
 </script>
 
