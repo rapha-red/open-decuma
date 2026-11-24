@@ -2333,12 +2333,6 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .await;
     let (_, r) = i.cmd(&tf, &m, "regel.zuruecknehmen", p.clone()).await;
     assert_eq!(r["code"], "second_factor_required", "rn-19: {r}");
-    // Without the rule data the Inhaber's inclusion changes nothing: April stays skipped.
-    let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
-    assert_eq!(
-        (vi["anzahl"].clone(), vi["uebersprungen"].clone()),
-        (v["anzahl"].clone(), v["uebersprungen"].clone())
-    );
     // The Rücknahme: two Stornos, every skipped Buchung untouched, the June Freigabe void.
     let r = i
         .ok(
@@ -2361,16 +2355,51 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     .await
     .unwrap();
     assert_eq!(n, 2, "skipped Buchungen are untouched");
-    // rn-17: with the rule data, the Inhaber includes April: the Storno counts in April, the
-    // Meldung needs a Berichtigung, the transmitted values stay.
-    let dir = format!("{}/../../tests/fixtures/regelwerk/storno", env!("CARGO_MANIFEST_DIR"));
-    decuma_regelwerk::laden(
-        &i.app.exec.pool,
-        &decuma_regelwerk::verzeichnis(std::path::Path::new(&dir)).unwrap(),
-        i.clock.now(),
+    // ustva-ber-008: with the Umsatzsteuererklärung 2026 transmitted, April is never reversed,
+    // even when included: the person decides (kb berichtigte-voranmeldung-und-153-ao.md, Folge Nr. 7).
+    let jahr: String = sqlx::query_scalar(
+        "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, weg, hash, stand, stammdaten, actor, begonnen_am)
+         values ($1::uuid, gen_random_uuid(), 'ust-2026', 'umsatzsteuererklaerung', '2026-01-01', '2026-12-31', 1, 'extern',
+                 decode(repeat('00', 32), 'hex'), '{}', '{}', '{}', now()) returning id::text",
     )
+    .bind(&m)
+    .fetch_one(&mut db)
     .await
     .unwrap();
+    for q in [
+        "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, uebermittelt_am, actor, erfasst_am)
+         values ($1::uuid, $2::uuid, 'angenommen', 'et-jahr', '2027-06-15', '{}', now())",
+        "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1::uuid, 'ust-2026', 1, $2::uuid)",
+    ] {
+        sqlx::query(q).bind(&m).bind(&jahr).execute(&mut db).await.unwrap();
+    }
+    let vj = i.vorschau(&t, &m, &id, inkl.clone()).await;
+    let fa = vj["faelle"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["bezug"] == "ust-2026")
+        .unwrap_or_else(|| panic!("ustva-ber-008: {vj}"));
+    assert_eq!(fa["grund"], "jahreserklaerung_uebermittelt");
+    assert_eq!(vj["anzahl"], 0, "nothing is reversed: {vj}");
+    // Test only: take the yearly return away again (insert-only tables, triggers off).
+    sqlx::query("set session_replication_role = replica")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    for q in [
+        "delete from uebermittelt where uebermittlung_id = $1::uuid",
+        "delete from uebermittlung_ergebnis where uebermittlung_id = $1::uuid",
+        "delete from uebermittlung where id = $1::uuid",
+    ] {
+        sqlx::query(q).bind(&jahr).execute(&mut db).await.unwrap();
+    }
+    sqlx::query("set session_replication_role = default")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    // rn-17, ustva-ber-004: the Inhaber includes April (the rule data ships): the Storno counts in
+    // April, the Meldung needs a Berichtigung with its full values, the transmitted values stay.
     let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
     assert_eq!(vi["anzahl"], 1, "{vi}");
     let gesendet: i64 = sqlx::query_scalar("select count(*) from uebermittlung")
@@ -2383,6 +2412,16 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
         .await;
     assert_eq!(l["zustand"], "berichtigung_noetig");
+    // The berichtigte Voranmeldung of April itself: Kennzahl 10 and the full values of the period.
+    assert_eq!(
+        (l["stand"]["werte"]["10"].as_str(), l["stand"]["version"].as_i64()),
+        (Some("1"), Some(2)),
+        "{l}"
+    );
+    assert_eq!(
+        l["stand"]["werte"]["66"], "19.00",
+        "the Vorsteuer of the Buchung left in April"
+    );
     let md: chrono::NaiveDate = sqlx::query_scalar("select z.meldedatum from buchungszeile z join buchung s on s.id = z.buchung_id where s.storno_von::text = $1 and z.meldedatum is not null limit 1")
         .bind(regel_buchung(&mut db, &april["vorgang_id"]).await)
         .fetch_one(&mut db).await.unwrap();

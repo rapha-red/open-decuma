@@ -40,7 +40,7 @@ pub enum Art {
     /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
     Kurs,
     /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
-    /// presence lets a Rücknahme include transmitted periods. No version ships yet.
+    /// presence lets a Rücknahme include transmitted periods (ADR 0041).
     Storno,
 }
 

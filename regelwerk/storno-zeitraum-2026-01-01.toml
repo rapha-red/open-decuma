@@ -1,0 +1,40 @@
+# In which period the Storno of a Buchung wrong from the start takes effect (Work 1b, ADR 0041).
+# Loaded, it lets a Rücknahme include transmitted Voranmeldungszeiträume (per period, a human with
+# the Freigabe capability and the second factor). kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md,
+# section "Fehlerhafte Buchung in einem übermittelten Zeitraum" (decuma-plugin 3345855); case
+# catalog ustva-ber-004 to -008. The code reads only that a version exists; the entries document
+# the rule it implements.
+art = "storno"
+kennung = "zeitraum"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # read against the kb section and its sources
+zweite_ableitung = true # the independent case catalog ustva-ber-004 to -008 agrees
+golden_tests = false
+
+# The Storno keeps the deciding day of each line and counts in the original period, never in the
+# current one; a transmitted period needs its berichtigte Voranmeldung with the full values
+# (§ 18 Abs. 1 Satz 1 UStG: the tax "für den Voranmeldungszeitraum"; § 16 Abs. 1 Satz 3, Abs. 2 Satz 1 UStG).
+[[eintrag]]
+schluessel = "falsch_gebucht"
+zeitraum = "ursprung"
+weg = "berichtigte_voranmeldung"
+
+# The duty to correct a return found wrong (§ 153 Abs. 1 Satz 1 Nr. 1 AO).
+[[eintrag]]
+schluessel = "berichtigung_pflicht"
+weg = "berichtigte_voranmeldung"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__153.html"
+abgerufen_am = 2026-11-24
+
+# The yearly return of the year is transmitted (§ 18 Abs. 3 Satz 1 UStG): no berichtigte
+# Voranmeldung on its own, the person decides (Rückfrage); the Buchung is not reversed.
+[[eintrag]]
+schluessel = "jahreserklaerung_uebermittelt"
+weg = "rueckfrage"

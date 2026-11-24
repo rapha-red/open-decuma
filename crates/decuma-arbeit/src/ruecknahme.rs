@@ -88,7 +88,7 @@ pub struct Fall {
     /// Bankumsatz is open again) or ueberspringen.
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-    /// posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    /// jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
     pub grund: Option<String>,
     /// What it depends on: the payment, the later Buchung, the Folgeregel, the Storno or the Meldung.
     pub bezug: Option<String>,
@@ -218,6 +218,10 @@ fn schritt(ctx: &Ctx, grund: &str) -> String {
         "zeitraum_festgeschrieben" => (
             "Correct it on its own; the Meldung then needs a Berichtigung.",
             "Einzeln korrigieren; die Meldung braucht dann eine Berichtigung.",
+        ),
+        "jahreserklaerung_uebermittelt" => (
+            "The Umsatzsteuererklärung of this year is transmitted: correct the Buchung on its own and the yearly return with it.",
+            "Die Umsatzsteuererklärung dieses Jahres ist übermittelt: Korrigiere die Buchung einzeln und berichtige die Jahreserklärung.",
         ),
         "posten_ausgeglichen" => (
             "Release the Abgleich, then correct.",
@@ -448,14 +452,20 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     .bind(&ids)
     .fetch_all(ctx.db())
     .await?;
-    let fest: Vec<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
-        "select distinct u.meldung, u.von, u.bis from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
-         join uebermittlung_ergebnis e on e.uebermittlung_id = u.id",
+    // Transmitted Voranmeldungen and Umsatzsteuererklärungen (a Storno changes no other Meldung).
+    let fest: Vec<(String, String, NaiveDate, NaiveDate)> = sqlx::query_as(
+        "select distinct u.meldungsart, u.meldung, u.von, u.bis from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+         join uebermittlung_ergebnis e on e.uebermittlung_id = u.id where u.meldungsart = any($1)",
     )
+    .bind([decuma_meldung::MELDUNGSART, decuma_meldung::JAHRESERKLAERUNG])
     .fetch_all(ctx.db())
     .await?;
     let einbeziehen = festgeschrieben_erlaubt(ctx).await?;
-    let fest_von = |d: NaiveDate| fest.iter().find(|f| f.1 <= d && d <= f.2).map(|f| f.0.clone());
+    let fest_von = |art: &str, d: NaiveDate| {
+        fest.iter()
+            .find(|f| f.0 == art && f.2 <= d && d <= f.3)
+            .map(|f| f.1.clone())
+    };
 
     // The items.
     let mut faelle: Vec<Fall> = vec![];
@@ -545,7 +555,15 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         let mut geaendert = false;
         for f in faelle.iter_mut().filter(|f| f.grund.is_none()) {
             let tage: Vec<NaiveDate> = f.zeilen.iter().filter_map(|z| z.0).collect();
-            let grund: Option<(&str, String)> = if let Some(m) = tage.iter().find_map(|d| fest_von(*d))
+            let va = tage.iter().find_map(|d| fest_von(decuma_meldung::MELDUNGSART, *d));
+            let jahr = tage.iter().find_map(|d| fest_von(decuma_meldung::JAHRESERKLAERUNG, *d));
+            use decuma_meldung::Berichtigung;
+            let grund: Option<(&str, String)> = if let (Berichtigung::Jahreserklaerung, Some(j)) =
+                (decuma_meldung::berichtigung(va.is_some(), jahr.is_some()), jahr.clone())
+            {
+                // Never a berichtigte Voranmeldung on its own: the person decides (kb, Folge Nr. 7).
+                Some(("jahreserklaerung_uebermittelt", j))
+            } else if let Some(m) = va
                 && !(einbeziehen && a.festgeschrieben.contains(&m))
             {
                 Some(("zeitraum_festgeschrieben", m))
