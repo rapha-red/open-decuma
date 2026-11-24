@@ -12,7 +12,8 @@ decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
-flate2 = "1.1.11"
+# One deflate backend in every build (zip of decuma-server selects zlib-rs): the PDF bytes and their golden hashes do not depend on which crates are built together.
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 hex = "0.4.3"
 quick-xml = "0.41.0"
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
