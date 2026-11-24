@@ -1404,6 +1404,125 @@ td.betrag {
 }
 
 /* medium widths */
+/* Work 1: bell, team line, rights, rules, policy table */
+.bell {
+  position: relative;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.brand .bell {
+  margin-left: auto;
+}
+.brand .bell + .toggle {
+  margin-left: 0;
+}
+.bell[aria-current='page'],
+.bell:hover {
+  color: var(--ink);
+}
+.badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--attn-soft);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  line-height: 16px;
+  text-align: center;
+}
+.als-team {
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  background: var(--chrome);
+  border-bottom: var(--hairline);
+  font-size: var(--fs-sm);
+}
+.kv {
+  display: grid;
+  gap: var(--s2);
+  margin: 0 0 var(--s4);
+}
+.kv > div {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--s3);
+}
+.kv dt {
+  color: var(--ink-2);
+}
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rechte li {
+  padding: var(--s2) 0;
+  border-bottom: var(--hairline);
+}
+.rechte .switch {
+  padding: 0;
+}
+.rechte p {
+  margin: var(--s1) 0 0;
+}
+.satzzeile {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+.policy {
+  width: 100%;
+}
+.policy select {
+  width: 100%;
+}
+.secret code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bausteine {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--s2) var(--s3);
+}
+.json {
+  width: 100%;
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--s3);
+  background: var(--chrome);
+  border-radius: var(--r);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .kv > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mtop .bell {
+    flex: none;
+  }
+  .policy thead {
+    display: none;
+  }
+  .policy tr {
+    display: grid;
+    gap: var(--s1);
+    padding: var(--s3) 0;
+    border-bottom: var(--hairline);
+  }
+  .policy td,
+  .policy th {
+    display: block;
+    border: 0;
+    padding: 0;
+  }
+}
+
 @media (max-width: 1100px) {
   .page {
     padding: var(--s5) var(--s5) var(--s8);

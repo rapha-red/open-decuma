@@ -9,6 +9,10 @@ export const ROUTES = [
   '/registrieren/bestaetigen',
   '/einrichtung',
   '/einrichtung/zweiter-faktor',
+  '/einladung',
+  '/einladung/anmelden',
+  '/einladung/registrieren',
+  '/benachrichtigungen',
   '/start',
   '/startseite',
   '/startseite/scannen',
@@ -67,8 +71,14 @@ export const ROUTES = [
   '/konto/unternehmen',
   '/konto/unternehmen/:thema',
   '/konto/unternehmen/mandanten/neu',
-  '/konto/automatisierung/schnittstellen/schluessel',
+  '/konto/team',
+  '/konto/team/:id',
+  '/konto/automatisierung',
+  '/konto/automatisierung/regeln/:id',
+  '/konto/automatisierung/freigaberichtlinie',
+  '/konto/automatisierung/schnittstellen/:tab',
   '/konto/automatisierung/schnittstellen/schluessel/neu',
+  '/konto/automatisierung/schnittstellen/webhooks/neu',
   '/konto/du',
   '/konto/du/:thema',
 ] as const
@@ -82,16 +92,15 @@ export const REDIRECTS: Record<string, string> = {
   '/einnahmen': '/einnahmen/rechnungen',
   '/steuern': '/steuern/fristen',
   '/konto': '/konto/unternehmen',
-  '/konto/automatisierung': '/konto/automatisierung/schnittstellen/schluessel',
   '/konto/automatisierung/schnittstellen': '/konto/automatisierung/schnittstellen/schluessel',
 }
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
-export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start']
+export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start', 'einladung']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
 export const vollbild = (s: string[]) => s[0] === 'steuern' && s[2] === 'freigabe'
 /** Routes that need no session. */
-export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung']
+export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 
 export function known(path: string) {
   const s = path.split('/')

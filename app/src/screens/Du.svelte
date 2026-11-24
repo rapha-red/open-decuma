@@ -9,6 +9,7 @@
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Sicherheit from './Sicherheit.svelte'
+  import Meldewege from './Meldewege.svelte'
 
   const basis = '#/konto/du'
   const trail: [string, string][] = [[t('konto.titel'), '#/konto'], [t('konto.tab.du'), basis]]
@@ -39,6 +40,7 @@
   const rows = $derived([
     ['daten', t('du.daten'), app.account?.anzeigename || app.account?.email || ''],
     ['sprache', t('du.sprache'), lang() === 'de' ? 'Deutsch' : 'English'],
+    ['benachrichtigungen', t('du.benachrichtigungen'), t('du.benachrichtigungen.wert')],
     ['sicherheit', t('du.sicherheit'), app.account?.zweiter_faktor_aktiv ? t('du.sicherheit.mit') : t('du.sicherheit.ohne')],
   ])
 </script>
@@ -71,6 +73,8 @@
     </form>
     {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="du-sprache">{t('aktion.speichern')}</button>{/snippet}
   </Sheet>
+{:else if s[2] === 'benachrichtigungen'}
+  <Meldewege close={basis} {trail} />
 {:else if s[2] === 'sicherheit'}
   <Sicherheit close={basis} {trail} />
 {/if}

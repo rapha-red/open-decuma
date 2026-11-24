@@ -6637,7 +6637,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Zustellung3"][];
+            zeilen: components["schemas"]["WebhookZustellung"][];
         };
         /** @description One page of a list. */
         Liste2: {
@@ -9008,6 +9008,28 @@ export interface components {
             /** @description SHA-256 of the body, hex: the same key with another body is an idempotency conflict. */
             sha256: string;
         };
+        WebhookZustellung: {
+            /** Format: int64 */
+            dauer_ms?: number | null;
+            ereignis_typ: string;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: uuid */
+            event_id: string;
+            fehler?: string | null;
+            /** Format: int32 */
+            http_code?: number | null;
+            /** Format: date-time */
+            letzter_versuch_am?: string | null;
+            /** @description offen, zugestellt or fehlgeschlagen. */
+            status: string;
+            /** Format: int32 */
+            versuche: number;
+            /** Format: uuid */
+            webhook_id: string;
+            /** Format: uuid */
+            zustellung_id: string;
+        };
         Wechsel: {
             /** Format: date */
             datum: string;
@@ -9401,28 +9423,6 @@ export interface components {
         };
         /** @description How mail leaves this installation. */
         Zustellung2: "smtp" | "dev_post" | "protokoll";
-        Zustellung3: {
-            /** Format: int64 */
-            dauer_ms?: number | null;
-            ereignis_typ: string;
-            /** Format: date-time */
-            erstellt_am: string;
-            /** Format: uuid */
-            event_id: string;
-            fehler?: string | null;
-            /** Format: int32 */
-            http_code?: number | null;
-            /** Format: date-time */
-            letzter_versuch_am?: string | null;
-            /** @description offen, zugestellt or fehlgeschlagen. */
-            status: string;
-            /** Format: int32 */
-            versuche: number;
-            /** Format: uuid */
-            webhook_id: string;
-            /** Format: uuid */
-            zustellung_id: string;
-        };
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
             geheimnis: string;

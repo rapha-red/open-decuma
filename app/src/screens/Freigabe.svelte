@@ -5,6 +5,8 @@
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
+  import { command } from '../lib/api'
+  import { app } from '../lib/app.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -69,6 +71,20 @@
       error = e
       // a changed Meldungsstand: show the values as they are now
       m = await meldungLesen(id).catch(() => m)
+    } finally {
+      busy = false
+    }
+  }
+
+  // A team member without the right asks the Inhaber; nothing about the Meldung changes.
+  let angefragt = $state<string | null>(null)
+  async function anfragen() {
+    busy = true
+    error = null
+    try {
+      angefragt = (await command('freigabe.anfragen', { meldung: id })).angefragt_am
+    } catch (e) {
+      error = e
     } finally {
       busy = false
     }
@@ -212,6 +228,14 @@
           {/each}
         </fieldset>
 
+        {#if app.meiner?.art === 'teammitglied' && !app.meiner.freigabe_erlaubt}
+        <section class="release">
+          <Refusal {error} />
+          <p>{t('freigabe.anfragen.zeile')}</p>
+          {#if angefragt}<p class="note" role="status">{t('freigabe.angefragt', { datum: datum(angefragt, true) })}</p>
+          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('freigabe.anfragen')}</button></div>{/if}
+        </section>
+        {:else}
         <section class="release">
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
@@ -222,6 +246,7 @@
             </p>
           </div>
         </section>
+        {/if}
       {/if}
     </main>
   {/if}

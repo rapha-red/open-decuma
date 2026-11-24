@@ -1,6 +1,6 @@
 <script lang="ts">
   // Phone: what the bottom bar does not reach, as one grouped list. The switcher sits at the top.
-  import { app, wechseln, privat, setProfi } from '../lib/app.svelte'
+  import { app, wechseln, privat, setProfi, verwaltet, zaehler } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import Icon from '../lib/Icon.svelte'
 </script>
@@ -35,8 +35,12 @@
   {/if}
   <h2 class="list-head">{t('nav.konto')}</h2>
   <ul class="rows">
+    <li><a class="row" href="#/benachrichtigungen"><span class="row-label"><Icon name="glocke" size={16} /> {t('nt.titel')}</span>{#if zaehler.glocke}<span class="row-value">{t('nt.n_ungelesen', { n: zaehler.glocke })}</span>{/if}<Icon name="right" size={16} /></a></li>
+    {#if verwaltet()}
     <li><a class="row" href="#/konto/unternehmen"><span class="row-label">{app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen')}</span><Icon name="right" size={16} /></a></li>
+    <li><a class="row" href="#/konto/team"><span class="row-label">{t('konto.tab.team')}</span><Icon name="right" size={16} /></a></li>
     <li><a class="row" href="#/konto/automatisierung"><span class="row-label">{t('konto.tab.automatisierung')}</span><Icon name="right" size={16} /></a></li>
+    {/if}
     <li><a class="row" href="#/konto/du"><span class="row-label">{t('konto.tab.du')}</span><Icon name="right" size={16} /></a></li>
   </ul>
 </section>

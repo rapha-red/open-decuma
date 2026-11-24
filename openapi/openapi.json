@@ -8800,7 +8800,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zustellung3"
+              "$ref": "#/components/schemas/WebhookZustellung"
             },
             "type": "array"
           }
@@ -16354,6 +16354,74 @@
         ],
         "type": "object"
       },
+      "WebhookZustellung": {
+        "properties": {
+          "dauer_ms": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ereignis_typ": {
+            "type": "string"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fehler": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "letzter_versuch_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "offen, zugestellt or fehlgeschlagen.",
+            "type": "string"
+          },
+          "versuche": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "webhook_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zustellung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zustellung_id",
+          "webhook_id",
+          "event_id",
+          "ereignis_typ",
+          "erstellt_am",
+          "status",
+          "versuche"
+        ],
+        "type": "object"
+      },
       "Wechsel": {
         "properties": {
           "datum": {
@@ -17575,74 +17643,6 @@
             "type": "string"
           }
         ]
-      },
-      "Zustellung3": {
-        "properties": {
-          "dauer_ms": {
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "ereignis_typ": {
-            "type": "string"
-          },
-          "erstellt_am": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "event_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "fehler": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "http_code": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "letzter_versuch_am": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "description": "offen, zugestellt or fehlgeschlagen.",
-            "type": "string"
-          },
-          "versuche": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "webhook_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "zustellung_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "zustellung_id",
-          "webhook_id",
-          "event_id",
-          "ereignis_typ",
-          "erstellt_am",
-          "status",
-          "versuche"
-        ],
-        "type": "object"
       },
       "ZweiterFaktor": {
         "properties": {

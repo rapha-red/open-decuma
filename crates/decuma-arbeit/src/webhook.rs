@@ -482,6 +482,7 @@ impl Command for WebhookListe {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "WebhookZustellung")]
 pub struct Zustellung {
     pub zustellung_id: Uuid,
     pub webhook_id: Uuid,

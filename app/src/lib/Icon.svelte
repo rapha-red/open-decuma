@@ -26,6 +26,7 @@
     einnahmen: 'M3 12h12M11 7l5 5-5 5M20 4v16',
     ausgaben: 'M21 12H9M13 7l-5 5 5 5M4 4v16',
     runterladen: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    glocke: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
     steuern: 'M3 16h14M5 16V8M10 16V8M15 16V8M3 8l7-4 7 4z',
   }
   export type IconName = keyof typeof P
