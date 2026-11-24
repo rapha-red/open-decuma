@@ -765,6 +765,71 @@
       "AendernPayload": {
         "additionalProperties": false,
         "properties": {
+          "ab": {
+            "default": null,
+            "description": "The first rate the change applies to; default the next rate not run yet. A rate already\ncompleted never changes.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The Nachtrag or Dauerrechnung that states the new amount, and its date; default the\ncontract.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "belegdatum": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "netto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "brutto"
+        ],
+        "type": "object"
+      },
+      "AendernPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "regel": {
             "$ref": "#/components/schemas/RegelDaten"
           },
@@ -779,7 +844,7 @@
         ],
         "type": "object"
       },
-      "AendernPayload2": {
+      "AendernPayload3": {
         "additionalProperties": false,
         "properties": {
           "beschreibung": {
@@ -2073,6 +2138,24 @@
       "AusfuehrenPayload": {
         "additionalProperties": false,
         "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "termin"
+        ],
+        "type": "object"
+      },
+      "AusfuehrenPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "datum": {
             "format": "date",
             "type": "string"
@@ -2908,6 +2991,25 @@
           }
         ]
       },
+      "BeendenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ende": {
+            "description": "The last day of the contract.",
+            "format": "date",
+            "type": "string"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "ende"
+        ],
+        "type": "object"
+      },
       "Beendet": {
         "properties": {
           "sitzung_id": {
@@ -3333,6 +3435,25 @@
         "type": "object"
       },
       "BelegPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "description": "The Beleg of the month (an invoice of the Lieferant for this rate).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "beleg_id"
+        ],
+        "type": "object"
+      },
+      "BelegPayload2": {
         "additionalProperties": false,
         "properties": {
           "beleg_id": {
@@ -7090,6 +7211,28 @@
         ],
         "type": "object"
       },
+      "Erfuellt": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "neue_buchung": {
+            "description": "Whether this step posted the Buchung (false: a further Beleg of the Buchung there).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "buchung_id",
+          "neue_buchung"
+        ],
+        "type": "object"
+      },
       "Ergebnis": {
         "properties": {
           "guv": {
@@ -8557,6 +8700,13 @@
       },
       "Faellig2": {
         "properties": {
+          "fixkosten": {
+            "description": "The due dates of recurring expenses (Fixkosten) without an expected expense yet.",
+            "items": {
+              "$ref": "#/components/schemas/FaelligerTermin"
+            },
+            "type": "array"
+          },
           "laeufe": {
             "items": {
               "$ref": "#/components/schemas/FaelligerLauf"
@@ -8576,6 +8726,7 @@
         },
         "required": [
           "laeufe",
+          "fixkosten",
           "mahnungen",
           "mahnungen_senden"
         ],
@@ -8603,6 +8754,23 @@
           "datum",
           "ausstellen",
           "senden"
+        ],
+        "type": "object"
+      },
+      "FaelligerTermin": {
+        "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "termin"
         ],
         "type": "object"
       },
@@ -9064,6 +9232,256 @@
           "id"
         ],
         "type": "string"
+      },
+      "FixLauf": {
+        "properties": {
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "erwartet or erfuellt.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "termin",
+          "brutto",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "Fixkosten": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "brutto": {
+            "description": "The amount of the next rate (or of the last one of an ended series).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ende": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erster_termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "intervall": {
+            "$ref": "#/components/schemas/Intervall"
+          },
+          "kategorie": {
+            "type": "string"
+          },
+          "laeufe": {
+            "items": {
+              "$ref": "#/components/schemas/FixLauf"
+            },
+            "type": "array"
+          },
+          "lieferant": {
+            "type": "string"
+          },
+          "lieferant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "naechste_termine": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "naechster_termin": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "netto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "vertrag_beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "vertragsdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum_je_rate": {
+            "type": "boolean"
+          },
+          "zustand": {
+            "description": "aktiv or beendet.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "betrieb_id",
+          "lieferant_id",
+          "lieferant",
+          "kategorie",
+          "intervall",
+          "erster_termin",
+          "vertrag_beleg_id",
+          "vertragsdatum",
+          "zeitraum_je_rate",
+          "brutto",
+          "zustand",
+          "naechste_termine",
+          "laeufe"
+        ],
+        "type": "object"
+      },
+      "FixkostenEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ende": {
+            "default": null,
+            "description": "The last day of the contract; none for an open-ended one.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erster_termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "intervall": {
+            "$ref": "#/components/schemas/Intervall"
+          },
+          "kategorie": {
+            "description": "An expense Kategorie (kategorie.liste): its Konto and Steuerschlüssel.",
+            "type": "string"
+          },
+          "lieferant_id": {
+            "description": "The Geschäftspartner with the role lieferant.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "netto": {
+            "default": null,
+            "description": "Entgelt and tax amount, only as the contract shows them separately (§ 14 Abs. 4 Satz 1\nNr. 7 und 8 UStG). Without them no Vorsteuer is taken.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "vertrag_beleg_id": {
+            "description": "The contract, the Beleg of the whole series.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "vertragsdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum_je_rate": {
+            "default": false,
+            "description": "The contract names the period of every rate (a Ratenplan); otherwise the payment document\nor the Beleg of the month names it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lieferant_id",
+          "kategorie",
+          "brutto",
+          "intervall",
+          "erster_termin",
+          "vertrag_beleg_id",
+          "vertragsdatum"
+        ],
+        "type": "object"
+      },
+      "FixkostenId": {
+        "additionalProperties": false,
+        "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id"
+        ],
+        "type": "object"
       },
       "FlagState": {
         "properties": {
@@ -11455,7 +11873,7 @@
       "Kandidat": {
         "properties": {
           "art": {
-            "description": "posten, zahlung, umbuchung, rueckbuchung.",
+            "description": "posten, zahlung, umbuchung, rueckbuchung, fixkosten.",
             "type": "string"
           },
           "betrag": {
@@ -11481,6 +11899,14 @@
               "$ref": "#/components/schemas/Grund"
             },
             "type": "array"
+          },
+          "lauf_id": {
+            "description": "An expected expense of a recurring expense (art fixkosten).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "passt": {
             "type": "boolean"
@@ -13123,6 +13549,19 @@
         ],
         "type": "object"
       },
+      "LaufId": {
+        "additionalProperties": false,
+        "properties": {
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id"
+        ],
+        "type": "object"
+      },
       "Leer": {
         "additionalProperties": false,
         "type": "object"
@@ -13451,9 +13890,7 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": {
-              "$ref": "#/components/schemas/Zeile"
-            },
+            "items": true,
             "type": "array"
           }
         },
@@ -13511,7 +13948,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/MandantKurz"
+              "$ref": "#/components/schemas/Zeile"
             },
             "type": "array"
           }
@@ -13570,7 +14007,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Automatisierungsregel"
+              "$ref": "#/components/schemas/MandantKurz"
             },
             "type": "array"
           }
@@ -13629,7 +14066,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Serie"
+              "$ref": "#/components/schemas/Automatisierungsregel"
             },
             "type": "array"
           }
@@ -13688,7 +14125,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/SitzungInfo"
+              "$ref": "#/components/schemas/Serie"
             },
             "type": "array"
           }
@@ -13747,7 +14184,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Teamzeile"
+              "$ref": "#/components/schemas/SitzungInfo"
             },
             "type": "array"
           }
@@ -13806,7 +14243,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Verlaufseintrag2"
+              "$ref": "#/components/schemas/Teamzeile"
             },
             "type": "array"
           }
@@ -13821,6 +14258,65 @@
         "type": "object"
       },
       "Liste17": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Verlaufseintrag2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste18": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -14336,7 +14832,9 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": true,
+            "items": {
+              "$ref": "#/components/schemas/Fixkosten"
+            },
             "type": "array"
           }
         },
@@ -25312,6 +25810,15 @@
             ],
             "default": null
           },
+          "fixkosten_lauf_id": {
+            "default": null,
+            "description": "An expected expense of a recurring expense (Fixkosten): books its rate, once.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "posten": {
             "default": null,
             "items": {
@@ -31939,6 +32446,486 @@
         }
       }
     },
+    "/v1/commands/fixkosten.aendern": {
+      "post": {
+        "operationId": "fixkosten.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AendernPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.anlegen": {
+      "post": {
+        "operationId": "fixkosten.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FixkostenEingabe"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.ausfuehren": {
+      "post": {
+        "operationId": "fixkosten.ausfuehren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AusfuehrenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixLauf"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.beenden": {
+      "post": {
+        "operationId": "fixkosten.beenden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BeendenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.beleg_zuordnen": {
+      "post": {
+        "operationId": "fixkosten.beleg_zuordnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BelegPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfuellt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.bezug_bestaetigen": {
+      "post": {
+        "operationId": "fixkosten.bezug_bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LaufId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfuellt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/forderung.ausbuchen": {
       "post": {
         "operationId": "forderung.ausbuchen",
@@ -37532,7 +38519,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload"
+                    "$ref": "#/components/schemas/AendernPayload2"
                   }
                 },
                 "type": "object"
@@ -38421,7 +39408,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AusfuehrenPayload"
+                    "$ref": "#/components/schemas/AusfuehrenPayload2"
                   }
                 },
                 "type": "object"
@@ -39507,7 +40494,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload2"
+                    "$ref": "#/components/schemas/AendernPayload3"
                   }
                 },
                 "type": "object"
@@ -43101,7 +44088,7 @@
             "cookie": []
           }
         ],
-        "summary": "What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.",
+        "summary": "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.",
         "tags": [
           "einnahmen"
         ],
@@ -43752,6 +44739,166 @@
         }
       }
     },
+    "/v1/queries/fixkosten.lesen": {
+      "post": {
+        "operationId": "fixkosten.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FixkostenId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/fixkosten.liste": {
+      "post": {
+        "operationId": "fixkosten.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste9"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The recurring expenses (Fixkosten) with their next date and amount.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/formulardefinition.est": {
       "post": {
         "operationId": "formulardefinition.est",
@@ -44255,7 +45402,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste9"
+                  "$ref": "#/components/schemas/Liste10"
                 }
               }
             },
@@ -45184,7 +46331,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste10"
+                  "$ref": "#/components/schemas/Liste11"
                 }
               }
             },
@@ -46302,7 +47449,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste11"
+                  "$ref": "#/components/schemas/Liste12"
                 }
               }
             },
@@ -46782,7 +47929,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste9"
+                  "$ref": "#/components/schemas/Liste10"
                 }
               }
             },
@@ -47318,7 +48465,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BelegPayload"
+                    "$ref": "#/components/schemas/BelegPayload2"
                   }
                 },
                 "type": "object"
@@ -47572,7 +48719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste12"
+                  "$ref": "#/components/schemas/Liste13"
                 }
               }
             },
@@ -48284,7 +49431,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste13"
+                  "$ref": "#/components/schemas/Liste14"
                 }
               }
             },
@@ -48353,7 +49500,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste14"
+                  "$ref": "#/components/schemas/Liste15"
                 }
               }
             },
@@ -48826,7 +49973,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste15"
+                  "$ref": "#/components/schemas/Liste16"
                 }
               }
             },
@@ -48986,7 +50133,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste16"
+                  "$ref": "#/components/schemas/Liste17"
                 }
               }
             },
@@ -49389,7 +50536,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste17"
+                  "$ref": "#/components/schemas/Liste18"
                 }
               }
             },
