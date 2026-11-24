@@ -4,7 +4,7 @@
 // after the Work 1 part of the seed, and the browser with the same day. Every test runs at 390 px
 // and at 1280 px.
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, faktorAn, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, faktorAn, stepUp, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-07-25T09:00:00Z'
@@ -60,7 +60,9 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   await expect(page.locator('.toast')).toContainText(`Einladung an ${email} gesendet.`)
   const zeile = page.getByRole('row', { name: new RegExp(email) })
   await expect(zeile).toContainText('Einladung offen')
-  await expect(zeile.getByRole('button', { name: /Erneut senden/ })).toBeVisible()
+  // Without SMTP (the mail sink of the test instance) a pending invitation offers its link only.
+  await expect(zeile.getByRole('button', { name: /Link kopieren/ })).toBeVisible()
+  await expect(zeile.getByRole('button', { name: /Erneut senden/ })).toHaveCount(0)
   await expect(zeile.getByRole('button', { name: /Zurückziehen/ })).toBeVisible()
 
   // The invited person: link from the mail sink, registration with the fixed address, in the Mandant.
@@ -326,6 +328,13 @@ test('Schnittstellen: Webhook anlegen zeigt das Geheimnis einmal, eine interne A
   await expect(page.getByRole('button', { name: 'Export' })).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)
+  // An API-Schlüssel created in the app without a second factor: the shared step-up sheet, then the secret.
+  await page.goto('/#/konto/automatisierung/schnittstellen/schluessel/neu')
+  const ks = page.getByRole('dialog', { name: 'Schlüssel erstellen' })
+  await ks.getByLabel('Bezeichnung').fill('Shop Muster')
+  await ks.getByRole('button', { name: 'Schlüssel erstellen' }).click()
+  await stepUp(page)
+  await expect(ks.getByTestId('geheimnis')).toBeVisible()
 })
 
 test('E-Mail für Belege: Adresse auf der Karte mit Kopieren, die Nachrichten des Seeds mit ihrem Ergebnis', async ({ page }) => {

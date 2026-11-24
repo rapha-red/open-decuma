@@ -173,8 +173,9 @@
   {#snippet actions(z)}
     <span class="actions left">
       {#if z.art === 'einladung' && z.zustand !== 'zurueckgezogen'}
-        <button type="button" class="link-btn" onclick={() => erneut(z)}>{t('team.erneut')}<span class="sr"> {z.email}</span></button>
-        {#if z.zustand === 'offen'}<button type="button" class="link-btn" onclick={() => linkHolen(z)}>{t('team.link')}<span class="sr"> {z.email}</span></button>{/if}
+        <!-- Without SMTP a pending invitation is passed on by its link only; "Erneut senden" renews an expired one. -->
+        {#if z.zustand === 'offen' && app.links.zustellung !== 'smtp'}<button type="button" class="link-btn" onclick={() => linkHolen(z)}>{t('team.link')}<span class="sr"> {z.email}</span></button>
+        {:else}<button type="button" class="link-btn" onclick={() => erneut(z)}>{t('team.erneut')}<span class="sr"> {z.email}</span></button>{/if}
         <button type="button" class="link-btn" onclick={() => zurueck(z)}>{t('team.zurueckziehen')}<span class="sr"> {z.email}</span></button>
       {:else if darf(z)}
         {#if z.nur_lesen}
