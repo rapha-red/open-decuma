@@ -64,6 +64,15 @@ pub struct Vorsorge {
 /// § 257 Abs. 2 SGB V and § 61 Abs. 2 SGB XI (PKPVAGZ, kb lohn/freiwillig-und-privat-
 /// krankenversicherte.md, "Vorsorgepauschale").
 pub fn vorsorge(w: &Werte, s: &crate::sv::Merkmale, arbeitslohn: Decimal) -> Result<Vorsorge, Error> {
+    if s.kinderlos_ueber_23 && s.kinder_unter_25 > 0 {
+        return Err(Error::new(
+            Code::Validation,
+            "A person with children under 25 is not kinderlos; correct the Pflegeversicherung data.",
+        )
+        .de("Wer Kinder unter 25 hat, ist nicht kinderlos; die Angaben zur Pflegeversicherung korrigieren.")
+        .next("Enter either kinderlos_ueber_23 or the number of children under 25.")
+        .next_de("Entweder kinderlos_ueber_23 oder die Zahl der Kinder unter 25 angeben"));
+    }
     let gesetzlich = s.gesetzlich();
     let zuschuss_privat_monat = if s.krankenversicherung == crate::sv::Krankenversicherung::Privat {
         crate::sv::beitraege(w, s, &Default::default(), arbeitslohn, 30)?

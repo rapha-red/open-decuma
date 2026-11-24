@@ -43,3 +43,22 @@ lohnsteuer = { steuerklasse = 1, private_basisbeitraege_monat = "700.00" }
 sv = { krankenversicherung = "privat", rentenversicherung = true, arbeitslosenversicherung = true, beitrag_private_kv = "600.00", beitrag_private_pv = "100.00" }
 [fall.erwartet]
 lohnsteuer = "1547.25"
+
+# Kinderlos and children under 25 at once: the PAP takes PVZ = 1 and drops PVA, the contributions
+# take the Zuschlag and the Abschläge, so Lohnsteuer and Pflegeversicherung would rest on two
+# different facts (§ 55 Abs. 3 Satz 1 and Satz 4 SGB XI). Refused as contradictory input.
+[[fall]]
+id = "lohn.lohnsteuer.kinderlos_mit_kindern_abgelehnt"
+titel = "Kinderlos und zugleich Kinder unter 25"
+klasse = "widersprüchliche Elterneigenschaft"
+quelle_kb = "lohn/sozialversicherung-beitraege.md#Pflegeversicherung"
+norm = "§ 55 Abs. 3 SGB XI"
+norm_url = "https://www.gesetze-im-internet.de/sgb_11/__55.html"
+[fall.gegeben]
+art = "lohnsteuer"
+arbeitslohn = "4000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 2 }
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "kinderlos"
