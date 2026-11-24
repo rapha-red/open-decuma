@@ -1463,6 +1463,79 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
     (n, fehler)
 }
 
+/// Own cases (`tests/cases/einkommensteuer/*.toml`): a Haushalt as the engine reads it, expected
+/// values of the serialized Ergebnis by dotted path, open points raised (`erwartet_offen`) or not
+/// (`nicht_offen`); any other blocking point fails the case. Returns (cases, failures).
+fn eigene_faelle() -> (usize, Vec<String>) {
+    let dir = wurzel().join("tests/cases/einkommensteuer");
+    let mut dateien: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|x| x.unwrap().path()).collect();
+    dateien.sort();
+    let (mut n, mut fehler) = (0, vec![]);
+    for d in dateien.iter().filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+        let t: toml::Table = std::fs::read_to_string(d).unwrap().parse().unwrap();
+        for c in serde_json::to_value(t).unwrap()["fall"].as_array().unwrap() {
+            n += 1;
+            let id = c["id"].as_str().unwrap();
+            let h: Haushalt = match serde_json::from_value(c["gegeben"]["haushalt"].clone()) {
+                Ok(h) => h,
+                Err(x) => {
+                    fehler.push(format!("FAILED {id}: Haushalt {x}"));
+                    continue;
+                }
+            };
+            let erg = match veranlagen(&parameter(h.jahr), &h) {
+                Ok(e) => e,
+                Err(x) => {
+                    fehler.push(format!("FAILED {id}: {x}"));
+                    continue;
+                }
+            };
+            let ist = serde_json::to_value(&erg).unwrap();
+            let codes: Vec<&str> = erg.offen.iter().map(|o| o.code).collect();
+            let liste = |k: &str| -> Vec<String> {
+                c[k].as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            };
+            let soll_offen = liste("erwartet_offen");
+            let mut diff = vec![];
+            for o in &soll_offen {
+                if !codes.contains(&o.as_str()) {
+                    diff.push(format!("expected the open point {o}"));
+                }
+            }
+            for o in liste("nicht_offen") {
+                if codes.contains(&o.as_str()) {
+                    diff.push(format!("raised the open point {o}"));
+                }
+            }
+            if let Some(o) = erg
+                .offen
+                .iter()
+                .find(|o| o.sperrt && !soll_offen.iter().any(|s| s == o.code))
+            {
+                diff.push(format!("engine blocks with {}", o.code));
+            }
+            for (pfad, soll) in c["erwartet"].as_object().into_iter().flatten() {
+                let wert = pfad.split('.').try_fold(&ist, |v, k| match k.parse::<usize>() {
+                    Ok(i) if v.is_array() => v.get(i),
+                    _ => v.get(k),
+                });
+                match wert {
+                    Some(i) if gleich(soll, i) => {}
+                    w => diff.push(format!("{pfad}: expected {soll}, engine {w:?}")),
+                }
+            }
+            if !diff.is_empty() {
+                fehler.push(format!("FAILED {id}: {}", diff.join("; ")));
+            }
+        }
+    }
+    (n, fehler)
+}
+
 fn main() {
     let faelle = faelle_cases();
     let alle: BTreeMap<String, Value> = faelle
@@ -1512,6 +1585,9 @@ fn main() {
             (Err(d), false) => fehler.push(format!("FAILED {id} [{}]: {d}", c["quelle_kb"].as_str().unwrap_or(""))),
         }
     }
+    let (n_eigen, f_eigen) = eigene_faelle();
+    let eigen_ok = n_eigen - f_eigen.len();
+    fehler.extend(f_eigen);
     let (n_inv, f_inv) = invarianten(&alle);
     for f in fehler.iter().chain(&f_inv) {
         println!("{f}");
@@ -1524,7 +1600,8 @@ fn main() {
         abweichend.len(),
         abweichend.join(", ")
     );
-    println!("domain cases: {} passed, {} failed", ok, fehler.len());
+    println!("own cases: einkommensteuer {n_eigen}, {eigen_ok} pass");
+    println!("domain cases: {} passed, {} failed", ok + eigen_ok, fehler.len());
     if !fehler.is_empty() || !f_inv.is_empty() {
         std::process::exit(1);
     }

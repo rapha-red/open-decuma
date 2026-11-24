@@ -1,0 +1,167 @@
+# Own cases of the audit of Privat 1 (#130): boundaries the ported catalog does not cover. Each case
+# gives a Haushalt exactly as the engine reads it (crate decuma-einkommensteuer, type Haushalt) and
+# expects values of the serialized Ergebnis by dotted path (array index as a number), plus open
+# points that must or must not be raised. Run by crates/decuma-einkommensteuer/tests/katalog.rs.
+# All data synthetic.
+
+[[fall]]
+id = "est.audit.altersentlastung-geburtstag-2-januar"
+titel = "Geboren am 2. Januar: das 64. Lebensjahr endet erst im Jahr"
+klasse = "Altersentlastungsbetrag, Geburtstag einen Tag nach Jahresbeginn"
+quelle_kb = "einkommensteuer/anlage-r-renten.md#Rechtsgrundlagen"
+norm = "§ 24a Satz 3 EStG; § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/estg/__24a.html"
+herleitung = "Geboren am 02.01.1961: 64. Lebensjahr vollendet mit Ablauf des 01.01.2025, nicht vor Beginn von 2025."
+nicht_offen = ["altersentlastungsbetrag"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1961-01-02"
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "30000"
+
+[[fall]]
+id = "est.audit.verbilligt-genau-66"
+titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
+klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung"
+norm = "§ 21 Abs. 2 Satz 2 EStG: \"mindestens 50 Prozent und weniger als 66 Prozent\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
+herleitung = "(500 + 160) / (800 + 200) = 0,66: nicht weniger als 66 Prozent, keine Prognose, keine Kürzung."
+nicht_offen = ["verbilligt_prognose"]
+[fall.erwartet]
+"anlagen_v.0.verbilligt.quote_prozent" = "66"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2010-01-01"
+gebaeudeanteil = "100000"
+anteil_a_prozent = "100"
+miete = "6000"
+umlagen = "1920"
+vergleichsmiete = { miete = "500", umlagen = "160", ortsuebliche_kaltmiete = "800", umlagefaehige_kosten = "200" }
+
+[[fall]]
+id = "est.audit.verbilligt-knapp-unter-50"
+titel = "Miete knapp unter 50 Prozent: Kürzung ohne Prognose"
+klasse = "Verbilligte Vermietung, Quote einen Euro unter der unteren Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung"
+norm = "§ 21 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
+herleitung = "(399 + 100) / (800 + 200) = 0,499: weniger als 50 Prozent, Kürzung um 50,1 Prozent."
+nicht_offen = ["verbilligt_prognose"]
+[fall.erwartet]
+"anlagen_v.0.verbilligt.kuerzung_prozent" = "50.1"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2010-01-01"
+gebaeudeanteil = "100000"
+anteil_a_prozent = "100"
+miete = "4788"
+umlagen = "1200"
+vergleichsmiete = { miete = "399", umlagen = "100", ortsuebliche_kaltmiete = "800", umlagefaehige_kosten = "200" }
+
+[[fall]]
+id = "est.audit.anschaffungsnah-genau-15"
+titel = "Instandsetzung genau 15 Prozent des Gebäudeanteils: Erhaltungsaufwand"
+klasse = "15-Prozent-Regel, Summe gleich der Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten"
+norm = "§ 6 Abs. 1 Nr. 1a EStG: \"15 Prozent ... übersteigen\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "Gebäudeanteil 200.000, Grenze 30.000, Summe 30.000 übersteigt nicht: sofort abziehbar (Zeile 55)."
+[fall.erwartet]
+"anlagen_v.0.anschaffungsnah.ueberschritten" = false
+"anlagen_v.0.zeilen.55" = "30000"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2024-01-01"
+gebaeudeanteil = "200000"
+anteil_a_prozent = "100"
+miete = "40000"
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-03-01"
+netto = "30000"
+bezahlt = 2025
+
+[[fall]]
+id = "est.audit.anschaffungsnah-letzter-tag"
+titel = "Leistung am letzten Tag der drei Jahre zählt, am Folgetag nicht"
+klasse = "15-Prozent-Regel, Leistungsdatum auf dem Ende des Dreijahreszeitraums"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten"
+norm = "§ 6 Abs. 1 Nr. 1a EStG; BMF vom 26.01.2026 Rn. 62 (taggenau ab Übergang)"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "Übergang 01.07.2022, Zeitraum bis 30.06.2025. Leistung 30.06.2025 über 31.000 zählt (Grenze 30.000): überschritten; die Leistung vom 01.07.2025 bleibt Erhaltungsaufwand."
+[fall.erwartet]
+"anlagen_v.0.anschaffungsnah.zeitraum_bis" = "2025-06-30"
+"anlagen_v.0.anschaffungsnah.summe_im_zeitraum" = "31000"
+"anlagen_v.0.anschaffungsnah.ueberschritten" = true
+"anlagen_v.0.zeilen.55" = "1000"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2022-07-01"
+gebaeudeanteil = "200000"
+anteil_a_prozent = "100"
+miete = "12000"
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-06-30"
+netto = "31000"
+bezahlt = 2025
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-07-01"
+netto = "1000"
+bezahlt = 2025
+
+[[fall]]
+id = "est.audit.zusammen-trennung-1-januar"
+titel = "Dauernd getrennt seit dem 1. Januar: keine Zusammenveranlagung"
+klasse = "§ 26 Abs. 1 EStG, Trennung am ersten Tag des Jahres"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Voraussetzungen, § 26 Abs. 1 EStG"
+norm = "§ 26 Abs. 1 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26.html"
+herleitung = "Getrennt seit 01.01.2025: an keinem Tag des Jahres nicht dauernd getrennt; eine Trennung am 02.01.2025 ließe sie zu."
+[fall.erwartet]
+gewaehlt = "einzelveranlagung_ehegatten"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2015-01-01", dauernd_getrennt_seit = "2025-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen]]
+
+[[fall]]
+id = "est.audit.verlust-zwischen-ehegatten"
+titel = "Verlust des einen Ehegatten mindert die Einkünfte des anderen bei Zusammenveranlagung"
+klasse = "Verlustausgleich zwischen Einkunftsarten und Ehegatten, Summe positiv"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Wirkung der Zusammenveranlagung"
+norm = "§ 2 Abs. 3, § 26b EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26b.html"
+herleitung = "A Gewerbe -10.000, B Arbeitslohn 50.000 - 1.230 = 48.770: Summe der Einkünfte 38.770; einzeln bleibt A bei -10.000 (Verlust offen)."
+nicht_offen = ["verlust_uebrig"]
+[fall.erwartet]
+"zusammen.summe_der_einkuenfte" = "38770"
+"einzeln.0.summe_der_einkuenfte" = "-10000"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "-10000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "50000"
