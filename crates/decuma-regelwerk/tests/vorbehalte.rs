@@ -10,6 +10,10 @@ use std::collections::BTreeSet;
 /// `suggestion`: proposes only, a person confirms every use.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "bwa-standard-2026-01-01",
+        "report: rows of a management report (no filing value) by the ranges documented for 2021 (SKR04, SKR03); the last row equals the GuV result",
+    ),
+    (
         "formulardefinition-ustva-2026-01-01",
         "rounding: version quelle = false (rounding direction and base of computed tax)",
     ),
