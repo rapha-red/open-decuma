@@ -1685,3 +1685,51 @@ async fn an_overpayment_answer_on_kz41_is_refused() {
     assert!(r["next_step"].as_str().unwrap().contains("bankumsatz.loesen"), "{r}");
     i.ende().await;
 }
+
+/// The end-to-end reference the payer gave finds the Posten before the reference text does: a
+/// line whose text names no number is matched by it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_to_end_reference_matches_before_the_reference_text() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("e2e@example.com", "juristische_person", "soll", false).await;
+    let k = i.bankkonto(&t, &m).await;
+    i.erfassen(
+        &t,
+        &m,
+        "ER-300",
+        "2026-02-02",
+        "buerobedarf",
+        "100.00",
+        Some("19"),
+        "noch_offen",
+    )
+    .await;
+    let l = i.q(&t, &m, "bankkonto.liste", json!({})).await;
+    let anfang = dec(&l["bankkonten"][0]["saldo"]["betrag"]);
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.einliefern",
+            json!({ "bankkonto_id": k,
+                "anfangssaldo": { "betrag": anfang.to_string(), "datum": "2026-02-10" },
+                "endsaldo": { "betrag": (anfang - b("119.00")).to_string(), "datum": "2026-02-10" },
+                "umsaetze": [{ "buchungstag": "2026-02-10", "betrag": "-119.00", "name": "Zahlungsdienst Muster", "verwendungszweck": "Sammelzahlung Februar", "ende_zu_ende_referenz": "ER-300" }] }),
+        )
+        .await;
+    let a = i
+        .q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": r["umsatz_ids"][0] }))
+        .await;
+    let gruende: Vec<&str> = a["kandidaten"][0]["gruende"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["code"].as_str().unwrap())
+        .collect();
+    assert!(
+        gruende.contains(&"ende_zu_ende") && !gruende.contains(&"rechnungsnummer"),
+        "{a}"
+    );
+    assert_eq!(a["umsatz"]["ende_zu_ende_referenz"], "ER-300");
+    i.ende().await;
+}

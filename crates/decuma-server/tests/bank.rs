@@ -541,13 +541,25 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
         )
         .await;
     assert_eq!(s, 422);
-    assert!(r["detail"].as_str().unwrap().contains("Spalte 6"), "{r}");
+    // The headings of the file differ from the profile's: refused before any cell is read.
+    assert!(r["detail"].as_str().unwrap().contains("Waehrung"), "{r}");
     assert!(i.umsaetze(&t, &m).await.as_array().unwrap().is_empty());
 
     let mut kopie = beispiel["profil"].clone();
     kopie["spalten"]["betrag"] = json!(7);
     kopie["spalten"]["saldo"] = json!(8);
     kopie["spalten"]["bankreferenz"] = json!(9);
+    kopie["ueberschriften"] = json!([
+        "Buchungstag",
+        "Valuta",
+        "Name",
+        "IBAN",
+        "Verwendungszweck",
+        "Waehrung",
+        "Betrag",
+        "Saldo",
+        "Bankreferenz"
+    ]);
     let neu = i
         .ok(
             &t,
@@ -716,5 +728,294 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
         json!({ "name": "Neobank", "profil": profil }),
     )
     .await;
+    i.ende().await;
+}
+
+/// A CSV file without a balance column (requirements answers 2 and 4 of 2026-11-24, catalog
+/// bank-csv-005 to -009): a profile names its headings or says it has none; a saved profile
+/// without them takes them from the file once, confirmed. A stated closing balance the file does
+/// not lead to refuses it; without one the file is read with the warning saldo_nicht_geprueft,
+/// shown on the Bankkonto until the closing balance completes the check. An overlapping second
+/// file holds its repeated lines back in one Rückfrage, neither booked nor counted until decided;
+/// two equal lines in one file stay two.
+#[tokio::test]
+async fn csv_without_balance_column() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ohnesaldo@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let mut profil = json!({
+        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "datumsformat": "TT.MM.JJJJ",
+        "dezimaltrenner": ",", "tausendertrenner": ".",
+        "spalten": { "buchungstag": 1, "valuta": 2, "verwendungszweck": 3, "name": 4, "betrag": 5 },
+        "vorzeichen": { "art": "im_betrag" },
+    });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Ohne Angabe", "profil": profil.clone() }),
+        )
+        .await;
+    assert_eq!(s, 422, "a profile saying nothing about headings: {r}");
+    profil["ueberschriften"] = json!(["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"]);
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Neobank", "profil": profil }),
+        )
+        .await["profil_id"]
+        .clone();
+    // A profile saved before headings were required.
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query("update bankprofil set profil = profil - 'ueberschriften' where id = $1::uuid")
+        .bind(p.as_str().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let (s, r) = i.import(&t, &m, &k, "ohne-saldo-1.csv", Some(&p)).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(
+        r["detail"].as_str().unwrap().contains("Gegenpartei"),
+        "the file's headings are shown: {r}"
+    );
+    let datei1 = json!({ "bankkonto_id": k, "inhalt": b64(&datei("ohne-saldo-1.csv")), "profil_id": p, "ueberschriften_uebernehmen": true });
+    let mut mit = datei1.clone();
+    mit["endsaldo"] = json!("9990.00");
+    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", mit).await;
+    assert_eq!(
+        s, 409,
+        "a stated closing balance the file does not lead to refuses it: {r}"
+    );
+    let r = i.ok(&t, &m, "bankdatei.importieren", datei1).await;
+    assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
+    assert_eq!(codes(&r), ["ueberschriften_uebernommen", "saldo_nicht_geprueft"]);
+    assert_eq!(
+        (r["endsaldo"].clone(), r["rueckfrage_ids"].clone()),
+        (Value::Null, json!([])),
+        "a warning, no Rückfrage"
+    );
+    let konto = |l: Value| l["bankkonten"][0].clone();
+    let offen = konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo_nicht_geprueft"].clone();
+    assert_eq!(offen.as_array().unwrap().len(), 1);
+    let pruefung =
+        |e: &str| json!({ "bankkonto_id": k, "einlieferung_id": offen[0]["einlieferung_id"], "endsaldo": e });
+    let (s, r) = i.cmd(&t, &m, "bankimport.saldo_pruefen", pruefung("9990.00")).await;
+    assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
+    let r = i.ok(&t, &m, "bankimport.saldo_pruefen", pruefung("9992.00")).await;
+    assert_eq!(r["saldo_nicht_geprueft"], json!([]), "the warning is gone");
+
+    let r = i.import(&t, &m, &k, "ohne-saldo-2.csv", Some(&p)).await.1;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_vorgelegt"].as_u64()),
+        (Some(1), Some(2)),
+        "{r}"
+    );
+    assert_eq!(r["saldo"]["betrag"], "10587.00", "held-back lines are not counted");
+    assert_eq!(
+        r["rueckfrage_ids"].as_array().unwrap().len(),
+        1,
+        "one Rückfrage per import"
+    );
+    let vorgelegt = r["rueckfrage_ids"][0].clone();
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": vorgelegt, "antwort": "ja" }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    let entscheid = |z: Value| json!({ "rueckfrage_id": vorgelegt, "zeilen": z });
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsaetze.vorgelegt_entscheiden",
+            entscheid(json!([{ "nr": 1, "uebernehmen": false }])),
+        )
+        .await;
+    assert_eq!(s, 422, "every line needs an answer");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.vorgelegt_entscheiden",
+            entscheid(json!([{ "nr": 1, "uebernehmen": false }, { "nr": 2, "uebernehmen": true }])),
+        )
+        .await;
+    assert_eq!(r["umsatz_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo"]["betrag"],
+        "10583.00"
+    );
+    i.ende().await;
+}
+
+/// An MT940 line without booking day in a statement over several days (catalog bank-mt940-010):
+/// it counts in the balance and the continuity check at once, so the next statement is accepted
+/// while its Rückfrage is open; only its booking day and Buchung wait, the value date is a hint,
+/// and the answer must be a day of the statement.
+#[tokio::test]
+async fn mt940_line_without_booking_day_counts_and_waits_for_its_day() {
+    let i = start().await;
+    let (t, m) = i.gmbh("buchungstag@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let r = i.import(&t, &m, &k, "ohne-buchungstag.mt940.txt", None).await.1;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), codes(&r)),
+        (Some(1), vec!["buchungstag_fehlt".to_string()]),
+        "{r}"
+    );
+    assert_eq!(r["saldo"]["betrag"], "10060.00", "the held line counts at once");
+    let folgend = format!(
+        ":20:MUSTER0022\r\n:25:{}\r\n:28C:22/1\r\n:60F:C260119EUR10060,00\r\n:61:2601200120C500,00NTRFNONREF//BANKREF-0034\r\n:62F:C260120EUR10560,00\r\n-\r\n",
+        iban(1)
+    );
+    let r2 = i
+        .ok(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(folgend.as_bytes()) }),
+        )
+        .await;
+    assert_eq!(
+        r2["saldo"]["betrag"], "10560.00",
+        "the next statement continues while the Rückfrage is open"
+    );
+    let rf = r["rueckfrage_ids"][0].clone();
+    let tag = |d: &str| json!({ "rueckfrage_id": rf, "zeilen": [{ "nr": 1, "buchungstag": d }] });
+    let (s, _) = i
+        .cmd(&t, &m, "bankumsaetze.buchungstag_festlegen", tag("2026-01-15"))
+        .await;
+    assert_eq!(s, 422, "the day of the opening balance is no day of the statement");
+    i.ok(&t, &m, "bankumsaetze.buchungstag_festlegen", tag("2026-01-17"))
+        .await;
+    let u = i.umsaetze(&t, &m).await;
+    assert!(
+        u.as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["buchungstag"] == "2026-01-17" && z["valuta"] == "2026-01-16"),
+        "{u}"
+    );
+    let kl = i.q(&t, &m, "bankkonto.liste", json!({})).await;
+    assert_eq!(
+        kl["bankkonten"][0]["saldo"]["betrag"], "10560.00",
+        "dating it changes no balance"
+    );
+    i.ende().await;
+}
+
+/// An MT940 statement whose opening balance has no date (catalog bank-mt940-011): accepted, its
+/// lines held and counted, one Rückfrage for the date; after the answer the line with month and
+/// day is booked, the one without waits per bank-mt940-010.
+#[tokio::test]
+async fn mt940_without_opening_date_asks_once() {
+    let i = start().await;
+    let (t, m) = i.gmbh("anfangsdatum@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let datei = format!(
+        ":20:MUSTER0030\r\n:25:{}\r\n:28C:1/1\r\n:60F:C000000EUR10000,00\r\n:61:2601160116C2500,00NTRFNONREF//BANKREF-0041\r\n:61:260118D60,00NCHGNONREF//BANKREF-0042\r\n:62F:C260119EUR12440,00\r\n-\r\n",
+        iban(1)
+    );
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(datei.as_bytes()) }),
+        )
+        .await;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), codes(&r)),
+        (Some(0), vec!["anfangsdatum_fehlt".to_string()]),
+        "{r}"
+    );
+    assert_eq!(
+        (
+            r["rueckfrage_ids"].as_array().unwrap().len(),
+            r["saldo"]["betrag"].clone()
+        ),
+        (1, json!("12440.00"))
+    );
+    let rf = r["rueckfrage_ids"][0].clone();
+    let (s, _) = i
+        .cmd(&t, &m, "rueckfrage.zurueckziehen", json!({ "rueckfrage_id": rf }))
+        .await;
+    assert_eq!(s, 422, "lines that count in the balance are not withdrawn");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "bankimport.anfangsdatum_festlegen",
+            json!({ "rueckfrage_id": rf, "datum": "2026-01-15" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            a["umsatz_ids"].as_array().unwrap().len(),
+            a["rueckfrage_ids"].as_array().unwrap().len()
+        ),
+        (1, 1),
+        "{a}"
+    );
+    let u = i.umsaetze(&t, &m).await;
+    assert_eq!(u[0]["buchungstag"], "2026-01-16", "{u}");
+    let kl = i.q(&t, &m, "bankkonto.liste", json!({})).await;
+    assert_eq!(kl["bankkonten"][0]["saldo"]["betrag"], "12440.00");
+    i.ende().await;
+}
+
+/// The items of a batch entry show as one statement entry (its bank reference and total with each
+/// item) and carry their end-to-end references.
+#[tokio::test]
+async fn a_batch_entry_groups_its_items() {
+    let i = start().await;
+    let (t, m) = i.gmbh("sammler@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let tx = |b: &str, r: &str| {
+        format!(
+            r#"<TxDtls><Refs><EndToEndId>{r}</EndToEndId></Refs><Amt Ccy="EUR">{b}</Amt><CdtDbtInd>CRDT</CdtDbtInd></TxDtls>"#
+        )
+    };
+    let bal = |c: &str, b: &str| {
+        format!(
+            r#"<Bal><Tp><CdOrPrtry><Cd>{c}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">{b}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-01-16</Dt></Dt></Bal>"#
+        )
+    };
+    let datei = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><GrpHdr><MsgId>M</MsgId><CreDtTm>2026-01-16T20:00:00+01:00</CreDtTm></GrpHdr><Stmt><Id>S</Id><ElctrncSeqNb>2</ElctrncSeqNb><Acct><Id><IBAN>{}</IBAN></Id><Ccy>EUR</Ccy></Acct>{}{}<Ntry><Amt Ccy="EUR">600.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>2026-01-16</Dt></BookgDt><AcctSvcrRef>BANKREF-0005</AcctSvcrRef><NtryDtls>{}{}{}</NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>"#,
+        iban(1),
+        bal("OPBD", "10000.00"),
+        bal("CLBD", "10600.00"),
+        tx("100.00", "RE-2026-0001"),
+        tx("200.00", "RE-2026-0002"),
+        tx("300.00", "RE-2026-0003")
+    );
+    i.ok(
+        &t,
+        &m,
+        "bankdatei.importieren",
+        json!({ "bankkonto_id": k, "inhalt": b64(datei.as_bytes()) }),
+    )
+    .await;
+    let u = i.umsaetze(&t, &m).await;
+    let u = u.as_array().unwrap();
+    assert_eq!(u.len(), 3);
+    for (z, r) in u.iter().zip(["RE-2026-0001", "RE-2026-0002", "RE-2026-0003"]) {
+        assert_eq!(
+            z["eintrag"],
+            json!({ "bankreferenz": "BANKREF-0005", "betrag": "600.00" }),
+            "{z}"
+        );
+        assert_eq!(z["ende_zu_ende_referenz"], r);
+    }
     i.ende().await;
 }

@@ -16,11 +16,12 @@
   laden()
 
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
-  const PFLICHT = ['buchungstag', 'betrag', 'saldo']
+  const PFLICHT = ['buchungstag', 'betrag']
   // The order of DATUMSFORMATE in crates/decuma-buchhaltung/src/bankformat.rs; the type is generated from it.
   const DATUMSFORMATE: Profil['datumsformat'][] = ['TT.MM.JJJJ', 'JJJJ-MM-TT', 'TT.MM.JJ', 'TT-MM-JJJJ', 'TT-MM-JJ', 'TT/MM/JJJJ', 'TT/MM/JJ', 'JJJJ/MM/TT', 'JJJJ.MM.TT', 'MM/TT/JJJJ']
   /** The profile being edited: `id` empty for a new one (a copy). */
-  let form = $state<{ id: string; name: string; p: Profil; spalten: Record<string, string>; vz: { art: string; spalte: string; soll: string; haben: string } } | null>(null)
+  let form = $state<{ id: string; name: string; p: Profil; kopf: string; ohne: boolean; spalten: Record<string, string>; vz: { art: string; spalte: string; soll: string; haben: string } } | null>(null)
+  const ohneKopf = (p: Profil) => !p.ueberschriften && !p.ohne_ueberschriften
   let busy = $state(false)
 
   function bearbeiten(b: Bankprofil, kopie: boolean) {
@@ -29,6 +30,8 @@
       id: kopie ? '' : b.profil_id,
       name: kopie ? t('profil.kopie', { name: b.name }) : b.name,
       p,
+      kopf: (p.ueberschriften ?? []).join(p.trennzeichen),
+      ohne: !!p.ohne_ueberschriften,
       spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.spalten[k] == null ? '' : String(p.spalten[k])])),
       vz: p.vorzeichen.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.spalte), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
     }
@@ -45,6 +48,8 @@
       kopfzeilen: Number(form.p.kopfzeilen),
       fusszeilen: Number(form.p.fusszeilen ?? 0),
       tausendertrenner: form.p.tausendertrenner || null,
+      ueberschriften: form.ohne ? null : form.kopf.split(form.p.trennzeichen).map((x) => x.trim()),
+      ohne_ueberschriften: form.ohne || undefined,
       spalten: Object.fromEntries(SPALTEN.map((k) => [k, zahl(form!.spalten[k])])) as Profil['spalten'],
       vorzeichen: form.vz.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { art: 'im_betrag' },
     }
@@ -67,7 +72,7 @@
   <ul class="rows">
     {#each profile as b (b.profil_id)}
       <li class="profil">
-        <span><strong>{b.name}</strong><br /><span class="quiet small">{b.beispiel ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profil.spalten).filter((x) => x != null).length })}</span></span>
+        <span><strong>{b.name}</strong><br /><span class="quiet small">{b.beispiel ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profil.spalten).filter((x) => x != null).length })}</span>{#if ohneKopf(b.profil)}<br /><span class="mark attn" data-testid="ohne-ueberschriften">{t('profil.ueberschriften_fehlen')}</span>{/if}</span>
         <span class="actions">
           {#if !b.beispiel}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>{/if}
           <button type="button" class="link-btn" onclick={() => bearbeiten(b, true)}>{t('profil.kopieren')}<span class="sr"> {b.name}</span></button>
@@ -81,13 +86,15 @@
       <label class="field"><span>{t('profil.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
       <div class="satz zwei">
         <label class="field"><span>{t('profil.trennzeichen')}</span><input bind:value={form.p.trennzeichen} required maxlength="1" /></label>
-        <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.kodierung}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option></select></label>
+        <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.kodierung}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option><option value="windows-1252">Windows-1252</option></select></label>
         <label class="field"><span>{t('profil.kopfzeilen')}</span><input type="number" min="0" bind:value={form.p.kopfzeilen} required /></label>
         <label class="field"><span>{t('profil.fusszeilen')}</span><input type="number" min="0" bind:value={form.p.fusszeilen} /></label>
         <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}>{#each DATUMSFORMATE as f}<option>{f}</option>{/each}</select></label>
         <label class="field"><span>{t('profil.dezimaltrenner')}</span><select bind:value={form.p.dezimaltrenner}><option>,</option><option>.</option></select></label>
         <label class="field"><span>{t('profil.tausendertrenner')}</span><input bind:value={form.p.tausendertrenner} maxlength="1" /></label>
       </div>
+      <label class="check"><input type="checkbox" bind:checked={form.ohne} /><span>{t('profil.ohne_ueberschriften')}</span></label>
+      {#if !form.ohne}<label class="field"><span use:tip={t('profil.ueberschriften.tip')}>{t('profil.ueberschriften')}</span><input bind:value={form.kopf} required autocomplete="off" /></label>{/if}
       <fieldset>
         <legend use:tip={t('profil.spalten.tip')}>{t('profil.spalten')}</legend>
         <div class="satz zwei">

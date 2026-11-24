@@ -1,0 +1,66 @@
+# Ported by scripts/katalog-port.py from `testfaelle/bankformate/csv.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "bank-csv-001"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb). § 239 Abs. 2 HGB, § 146 Abs. 1 AO (richtige Aufzeichnung) als Maßstab"
+gegeben = { format = "CSV", feld = "Betrag", eingaben = [{ nr = 1, dezimalzeichen = ",", tausenderzeichen = ".", inhalt = "1.234,56" }, { nr = 2, dezimalzeichen = ".", tausenderzeichen = ",", inhalt = "1,234.56" }, { nr = 3, dezimalzeichen = ",", tausenderzeichen = ".", inhalt = "1.234" }, { nr = 4, dezimalzeichen = ".", tausenderzeichen = ",", inhalt = "1.234" }, { nr = 5, dezimalzeichen = ",", tausenderzeichen = ".", inhalt = "1,234.56" }, { nr = 6, dezimalzeichen = ",", tausenderzeichen = "", inhalt = "1.234,56" }, { nr = 7, dezimalzeichen = ",", tausenderzeichen = ".", inhalt = "-1.234,5" }, { nr = 8, dezimalzeichen = ",", tausenderzeichen = ".", inhalt = "12.34,56" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "1234.56" }, { nr = 2, gueltig = true, wert = "1234.56" }, { nr = 3, gueltig = true, wert = "1234.00" }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = true, wert = "-1234.50" }, { nr = 8, gueltig = false }] }
+
+[[fall]]
+id = "bank-csv-002"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb). § 239 Abs. 2 HGB, § 146 Abs. 1 AO (zeitgerechte, richtige Aufzeichnung) als Maßstab"
+gegeben = { format = "CSV", feld = "Buchungsdatum", eingaben = [{ nr = 1, datumsformat = "TT.MM.JJJJ", inhalt = "03.04.2026" }, { nr = 2, datumsformat = "JJJJ-MM-TT", inhalt = "2026-04-03" }, { nr = 3, datumsformat = "TT/MM/JJJJ", inhalt = "03/04/2026" }, { nr = 4, datumsformat = "MM/TT/JJJJ", inhalt = "03/04/2026" }, { nr = 5, datumsformat = "MM/TT/JJJJ", inhalt = "13/04/2026" }, { nr = 6, datumsformat = "TT/MM/JJJJ", inhalt = "04/13/2026" }, { nr = 7, datumsformat = "TT.MM.JJ", inhalt = "03.04.26" }, { nr = 8, datumsformat = "TT.MM.JJJJ", inhalt = "03.04.26" }, { nr = 9, datumsformat = "", inhalt = "13/04/2026" }, { nr = 10, datumsformat = "TT.MM.JJJJ", inhalt = "31.04.2026" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "2026-04-03" }, { nr = 2, gueltig = true, wert = "2026-04-03" }, { nr = 3, gueltig = true, wert = "2026-04-03" }, { nr = 4, gueltig = true, wert = "2026-03-04" }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = true, wert = "2026-04-03" }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }, { nr = 10, gueltig = false }] }
+
+[[fall]]
+id = "bank-csv-003"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb)"
+gegeben = { format = "CSV", feld = "Betrag mit Kennzeichenspalte", profil = { dezimalzeichen = ",", tausenderzeichen = ".", richtung = { spalte = "Soll/Haben", gutschrift = "H", belastung = "S" } }, eingaben = [{ nr = 1, inhalt = "250,00", kennzeichen = "H" }, { nr = 2, inhalt = "250,00", kennzeichen = "S" }, { nr = 3, inhalt = "250,00", kennzeichen = "" }, { nr = 4, inhalt = "250,00", kennzeichen = "C" }, { nr = 5, inhalt = "-250,00", kennzeichen = "H" }, { nr = 6, inhalt = "-250,00", kennzeichen = "S" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "250.00" }, { nr = 2, gueltig = true, wert = "-250.00" }, { nr = 3, gueltig = false }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }] }
+
+[[fall]]
+id = "bank-csv-004"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb)"
+gegeben = { format = "CSV", feld = "Verwendungszweck", eingaben = [{ nr = 1, kodierung = "UTF-8", bytes_hex = "47 65 62 C3 BC 68 72" }, { nr = 2, kodierung = "Windows-1252", bytes_hex = "47 65 62 FC 68 72" }, { nr = 3, kodierung = "UTF-8", bytes_hex = "47 65 62 FC 68 72" }, { nr = 4, kodierung = "Windows-1252", bytes_hex = "47 65 62 C3 BC 68 72" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "Gebühr" }, { nr = 2, gueltig = true, wert = "Gebühr" }, { nr = 3, gueltig = false }, { nr = 4, gueltig = true, wert = "GebÃ¼hr" }] }
+
+[[fall]]
+id = "bank-csv-005"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb)"
+gegeben = { format = "CSV", profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 2, ueberschriften = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, datei = "Umsatzliste Musterkonto 1\nZeitraum 01.03.2026 bis 31.03.2026\nBuchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n04.03.2026;02.03.2026;\"Miete; Halle 2\";Muster Vermietung GmbH;-1.000,00\n" }
+erwartet = { import = "angenommen", umsaetze = [{ buchungsdatum = "2026-03-03", valuta = "2026-03-03", betrag = "1190.00", verwendungszweck = "Rechnung RE-2026-0007", gegenpartei = "Beispiel AG" }, { buchungsdatum = "2026-03-04", valuta = "2026-03-02", betrag = "-1000.00", verwendungszweck = "Miete; Halle 2", gegenpartei = "Muster Vermietung GmbH" }], saldenprobe = "nicht geprüft", warnung = "Saldo nicht geprüft: Die Datei trägt keinen Anfangs- und Schlusssaldo. Die Person kann den Schlusssaldo der Datei angeben; dann wird geprüft (bank-csv-008)." }
+
+[[fall]]
+id = "bank-csv-006"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Folgen für die Software“ (CSV nur über gepflegte Profile je Institut) und „CSV-Profile (keine Primärquelle, Regeln des Produkts)“"
+norm = "keine Norm; Regel des Produkts (kb)"
+erwartet_ablehnung = true
+gegeben = { format = "CSV", dateien = [{ nr = 1, profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, ueberschriften = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, datei = "Valuta;Buchungstag;Verwendungszweck;Gegenpartei;Betrag\n02.03.2026;04.03.2026;Miete Halle 2;Muster Vermietung GmbH;-1.000,00\n" }, { nr = 2, datei = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n" }, { nr = 3, profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, spalten = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, datei = "03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n" }] }
+
+[[fall]]
+id = "bank-csv-007"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“ (gleiche Zeilen)"
+norm = "keine Norm; Regel des Produkts (kb). § 239 Abs. 2 HGB, § 146 Abs. 1 AO (vollständige Aufzeichnung) als Maßstab"
+gegeben = { format = "CSV", profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, ueberschriften = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, dateien = [{ nr = 1, datei = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n05.03.2026;05.03.2026;Parkgebuehr;Muster Parkhaus GmbH;-4,00\n05.03.2026;05.03.2026;Parkgebuehr;Muster Parkhaus GmbH;-4,00\n" }, { nr = 2, datei = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n05.03.2026;05.03.2026;Parkgebuehr;Muster Parkhaus GmbH;-4,00\n05.03.2026;05.03.2026;Parkgebuehr;Muster Parkhaus GmbH;-4,00\n06.03.2026;06.03.2026;Rechnung RE-2026-0008;Beispiel AG;595,00\n" }] }
+erwartet = { nach_datei = [{ nr = 1, eingelesen = 2, vorgelegt = 0, summe_eingelesen = "-8.00", rueckfragen = 0 }, { nr = 2, eingelesen = 1, vorgelegt = 2, summe_eingelesen = "595.00", rueckfragen = 1 }], bankbestand_veraendert_um = "587.00", rueckfrage_zu_datei_2 = { anzahl = 1, zeilen = [{ zeile = 1, antworten = ["ja, weiterer Umsatz", "nein, schon eingelesen"] }, { zeile = 2, antworten = ["ja, weiterer Umsatz", "nein, schon eingelesen"] }] }, bis_zur_antwort = { vorgelegte_zeilen_gebucht = false, vorgelegte_zeilen_im_saldo_gezaehlt = false } }
+
+[[fall]]
+id = "bank-csv-008"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“ (Saldo)"
+norm = "keine Norm; Regel des Produkts (kb). § 239 Abs. 2 HGB, § 146 Abs. 1 AO (vollständige Aufzeichnung) als Maßstab"
+gegeben = { format = "CSV", profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, ueberschriften = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, bankbestand_vor_der_datei = "5000.00", datei = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n04.03.2026;02.03.2026;Miete Halle 2;Muster Vermietung GmbH;-1.000,00\n", angaben = [{ nr = 1, schlusssaldo = "5190.00" }, { nr = 2, schlusssaldo = "5200.00" }] }
+erwartet = { summe_der_datei = "190.00", ergebnisse = [{ nr = 1, import = "angenommen", saldenprobe = true, warnung = false }, { nr = 2, import = "angehalten", saldenprobe = false, errechneter_schlusssaldo = "5190.00", angegebener_schlusssaldo = "5200.00", differenz = "10.00", gebucht = 0, ablehnung = "Saldenprobe verletzt: Bankbestand vor der Datei 5.000,00 zuzüglich der Umsätze der Datei 190,00 ergibt 5.190,00; angegeben ist der Schlusssaldo 5.200,00; Differenz 10,00. Nichts wird gebucht." }] }
+
+[[fall]]
+id = "bank-csv-009"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“ (Kopfzeile)"
+norm = "keine Norm; Regel des Produkts (kb)"
+gegeben = { format = "CSV", profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, keine_kopfzeile = true, spalten = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, datei = "03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n04.03.2026;02.03.2026;Miete Halle 2;Muster Vermietung GmbH;-1.000,00\n" }
+erwartet = { import = "angenommen", umsaetze = [{ buchungsdatum = "2026-03-03", valuta = "2026-03-03", betrag = "1190.00", verwendungszweck = "Rechnung RE-2026-0007", gegenpartei = "Beispiel AG" }, { buchungsdatum = "2026-03-04", valuta = "2026-03-02", betrag = "-1000.00", verwendungszweck = "Miete Halle 2", gegenpartei = "Muster Vermietung GmbH" }], saldenprobe = "nicht geprüft", warnung = "Saldo nicht geprüft: Die Datei trägt keinen Anfangs- und Schlusssaldo.", falsch_waere = "ein Umsatz (die erste Zeile als Kopfzeile verschluckt)" }

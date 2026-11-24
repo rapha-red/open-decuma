@@ -1150,6 +1150,9 @@ pub struct Rueckfrage {
     pub zustand: String,
     pub antwort: Option<String>,
     pub andere_beleg_id: Option<Uuid>,
+    /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zeilen: Vec<crate::bank::VorgelegteZeile>,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1323,6 +1326,10 @@ impl Command for VorgangLesen {
                 zustand,
                 antwort,
                 andere_beleg_id: andere,
+                zeilen: bezug
+                    .as_ref()
+                    .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
+                    .unwrap_or_default(),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
@@ -1780,7 +1787,7 @@ pub struct Beantwortet {
     pub buchung_id: Option<Uuid>,
 }
 
-async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, String, Value), Error> {
+pub(crate) async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, String, Value), Error> {
     let row: Option<(Uuid, String, Value, String)> =
         sqlx::query_as("select vorgang_id, art, antworten, zustand from rueckfrage where id = $1")
             .bind(id)
@@ -1839,6 +1846,17 @@ impl Command for RueckfrageBeantworten {
                         p.rueckfrage_id
                     )),
             );
+        }
+        if let Some(c) = match art.as_str() {
+            "buchungstag_fehlt" => Some("bankumsaetze.buchungstag_festlegen with a booking day per line"),
+            "anfangsdatum_fehlt" => Some("bankimport.anfangsdatum_festlegen with the day of the opening balance"),
+            "bankumsaetze_vorgelegt" => Some("bankumsaetze.vorgelegt_entscheiden with an answer per line"),
+            _ => None,
+        } {
+            return Err(validation(
+                format!("this Rückfrage is answered with {c}"),
+                format!("Diese Rückfrage beantwortest du mit {c}."),
+            ));
         }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
@@ -1972,7 +1990,14 @@ impl Command for RueckfrageZurueckziehen {
     type Payload = RueckfrageId;
     type Output = Zurueckgezogen;
     async fn handle(p: RueckfrageId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
-        let (vorgang, _, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        let (vorgang, art, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        // Its lines count in the balance already: they are dated, not withdrawn.
+        if art == "buchungstag_fehlt" || art == "anfangsdatum_fehlt" {
+            return Err(validation(
+                "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bankumsaetze.buchungstag_festlegen)",
+                "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an (bankumsaetze.buchungstag_festlegen).",
+            ));
+        }
         sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
             .bind(p.rueckfrage_id)
             .bind(ctx.now)

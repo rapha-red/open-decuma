@@ -7,7 +7,7 @@
   import { zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
-  import { geld, zurueck } from '../lib/buch'
+  import { cent, dezimal, geld, zurueck } from '../lib/buch'
   import type { Bankkonto, Bankprofil } from '../lib/bank'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -41,6 +41,15 @@
   let input = $state<HTMLInputElement>()
   let ergebnis = $state<(Schemas['Import'] & { warnungen?: Warnung[] }) | null>(null)
   let busy = $state(false)
+  /** The chosen profile names no headings yet (saved before they were required): confirmed here once. */
+  let uebernehmen = $state(false)
+  /** For a CSV profile without a balance column: the closing balance of the statement, if known. */
+  let endsaldo = $state('')
+  const ohneSaldo = $derived(art === 'csv' && profile.find((x) => x.profil_id === profilId)?.profil.spalten.saldo == null)
+  const ohneKopf = $derived.by(() => {
+    const p = profile.find((x) => x.profil_id === profilId)?.profil
+    return art === 'csv' && !!p && !p.ueberschriften && !p.ohne_ueberschriften
+  })
 
   /** The format as the instance recognises it, so that a CSV file asks for its profile. */
   async function nehmen(files: FileList | null) {
@@ -64,9 +73,10 @@
   async function importieren() {
     if (!datei || !kontoId) return
     busy = true
+    if (error) schluessel = crypto.randomUUID()
     error = null
     try {
-      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined }, { idempotencyKey: schluessel })
+      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
       zaehlen()
     } catch (e) {
       error = e
@@ -131,6 +141,12 @@
           </select>
           <a class="small" href="#/eingang/einstellungen">{t('import.profil.bearbeiten')}</a>
         </div>
+        {#if ohneSaldo}
+          <label class="field"><span use:tip={t('import.endsaldo_angeben.tip')}>{t('import.endsaldo_angeben')}</span><input bind:value={endsaldo} inputmode="decimal" data-testid="endsaldo" /></label>
+        {/if}
+        {#if ohneKopf}
+          <label class="check"><input type="checkbox" bind:checked={uebernehmen} data-testid="ueberschriften-uebernehmen" /><span use:tip={t('import.ueberschriften_uebernehmen.tip')}>{t('import.ueberschriften_uebernehmen')}</span></label>
+        {/if}
       {/if}
     {/if}
 
@@ -138,6 +154,7 @@
       <section class="import-fehler" aria-labelledby="imp-fehler">
         <h3 id="imp-fehler">{t('import.abgelehnt')}</h3>
         <Refusal {error} />
+        {#if ohneKopf && !uebernehmen}<label class="check"><input type="checkbox" bind:checked={uebernehmen} /><span>{t('import.ueberschriften_uebernehmen')}</span></label>{/if}
         <button type="button" class="btn" onclick={andere}>{t('import.andere_datei')}</button>
       </section>
     {/if}
@@ -149,11 +166,12 @@
           <div class="fact"><dt>{t('import.format')}</dt><dd>{FORMAT[ergebnis.format] ?? ergebnis.format}</dd></div>
           <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.zeilen_neu}</dd></div>
           <div class="fact"><dt use:tip={t('import.bekannt.tip')}>{t('import.bekannt')}</dt><dd data-testid="zeilen-bekannt">{ergebnis.zeilen_bekannt}</dd></div>
-          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{geld(ergebnis.anfangssaldo.betrag)} · {datum(ergebnis.anfangssaldo.datum)}</dd></div>
-          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{geld(ergebnis.endsaldo.betrag)} · {datum(ergebnis.endsaldo.datum)}</dd></div>
+          {#if ergebnis.zeilen_vorgelegt}<div class="fact"><dt use:tip={t('import.vorgelegt.tip')}>{t('import.vorgelegt')}</dt><dd data-testid="zeilen-vorgelegt">{ergebnis.zeilen_vorgelegt}</dd></div>{/if}
+          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{ergebnis.anfangssaldo ? `${geld(ergebnis.anfangssaldo.betrag)} · ${datum(ergebnis.anfangssaldo.datum)}` : t('import.ohne_saldo')}</dd></div>
+          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.endsaldo ? `${geld(ergebnis.endsaldo.betrag)} · ${datum(ergebnis.endsaldo.datum)}` : t('import.ohne_saldo')}</dd></div>
           <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.betrag)} · {datum(ergebnis.saldo.datum)}</dd></div>
         </dl>
-        <p class="quiet">{t('import.lueckenlos')}</p>
+        <p class="quiet">{ergebnis.endsaldo ? t('import.lueckenlos') : t('import.saldo_nicht_geprueft')}</p>
         <Warnungen warnungen={ergebnis.warnungen} />
       </section>
     {/if}

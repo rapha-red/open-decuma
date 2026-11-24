@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/bankformate/mt940.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "bank-mt940-001"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „MT940 und MT942“ (Feld 61) und „Zeichensatz und Fallstricke laut Spezifikation“ (CR155,34 und DR20,50)"
+norm = "Anlage 3 des DFÜ-Abkommens Version 3.8, Kapitel 8.2.2 (Feld 61: Soll/Haben-Kennung, Währungsart) und 8.2.5 (Beispiel)"
+gegeben = { format = "MT940", datei = ":20:MUSTER0010\n:25:00000000/0000000001\n:28C:10/1\n:60F:C270114EUR10000,00\n:61:2701150115CR1000,00NTRFNONREF//BANKREF-0001\n:61:2701150115DR200,00NDDTNONREF//BANKREF-0002\n:61:2701150115C50,00NTRFNONREF//BANKREF-0009\n:61:2701150115D25,50NCHGNONREF//BANKREF-0010\n:62F:C270115EUR10824,50\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001", nummer = 10, anfangssaldo = "10000.00", schlusssaldo = "10824.50", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "1000.00", storno = false }, { bankreferenz = "BANKREF-0002", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "-200.00", storno = false }, { bankreferenz = "BANKREF-0009", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "50.00", storno = false }, { bankreferenz = "BANKREF-0010", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "-25.50", storno = false }] }] }
+
+[[fall]]
+id = "bank-mt940-002"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „MT940 und MT942“ (weitere Regeln des Kapitels 8) und „Offene Punkte“ (Richtung der Storno-Kennungen)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Feld 61: „RC“ = Storno Haben, „RD“ = Storno Soll)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { format = "MT940", datei = ":20:MUSTER0011\n:25:00000000/0000000001\n:28C:11/1\n:60F:C270114EUR10000,00\n:61:2701150115RC50,00NTRFNONREF//BANKREF-0015\n:62F:C270115EUR9950,00\n-\n" }
+
+[[fall]]
+id = "bank-mt940-003"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „MT940 und MT942“ (weitere Regeln des Kapitels 8: Buchungsdatum nur als MMTT)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Feld 61: Valuta JJMMTT, Buchungsdatum MMTT; Felder 60F und 62F: Buchungsdatum des Saldos) und 8.1 Nr. 10 (Jahrhundert)"
+gegeben = { format = "MT940", datei = ":20:MUSTER0001\n:25:00000000/0000000001\n:28C:1/1\n:60F:C261230EUR5000,00\n:61:2612310102C300,00NTRFNONREF//BANKREF-0011\n:61:2701041231D100,00NTRFNONREF//BANKREF-0012\n:62F:C270102EUR5200,00\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001", nummer = 1, anfangssaldo = "5000.00", schlusssaldo = "5200.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0011", buchungsdatum = "2027-01-02", valuta = "2026-12-31", betrag = "300.00", storno = false }, { bankreferenz = "BANKREF-0012", buchungsdatum = "2026-12-31", valuta = "2027-01-04", betrag = "-100.00", storno = false }] }], falsch_waere = "Buchungsdatum 2026-01-02 und 2027-12-31 (Jahr der Valuta übernommen)" }
+
+[[fall]]
+id = "bank-mt940-004"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „MT940 und MT942“ (Strukturierte Belegung des Feldes 86; Bezeichner im Verwendungszweck; Zeilenumbrüche) und „Folgen für die Software“ (MT940)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.4 („Bei Längenüberschreitung wird im nachfolgenden Subfeld ohne Wiederholung des Bezeichners fortgesetzt“) und 8.2.5 (Beispiel)"
+gegeben = { format = "MT940", datei = ":20:MUSTER0012\n:25:00000000/0000000001\n:28C:12/1\n:60F:C270114EUR10000,00\n:61:2701150115CR1190,00NTRFNONREF//BANKREF-0013\n:86:166?00SEPA-UEBERWEISUNG?109315\n?20EREF+RE-2027-0001?21SVWZ+Rechnung-Nr. 20\n27?220001 und Rechnung-Nr. 20?23270002\n?30MUSTDEFFXXX?32Beispiel Maschinenbau und?33 Anlagen AG\n:61:2701150115D90,00NMSCNONREF//BANKREF-0014\n:86:Zahlung Rechnung ER-2027-0005 Muster Lieferant\n:62F:C270115EUR11100,00\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001", nummer = 12, anfangssaldo = "10000.00", schlusssaldo = "11100.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0013", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "1190.00", storno = false, geschaeftsvorfallcode = "166", buchungstext = "SEPA-UEBERWEISUNG", primanota = "9315", ende_zu_ende_referenz = "RE-2027-0001", verwendungszweck = "Rechnung-Nr. 20270001 und Rechnung-Nr. 20270002", bic_gegenpartei = "MUSTDEFFXXX", name_gegenpartei = "Beispiel Maschinenbau und Anlagen AG" }, { bankreferenz = "BANKREF-0014", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "-90.00", storno = false, freitext = "Zahlung Rechnung ER-2027-0005 Muster Lieferant" }] }] }
+
+[[fall]]
+id = "bank-mt940-005"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „MT940 und MT942“ (weitere Regeln des Kapitels 8: Format „dezimal“)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.1 (Formate: d = dezimal, „Ein Dezimalkomma ist Pflicht“)"
+gegeben = { format = "MT940", feld = "Betrag", eingaben = [{ nr = 1, inhalt = "1000,00" }, { nr = 2, inhalt = "1000," }, { nr = 3, inhalt = "20,5" }, { nr = 4, inhalt = "0,07" }, { nr = 5, inhalt = "1000" }, { nr = 6, inhalt = "1.000,00" }, { nr = 7, inhalt = "1000.00" }, { nr = 8, inhalt = "-1000,00" }, { nr = 9, inhalt = ",50" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "1000.00" }, { nr = 2, gueltig = true, wert = "1000.00" }, { nr = 3, gueltig = true, wert = "20.50" }, { nr = 4, gueltig = true, wert = "0.07" }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = false }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }] }
+
+[[fall]]
+id = "bank-mt940-006"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „MT940 und MT942“ (Felder 60F, 62F) und „Kontinuitätsprüfung“ (MT940)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Felder 60F und 62F: „C“ = Habensaldo, „D“ = Sollsaldo)"
+gegeben = { format = "MT940", datei = ":20:MUSTER0013\n:25:00000000/0000000001\n:28C:13/1\n:60F:D270118EUR500,00\n:61:2701190119C1200,00NTRFNONREF//BANKREF-0008\n:62F:C270119EUR700,00\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001", nummer = 13, anfangssaldo = "-500.00", schlusssaldo = "700.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0008", buchungsdatum = "2027-01-19", valuta = "2027-01-19", betrag = "1200.00", storno = false }] }] }
+
+[[fall]]
+id = "bank-mt940-007"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ (MT940) und „Folgen für die Software“ (bei Abweichung anhalten; andere Währung als Euro)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Felder 60F, 61, 62F)"
+erwartet_ablehnung = true
+gegeben = { format = "MT940", dateien = [{ nr = 1, datei = ":20:MUSTER0014\n:25:00000000/0000000001\n:28C:14/1\n:60F:C270114EUR10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0001\n:62F:C270115EUR10500,00\n-\n" }, { nr = 2, datei = ":20:MUSTER0015\n:25:00000000/0000000002\n:28C:1/1\n:60F:C270114USD10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0016\n:62F:C270115USD11000,00\n-\n" }] }
+
+[[fall]]
+id = "bank-mt940-008"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „MT940 und MT942“ (Syntax; weitere Regeln des Kapitels 8: mehrere Nachrichten in einer Datei)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.1 Nr. 4 bis 6"
+gegeben = { format = "MT940", datei = ":20:MUSTER0016\n:25:00000000/0000000001\n:28C:15/1\n:60F:C270119EUR700,00\n:61:2701200120C300,00NTRFNONREF//BANKREF-0017\n:62F:C270120EUR1000,00\n-\n:20:MUSTER0017\n:25:00000000/0000000002\n:28C:4/1\n:60F:C270119EUR500,00\n:61:2701200120D200,00NTRFNONREF//BANKREF-0101\n:62F:C270120EUR300,00\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001", nummer = 15, anfangssaldo = "700.00", schlusssaldo = "1000.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0017", buchungsdatum = "2027-01-20", valuta = "2027-01-20", betrag = "300.00", storno = false }] }, { konto = "00000000/0000000002", nummer = 4, anfangssaldo = "500.00", schlusssaldo = "300.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0101", buchungsdatum = "2027-01-20", valuta = "2027-01-20", betrag = "-200.00", storno = false }] }] }
+
+[[fall]]
+id = "bank-mt940-009"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Zeichensatz und Fallstricke laut Spezifikation“ (MT) und „Folgen für die Software“ (Zeichensatz konfigurierbar halten)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.1 Nr. 9 und Zeichensatz (Subset von ISO 8859)"
+gegeben = { format = "MT940", feld = "Name der Gegenpartei (Unterfeld 32)", eingaben = [{ nr = 1, eingestellt = "ISO-8859-1", bytes_hex = "4D FC 68 6C 65 20 47 6D 62 48" }, { nr = 2, eingestellt = "UTF-8", bytes_hex = "4D C3 BC 68 6C 65 20 47 6D 62 48" }, { nr = 3, eingestellt = "UTF-8", bytes_hex = "4D FC 68 6C 65 20 47 6D 62 48" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "Mühle GmbH" }, { nr = 2, gueltig = true, wert = "Mühle GmbH" }, { nr = 3, gueltig = false }] }
+
+[[fall]]
+id = "bank-mt940-010"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „MT940 und MT942“ (weitere Regeln des Kapitels 8: Feld 61 ohne Buchungsdatum) und „Kontinuitätsprüfung“ (zwischen Auszügen; MT940)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Feld 61: Buchungsdatum MMTT mit Status O; Felder 60F und 62F: „Buchungsdatum des Saldos“)"
+gegeben = { format = "MT940", dateien = [{ nr = 1, datei = ":20:MUSTER0020\n:25:00000000/0000000001\n:28C:20/1\n:60F:C270114EUR10000,00\n:61:270113C300,00NTRFNONREF//BANKREF-0031\n:62F:C270115EUR10300,00\n-\n" }, { nr = 2, datei = ":20:MUSTER0021\n:25:00000000/0000000001\n:28C:21/1\n:60F:C270111EUR10000,00\n:61:2701120112C100,00NTRFNONREF//BANKREF-0032\n:61:270113D40,00NTRFNONREF//BANKREF-0033\n:62F:C270115EUR10060,00\n-\n" }, { nr = 3, folgt_auf = 2, datei = ":20:MUSTER0023\n:25:00000000/0000000001\n:28C:22/1\n:60F:C270115EUR10060,00\n:61:2701180118C500,00NTRFNONREF//BANKREF-0034\n:62F:C270118EUR10560,00\n-\n" }] }
+erwartet = { ergebnisse = [{ nr = 1, saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0031", buchungsdatum = "2027-01-15", buchungsdatum_herkunft = "abgeleitet aus dem Datum des Schlusssaldos", valuta = "2027-01-13", betrag = "300.00", gehalten = false }] }, { nr = 2, import = "angenommen", saldenprobe = true, schlusssaldo = "10060.00", bankbestand_veraendert_um = "60.00", davon_gehalten = "-40.00", umsaetze = [{ bankreferenz = "BANKREF-0032", buchungsdatum = "2027-01-12", valuta = "2027-01-12", betrag = "100.00", gehalten = false }, { bankreferenz = "BANKREF-0033", valuta = "2027-01-13", betrag = "-40.00", gehalten = true, gebucht = false, im_bankbestand = true, rueckfrage = "Buchungsdatum fehlt; der Auszug umfasst den 12.01. bis 15.01.2027. Gezeigt wird die Valuta 13.01.2027 als Hinweis, nicht als Buchungsdatum." }] }, { nr = 3, import = "angenommen", saldenprobe = true, anschluss = true, anfangssaldo = "10060.00", schlusssaldo = "10560.00", umsaetze = [{ bankreferenz = "BANKREF-0034", buchungsdatum = "2027-01-18", valuta = "2027-01-18", betrag = "500.00", gehalten = false }] }], falsch_waere = "Buchungsdatum 2027-01-13 in Datei 1 und 2 (Valuta stillschweigend übernommen); Bankbestand 10.100,00 nach Datei 2 (gehaltener Umsatz nicht mitgezählt) und Datei 3 deshalb wegen fehlenden Anschlusses angehalten" }
+
+[[fall]]
+id = "bank-mt940-011"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „MT940 und MT942“ (weitere Regeln des Kapitels 8: „Im ersten Auszug kann das Datum des Anfangssaldos `000000` sein“; „Ergibt das kein oder mehr als ein Jahr, wird nicht geraten“; Feld 61 ohne Buchungsdatum: bei `000000` gehalten; Anfangssaldo ohne brauchbares Datum) und „Kontinuitätsprüfung“ (für die Verkettung zählen Betrag und Nummer, nicht das Saldodatum)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Feld 60F: Buchungsdatum des Saldos JJMMTT; Feld 61: Valuta JJMMTT, Buchungsdatum MMTT mit Status O) und 8.1 Nr. 10 (Jahrhundert)"
+gegeben = { format = "MT940", datei = ":20:MUSTER0022\n:25:00000000/0000000003\n:28C:1/1\n:60F:C000000EUR0,00\n:61:2701120112C2500,00NTRFNONREF//BANKREF-0041\n:61:270114D60,00NCHGNONREF//BANKREF-0042\n:62F:C270115EUR2440,00\n-\n", antwort = { datum_anfangssaldo = "2027-01-11" } }
+erwartet = { import = "angenommen", saldenprobe = true, rueckfragen = 1, rueckfrage = "Das Datum des Anfangssaldos fehlt (000000). Ab welchem Tag läuft dieser Auszug? Der Schlusssaldo trägt den 15.01.2027.", auszug = { konto = "00000000/0000000003", nummer = 1, anfangssaldo = "0.00", schlusssaldo = "2440.00", datum_schlusssaldo = "2027-01-15" }, bankbestand_veraendert_um = "2440.00", umsaetze = [{ bankreferenz = "BANKREF-0041", buchungstag_ohne_jahr = "01-12", valuta = "2027-01-12", betrag = "2500.00", gehalten = true, gebucht = false, im_bankbestand = true }, { bankreferenz = "BANKREF-0042", valuta = "2027-01-14", betrag = "-60.00", gehalten = true, gebucht = false, im_bankbestand = true }], nach_der_antwort = [{ bankreferenz = "BANKREF-0041", buchungsdatum = "2027-01-12", valuta = "2027-01-12", betrag = "2500.00", gehalten = false }, { bankreferenz = "BANKREF-0042", valuta = "2027-01-14", betrag = "-60.00", gehalten = true, gebucht = false, rueckfrage = "Buchungsdatum fehlt; der Auszug umfasst den 12.01. bis 15.01.2027. Gezeigt wird die Valuta 14.01.2027 als Hinweis, nicht als Buchungsdatum." }], falsch_waere = "Datei abgewiesen (Datum 000000 nicht lesbar); oder Buchungsdatum 2027-01-12 ohne Rückfrage (Jahr der Valuta oder des Schlusssaldos übernommen); oder Anfangssaldo auf ein erfundenes Datum gesetzt" }

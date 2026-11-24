@@ -463,6 +463,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankimport.anfangsdatum_festlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt). */
+        post: operations["bankimport.anfangsdatum_festlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankimport.saldo_pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused. */
+        post: operations["bankimport.saldo_pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankkonto.aendern": {
         parameters: {
             query?: never;
@@ -548,6 +582,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankumsaetze.buchungstag_festlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then. */
+        post: operations["bankumsaetze.buchungstag_festlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankumsaetze.einliefern": {
         parameters: {
             query?: never;
@@ -576,6 +627,23 @@ export interface paths {
         put?: never;
         /** Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step. */
         post: operations["bankumsaetze.passende_zuordnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsaetze.vorgelegt_entscheiden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer. */
+        post: operations["bankumsaetze.vorgelegt_entscheiden"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5289,6 +5357,18 @@ export interface components {
         };
         /** @enum {string} */
         AndererWeg: "post" | "eigenes_mailprogramm" | "persoenlich";
+        AnfangsdatumFestlegung: {
+            /**
+             * Format: date
+             * @description The day of the opening balance: the statement runs from the day after it.
+             */
+            datum: string;
+            /**
+             * Format: uuid
+             * @description The Rückfrage `anfangsdatum_fehlt` of the import.
+             */
+            rueckfrage_id: string;
+        };
         AnfragePayload: {
             /** @description The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`). */
             meldung: string;
@@ -5785,6 +5865,11 @@ export interface components {
             profil_id?: string | null;
             /** @description After the last Bankumsatz held (its booking day), else the opening balance. */
             saldo: components["schemas"]["Saldo"];
+            /**
+             * @description Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
+             *     is entered (bankimport.saldo_pruefen).
+             */
+            saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
         };
         BankkontoAenderung: {
             /**
@@ -5858,6 +5943,10 @@ export interface components {
             buchungstag: string;
             /** Format: uuid */
             einlieferung_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["Eintrag"] | null;
+            /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
+            ende_zu_ende_referenz?: string | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -6481,6 +6570,15 @@ export interface components {
             /** Format: uuid */
             storno_id?: string | null;
         };
+        BuchungstagFestlegung: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage `buchungstag_fehlt` of the import.
+             */
+            rueckfrage_id: string;
+            /** @description One booking day per line of the Rückfrage. */
+            zeilen: components["schemas"]["Datierung"][];
+        };
         Buchungszeile: {
             /** @description Posted at payment under Istversteuerung (Books 2). */
             bei_zahlung: boolean;
@@ -6561,14 +6659,31 @@ export interface components {
         DateiImport: {
             /** Format: uuid */
             bankkonto_id: string;
+            /**
+             * @description For a CSV file without a balance column: the closing balance of the statement, which
+             *     completes the balance check at once (a file that does not lead to it is refused).
+             * @default null
+             */
+            endsaldo?: string | number | null;
             /** @description The file, base64. Not written to the Command-Log. */
             inhalt: string;
+            /**
+             * @description The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
+             * @default null
+             */
+            kodierung?: components["schemas"]["Kodierung"] | null;
             /**
              * Format: uuid
              * @description For a CSV file; remembered on the Bankkonto when the import succeeds.
              * @default null
              */
             profil_id?: string | null;
+            /**
+             * @description Confirms the headings of this file for a saved profile that names none: they are saved in the
+             *     profile (a profile without a header row is saved as such), then the file is read.
+             * @default false
+             */
+            ueberschriften_uebernehmen?: boolean;
         };
         DateiPayload: {
             /** @description The content, base64. Not written to the Command-Log. */
@@ -6586,6 +6701,15 @@ export interface components {
              * @default null
              */
             sprache?: components["schemas"]["Sprache"] | null;
+        };
+        Datierung: {
+            /**
+             * Format: date
+             * @description A day of the statement, from the day after its opening balance to its closing balance.
+             */
+            buchungstag: string;
+            /** Format: uint32 */
+            nr: number;
         };
         Datum: {
             /** Format: date */
@@ -6989,7 +7113,12 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
         };
+        /** @description The statement entry of a batch item: the bank's reference and the entry's total. */
         Eintrag: {
+            bankreferenz?: string | null;
+            betrag: string | number;
+        };
+        Eintrag2: {
             art: string;
             /** Format: uuid */
             beleg_id?: string | null;
@@ -8237,8 +8366,8 @@ export interface components {
             id: string;
         };
         Import: {
-            /** @description As the file states it. */
-            anfangssaldo: components["schemas"]["Saldo"];
+            /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
+            anfangssaldo?: components["schemas"]["Saldo"] | null;
             /** Format: uuid */
             bankkonto_id: string;
             /** Format: uuid */
@@ -8246,9 +8375,11 @@ export interface components {
             /** Format: uuid */
             einlieferung_id: string;
             /** @description As the file states it. */
-            endsaldo: components["schemas"]["Saldo"];
+            endsaldo?: components["schemas"]["Saldo"] | null;
             /** @description camt.053.001.08, mt940, csv or api. */
             format: string;
+            /** @description The Rückfragen the import opened. */
+            rueckfrage_ids: string[];
             /** @description The Bankkonto after the import. */
             saldo: components["schemas"]["Saldo"];
             umsatz_ids: string[];
@@ -8256,6 +8387,11 @@ export interface components {
             zeilen_bekannt: number;
             /** Format: uint */
             zeilen_neu: number;
+            /**
+             * Format: uint
+             * @description Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
+             */
+            zeilen_vorgelegt: number;
         };
         ImportPayload: {
             /** @description The CSV file, base64 (not written to the Command-Log). */
@@ -8449,7 +8585,7 @@ export interface components {
         };
         Kassenbuch: {
             anfangsbestand: string | number;
-            eintraege: components["schemas"]["Eintrag"][];
+            eintraege: components["schemas"]["Eintrag2"][];
             endbestand: string | number;
             kasse: components["schemas"]["Kasse"];
         };
@@ -8589,7 +8725,7 @@ export interface components {
             wert: string | number;
         };
         /** @enum {string} */
-        Kodierung: "utf-8" | "iso-8859-1";
+        Kodierung: "utf-8" | "iso-8859-1" | "windows-1252";
         /**
          * @description The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.
          * @enum {string}
@@ -10149,6 +10285,14 @@ export interface components {
             summe_forderungen: string | number;
             summe_verbindlichkeiten: string | number;
         };
+        OffeneSaldenpruefung: {
+            /** Format: date */
+            bis?: string | null;
+            /** Format: uuid */
+            einlieferung_id: string;
+            /** Format: date */
+            von?: string | null;
+        };
         /**
          * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
          *     it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
@@ -10551,9 +10695,13 @@ export interface components {
             kodierung: components["schemas"]["Kodierung"];
             /** Format: uint */
             kopfzeilen: number;
+            /** @description The file has no header row; stated instead of `ueberschriften`. */
+            ohne_ueberschriften?: boolean;
             spalten: components["schemas"]["Spalten"];
             tausendertrenner?: string | null;
             trennzeichen: string;
+            /** @description The headings of the last skipped line, word for word; a file with others is refused. */
+            ueberschriften?: string[] | null;
             vorzeichen: components["schemas"]["Vorzeichen"];
         };
         ProfilAenderung: {
@@ -10985,6 +11133,8 @@ export interface components {
             frage: string;
             /** Format: uuid */
             rueckfrage_id: string;
+            /** @description The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`). */
+            zeilen: components["schemas"]["VorgelegteZeile"][];
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
@@ -11030,6 +11180,17 @@ export interface components {
             betrag: string | number;
             /** Format: date */
             datum: string;
+        };
+        SaldoPruefung: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            /**
+             * Format: uuid
+             * @description The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
+             */
+            einlieferung_id: string;
+            /** @description The closing balance the bank statement states for the file's last booking day. */
+            endsaldo: string | number;
         };
         Schaetzung: {
             erstattung: string | number;
@@ -11224,9 +11385,9 @@ export interface components {
             name?: number | null;
             /**
              * Format: uint
-             * @description The balance after the line: a CSV file names no opening and closing balance otherwise.
+             * @description The balance after the line; without it the import cannot check the balances of the file.
              */
-            saldo: number;
+            saldo?: number | null;
             /** Format: uint */
             valuta?: number | null;
             /** Format: uint */
@@ -11769,6 +11930,11 @@ export interface components {
             betrag: string | number;
             /** Format: date */
             buchungstag: string;
+            /**
+             * @description The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
+             * @default null
+             */
+            ende_zu_ende_referenz?: string | null;
             /** @default null */
             iban?: string | null;
             /** @default null */
@@ -11833,6 +11999,10 @@ export interface components {
             buchungstag: string;
             /** Format: uuid */
             einlieferung_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["Eintrag"] | null;
+            /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
+            ende_zu_ende_referenz?: string | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -12117,6 +12287,54 @@ export interface components {
             /** @description One line: Aussteller and Belegdatum, or the day the Beleg arrived. */
             zeile: string;
             zustand: string;
+        };
+        VorgelegtEntscheidung: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage `bankumsaetze_vorgelegt` of the import.
+             */
+            rueckfrage_id: string;
+            /** @description One answer per line of the Rückfrage. */
+            zeilen: components["schemas"]["ZeileEntscheidung"][];
+        };
+        VorgelegtEntschieden: {
+            /** Format: uuid */
+            rueckfrage_id: string;
+            /** @description Further Rückfragen the answer opened (lines still without booking day). */
+            rueckfrage_ids: string[];
+            umsatz_ids: string[];
+        };
+        /**
+         * @description A line held back by an import: equal to a line held already (a file without balances), or
+         *     without booking day (MT940 over several days).
+         */
+        VorgelegteZeile: {
+            bankreferenz?: string | null;
+            betrag: string | number;
+            /**
+             * Format: date
+             * @description None: the file names none (the value date is a hint only).
+             */
+            buchungstag?: string | null;
+            /**
+             * @description MT940: the booking date as month and day ("MM-TT"), its year not yet known.
+             * @default null
+             */
+            buchungstag_ohne_jahr?: string | null;
+            /** @default null */
+            ende_zu_ende_referenz?: string | null;
+            iban?: string | null;
+            name?: string | null;
+            /** Format: uint32 */
+            nr: number;
+            /**
+             * Format: int32
+             * @description Its place in the file.
+             */
+            position: number;
+            /** Format: date */
+            valuta?: string | null;
+            verwendungszweck: string;
         };
         Vorgemerkt: {
             /** Format: uuid */
@@ -12524,6 +12742,12 @@ export interface components {
              * @default null
              */
             vorsteuer_abziehbar?: boolean | null;
+        };
+        ZeileEntscheidung: {
+            /** Format: uint32 */
+            nr: number;
+            /** @description true: a payment of its own, booked now; false: the same line again, dropped. */
+            uebernehmen: boolean;
         };
         ZeileErfassung: {
             /** @default null */
@@ -13941,6 +14165,86 @@ export interface operations {
             };
         };
     };
+    "bankimport.anfangsdatum_festlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnfangsdatumFestlegung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorgelegtEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankimport.saldo_pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SaldoPruefung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bankkonto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.aendern": {
         parameters: {
             query?: never;
@@ -14141,6 +14445,46 @@ export interface operations {
             };
         };
     };
+    "bankumsaetze.buchungstag_festlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BuchungstagFestlegung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorgelegtEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankumsaetze.einliefern": {
         parameters: {
             query?: never;
@@ -14212,6 +14556,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Passende"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsaetze.vorgelegt_entscheiden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorgelegtEntscheidung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorgelegtEntschieden"];
                 };
             };
             /** @description Problem */

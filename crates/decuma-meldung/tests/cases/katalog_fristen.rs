@@ -760,6 +760,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         "katalog-rechnungen" => crate::katalog_rechnungen::fall,
         "katalog-jahresabschluss" => crate::katalog_jahresabschluss::fall,
         "katalog-verwaltung" => crate::katalog_verwaltung::fall,
+        "katalog-bankformate" => crate::katalog_bankformate::fall,
         _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
