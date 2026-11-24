@@ -29,6 +29,16 @@ export const ROUTES = [
   '/auswertungen/offene-posten',
   '/auswertungen/offene-posten/:id',
   '/auswertungen/kontenplan/:konto',
+  // The reports and their drill-down chain (Konto, bu-<nr>, beleg; ks-<id> before a Konto).
+  '/auswertungen/:tab',
+  '/auswertungen/:tab/:a',
+  '/auswertungen/:tab/:a/:b',
+  '/auswertungen/:tab/:a/:b/:c',
+  '/auswertungen/:tab/:a/:b/:c/:d',
+  '/suche',
+  '/suche/:text',
+  '/verlauf',
+  '/verlauf/:seq',
   '/steuern/fristen',
   '/steuern/meldungen',
   '/steuern/meldungen/extern',
@@ -50,7 +60,7 @@ export const ROUTES = [
 export const REDIRECTS: Record<string, string> = {
   '/': '/startseite',
   '/belege': '/belege/alle',
-  '/auswertungen': '/auswertungen/journal',
+  '/auswertungen': '/auswertungen/uebersicht',
   // Zahlungen keep the prototype route; they are a tab of the Eingang while Ausgaben does not exist.
   '/ausgaben': '/ausgaben/zahlungen',
   '/steuern': '/steuern/fristen',

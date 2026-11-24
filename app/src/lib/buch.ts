@@ -91,6 +91,7 @@ export async function bild(seite: { hash: string; medientyp: string }): Promise<
 export const dorthin = (path: string) => href(path, { von: location.hash.slice(1) })
 /** Where a sheet closes to: the place it was opened from, else its own list with its filters. */
 export function zurueck(liste: string): string {
-  if (route.query.von) return '#' + route.query.von
+  // `von` is also the start of a report period (a date); only a path is a way back.
+  if (route.query.von?.startsWith('/')) return '#' + route.query.von
   return href(liste, { ...route.query, von: undefined })
 }

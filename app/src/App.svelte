@@ -22,6 +22,8 @@
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
   import Druck from './screens/Druck.svelte'
+  import Suche from './screens/Suche.svelte'
+  import Verlauf from './screens/Verlauf.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -94,6 +96,12 @@
       }
     }
   }
+  // The search field of the shell: it only searches, on Enter, from two characters, at #/suche/<text>.
+  let suchtext = $state('')
+  function suchen(e: SubmitEvent) {
+    e.preventDefault()
+    if (suchtext.trim()) go('/suche/' + encodeURIComponent(suchtext.trim()))
+  }
   let main = $state<HTMLElement>()
   $effect(() => {
     void route.path
@@ -124,6 +132,14 @@
         <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
+      {#if rail}
+        <a class="such-icon" href="#/suche" aria-label={t('su.title')} aria-current={isActive('/suche') ? 'page' : undefined} use:tip={t('su.title')}><Icon name="suche" /></a>
+      {:else}
+        <form class="such" role="search" onsubmit={suchen}>
+          <Icon name="suche" size={16} />
+          <input type="search" bind:value={suchtext} placeholder={t('su.title')} aria-label={t('su.title')} autocomplete="off" minlength="2" use:tip={t('su.ph')} />
+        </form>
+      {/if}
       <ul>
         {#each nav as [h, icon, label, hint] (h)}
           <li>
@@ -147,6 +163,7 @@
     <header class="mtop">
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
+      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>
 
     <main class="main" bind:this={main} id="main">
@@ -165,6 +182,8 @@
         {:else if s[0] === 'steuern'}<Steuern />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
+        {:else if s[0] === 'suche'}{#key route.path}<Suche />{/key}
+        {:else if s[0] === 'verlauf'}<Verlauf />
         {/if}
       {/key}
     </main>

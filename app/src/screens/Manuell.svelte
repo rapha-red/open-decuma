@@ -14,7 +14,7 @@
   import Refusal from '../lib/Refusal.svelte'
 
   let { close }: { close: string } = $props()
-  type L = { konto: string; seite: 'soll' | 'haben'; betrag: string; steuerschluessel: string }
+  type L = { konto: string; seite: 'soll' | 'haben'; betrag: string; steuerschluessel: string; kostenstelle?: string }
   const f = $state({ datum: heute(), text: '', beleg: '', eigen: false, begruendung: '', empfaenger: '', zweck: '' })
   let zeilen = $state<L[]>([
     { konto: '', seite: 'soll', betrag: '', steuerschluessel: '' },
@@ -29,6 +29,9 @@
   $effect(() => {
     query('steuerschluessel.gueltig', { datum: f.datum || heute() }).then((r) => (schluessel = r.eintraege), () => {})
   })
+  // The Kostenstelle of a line is offered once one exists (active ones only).
+  let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
+  query('kostenstelle.liste', { filter: { zustand: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
   liste<Schemas['Belegzeile']>('belege.liste', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
 
   const summe = (s: 'soll' | 'haben') => zeilen.filter((z) => z.seite === s).reduce((a, z) => a + (cent(z.betrag) ?? 0), 0)
@@ -42,7 +45,7 @@
       const r = await command('buchung.buchen', {
         datum: f.datum,
         text: f.text.trim(),
-        zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined })),
+        zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, kostenstelle_id: z.kostenstelle || undefined })),
         belege: f.eigen || !f.beleg ? undefined : [f.beleg],
         eigenbeleg: f.eigen ? { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
       })
@@ -77,6 +80,15 @@
               {#each schluessel as s (s.schluessel)}<option value={s.schluessel}>{s.schluessel} · {s.bezeichnung}</option>{/each}
             </select>
           </label>
+          {#if kostenstellen.length}
+            <label class="field">
+              <span>{t('kst')}</span>
+              <select bind:value={z.kostenstelle}>
+                <option value="">{t('kst.ohne')}</option>
+                {#each kostenstellen as k (k.kostenstelle_id)}<option value={k.kostenstelle_id}>{k.nummer} {k.bezeichnung}</option>{/each}
+              </select>
+            </label>
+          {/if}
         </div>
         {#if zeilen.length > 2}<button type="button" class="link-btn" onclick={() => zeilen.splice(i, 1)}>{t('erfassen.zeile.entfernen', { n: i + 1 })}</button>{/if}
       </fieldset>

@@ -536,6 +536,31 @@ dialog::backdrop {
   font-weight: var(--fw-bold);
   border-left-color: var(--accent);
 }
+/* the search field of the shell, below the Mandant switcher */
+.such {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s2);
+  border: var(--hairline);
+  border-radius: var(--radius, 6px);
+  background: var(--bg);
+  color: var(--ink-2);
+}
+.such input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.such:focus-within {
+  outline: var(--focus-ring);
+}
+.such input:focus {
+  outline: none;
+}
 .side .bottom {
   margin-top: auto;
   border-top: var(--hairline);

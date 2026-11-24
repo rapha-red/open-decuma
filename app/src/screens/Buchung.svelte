@@ -12,7 +12,13 @@
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
 
-  let { buchungId, close, trail }: { buchungId: string; close: string; trail: [string, string][] } = $props()
+  let {
+    buchungId,
+    close,
+    trail,
+    kontoHref = (k: string) => dorthin(`/auswertungen/kontenplan/${k}`),
+    belegHref = (id: string, _i: number) => dorthin(`/belege/alle/${id}`),
+  }: { buchungId: string; close: string; trail: [string, string][]; kontoHref?: (konto: string) => string; belegHref?: (belegId: string, i: number) => string } = $props()
   let b = $state<Buchung | null>(null)
   let error = $state<unknown>(null)
   const laden = () => query('buchung.lesen', { buchung_id: buchungId }).then((x) => (b = x), (e) => (error = e))
@@ -48,7 +54,7 @@
       <tbody>
         {#each b.zeilen as z (z.pos)}
           <tr>
-            <td><a href={dorthin(`/auswertungen/kontenplan/${z.konto}`)}>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</a></td>
+            <td><a href={kontoHref(z.konto)}>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</a></td>
             {#if app.profi}<td class="mono">{z.steuerschluessel ?? ''}</td>{/if}
             <td>{z.meldedatum ? datum(z.meldedatum) : ''}</td>
             <td class="betrag">{z.seite === 'soll' ? geld(z.betrag) : ''}</td>
@@ -63,7 +69,7 @@
       <div class="fact"><dt>{t('buchung.begruendung')}</dt><dd>{b.begruendung || '–'}</dd></div>
       <div class="fact">
         <dt>{t('nav.belege')}</dt>
-        <dd>{#each b.belege as x, i (x.beleg_id)}{i ? ', ' : ''}<a href={dorthin(`/belege/alle/${x.beleg_id}`)}>{t('beleg.nummer', { n: x.nummer })}</a>{/each}</dd>
+        <dd>{#each b.belege as x, i (x.beleg_id)}{i ? ', ' : ''}<a href={belegHref(x.beleg_id, i)}>{t('beleg.nummer', { n: x.nummer })}</a>{/each}</dd>
       </div>
     </dl>
     {#snippet foot()}
