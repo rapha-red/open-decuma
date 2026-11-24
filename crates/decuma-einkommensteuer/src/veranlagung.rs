@@ -1070,20 +1070,41 @@ fn rechnung(
         erm35 = e.ermaessigung;
         r.ermaessigung_35 = Some(e);
     }
-    let gemeinsam_35a = |art| {
+    // § 35a EStG: the Höchstbeträge hold for the household; under Einzelveranlagung of spouses
+    // the Ermäßigung of the household is shared in the measure of the costs, not the costs capped
+    // twice (§ 26a Abs. 2 EStG; ELSTER-Anleitung 2025: "nur die Höchstbeträge ... aufgeteilt").
+    // Abs. 2 and 3 only with payment to the provider's account (Abs. 5 Satz 3).
+    use AufwandArt::{Handwerker, HaushaltsnaheDienstleistung as Dienst, Minijob};
+    let summe_35a = |art: AufwandArt, voll: bool| -> Decimal {
         h.aufwendungen
             .iter()
-            .filter(|a| a.art == art)
-            .map(|a| (a.betrag * anteil(a.getragen, personen, zwei), a.ueberweisung))
-            .fold(
-                (Z, Z),
-                |(mit, ohne), (b, u)| if u { (mit + b, ohne) } else { (mit, ohne + b) },
-            )
+            .filter(|a| a.art == art && (a.ueberweisung || art == Minijob))
+            .map(|a| {
+                a.betrag
+                    * if voll {
+                        dec(1)
+                    } else {
+                        anteil(a.getragen, personen, zwei)
+                    }
+            })
+            .sum()
     };
-    let (handwerker, _) = gemeinsam_35a(AufwandArt::Handwerker);
-    let (dienst, _) = gemeinsam_35a(AufwandArt::HaushaltsnaheDienstleistung);
-    let (mini_u, mini_b) = gemeinsam_35a(AufwandArt::Minijob);
-    let hn = ab::haushaltsnahe(p, mini_u + mini_b, dienst, handwerker, true)?;
+    let hv = ab::haushaltsnahe(
+        p,
+        summe_35a(Minijob, true),
+        summe_35a(Dienst, true),
+        summe_35a(Handwerker, true),
+        true,
+    )?;
+    let teil = |x: Decimal, art| {
+        let v = summe_35a(art, true);
+        if v > Z { cent(x * summe_35a(art, false) / v) } else { Z }
+    };
+    let hn = ab::Haushaltsnahe {
+        minijob: teil(hv.minijob, Minijob),
+        dienstleistungen: teil(hv.dienstleistungen, Dienst),
+        handwerker: teil(hv.handwerker, Handwerker),
+    };
     let (e35a, _) = ab::ermaessigung_begrenzt(r.tarifliche_einkommensteuer - erm35, hn.summe());
     r.ermaessigung_35a = e35a;
     r.festzusetzende_einkommensteuer =

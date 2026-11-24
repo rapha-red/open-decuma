@@ -129,7 +129,7 @@ gewinn = "40000"
 id = "est.audit.verbilligt-genau-66"
 titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
 klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"
-quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung, Zeilen 87 und 88"
 norm = "§ 21 Abs. 2 Satz 2 EStG: \"mindestens 50 Prozent und weniger als 66 Prozent\""
 norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
 herleitung = "(500 + 160) / (800 + 200) = 0,66: nicht weniger als 66 Prozent, keine Prognose, keine Kürzung."
@@ -153,7 +153,7 @@ vergleichsmiete = { miete = "500", umlagen = "160", ortsuebliche_kaltmiete = "80
 id = "est.audit.verbilligt-knapp-unter-50"
 titel = "Miete knapp unter 50 Prozent: Kürzung ohne Prognose"
 klasse = "Verbilligte Vermietung, Quote einen Euro unter der unteren Grenze"
-quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung, Zeilen 87 und 88"
 norm = "§ 21 Abs. 2 Satz 1 EStG"
 norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
 herleitung = "(399 + 100) / (800 + 200) = 0,499: weniger als 50 Prozent, Kürzung um 50,1 Prozent."
@@ -177,7 +177,7 @@ vergleichsmiete = { miete = "399", umlagen = "100", ortsuebliche_kaltmiete = "80
 id = "est.audit.anschaffungsnah-genau-15"
 titel = "Instandsetzung genau 15 Prozent des Gebäudeanteils: Erhaltungsaufwand"
 klasse = "15-Prozent-Regel, Summe gleich der Grenze"
-quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel"
 norm = "§ 6 Abs. 1 Nr. 1a EStG: \"15 Prozent ... übersteigen\""
 norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 herleitung = "Gebäudeanteil 200.000, Grenze 30.000, Summe 30.000 übersteigt nicht: sofort abziehbar (Zeile 55)."
@@ -203,7 +203,7 @@ bezahlt = 2025
 id = "est.audit.anschaffungsnah-letzter-tag"
 titel = "Leistung am letzten Tag der drei Jahre zählt, am Folgetag nicht"
 klasse = "15-Prozent-Regel, Leistungsdatum auf dem Ende des Dreijahreszeitraums"
-quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel"
 norm = "§ 6 Abs. 1 Nr. 1a EStG; BMF vom 26.01.2026 Rn. 62 (taggenau ab Übergang)"
 norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 herleitung = "Übergang 01.07.2022, Zeitraum bis 30.06.2025. Leistung 30.06.2025 über 31.000 zählt (Grenze 30.000): überschritten; die Leistung vom 01.07.2025 bleibt Erhaltungsaufwand."
@@ -270,3 +270,28 @@ gewinn = "-10000"
 [[fall.gegeben.haushalt.personen]]
 [[fall.gegeben.haushalt.personen.lohn]]
 bruttoarbeitslohn = "50000"
+
+[[fall]]
+id = "est.audit.35a-einzelveranlagung-hoechstbetrag-geteilt"
+titel = "Einzelveranlagung von Ehegatten, gemeinsame Handwerkerrechnung über dem Höchstbetrag: der Höchstbetrag wird geteilt, nicht verdoppelt"
+klasse = "§ 35a Abs. 3 EStG bei Einzelveranlagung, gemeinsam getragene Arbeitskosten über 6.000 Euro"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Einzelveranlagung, § 26a EStG"
+norm = "§ 26a Abs. 2 Satz 1 und 2, § 35a Abs. 3 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26a.html"
+herleitung = "Arbeitskosten 12.000 gemeinsam: Ermäßigung des Haushalts 20 Prozent, höchstens 1.200; je Ehegatte die Hälfte, 600 (ELSTER-Anleitung 2025 in der kb: \"nur die Höchstbeträge ... aufgeteilt, nicht die Kosten selbst\"). Vorher erhielt jeder 1.200."
+[fall.erwartet]
+"einzeln.0.ermaessigung_35a" = "600"
+"einzeln.1.ermaessigung_35a" = "600"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "60000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "60000"
+[[fall.gegeben.haushalt.aufwendungen]]
+art = "handwerker"
+betrag = "12000"
