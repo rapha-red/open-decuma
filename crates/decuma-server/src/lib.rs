@@ -69,8 +69,8 @@ pub trait Build: Send + Sync {
         dev: bool,
     ) -> Result<(App, Router)>;
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
-    fn jobs(&self, _app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
-        vec![]
+    fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
+        vec![takt_job(app.clone())]
     }
 }
 
@@ -289,6 +289,9 @@ impl App {
             );
             Arc::new(Protokoll)
         };
+        if dev {
+            services = services.with(decuma_ports::UstIdPruefung(Arc::new(decuma_ports::UstIdFake)));
+        }
         let services = services
             .with(Postausgang(post))
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
@@ -384,8 +387,14 @@ fn routes(app: App, secure_cookie: bool) -> Router {
 pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     let mut dev = Router::new().route("/dev/clock", put(set_clock)).with_state(clock);
     if let Ok(sammler) = app.exec.services.get::<Sammler>() {
-        dev = dev.merge(Router::new().route("/dev/post", get(post_liste)).with_state(sammler));
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/post", get(post_liste))
+                .route("/dev/post/abweisen", put(post_abweisen))
+                .with_state(sammler),
+        );
     }
+    dev = dev.merge(Router::new().route("/dev/takt", post(takt_route)).with_state(app.clone()));
     if let Ok(fake) = app.exec.services.get::<LesungFake>() {
         dev = dev.merge(
             Router::new()
@@ -395,6 +404,102 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         );
     }
     routes(app, false).merge(dev)
+}
+
+#[derive(serde::Deserialize)]
+struct Abweisen {
+    an: String,
+}
+
+async fn post_abweisen(State(sammler): State<Arc<Sammler>>, Json(b): Json<Abweisen>) -> Json<serde_json::Value> {
+    sammler.abweisen(&b.an);
+    Json(serde_json::json!({ "an": b.an }))
+}
+
+async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
+    Json(takt(&app).await)
+}
+
+/// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
+/// series as `serie.ausfuehren` by the System named after the series, then issuing and sending
+/// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); and the
+/// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
+/// skipped; the clock never retries in a loop.
+pub async fn takt(app: &App) -> serde_json::Value {
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt").fetch_all(&app.exec.pool).await.unwrap_or_default();
+    let (mut laeufe, mut mahnungen) = (0, 0);
+    let call = |actor: Actor, m: Uuid, name: &str, payload: serde_json::Value| Call {
+        actor,
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Mandant(MandantId(m)),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let system = |name: &str| Actor::System { name: name.into() };
+    for m in ids {
+        let Ok(f) = app
+            .exec
+            .query(call(system("takt"), m, "einnahmen.faellig", serde_json::json!({})))
+            .await
+        else {
+            continue;
+        };
+        for l in f["laeufe"].as_array().into_iter().flatten() {
+            let serie = l["serie_id"].as_str().unwrap_or_default().to_string();
+            let p = serde_json::json!({ "serie_id": serie, "datum": l["datum"] });
+            let Ok(r) = app.exec.execute(call(system(&format!("serie:{serie}")), m, "serie.ausfuehren", p)).await else {
+                continue;
+            };
+            laeufe += 1;
+            let (Some(rechnung), Ok(regel)) = (r["rechnung_id"].as_str(), serie.parse::<Uuid>()) else {
+                continue;
+            };
+            if l["ausstellen"] == true {
+                let a = app
+                    .exec
+                    .execute(call(Actor::Regel { id: regel }, m, "rechnung.ausstellen", serde_json::json!({ "rechnung_id": rechnung })))
+                    .await;
+                if a.is_ok() && l["senden"] == true {
+                    let _ = app
+                        .exec
+                        .execute(call(Actor::Regel { id: regel }, m, "rechnung.senden", serde_json::json!({ "rechnung_id": rechnung })))
+                        .await;
+                }
+            }
+        }
+        for r in f["mahnungen"].as_array().into_iter().flatten() {
+            let Ok(neu) = app
+                .exec
+                .execute(call(system("mahnwesen"), m, "mahnung.erstellen", serde_json::json!({ "rechnung_id": r })))
+                .await
+            else {
+                continue;
+            };
+            mahnungen += 1;
+            if f["mahnungen_senden"] == true {
+                let _ = app
+                    .exec
+                    .execute(call(system("mahnwesen"), m, "mahnung.senden", serde_json::json!({ "mahnung_id": neu["mahnung_id"] })))
+                    .await;
+            }
+        }
+    }
+    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+}
+
+/// The instance clock: `takt` once a minute.
+fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            t.tick().await;
+            takt(&app).await;
+        }
+    })
 }
 
 async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_ports::Nachricht>> {
