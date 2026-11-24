@@ -134,6 +134,10 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
   await expect(page.getByTestId('transferticket')).toHaveText('et-muster-0001')
   await expect(page.getByRole('heading', { name: 'Wie es weitergeht' })).toBeVisible()
+  // after a reload the screen reads Transferticket, time and the next steps from est.meldung_lesen
+  await page.reload()
+  await expect(page.getByTestId('transferticket')).toHaveText('et-muster-0001')
+  await expect(page.getByRole('heading', { name: 'Wie es weitergeht' })).toBeVisible()
   // Startseite after filing: the next step says so, the Frist of the Antrag stands as one line
   await page.goto('/#/startseite')
   await expect(page.locator('.naechster')).toContainText('abgegeben')

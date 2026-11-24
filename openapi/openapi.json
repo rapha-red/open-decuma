@@ -5996,6 +5996,17 @@
           "stand_hash": {
             "type": "string"
           },
+          "uebermittelt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstVermerkt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After filing: the Transferticket, its day and what happens next, as recorded."
+          },
           "weg": {
             "type": "string"
           },

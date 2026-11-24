@@ -6081,6 +6081,8 @@ export interface components {
             schaetzung?: components["schemas"]["Schaetzung"] | null;
             stand: unknown;
             stand_hash: string;
+            /** @description After filing: the Transferticket, its day and what happens next, as recorded. */
+            uebermittelt?: components["schemas"]["EstVermerkt"] | null;
             weg: string;
             werte: components["schemas"]["Formularwert"][];
             /** @description entwurf, freigegeben, uebermittelt. */

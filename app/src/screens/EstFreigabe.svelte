@@ -18,7 +18,8 @@
   let blatt = $state<EstBlatt | null>(null)
   let error = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])
-  let fertig = $state<{ transferticket: string; uebermittelt_am: string; wie_es_weitergeht: string } | null>(null)
+  // Transferticket, day and next steps as est.meldung_lesen returns them, also after a reload.
+  const fertig = $derived(m?.uebermittelt ?? null)
   async function laden() {
     try {
       const x = await query('est.meldung_lesen', { meldung: id })
@@ -69,7 +70,7 @@
     busy = true
     error = null
     try {
-      fertig = await command('est.als_uebermittelt_vermerken', { meldung: id, transferticket: ticket.trim() })
+      await command('est.als_uebermittelt_vermerken', { meldung: id, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {

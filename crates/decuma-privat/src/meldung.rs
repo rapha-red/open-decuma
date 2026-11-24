@@ -154,11 +154,14 @@ pub struct EstMeldung {
     pub anlage_euer: Vec<String>,
     pub abweichungen: Vec<Abweichung>,
     pub weg: String,
+    /// After filing: the Transferticket, its day and what happens next, as recorded.
+    pub uebermittelt: Option<Vermerkt>,
 }
 
 struct Fakten {
     freigabe: Option<(Uuid, Vec<u8>, Value, chrono::DateTime<chrono::Utc>)>,
-    uebermittelt: Option<(Uuid, Value)>,
+    /// The Übermittlung, its Meldungsstand, Transferticket and day.
+    uebermittelt: Option<(Uuid, Value, Option<String>, Option<NaiveDate>)>,
 }
 
 async fn fakten(ctx: &mut Ctx, meldung: &str, jetzt: &[u8]) -> Result<Fakten, Error> {
@@ -169,8 +172,9 @@ async fn fakten(ctx: &mut Ctx, meldung: &str, jetzt: &[u8]) -> Result<Fakten, Er
     .bind(jetzt)
     .fetch_optional(ctx.db())
     .await?;
-    let uebermittelt: Option<(Uuid, Value)> = sqlx::query_as(
-        "select u.id, u.stand from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where t.meldung = $1 and t.version = 1",
+    let uebermittelt: Option<(Uuid, Value, Option<String>, Option<NaiveDate>)> = sqlx::query_as(
+        "select u.id, u.stand, e.transferticket, e.uebermittelt_am from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+           left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id where t.meldung = $1 and t.version = 1",
     )
     .bind(meldung)
     .fetch_optional(ctx.db())
@@ -353,7 +357,7 @@ impl Command for MeldungLesen {
             ),
         });
         let abweichungen = match &f.uebermittelt {
-            Some((_, alt)) => {
+            Some((_, alt, _, _)) => {
                 let alt = alt["werte"].as_object().cloned().unwrap_or_default();
                 let neu = s.stand["werte"].as_object().cloned().unwrap_or_default();
                 let mut keys: Vec<&String> = alt.keys().chain(neu.keys()).collect();
@@ -422,6 +426,12 @@ impl Command for MeldungLesen {
             anlage_euer,
             abweichungen,
             weg: tx(sp, "By hand in Mein ELSTER", "Von Hand in Mein ELSTER"),
+            uebermittelt: f.uebermittelt.as_ref().map(|(id, _, ticket, am)| Vermerkt {
+                uebermittlung_id: *id,
+                transferticket: ticket.clone().unwrap_or_default(),
+                uebermittelt_am: am.unwrap_or_else(|| ctx.heute()),
+                wie_es_weitergeht: wie_es_weitergeht(sp),
+            }),
         })
     }
 }
@@ -789,13 +799,17 @@ impl Command for Vermerken {
             uebermittlung_id: u,
             transferticket: ticket,
             uebermittelt_am: heute,
-            wie_es_weitergeht: tx(
-                sp,
-                "The Finanzamt computes the tax and sends the Bescheid; a remaining payment is due one month after it is announced (§ 36 Abs. 4 EStG). Keep the Belege; they are handed in only on request.",
-                "Das Finanzamt rechnet die Steuer und schickt den Bescheid; eine Abschlusszahlung ist einen Monat nach seiner Bekanntgabe fällig (§ 36 Abs. 4 EStG). Bewahre die Belege auf; sie werden nur auf Anforderung eingereicht.",
-            ),
+            wie_es_weitergeht: wie_es_weitergeht(sp),
         })
     }
+}
+
+fn wie_es_weitergeht(sp: Sprache) -> String {
+    tx(
+        sp,
+        "The Finanzamt computes the tax and sends the Bescheid; a remaining payment is due one month after it is announced (§ 36 Abs. 4 EStG). Keep the Belege; they are handed in only on request.",
+        "Das Finanzamt rechnet die Steuer und schickt den Bescheid; eine Abschlusszahlung ist einen Monat nach seiner Bekanntgabe fällig (§ 36 Abs. 4 EStG). Bewahre die Belege auf; sie werden nur auf Anforderung eingereicht.",
+    )
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

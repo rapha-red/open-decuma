@@ -482,9 +482,14 @@ async fn freigabe_of_the_joint_erklaerung() {
         )
         .await;
     assert!(v["wie_es_weitergeht"].as_str().unwrap().contains("Bescheid"));
+    // After a reload the Meldung itself carries the Transferticket, its day and what comes next.
+    let gelesen = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
+    assert_eq!(gelesen["zustand"], "uebermittelt");
+    let u = &gelesen["uebermittelt"];
     assert_eq!(
-        i.q(&t, &m, "est.meldung_lesen", mel.clone()).await["zustand"],
-        "uebermittelt"
+        (&u["transferticket"], &u["uebermittelt_am"], &u["wie_es_weitergeht"]),
+        (&v["transferticket"], &v["uebermittelt_am"], &v["wie_es_weitergeht"]),
+        "{gelesen}"
     );
     w["bruttoarbeitslohn"] = json!("60200.00");
     let r = i
