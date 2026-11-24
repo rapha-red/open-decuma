@@ -36,6 +36,18 @@
             "default": null,
             "description": "The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO)."
           },
+          "gewinnermittlung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewinnermittlung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung\n(Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md)."
+          },
           "gueltig_ab": {
             "format": "date",
             "type": "string"
@@ -265,6 +277,43 @@
         ],
         "type": "object"
       },
+      "ActorInfo": {
+        "properties": {
+          "art": {
+            "description": "human, api_schluessel, regel, agent, system, anonymous.",
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "name"
+        ],
+        "type": "object"
+      },
+      "Aenderung": {
+        "properties": {
+          "alt": true,
+          "feld": {
+            "type": "string"
+          },
+          "neu": true
+        },
+        "required": [
+          "feld",
+          "alt",
+          "neu"
+        ],
+        "type": "object"
+      },
       "AlleBeendet": {
         "properties": {
           "beendet": {
@@ -397,6 +446,14 @@
               "null"
             ]
           },
+          "kontenrahmen": {
+            "default": null,
+            "description": "The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mandantenart": {
             "$ref": "#/components/schemas/Mandantenart",
             "description": "Fixed at creation."
@@ -480,7 +537,9 @@
           "kategorie",
           "formulardefinition",
           "frist",
-          "grenze"
+          "grenze",
+          "gliederung",
+          "bwa"
         ],
         "type": "string"
       },
@@ -1324,6 +1383,127 @@
         ],
         "type": "object"
       },
+      "Berichtsabfrage": {
+        "additionalProperties": false,
+        "description": "One query shape for every report.",
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bis": {
+            "default": null,
+            "description": "Also the Stichtag of balance-sheet figures.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form",
+            "default": "gross"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "kostenstelle_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ohne_vergleich": {
+            "default": false,
+            "type": "boolean"
+          },
+          "vergleich_bis": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vergleich_von": {
+            "default": null,
+            "description": "The comparison (both or neither); default the same range one year earlier.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "von": {
+            "default": null,
+            "description": "Default: the Voranmeldungszeitraum that contains today (else the running Wirtschaftsjahr).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Bestand": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/Bestandskonto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "betrag",
+          "konten"
+        ],
+        "type": "object"
+      },
+      "Bestandskonto": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "bezeichnung",
+          "saldo"
+        ],
+        "type": "object"
+      },
       "Besteuerungsart": {
         "description": "Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG\n(https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).",
         "enum": [
@@ -1392,6 +1572,14 @@
           "bezeichnung": {
             "type": "string"
           },
+          "kontenrahmen": {
+            "default": null,
+            "description": "The Kontenrahmen (a loaded kennung; default skr04); fixed at creation.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "person_id": {
             "description": "The Person the Betrieb belongs to.",
             "format": "uuid",
@@ -1425,6 +1613,147 @@
             "type": "string"
           }
         ]
+      },
+      "BilanzAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "aktiva": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "differenz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis": {
+            "$ref": "#/components/schemas/Ergebnis"
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "geprueft": {
+            "description": "Aktiva equal Passiva to the cent.",
+            "type": "boolean"
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passiva": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "stichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "summe_aktiva": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_aktiva_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_passiva": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_passiva_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vergleich_stichtag": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "form",
+          "stichtag",
+          "aktiva",
+          "passiva",
+          "summe_aktiva",
+          "summe_passiva",
+          "summe_aktiva_vergleich",
+          "summe_passiva_vergleich",
+          "geprueft",
+          "differenz",
+          "ergebnis"
+        ],
+        "type": "object"
       },
       "Blatt": {
         "properties": {
@@ -1774,6 +2103,13 @@
               "null"
             ]
           },
+          "kostenstelle_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "leistung_meldedatum": {
             "description": "For a line posted at payment: the deciding day of the Rechnung under Soll.",
             "format": "date",
@@ -1830,6 +2166,156 @@
         ],
         "type": "object"
       },
+      "BwaAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ergebnis": {
+            "description": "The last row.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis_guv": {
+            "description": "The result of the GuV of the same period: equal to `ergebnis` to the cent.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/BwaZeile"
+            },
+            "type": "array"
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "schema",
+          "zeilen",
+          "ergebnis",
+          "ergebnis_guv"
+        ],
+        "type": "object"
+      },
+      "BwaZeile": {
+        "properties": {
+          "anteil": {
+            "description": "Percent of the first interim sum (Gesamtleistung), null when it is zero.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "art": {
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/KontoWert"
+            },
+            "type": "array"
+          },
+          "kumuliert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeile",
+          "bezeichnung",
+          "art",
+          "wert",
+          "kumuliert",
+          "vergleich",
+          "konten"
+        ],
+        "type": "object"
+      },
       "Code6": {
         "additionalProperties": false,
         "properties": {
@@ -1854,6 +2340,26 @@
         },
         "required": [
           "codes"
+        ],
+        "type": "object"
+      },
+      "Datei": {
+        "description": "An exported file in a query result: name, media type and the bytes in base64.",
+        "properties": {
+          "dateiname": {
+            "type": "string"
+          },
+          "inhalt": {
+            "type": "string"
+          },
+          "medientyp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dateiname",
+          "medientyp",
+          "inhalt"
         ],
         "type": "object"
       },
@@ -2002,6 +2508,24 @@
           "zulassen"
         ],
         "type": "string"
+      },
+      "Durchsucht": {
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "felder": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "art",
+          "felder"
+        ],
+        "type": "object"
       },
       "EigenbelegEingabe": {
         "additionalProperties": false,
@@ -2350,6 +2874,34 @@
         },
         "required": [
           "belegdaten"
+        ],
+        "type": "object"
+      },
+      "Ergebnis": {
+        "properties": {
+          "guv": {
+            "$ref": "#/components/schemas/Zeitraum",
+            "description": "The GuV of the range that makes the result of the year: the link to bericht.guv."
+          },
+          "vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "wert",
+          "vergleich",
+          "guv"
         ],
         "type": "object"
       },
@@ -2755,12 +3307,41 @@
         ],
         "type": "object"
       },
+      "Form": {
+        "oneOf": [
+          {
+            "const": "gross",
+            "description": "Every level of the statutory layout.",
+            "type": "string"
+          },
+          {
+            "const": "klein",
+            "description": "§ 266 Abs. 1 Satz 3, § 276 HGB.",
+            "type": "string"
+          },
+          {
+            "const": "kleinst",
+            "description": "§ 266 Abs. 1 Satz 4, § 275 Abs. 5 HGB.",
+            "type": "string"
+          }
+        ]
+      },
       "Format": {
-        "enum": [
-          "json",
-          "csv"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "json",
+              "csv",
+              "pdf"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "xlsx",
+            "description": "Excel and PDF: the command layer runs the query as CSV and renders the file (`export`).",
+            "type": "string"
+          }
+        ]
       },
       "Formular": {
         "properties": {
@@ -3263,6 +3844,13 @@
         ],
         "type": "object"
       },
+      "Gewinnermittlung": {
+        "enum": [
+          "bilanz",
+          "einnahmenueberschuss"
+        ],
+        "type": "string"
+      },
       "GrenzenQuelle": {
         "properties": {
           "abgerufen_am": {
@@ -3281,6 +3869,35 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am"
+        ],
+        "type": "object"
+      },
+      "Groesste": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "kategorie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "bezeichnung",
+          "wert"
         ],
         "type": "object"
       },
@@ -3309,6 +3926,30 @@
           "sonstiges"
         ],
         "type": "string"
+      },
+      "Gruppe": {
+        "properties": {
+          "anzahl": {
+            "description": "Every hit of the kind; `treffer` holds at most `je_art`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "art": {
+            "type": "string"
+          },
+          "treffer": {
+            "items": {
+              "$ref": "#/components/schemas/Treffer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "art",
+          "anzahl",
+          "treffer"
+        ],
+        "type": "object"
       },
       "Gueltig": {
         "properties": {
@@ -3418,6 +4059,103 @@
         ],
         "type": "object"
       },
+      "GuvAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ergebnis": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "knoten": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nicht_zugeordnet": {
+            "description": "Booked Erfolgskonten without a position (also in `hinweise`).",
+            "items": {
+              "$ref": "#/components/schemas/KontoWert"
+            },
+            "type": "array"
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "form",
+          "knoten",
+          "ergebnis",
+          "ergebnis_vergleich",
+          "nicht_zugeordnet"
+        ],
+        "type": "object"
+      },
       "HashPayload": {
         "additionalProperties": false,
         "properties": {
@@ -3432,6 +4170,43 @@
         "type": "object"
       },
       "Hinweis": {
+        "properties": {
+          "anzahl": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Hinweis2": {
         "properties": {
           "code": {
             "type": "string"
@@ -3609,6 +4384,17 @@
               "string",
               "null"
             ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
           },
           "gesamt": {
             "description": "Rows after the filters.",
@@ -3942,6 +4728,60 @@
         ],
         "type": "object"
       },
+      "Kennzahl": {
+        "properties": {
+          "veraenderung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "wert",
+          "vergleich",
+          "veraenderung"
+        ],
+        "type": "object"
+      },
+      "Kennzahlen": {
+        "properties": {
+          "ergebnis": {
+            "$ref": "#/components/schemas/Kennzahl"
+          },
+          "liquiditaet": {
+            "$ref": "#/components/schemas/Kennzahl"
+          },
+          "offene_forderungen": {
+            "$ref": "#/components/schemas/Kennzahl"
+          },
+          "umsatz": {
+            "$ref": "#/components/schemas/Kennzahl"
+          }
+        },
+        "required": [
+          "umsatz",
+          "ergebnis",
+          "liquiditaet",
+          "offene_forderungen"
+        ],
+        "type": "object"
+      },
       "Kennzahlwert": {
         "properties": {
           "art": {
@@ -4190,6 +5030,66 @@
         ],
         "type": "object"
       },
+      "Knoten": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "ebene": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kinder": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/KontoWert"
+            },
+            "type": "array"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "summe": {
+            "type": "boolean"
+          },
+          "vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "bezeichnung",
+          "norm",
+          "ebene",
+          "wert",
+          "vergleich",
+          "summe",
+          "kinder",
+          "konten"
+        ],
+        "type": "object"
+      },
       "Kodierung": {
         "enum": [
           "utf-8",
@@ -4238,6 +5138,59 @@
         },
         "type": "object"
       },
+      "KontenrahmenGewaehlt": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kontenrahmen": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "kontenrahmen"
+        ],
+        "type": "object"
+      },
+      "KontenrahmenKurz": {
+        "properties": {
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "kennung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "gueltig_ab"
+        ],
+        "type": "object"
+      },
+      "KontenrahmenWahl": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kontenrahmen": {
+            "description": "The kennung of a loaded Kontenrahmen (today only `skr04`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kontenrahmen"
+        ],
+        "type": "object"
+      },
       "Konto": {
         "description": "A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.",
         "properties": {
@@ -4277,6 +5230,26 @@
           "nummer_geprueft": {
             "description": "The number was checked against the publisher's list of the standard chart.",
             "type": "boolean"
+          },
+          "position": {
+            "description": "The key of the Gliederung position (§§ 266, 275 HGB); none outside every range.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position_bezeichnung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position_gegenseite": {
+            "description": "The position for a balance on the other side.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "posten": {
             "type": [
@@ -4367,6 +5340,46 @@
         ],
         "type": "object"
       },
+      "KontoWert": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "konto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "virtuell": {
+            "description": "null, \"vortrag\" (result of earlier Wirtschaftsjahre not carried forward) or \"ergebnis\".",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "wert",
+          "vergleich"
+        ],
+        "type": "object"
+      },
       "KorrekturPayload": {
         "additionalProperties": false,
         "properties": {
@@ -4447,6 +5460,204 @@
         "required": [
           "storno_id",
           "buchung_id"
+        ],
+        "type": "object"
+      },
+      "Kostenstelle": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "archiviert_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "kostenstelle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nummer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kostenstelle_id",
+          "nummer",
+          "bezeichnung",
+          "angelegt_am"
+        ],
+        "type": "object"
+      },
+      "KostenstelleId": {
+        "additionalProperties": false,
+        "properties": {
+          "kostenstelle_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kostenstelle_id"
+        ],
+        "type": "object"
+      },
+      "KostenstelleNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "nummer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "bezeichnung"
+        ],
+        "type": "object"
+      },
+      "KostenstellenAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "kostenstellen": {
+            "items": {
+              "$ref": "#/components/schemas/KostenstellenZeile"
+            },
+            "type": "array"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "kostenstellen"
+        ],
+        "type": "object"
+      },
+      "KostenstellenZeile": {
+        "properties": {
+          "archiviert": {
+            "type": "boolean"
+          },
+          "aufwand": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "ergebnis": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ertrag": {
+            "description": "Signed as they enter the result: revenue positive, cost negative.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/KontoWert"
+            },
+            "type": "array"
+          },
+          "kostenstelle_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "archiviert",
+          "ertrag",
+          "aufwand",
+          "ergebnis",
+          "ergebnis_vergleich",
+          "konten"
         ],
         "type": "object"
       },
@@ -4568,6 +5779,98 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "LiquiditaetAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "bestand": {
+            "$ref": "#/components/schemas/Bestand"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heute": {
+            "format": "date",
+            "type": "string"
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_bankdaten": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/Zahlungsposten"
+            },
+            "type": "array"
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wochen": {
+            "items": {
+              "$ref": "#/components/schemas/Woche"
+            },
+            "type": "array"
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "heute",
+          "bestand",
+          "wochen",
+          "posten"
+        ],
+        "type": "object"
+      },
       "Liste": {
         "description": "One page of a list.",
         "properties": {
@@ -4583,6 +5886,17 @@
               "string",
               "null"
             ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
           },
           "gesamt": {
             "description": "Rows after the filters.",
@@ -4632,6 +5946,17 @@
               "null"
             ]
           },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
           "gesamt": {
             "description": "Rows after the filters.",
             "format": "uint",
@@ -4679,6 +6004,17 @@
               "string",
               "null"
             ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
           },
           "gesamt": {
             "description": "Rows after the filters.",
@@ -4728,6 +6064,76 @@
               "null"
             ]
           },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste5": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
           "gesamt": {
             "description": "Rows after the filters.",
             "format": "uint",
@@ -4760,7 +6166,7 @@
         ],
         "type": "object"
       },
-      "Liste5": {
+      "Liste6": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -4775,6 +6181,17 @@
               "string",
               "null"
             ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
           },
           "gesamt": {
             "description": "Rows after the filters.",
@@ -4795,6 +6212,65 @@
           "zeilen": {
             "items": {
               "$ref": "#/components/schemas/SitzungInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste7": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Verlaufseintrag2"
             },
             "type": "array"
           }
@@ -4849,7 +6325,7 @@
           },
           "format": {
             "$ref": "#/components/schemas/Format",
-            "description": "json, or csv for every filtered row as CSV in `csv`."
+            "description": "json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file\nin `datei`."
           },
           "pro_seite": {
             "default": null,
@@ -4927,6 +6403,10 @@
             },
             "type": "array"
           },
+          "bilanz": {
+            "description": "The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).",
+            "type": "boolean"
+          },
           "finanzamt": {
             "type": [
               "string",
@@ -4976,7 +6456,8 @@
           "anzeigename",
           "mandantenart",
           "personen",
-          "betriebe"
+          "betriebe",
+          "bilanz"
         ],
         "type": "object"
       },
@@ -5147,7 +6628,7 @@
           },
           "hinweise": {
             "items": {
-              "$ref": "#/components/schemas/Hinweis"
+              "$ref": "#/components/schemas/Hinweis2"
             },
             "type": "array"
           },
@@ -5293,6 +6774,17 @@
               "null"
             ]
           },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
           "gesamt": {
             "description": "Rows after the filters.",
             "format": "uint",
@@ -5402,6 +6894,49 @@
         ],
         "type": "object"
       },
+      "Monat": {
+        "properties": {
+          "aufwand": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ertrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "liquiditaet": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "monat",
+          "ertrag",
+          "aufwand",
+          "ergebnis",
+          "liquiditaet"
+        ],
+        "type": "object"
+      },
       "Neu": {
         "properties": {
           "id": {
@@ -5449,6 +6984,46 @@
         },
         "required": [
           "passwort"
+        ],
+        "type": "object"
+      },
+      "Objekt": {
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "id"
+        ],
+        "type": "object"
+      },
+      "OffenePostenKurz": {
+        "properties": {
+          "altersklassen": true,
+          "summe_forderungen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_verbindlichkeiten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "summe_forderungen",
+          "summe_verbindlichkeiten",
+          "altersklassen"
         ],
         "type": "object"
       },
@@ -5787,6 +7362,17 @@
               "string",
               "null"
             ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
           },
           "gesamt": {
             "description": "Rows after the filters.",
@@ -6341,6 +7927,19 @@
         ],
         "type": "object"
       },
+      "SeqPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "SetzenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -6530,6 +8129,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Land"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gewinnermittlung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewinnermittlung"
               },
               {
                 "type": "null"
@@ -6776,6 +8385,235 @@
         ],
         "type": "object"
       },
+      "SucheAusgabe": {
+        "properties": {
+          "durchsucht": {
+            "items": {
+              "$ref": "#/components/schemas/Durchsucht"
+            },
+            "type": "array"
+          },
+          "gruppen": {
+            "items": {
+              "$ref": "#/components/schemas/Gruppe"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "gruppen",
+          "durchsucht"
+        ],
+        "type": "object"
+      },
+      "SuchePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "default": null,
+            "description": "Only this kind (vorgang, beleg, buchung): \"Alle n anzeigen\".",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "je_art": {
+            "default": null,
+            "description": "Hits per kind, default 5, at most 100.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "At least two characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "SusaAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summe": {
+            "$ref": "#/components/schemas/SusaSumme"
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vortrag": {
+            "description": "Soll minus Haben of the Erfolgskonten of earlier Wirtschaftsjahre that no Buchung carried\nforward (no SuSa row); with it the opening values add up to zero.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/SusaZeile"
+            },
+            "type": "array"
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "zeilen",
+          "summe",
+          "vortrag"
+        ],
+        "type": "object"
+      },
+      "SusaSumme": {
+        "properties": {
+          "anfangswert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "haben": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "soll": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "anfangswert",
+          "soll",
+          "haben",
+          "saldo"
+        ],
+        "type": "object"
+      },
+      "SusaZeile": {
+        "properties": {
+          "anfangswert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "haben": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "soll": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "bezeichnung",
+          "anfangswert",
+          "soll",
+          "haben",
+          "saldo"
+        ],
+        "type": "object"
+      },
       "SvzErfasst": {
         "properties": {
           "abzug_in": {
@@ -6887,6 +8725,45 @@
         ],
         "type": "object"
       },
+      "Treffer": {
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "href": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "id",
+          "zeile",
+          "href"
+        ],
+        "type": "object"
+      },
       "UebermittelnPayload": {
         "additionalProperties": false,
         "properties": {
@@ -6979,6 +8856,104 @@
           "weg",
           "zustand",
           "begonnen_am"
+        ],
+        "type": "object"
+      },
+      "UebersichtAusgabe": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groesste_aufwendungen": {
+            "items": {
+              "$ref": "#/components/schemas/Groesste"
+            },
+            "type": "array"
+          },
+          "groesste_ertraege": {
+            "items": {
+              "$ref": "#/components/schemas/Groesste"
+            },
+            "type": "array"
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/Hinweis"
+            },
+            "type": "array"
+          },
+          "kennzahlen": {
+            "$ref": "#/components/schemas/Kennzahlen"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monate": {
+            "items": {
+              "$ref": "#/components/schemas/Monat"
+            },
+            "type": "array"
+          },
+          "offene_posten": {
+            "$ref": "#/components/schemas/OffenePostenKurz"
+          },
+          "umsatzsteuer": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzsteuerZeitraum"
+            },
+            "type": "array"
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/Zeitraum"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "kennzahlen",
+          "monate",
+          "groesste_ertraege",
+          "groesste_aufwendungen",
+          "offene_posten",
+          "umsatzsteuer"
         ],
         "type": "object"
       },
@@ -7122,6 +9097,17 @@
               "null"
             ]
           },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
           "gesamt": {
             "description": "Rows after the filters.",
             "format": "uint",
@@ -7175,6 +9161,44 @@
           "summe_eingang",
           "summe_ausgang",
           "summe_offen"
+        ],
+        "type": "object"
+      },
+      "UmsatzsteuerZeitraum": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "stand_heute": {
+            "description": "The running Voranmeldungszeitraum: \"Stand heute\".",
+            "type": "boolean"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          },
+          "zahllast": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zustand": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "von",
+          "bis",
+          "zahllast",
+          "zustand",
+          "stand_heute"
         ],
         "type": "object"
       },
@@ -7327,6 +9351,96 @@
         ],
         "type": "object"
       },
+      "VerlaufDetail": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ActorInfo"
+          },
+          "actor_art": {
+            "description": "For the filters: the kind and id of the Actor.",
+            "type": "string"
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aenderung": {
+            "items": {
+              "$ref": "#/components/schemas/Aenderung"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "begruendung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "type": "string"
+          },
+          "objekt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Objekt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objekt_art": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objekt_id": {
+            "description": "Every object the entry names (\"Verlauf dieses Belegs\" filters by one of them).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "payload": true,
+          "result": true,
+          "satz": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnungen": {
+            "items": {
+              "$ref": "#/components/schemas/Warnung"
+            },
+            "type": "array"
+          },
+          "zeit": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "zeit",
+          "actor",
+          "actor_art",
+          "command",
+          "satz",
+          "objekt_id",
+          "warnungen",
+          "payload",
+          "result"
+        ],
+        "type": "object"
+      },
       "Verlaufseintrag": {
         "properties": {
           "erfasst_am": {
@@ -7347,6 +9461,83 @@
           "gueltig_ab",
           "wert",
           "erfasst_am"
+        ],
+        "type": "object"
+      },
+      "Verlaufseintrag2": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ActorInfo"
+          },
+          "actor_art": {
+            "description": "For the filters: the kind and id of the Actor.",
+            "type": "string"
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "begruendung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "type": "string"
+          },
+          "objekt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Objekt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objekt_art": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objekt_id": {
+            "description": "Every object the entry names (\"Verlauf dieses Belegs\" filters by one of them).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "satz": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnungen": {
+            "items": {
+              "$ref": "#/components/schemas/Warnung"
+            },
+            "type": "array"
+          },
+          "zeit": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "zeit",
+          "actor",
+          "actor_art",
+          "command",
+          "satz",
+          "objekt_id",
+          "warnungen"
         ],
         "type": "object"
       },
@@ -7839,6 +10030,23 @@
           }
         ]
       },
+      "Warnung": {
+        "description": "A warning in the result of a successful Command: it never blocks (a refusal does).",
+        "properties": {
+          "code": {
+            "description": "Stable code, named in the ticket that introduces the warning.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
       "Wechsel": {
         "properties": {
           "datum": {
@@ -7907,6 +10115,56 @@
         },
         "required": [
           "zahllast"
+        ],
+        "type": "object"
+      },
+      "Woche": {
+        "properties": {
+          "ausgaenge": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bestand": {
+            "description": "The balance at the end of the week.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "eingaenge": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steuern": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis",
+          "eingaenge",
+          "ausgaenge",
+          "steuern",
+          "bestand"
         ],
         "type": "object"
       },
@@ -8055,6 +10313,85 @@
         ],
         "type": "object"
       },
+      "Zahlungsposten": {
+        "properties": {
+          "art": {
+            "description": "forderung, verbindlichkeit or meldung.",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "meldung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "datum",
+          "betrag",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Zeile": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "archiviert_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "kostenstelle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nummer": {
+            "type": "string"
+          },
+          "zustand": {
+            "description": "aktiv or archiviert.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kostenstelle_id",
+          "nummer",
+          "bezeichnung",
+          "angelegt_am",
+          "zustand"
+        ],
+        "type": "object"
+      },
       "ZeileEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -8072,6 +10409,15 @@
           },
           "konto": {
             "type": "string"
+          },
+          "kostenstelle_id": {
+            "default": null,
+            "description": "The Kostenstelle of the line (Reports 1).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "seite": {
             "$ref": "#/components/schemas/Seite"
@@ -8124,6 +10470,15 @@
           },
           "kategorie": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kostenstelle_id": {
+            "default": null,
+            "description": "The Kostenstelle of the line (Reports 1).",
+            "format": "uuid",
             "type": [
               "string",
               "null"
@@ -8223,6 +10578,23 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Zeitraum": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis"
+        ],
         "type": "object"
       },
       "ZeitraumAusgabe": {
@@ -11624,6 +13996,85 @@
         }
       }
     },
+    "/v1/commands/kontenrahmen.waehlen": {
+      "post": {
+        "operationId": "kontenrahmen.waehlen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KontenrahmenWahl"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontenrahmenGewaehlt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.",
+        "tags": [
+          "kontenrahmen"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/commands/konto.anlegen": {
       "post": {
         "operationId": "konto.anlegen",
@@ -11692,6 +14143,243 @@
         "summary": "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.",
         "tags": [
           "konto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/kostenstelle.anlegen": {
+      "post": {
+        "operationId": "kostenstelle.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KostenstelleNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kostenstelle"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a Kostenstelle (number and label) that Buchungszeilen may name.",
+        "tags": [
+          "kostenstelle"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/kostenstelle.archivieren": {
+      "post": {
+        "operationId": "kostenstelle.archivieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KostenstelleId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kostenstelle"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a Kostenstelle: new lines can no longer name it; it stays in the reports.",
+        "tags": [
+          "kostenstelle"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/kostenstelle.loeschen": {
+      "post": {
+        "operationId": "kostenstelle.loeschen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KostenstelleId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KostenstelleId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.",
+        "tags": [
+          "kostenstelle"
         ],
         "x-decuma": {
           "flag": null,
@@ -14000,6 +16688,559 @@
         }
       }
     },
+    "/v1/queries/bericht.bilanz": {
+      "post": {
+        "operationId": "bericht.bilanz",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BilanzAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.bwa": {
+      "post": {
+        "operationId": "bericht.bwa",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BwaAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.guv": {
+      "post": {
+        "operationId": "bericht.guv",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuvAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.kostenstellen": {
+      "post": {
+        "operationId": "bericht.kostenstellen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KostenstellenAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.liquiditaet": {
+      "post": {
+        "operationId": "bericht.liquiditaet",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiquiditaetAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.susa": {
+      "post": {
+        "operationId": "bericht.susa",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SusaAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/bericht.uebersicht": {
+      "post": {
+        "operationId": "bericht.uebersicht",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Berichtsabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UebersichtAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.",
+        "tags": [
+          "bericht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/buchung.lesen": {
       "post": {
         "operationId": "buchung.lesen",
@@ -15233,6 +18474,85 @@
         }
       }
     },
+    "/v1/queries/kostenstelle.liste": {
+      "post": {
+        "operationId": "kostenstelle.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste4"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kostenstellen of the Mandant.",
+        "tags": [
+          "kostenstelle"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
     "/v1/queries/mandant.bereitschaft": {
       "post": {
         "operationId": "mandant.bereitschaft",
@@ -15423,7 +18743,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste4"
+                  "$ref": "#/components/schemas/Liste5"
                 }
               }
             },
@@ -16027,7 +19347,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste5"
+                  "$ref": "#/components/schemas/Liste6"
                 }
               }
             },
@@ -16372,6 +19692,243 @@
           "idempotent": false,
           "kind": "query",
           "scope": "installation"
+        }
+      }
+    },
+    "/v1/queries/suche": {
+      "post": {
+        "operationId": "suche",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SuchePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SucheAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.",
+        "tags": [
+          "suche"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/verlauf.lesen": {
+      "post": {
+        "operationId": "verlauf.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SeqPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerlaufDetail"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.",
+        "tags": [
+          "verlauf"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/verlauf.liste": {
+      "post": {
+        "operationId": "verlauf.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste7"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.",
+        "tags": [
+          "verlauf"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
         }
       }
     },

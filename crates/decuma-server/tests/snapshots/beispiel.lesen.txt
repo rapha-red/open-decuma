@@ -7,6 +7,7 @@ Options:
       --payload-file <PATH>  Read the payload from a JSON file
       --url <url>            Address of the instance [env: DECUMA_URL] [default: http://127.0.0.1:8080]
       --output <output>      json for scripts, text for people (default: text on a terminal) [possible values: json, text]
+      --ausgabe <ausgabe>    With --format csv, xlsx or pdf: write the exported file to this path
       --mandant <mandant>    The Mandant a session acts on (an API-Schlüssel is bound to its own) [env: DECUMA_MANDANT]
   -h, --help                 Print help
 

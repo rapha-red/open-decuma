@@ -103,6 +103,20 @@ Commands:
           Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
   belege.zip_exportieren
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
+  bericht.bilanz
+          Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.
+  bericht.bwa
+          The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.
+  bericht.guv
+          Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison.
+  bericht.kostenstellen
+          Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.
+  bericht.liquiditaet
+          Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.
+  bericht.susa
+          Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
+  bericht.uebersicht
+          Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.
   betrieb.anlegen
           Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
   buchung.buchen
@@ -149,10 +163,20 @@ Commands:
           The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.
   kontenplan.lesen
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
+  kontenrahmen.waehlen
+          Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.
   konto.anlegen
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.blatt
           The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
+  kostenstelle.anlegen
+          Create a Kostenstelle (number and label) that Buchungszeilen may name.
+  kostenstelle.archivieren
+          Archive a Kostenstelle: new lines can no longer name it; it stays in the reports.
+  kostenstelle.liste
+          The Kostenstellen of the Mandant.
+  kostenstelle.loeschen
+          Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
@@ -219,6 +243,12 @@ Commands:
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
+  suche
+          One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
+  verlauf.lesen
+          One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
+  verlauf.liste
+          The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.
   verlauf.pruefen
           Verify the hash chain of the Mandant's Command-Log and report the first broken link.
   vorgang.lesen
