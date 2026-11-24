@@ -406,6 +406,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     .bind(&ids)
     .fetch_all(ctx.db())
     .await?;
+    #[allow(clippy::type_complexity)]
     let zeilen: Vec<(Uuid, Option<NaiveDate>, String, Option<String>, Betrag)> = sqlx::query_as(
         "select buchung_id, meldedatum, seite, rolle, betrag from buchungszeile where buchung_id = any($1)",
     )
@@ -477,7 +478,8 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         } else {
             (true, *seq) // confirmed by a person
         };
-        if !in_auswahl(root) {
+        // A Folgeregel's own Buchung is part of a Rücknahme only with the chain.
+        if !in_auswahl(root) || (!eigen && !a.mit_folgeregeln) {
             continue;
         }
         let z: Vec<(Option<NaiveDate>, Betrag, Betrag)> = zeilen
@@ -508,8 +510,6 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 Some("bereits_storniert".into())
             } else if e.bestaetigt.is_some() {
                 Some("von_person_bestaetigt".into())
-            } else if !eigen && !a.mit_folgeregeln {
-                None // a Folgeregel's own Buchung stays out of a Rücknahme without the chain
             } else {
                 None
             },
@@ -520,9 +520,6 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
             vorgang_id: b.3,
             zeilen: z,
         });
-        if !eigen && !a.mit_folgeregeln {
-            faelle.pop();
-        }
     }
     // Folgeregeln with live Buchungen, per own root entry.
     let mut folge_lebend: HashMap<i64, Uuid> = HashMap::new();

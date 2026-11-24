@@ -37,3 +37,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0036 | [Self-hosting setup, first access without SMTP, second factor for critical actions](0036-self-hosting-setup-and-first-access.md) | accepted |
 | 0038 | [Domain test kit: case files, invariants, coverage of the rule data](0038-domain-test-kit.md) | accepted |
 | 0039 | [Trust: no verification state in user-facing text; gate rule](0039-trust-no-verification-state-in-user-text.md) | accepted |
+| 0040 | [Work 1b: Rücknahme of a Regel](0040-work-1b-ruecknahme.md) | accepted |
