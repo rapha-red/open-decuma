@@ -1531,6 +1531,21 @@ pub struct LiquiditaetAusgabe {
     pub posten: Vec<Zahlungsposten>,
 }
 
+/// The unpaid tax payments as Liquidität items.
+fn steuerposten(z: &[decuma_meldung::befehle::Steuerzahlung]) -> Vec<Zahlungsposten> {
+    z.iter()
+        .filter(|s| !s.bezahlt)
+        .map(|s| Zahlungsposten {
+            art: "meldung".into(),
+            datum: s.faellig_am,
+            betrag: s.betrag,
+            text: s.bezeichnung.clone(),
+            posten_id: None,
+            meldung: Some(s.meldung.clone()),
+        })
+        .collect()
+}
+
 /// The balance of the cash Konten (position Aktiva B. IV., also with a credit balance) on a day.
 fn liquide(b: &Basis, tag: NaiveDate) -> Betrag {
     b.salden_bis(tag)
@@ -1606,22 +1621,9 @@ impl Command for Liquiditaet {
                 meldung: None,
             });
         }
-        // Meldungen with tax to pay whose payment day lies from today to the end of the eighth week;
-        // whether a Meldung was paid already is not recorded (see the contract).
-        if let Ok(ml) = <decuma_meldung::befehle::Liste as Command>::handle(Listenabfrage::default(), ctx).await {
-            for m in ml.liste.zeilen {
-                let Some(f) = &m.frist else { continue };
-                if m.betrag > Betrag::ZERO && f.zahlung_bis >= heute && f.zahlung_bis <= ende {
-                    posten.push(Zahlungsposten {
-                        art: "meldung".into(),
-                        datum: f.zahlung_bis,
-                        betrag: m.betrag,
-                        text: m.bezeichnung.clone(),
-                        posten_id: None,
-                        meldung: Some(m.meldung.clone()),
-                    });
-                }
-            }
+        // The unpaid tax of Meldungen whose payment day lies from today to the end of the eighth week.
+        if let Ok(z) = decuma_meldung::befehle::steuerzahlungen(ctx, heute, ende).await {
+            posten.extend(steuerposten(&z));
         }
         posten.sort_by_key(|p| p.datum);
         let mut stand = bestand.betrag;
@@ -1935,5 +1937,21 @@ mod tests {
         .unwrap();
         let z = |c: i64| bwa_zeile(&schema, "skr04", "7150", Betrag::from(c)).map(|r| r.schluessel.as_str());
         assert_eq!((z(-5), z(5)), (Some("17"), Some("19")));
+    }
+    /// Liquidität counts the tax a Meldung makes due only while it is unpaid (issue #134 records
+    /// the payments behind the same seam).
+    #[test]
+    fn liquiditaet_counts_only_unpaid_tax() {
+        let tag = NaiveDate::from_ymd_opt(2026, 7, 10).unwrap();
+        let z = |meldung: &str, bezahlt| decuma_meldung::befehle::Steuerzahlung {
+            meldung: meldung.into(),
+            bezeichnung: meldung.into(),
+            faellig_am: tag,
+            betrag: Betrag::from(100),
+            bezahlt,
+        };
+        let p = steuerposten(&[z("2026-05", true), z("2026-06", false)]);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].meldung.as_deref(), p[0].datum), (Some("2026-06"), tag));
     }
 }
