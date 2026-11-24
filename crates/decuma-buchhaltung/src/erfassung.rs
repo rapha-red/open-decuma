@@ -31,6 +31,10 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
+    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+    /// Leistungsdatum of the Beleg.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
 }
 
 /// The Belegdaten as a person or a caller types them.
@@ -334,7 +338,10 @@ pub(crate) async fn erfassen(
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
             },
-            &tage,
+            &Tage {
+                leistung: z.leistungsdatum.or(tage.leistung),
+                ..tage.clone()
+            },
         )?;
         teile.push(Teil {
             schluessel: key.clone(),

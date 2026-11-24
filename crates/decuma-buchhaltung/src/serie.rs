@@ -282,6 +282,8 @@ impl Command for InRechnungUmwandeln {
             zahlungsziel_tage: None,
             text: Some(format!("Laut Angebot {nummer} vom {}.", rechnung::datum_text(a.datum))),
             angebot_id: Some(a.angebot_id),
+            teilleistungen: false,
+            zahlungstermin_vereinbart: false,
         };
         let id = rechnung::entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         rechnung::lesen(ctx, id).await
@@ -749,6 +751,8 @@ impl Command for SerieAusfuehren {
             zahlungsziel_tage: s.zahlungsziel_tage,
             text: s.text.clone(),
             angebot_id: None,
+            teilleistungen: false,
+            zahlungstermin_vereinbart: false,
         };
         let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(
             ctx,

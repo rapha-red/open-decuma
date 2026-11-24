@@ -413,12 +413,31 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")));
     assert_eq!(e["next_step"], "Stornorechnung oder Korrekturrechnung erstellen");
+    // kb storno-und-14c.md: the reason is required and decides the period.
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(s, 422, "no Storno without a reason");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
     let st = i
         .ok(
             &t,
             &m,
             "rechnung.stornieren",
-            json!({ "rechnung_id": r["rechnung_id"] }),
+            json!({ "rechnung_id": r["rechnung_id"], "grund": "entgelt_geaendert", "datum": "2026-04-10" }),
         )
         .await;
     assert_eq!(st["summen"]["brutto"], "-119.00");
@@ -431,6 +450,19 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         )
         .await;
     assert_eq!(st["nummer"], "RE-2026-0002");
+    // Fall a: the reversal decides on the day of the change, not in the original's March.
+    let b = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": st["buchung_id"] }))
+        .await;
+    assert!(
+        b["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| !z["meldedatum"].is_null())
+            .all(|z| z["meldedatum"] == "2026-04-10"),
+        "{b}"
+    );
     let o = i
         .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
         .await;

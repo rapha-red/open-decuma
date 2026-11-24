@@ -741,6 +741,11 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     Ok(w.0)
 }
 
+/// The checks of a format without writing (what an Entwurf still lacks).
+pub fn pruefen(b: &Beleg, syntax: Syntax) -> Result<(), Error> {
+    gruppen(b, syntax != Syntax::Zugferd).map(|_| ())
+}
+
 /// The one function per format: the file of a Beleg.
 pub fn schreiben(b: &Beleg, formate: &[Format], syntax: Syntax) -> Result<String, Error> {
     let name = if syntax == Syntax::Zugferd {

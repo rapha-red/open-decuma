@@ -454,6 +454,12 @@ fn strom(kopf: &str, daten: &[u8]) -> Vec<u8> {
     o
 }
 
+/// The font program compressed once per process (the same bytes every time).
+fn schrift_gepackt() -> &'static [u8] {
+    static GEPACKT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    GEPACKT.get_or_init(|| deflate(SCHRIFT))
+}
+
 fn deflate(b: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
@@ -569,7 +575,7 @@ fn pdfa_objekte(basis: usize, a: &Anhang) -> Vec<Vec<u8>> {
             basis + 1
         )
         .into_bytes(),
-        strom(&format!("/Filter /FlateDecode /Length1 {}", d.len()), &deflate(d)),
+        strom(&format!("/Filter /FlateDecode /Length1 {}", d.len()), schrift_gepackt()),
         strom("/Type /Metadata /Subtype /XML", xmp(a).as_bytes()),
         strom("/N 3", &icc_srgb()),
         strom(

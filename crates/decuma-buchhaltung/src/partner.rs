@@ -357,6 +357,29 @@ pub(crate) async fn pruefen(ctx: &mut Ctx, nummer: &str) -> UstIdErgebnis {
     }
 }
 
+/// At issuing: a confirmation must exist from before the day of the service (kb
+/// ust-idnr-pruefung.md, "Folgen für die Software"); else the warning, never a refusal.
+pub(crate) fn warnen_ustid_am(ctx: &mut Ctx, g: &Geschaeftspartner, leistung: chrono::NaiveDate) {
+    let rechtzeitig = g
+        .ustid_pruefung
+        .as_ref()
+        .is_some_and(|p| p.ergebnis == "bestaetigt" && p.geprueft_am.date_naive() <= leistung);
+    if g.ust_idnr.is_some() && !rechtzeitig {
+        let n = g.ust_idnr.clone().unwrap_or_default();
+        ctx.warn(
+            "ustidnr_nicht_bestaetigt",
+            &format!(
+                "USt-IdNr. {n} of {} has no confirmation from before the service. {FOLGE_EN}",
+                g.name
+            ),
+            &format!(
+                "Für die USt-IdNr. {n} von {} liegt keine Bestätigung von vor der Leistung vor. {FOLGE_DE}",
+                g.name
+            ),
+        );
+    }
+}
+
 pub(crate) fn warnen_ustid(ctx: &mut Ctx, g: &Geschaeftspartner) {
     if g.ust_idnr.is_some() && g.ustid_pruefung.as_ref().is_none_or(|p| p.ergebnis != "bestaetigt") {
         let n = g.ust_idnr.clone().unwrap_or_default();

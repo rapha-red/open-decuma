@@ -262,6 +262,92 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 (ist, _) => Err(format!("writer: {:?}", ist.map(|_| "written").map_err(|x| x.message))),
             }
         }
+        "e_rechnung" if f.id.contains(".format_") => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                sitz: decuma_buchhaltung::partner::Sitz,
+                kundenart: decuma_buchhaltung::partner::Kundenart,
+                kleinunternehmer: bool,
+                #[serde(default)]
+                leitweg_id: bool,
+                #[serde(default)]
+                wunsch: Option<decuma_buchhaltung::partner::EFormat>,
+            }
+            #[derive(Deserialize)]
+            struct E {
+                format: decuma_buchhaltung::partner::EFormat,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            gleich(
+                rechnung::e_format(g.wunsch, g.leitweg_id, g.sitz, Some(g.kundenart), g.kleinunternehmer),
+                e.format,
+            )
+        }
+        "e_rechnung" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                leistung: NaiveDate,
+                uebermittelt: NaiveDate,
+                elektronisch: bool,
+            }
+            #[derive(Deserialize)]
+            struct E {
+                lage: String,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            gleich(
+                rechnung::e_rechnung_lage(g.leistung, g.uebermittelt, g.elektronisch).code(),
+                e.lage.as_str(),
+            )
+        }
+        "storno" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                grund: rechnung::Grund,
+                korrektur: bool,
+                #[serde(default)]
+                datum: Option<NaiveDate>,
+            }
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                #[serde(default)]
+                wirkung: Option<String>,
+                #[serde(default)]
+                tag: Option<NaiveDate>,
+                #[serde(default)]
+                abgelehnt: Option<String>,
+            }
+            let g: G = gegeben(f)?;
+            let ist = match rechnung::storno_wirkung(&g.grund, g.korrektur, g.datum) {
+                Ok(rechnung::StornoWirkung::AmTag(t)) => E {
+                    wirkung: Some("am_tag".into()),
+                    tag: Some(t),
+                    abgelehnt: None,
+                },
+                Ok(rechnung::StornoWirkung::Ursprung) => E {
+                    wirkung: Some("ursprung".into()),
+                    tag: None,
+                    abgelehnt: None,
+                },
+                Ok(rechnung::StornoWirkung::KeineBuchung) => E {
+                    wirkung: Some("keine_buchung".into()),
+                    tag: None,
+                    abgelehnt: None,
+                },
+                Err(x) => E {
+                    wirkung: None,
+                    tag: None,
+                    abgelehnt: Some(serde_json::to_value(x.code).unwrap().as_str().unwrap().to_string()),
+                },
+            };
+            gleich(ist, erwartet(f)?)
+        }
         t => Err(format!("unknown topic {t}")),
     }
 }

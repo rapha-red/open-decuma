@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::erfassung::{BelegdatenEingabe, Bezahlt, Erfassung, ZeileErfassung};
-use crate::partner::{self, Geschaeftspartner, Kundenart, ProduktArt, Sitz};
+use crate::partner::{self, EFormat, Geschaeftspartner, Kundenart, ProduktArt, Sitz};
 use crate::pdf::{self, BREITE, Dokument, RAND};
 use crate::regeln::{self, KategorieRegel, satz_text, steuer_aus_netto};
 use crate::{actor_json, betrieb, internal, json, not_found, validation};
@@ -71,6 +71,13 @@ pub struct RechnungEingabe {
     pub text: Option<String>,
     #[serde(default)]
     pub angebot_id: Option<Uuid>,
+    /// The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
+    /// executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
+    #[serde(default)]
+    pub teilleistungen: bool,
+    /// The due date is agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB): Verzug from the day after.
+    #[serde(default)]
+    pub zahlungstermin_vereinbart: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -205,6 +212,13 @@ pub struct Rechnung {
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
     pub ausgestellt_von: Option<Value>,
+    /// pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get).
+    pub format: EFormat,
+    pub teilleistungen: bool,
+    pub zahlungstermin_vereinbart: bool,
+    /// Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day.
+    pub grund: Option<String>,
+    pub wirksam_am: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -609,6 +623,12 @@ pub(crate) struct Roh {
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
     pub ausgestellt_von: Option<Value>,
+    pub teilleistungen: bool,
+    pub zahlungstermin_vereinbart: bool,
+    pub grund: Option<String>,
+    pub wirksam_am: Option<NaiveDate>,
+    pub format: EFormat,
+    pub xml: Option<Vec<u8>>,
 }
 
 impl Roh {
@@ -623,7 +643,8 @@ impl Roh {
 const ROH_SQL: &str =
     "select id, betrieb_id, art, quelle, nummer, rechnungsdatum, faellig_am, leistungsdatum, leistung_von,
   leistung_bis, kunde_id, kunde, absender, positionen, text, zahlungsziel_tage, hinweise, storno_von, korrektur_von,
-  angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von from rechnung";
+  angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von, teilleistungen,
+  zahlungstermin_vereinbart, grund, wirksam_am, format, xml from rechnung";
 
 fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
     use sqlx::Row;
@@ -658,6 +679,12 @@ fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
         erstellt_am: r.try_get("erstellt_am")?,
         ausgestellt_am: r.try_get("ausgestellt_am")?,
         ausgestellt_von: r.try_get("ausgestellt_von")?,
+        teilleistungen: r.try_get("teilleistungen")?,
+        zahlungstermin_vereinbart: r.try_get("zahlungstermin_vereinbart")?,
+        grund: r.try_get("grund")?,
+        wirksam_am: r.try_get("wirksam_am")?,
+        format: partner::aus_text(&r.try_get::<String, _>("format")?)?,
+        xml: r.try_get("xml")?,
     })
 }
 
@@ -783,7 +810,7 @@ impl Lage {
                 .map(|x| x.id)
         };
         let storniert_durch = ausgegeben(&|x| x.storno_von);
-        let korrigiert_durch = ausgegeben(&|x| x.korrektur_von);
+        let korrigiert_durch = ausgegeben(&|x| x.korrektur_von.filter(|_| x.art == "korrektur"));
         let zustellungen: Vec<Zustellung> = self
             .zustellungen
             .iter()
@@ -879,11 +906,28 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         None => absender(ctx, r.betrieb_id).await?,
     };
     let en = ctx.sprache == Sprache::En;
-    let fehlend_ = if r.ausgestellt_am.is_none() {
+    let format = format_von(ctx, &r, &kunde, r.leistungstag().unwrap_or(ctx.heute())).await?;
+    let mut fehlend_ = if r.ausgestellt_am.is_none() {
         fehlend(&absender, &kunde, &r.positionen, r.leistungstag().is_some(), en)
     } else {
         vec![]
     };
+    // What the e-invoice of the Entwurf would still need (refused on issuing otherwise).
+    if r.ausgestellt_am.is_none() && format != EFormat::Pdf {
+        let heute = ctx.heute();
+        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, None);
+        let syntax = if format == EFormat::Zugferd {
+            crate::erechnung::Syntax::Zugferd
+        } else {
+            crate::erechnung::Syntax::XrechnungUbl
+        };
+        if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
+            fehlend_.push(FehlendeAngabe {
+                feld: "e_rechnung".into(),
+                text: e.detail(ctx.sprache).to_string(),
+            });
+        }
+    }
     let schritt = |code: &str, en_t: &str, de_t: &str| RechnungSchritt {
         code: code.into(),
         text: if en { en_t.into() } else { de_t.into() },
@@ -907,12 +951,18 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         .datei
         .as_ref()
         .map(|h| RechnungDatei {
-            art: "pdf".into(),
+            art: if r.format == EFormat::Zugferd { "zugferd" } else { "pdf" }.into(),
             hash: hex::encode(h),
             medientyp: "application/pdf".into(),
             name: format!("{}.pdf", r.nummer.clone().unwrap_or_else(|| "rechnung".into())),
         })
         .into_iter()
+        .chain(r.xml.as_ref().map(|h| RechnungDatei {
+            art: "xrechnung".into(),
+            hash: hex::encode(h),
+            medientyp: "application/xml".into(),
+            name: format!("{}.xml", r.nummer.clone().unwrap_or_else(|| "rechnung".into())),
+        }))
         .collect();
     Ok(Rechnung {
         rechnung_id: r.id,
@@ -941,6 +991,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         serie_id: r.serie_id,
         buchung_id: r.buchung_id,
         posten_id: r.buchung_id.filter(|_| r.art != "storno"),
+        format,
+        teilleistungen: r.teilleistungen,
+        zahlungstermin_vereinbart: r.zahlungstermin_vereinbart,
+        grund: r.grund.clone(),
+        wirksam_am: r.wirksam_am,
         offen: s.offen,
         gezahlt: s.gezahlt,
         dateien,
@@ -995,10 +1050,12 @@ pub(crate) async fn entwurf_schreiben(
     let id = e.rechnung_id.unwrap_or_else(Uuid::new_v4);
     sqlx::query(
         "insert into rechnung (mandant_id, id, betrieb_id, art, kunde_id, positionen, leistungsdatum, leistung_von, leistung_bis,
-           zahlungsziel_tage, text, hinweise, storno_von, korrektur_von, angebot_id, serie_id, erstellt_am, erstellt_von)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+           zahlungsziel_tage, text, hinweise, storno_von, korrektur_von, angebot_id, serie_id, erstellt_am, erstellt_von,
+           teilleistungen, zahlungstermin_vereinbart)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          on conflict (id) do update set betrieb_id = $3, kunde_id = $5, positionen = $6, leistungsdatum = $7,
-           leistung_von = $8, leistung_bis = $9, zahlungsziel_tage = $10, text = $11, hinweise = $12, angebot_id = $15",
+           leistung_von = $8, leistung_bis = $9, zahlungsziel_tage = $10, text = $11, hinweise = $12, angebot_id = $15,
+           teilleistungen = $19, zahlungstermin_vereinbart = $20",
     )
     .bind(ctx.target.id())
     .bind(id)
@@ -1018,6 +1075,8 @@ pub(crate) async fn entwurf_schreiben(
     .bind(serie_id)
     .bind(ctx.now)
     .bind(actor_json(ctx)?)
+    .bind(e.teilleistungen)
+    .bind(e.zahlungstermin_vereinbart)
     .execute(ctx.db())
     .await?;
     Ok(id)
@@ -1174,6 +1233,7 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
     let titel = match r.art {
         "storno" => "Stornorechnung",
         "korrektur" => "Korrekturrechnung",
+        "berichtigung" => "Rechnungsberichtigung",
         _ => "Rechnung",
     };
     d.text(RAND, d.y, 14.0, true, &format!("{titel} {}", r.nummer));
@@ -1184,6 +1244,10 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
         let satz = match r.art {
             "storno" => format!(
                 "Stornierung der Rechnung {nr} vom {}; die Rechnung wird in voller Höhe storniert.",
+                datum_text(*datum)
+            ),
+            "berichtigung" => format!(
+                "Berichtigung der Rechnung {nr} vom {}: es gelten die folgenden Angaben, die Beträge bleiben unverändert.",
                 datum_text(*datum)
             ),
             _ => format!(
@@ -1377,8 +1441,82 @@ pub(crate) async fn datei_lesen(ctx: &mut Ctx, hash: &[u8]) -> Result<Vec<u8>, E
 }
 
 pub(crate) async fn ablegen(ctx: &mut Ctx, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
+    ablegen_als(ctx, bytes, "application/pdf").await
+}
+
+async fn ablegen_als(ctx: &mut Ctx, bytes: Vec<u8>, medientyp: &str) -> Result<Vec<u8>, Error> {
     let ablage = ctx.services.get::<Ablage>()?;
-    Ok(ablage.ablegen(ctx, bytes, "application/pdf").await?.to_vec())
+    Ok(ablage.ablegen(ctx, bytes, medientyp).await?.to_vec())
+}
+
+/// The e-invoice formats of the rule data valid on a day.
+async fn formate(ctx: &mut Ctx, tag: NaiveDate) -> Result<Vec<crate::erechnung::Format>, Error> {
+    let v = regeln::version(ctx, "e_rechnung", "formate", tag).await?;
+    let e: Vec<Value> = v.eintraege()?;
+    Ok(e.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect())
+}
+
+/// The model of the e-invoice from the stored Rechnung (the same values the PDF shows).
+#[allow(clippy::too_many_arguments)]
+fn beleg_aus(
+    r: &Roh,
+    kunde: &Geschaeftspartner,
+    a: &Absender,
+    nummer: &str,
+    datum: NaiveDate,
+    faellig: NaiveDate,
+    bezug: Option<(String, NaiveDate)>,
+) -> crate::erechnung::Beleg {
+    crate::erechnung::Beleg {
+        typ: if r.art == "rechnung" { "380" } else { "384" }.into(),
+        nummer: nummer.into(),
+        rechnungsdatum: datum,
+        faellig_am: faellig,
+        leistungsdatum: r.leistungsdatum,
+        leistungszeitraum: r.leistungszeitraum.map(|z| (z.von, z.bis)),
+        absender: a.clone(),
+        kaeufer: crate::erechnung::Kaeufer {
+            name: kunde.name.clone(),
+            strasse: kunde.strasse.clone(),
+            plz: kunde.plz.clone(),
+            ort: kunde.ort.clone(),
+            land: kunde.land.clone(),
+            ust_idnr: kunde.ust_idnr.clone(),
+            email: kunde.email_rechnung.clone(),
+            referenz: kunde.leitweg_id.clone().or(kunde.nummer.clone()),
+        },
+        zeilen: r
+            .positionen
+            .iter()
+            .map(|p| crate::erechnung::Zeile {
+                bezeichnung: p.bezeichnung.clone(),
+                menge: p.menge,
+                einheit: p.einheit.clone(),
+                preis_netto: p.preis_netto,
+                steuerschluessel: p.steuerschluessel.clone(),
+                steuersatz: p.steuersatz,
+            })
+            .collect(),
+        bezug,
+    }
+}
+
+/// The format a Rechnung gets: a Storno, Korrektur or Berichtigung keeps the original's.
+async fn format_von(ctx: &mut Ctx, r: &Roh, kunde: &Geschaeftspartner, tag: NaiveDate) -> Result<EFormat, Error> {
+    if let Some(o) = r.storno_von.or(r.korrektur_von) {
+        return Ok(roh(ctx, o).await?.format);
+    }
+    if r.nummer.is_some() {
+        return Ok(r.format);
+    }
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
+    Ok(e_format(
+        kunde.e_rechnung,
+        kunde.leitweg_id.is_some(),
+        kunde.sitz,
+        kunde.kundenart,
+        ku,
+    ))
 }
 
 pub(crate) fn hash_hex(h: &str) -> Result<Vec<u8>, Error> {
@@ -1649,8 +1787,11 @@ async fn buchen_mit_beleg(
     datum: NaiveDate,
     beleg: Uuid,
     korrektur: Option<Uuid>,
+    am: Option<NaiveDate>,
 ) -> Result<Uuid, Error> {
-    zeitraum_pruefen(ctx, r).await?;
+    if !r.teilleistungen && am.is_none() {
+        zeitraum_pruefen(ctx, r).await?;
+    }
     let mut zeilen: Vec<ZeileErfassung> = vec![];
     for p in &r.positionen {
         match zeilen
@@ -1666,6 +1807,29 @@ async fn buchen_mit_beleg(
             }),
         }
     }
+    // Teilleistungen: one line per month and Kategorie, executed at the month's end.
+    if r.teilleistungen && am.is_none() {
+        let z = r
+            .leistungszeitraum
+            .filter(|_| r.leistungsdatum.is_none())
+            .ok_or_else(|| {
+                validation(
+                    "Teilleistungen need a Leistungszeitraum (and no Leistungsdatum)",
+                    "Teilleistungen brauchen einen Leistungszeitraum (und kein Leistungsdatum).",
+                )
+            })?;
+        let mut je_monat = vec![];
+        for g in zeilen {
+            for (tag, netto) in teilleistungen(z.von, z.bis, g.netto.unwrap_or_default())? {
+                je_monat.push(ZeileErfassung {
+                    netto: Some(netto),
+                    leistungsdatum: Some(tag),
+                    ..g.clone()
+                });
+            }
+        }
+        zeilen = je_monat;
+    }
     let e = Erfassung {
         beleg_id: Some(beleg),
         eigenbeleg: None,
@@ -1675,7 +1839,8 @@ async fn buchen_mit_beleg(
             belegart: Some(crate::eingang::Belegart::Rechnung),
             aussteller: Some(kunde.name.clone()),
             belegdatum: Some(datum),
-            leistungsdatum: r.leistungstag(),
+            // A change of the base (§ 17 UStG) decides on its own day.
+            leistungsdatum: am.or(r.leistungstag()),
             rechnungsnummer: Some(nummer.into()),
             brutto: Some(summen(&r.positionen).brutto),
             zeilen,
@@ -1705,9 +1870,10 @@ async fn buchen(
     datum: NaiveDate,
     seiten: &[Vec<u8>],
     korrektur: Option<Uuid>,
+    am: Option<NaiveDate>,
 ) -> Result<Uuid, Error> {
     let beleg = crate::journal::neuer_beleg(ctx, seiten, None, None, None, &[], None).await?;
-    buchen_mit_beleg(ctx, r, kunde, nummer, datum, beleg, korrektur).await
+    buchen_mit_beleg(ctx, r, kunde, nummer, datum, beleg, korrektur, am).await
 }
 
 /// Refuses a Storno or Korrektur of a Rechnung whose Posten has payments.
@@ -1730,43 +1896,105 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
     Ok(())
 }
 
-/// kb accounting/e-rechnung.md and umsatzsteuer/rechnungsanforderungen-vorsteuer.md: a structured
-/// E-Rechnung is due between businesses at home, not for a Kleinunternehmer (§ 34a Satz 4 UStDV)
-/// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE). § 27 Abs. 38 UStG allows another format
-/// only for a service of 2026 invoiced by 31.12.2026 (with consent, Nr. 1) and of 2027 invoiced by
-/// 31.12.2027 (Gesamtumsatz 2026 at most 800,000 euro, Nr. 2); any other Rechnung needs it.
-fn e_rechnung(
-    ctx: &mut Ctx,
-    k: &Geschaeftspartner,
-    leistung: NaiveDate,
-    datum: NaiveDate,
-    brutto: Betrag,
-    ku: bool,
-) -> Vec<RechnungHinweis> {
-    let pflicht =
-        k.sitz == Sitz::Inland && k.kundenart == Some(Kundenart::Unternehmer) && !ku && brutto > Betrag::from(250);
-    if !pflicht {
-        return vec![];
+/// The file a Rechnung gets (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md, 1.4): the Kunde's
+/// stated format; XRechnung for a public buyer (Leitweg-ID); ZUGFeRD EN 16931 for a business at
+/// home; a PDF otherwise (no obligation: abroad, consumers, a Kleinunternehmer, § 34a Satz 4 UStDV).
+pub fn e_format(
+    wunsch: Option<EFormat>,
+    leitweg_id: bool,
+    sitz: Sitz,
+    kundenart: Option<Kundenart>,
+    kleinunternehmer: bool,
+) -> EFormat {
+    match (wunsch, leitweg_id) {
+        (Some(w), _) => w,
+        (None, true) => EFormat::Xrechnung,
+        _ if sitz == Sitz::Inland && kundenart == Some(Kundenart::Unternehmer) && !kleinunternehmer => EFormat::Zugferd,
+        _ => EFormat::Pdf,
     }
-    match (leistung.year(), datum.year()) {
-        (..=2026, ..=2026) => vec![RechnungHinweis {
+}
+
+/// What § 27 Abs. 38 UStG allows for a Rechnung that is no e-invoice, to a business at home that
+/// would need one (kb accounting/e-rechnung.md, "Stichtage"): both the service and the day of
+/// transmission count, and an electronic file other than an e-invoice needs consent.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ERechnungLage {
+    /// Paper within Nr. 1.
+    Zulaessig,
+    /// Nr. 1, electronic: with the recipient's consent.
+    Zustimmung,
+    /// Nr. 2: only with a Gesamtumsatz of the previous year of at most 800,000 euro.
+    Umsatzgrenze,
+    /// No transition applies.
+    Pflicht,
+}
+
+impl ERechnungLage {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ERechnungLage::Zulaessig => "zulaessig",
+            ERechnungLage::Zustimmung => "zustimmung",
+            ERechnungLage::Umsatzgrenze => "umsatzgrenze",
+            ERechnungLage::Pflicht => "e_rechnung_pflicht",
+        }
+    }
+}
+
+pub fn e_rechnung_lage(leistung: NaiveDate, uebermittelt: NaiveDate, elektronisch: bool) -> ERechnungLage {
+    let tag = |j, m, t| NaiveDate::from_ymd_opt(j, m, t).expect("date");
+    if leistung < tag(2027, 1, 1) && uebermittelt <= tag(2026, 12, 31) {
+        if elektronisch {
+            ERechnungLage::Zustimmung
+        } else {
+            ERechnungLage::Zulaessig
+        }
+    } else if leistung.year() == 2027 && uebermittelt <= tag(2027, 12, 31) {
+        ERechnungLage::Umsatzgrenze
+    } else {
+        ERechnungLage::Pflicht
+    }
+}
+
+/// Whether the e-invoice obligation reaches this Rechnung at all: between businesses at home, not
+/// for a Kleinunternehmer (§ 34a Satz 4 UStDV), not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE),
+/// not for turnovers tax-free under § 4 Nr. 8 to 29 UStG (§ 14 Abs. 2 Satz 2 Nr. 1 UStG), and only
+/// for services after 31.12.2024 (§ 27 Abs. 38 UStG).
+fn e_pflicht(k: &Geschaeftspartner, pos: &[Position], leistung: NaiveDate, brutto: Betrag, ku: bool) -> bool {
+    k.sitz == Sitz::Inland
+        && k.kundenart == Some(Kundenart::Unternehmer)
+        && !ku
+        && brutto > Betrag::from(250)
+        && !pos.iter().all(|p| p.kategorie == "erloes_steuerfrei")
+        && leistung.year() >= 2025
+}
+
+/// The hint or warning for a Rechnung that goes out as PDF where an e-invoice may be due.
+fn e_rechnung_warnen(
+    ctx: &mut Ctx,
+    leistung: NaiveDate,
+    uebermittelt: NaiveDate,
+    elektronisch: bool,
+) -> Vec<RechnungHinweis> {
+    match e_rechnung_lage(leistung, uebermittelt, elektronisch) {
+        ERechnungLage::Zulaessig => vec![],
+        ERechnungLage::Zustimmung => vec![RechnungHinweis {
             code: "e_rechnung_zustimmung".into(),
-            text: "Für Leistungen bis 31.12.2026 ist eine bis 31.12.2026 ausgestellte PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
+            text: "Für eine Leistung bis 31.12.2026, übermittelt bis 31.12.2026, ist eine PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
             norm: "§ 27 Abs. 38 Nr. 1 UStG".into(),
         }],
-        (2027, ..=2027) => {
+        ERechnungLage::Umsatzgrenze => {
             ctx.warn(
                 "e_rechnung",
-                "A structured E-Rechnung is required for this Kunde: for a service of 2027 a PDF is allowed only with consent and if your Gesamtumsatz 2026 was at most 800,000 euro (§ 27 Abs. 38 Nr. 2 UStG). This build issues PDF only.",
-                "Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: für eine Leistung aus 2027 ist PDF nur mit Zustimmung zulässig und wenn dein Gesamtumsatz 2026 höchstens 800.000 Euro betrug (§ 27 Abs. 38 Nr. 2 UStG). Dieser Build stellt nur PDF aus.",
+                "For a service of 2027 a Rechnung other than an e-invoice is allowed only if your Gesamtumsatz 2026 was at most 800,000 euro, and as an electronic file only with the recipient's consent (§ 27 Abs. 38 Nr. 2 UStG). Choose ZUGFeRD or XRechnung for the Kunde otherwise.",
+                "Für eine Leistung aus 2027 ist eine andere Rechnung als eine E-Rechnung nur zulässig, wenn dein Gesamtumsatz 2026 höchstens 800.000 Euro betrug, und als elektronische Datei nur mit Zustimmung des Empfängers (§ 27 Abs. 38 Nr. 2 UStG). Sonst beim Kunden ZUGFeRD oder XRechnung wählen.",
             );
             vec![]
         }
-        _ => {
+        ERechnungLage::Pflicht => {
             ctx.warn(
                 "e_rechnung",
-                &format!("A structured E-Rechnung is required for this Kunde: the transition of § 27 Abs. 38 UStG does not cover a Rechnung of {} for a service of {}. This build issues PDF only.", datum.year(), leistung.year()),
-                &format!("Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: die Übergangsregel des § 27 Abs. 38 UStG gilt nicht für eine Rechnung aus {} über eine Leistung aus {}. Dieser Build stellt nur PDF aus.", datum.year(), leistung.year()),
+                &format!("This Kunde needs an e-invoice: the transition of § 27 Abs. 38 UStG does not cover a Rechnung transmitted on {uebermittelt} for a service of {}. Choose ZUGFeRD or XRechnung for the Kunde.", leistung.year()),
+                &format!("Dieser Kunde braucht eine E-Rechnung: die Übergangsregel des § 27 Abs. 38 UStG gilt nicht für eine am {} übermittelte Rechnung über eine Leistung aus {}. Beim Kunden ZUGFeRD oder XRechnung wählen.", datum_text(uebermittelt), leistung.year()),
             );
             vec![]
         }
@@ -1853,13 +2081,37 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let ziel = zahlungsziel(ctx, &kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
     let faellig = datum + Duration::days(ziel.into());
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
-    hinweise.extend(e_rechnung(ctx, &kunde, tag, datum, summen(&r.positionen).brutto, ku));
-    // kb umsatzsteuer/ust-idnr-pruefung.md: warn for an igL and a § 3a Abs. 2 service, never block.
+    let format = format_von(ctx, &r, &kunde, tag).await?;
+    let brutto = summen(&r.positionen).brutto;
+    if format == EFormat::Pdf && e_pflicht(&kunde, &r.positionen, tag, brutto, ku) {
+        hinweise.extend(e_rechnung_warnen(ctx, tag, datum, true));
+    }
+    // kb umsatzsteuer/ust-idnr-pruefung.md: warn for an igL and a § 3a Abs. 2 service, never block;
+    // kb rechnungsanforderungen-vorsteuer.md: such a Rechnung is due by the 15th of the next month.
     if r.positionen
         .iter()
         .any(|p| matches!(p.kategorie.as_str(), "erloes_eu_unternehmer" | "erloes_igl"))
     {
-        partner::warnen_ustid(ctx, &kunde);
+        partner::warnen_ustid_am(ctx, &kunde, tag);
+        let frist = frist_14a(tag);
+        if datum > frist {
+            ctx.warn(
+                "rechnung_nach_frist_14a",
+                &format!("This Rechnung is due by {} (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG); issued later it stays valid, the turnover keeps its period.", datum_text(frist)),
+                &format!("Diese Rechnung war bis {} auszustellen (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG); später ausgestellt bleibt sie gültig, der Umsatz behält seinen Zeitraum.", datum_text(frist)),
+            );
+        }
+    }
+    let wirkung = match (r.art.as_str(), r.grund.as_deref()) {
+        ("rechnung", _) => None,
+        (art, g) => Some(storno_wirkung(&grund_aus(g)?, art != "storno", r.wirksam_am)?),
+    };
+    // kb storno-und-14c.md (Fall d, e): the new document keeps Empfänger, Entgelt and tax; if
+    // they change, it is another case.
+    if let Some(o) = &original
+        && (r.art == "berichtigung" || (r.art == "korrektur" && r.grund.as_deref() == Some("neu_ausstellen")))
+    {
+        gleich_wie(o, &r)?;
     }
     let gedruckt: Vec<RechnungHinweis> = hinweise
         .iter()
@@ -1867,29 +2119,57 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         .cloned()
         .collect();
     let logo = logo(ctx, r.betrieb_id).await?;
-    let bytes = rendern(&Darstellung {
+    let bezug = original.as_ref().and_then(|o| o.nummer.clone().zip(o.rechnungsdatum));
+    let darstellung = Darstellung {
         art: &r.art,
         nummer: &nummer,
         rechnungsdatum: datum,
         faellig_am: faellig,
         leistungsdatum: r.leistungsdatum,
         leistungszeitraum: r.leistungszeitraum,
-        bezug: original.as_ref().and_then(|o| o.nummer.clone().zip(o.rechnungsdatum)),
+        bezug: bezug.clone(),
         absender: &a,
         kunde: &kunde,
         positionen: &r.positionen,
         hinweise: &gedruckt,
         text: r.text.as_deref(),
-        logo,
+        logo: logo.clone(),
         anhang: None,
-    });
+    };
+    let (bytes, xml) = match format {
+        EFormat::Pdf => (rendern(&darstellung), None),
+        EFormat::Zugferd => {
+            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug);
+            let f = formate(ctx, datum).await?;
+            zugferd(&beleg, &f, &gedruckt, r.text.as_deref(), logo).map(|(pdf, _)| (pdf, None))?
+        }
+        EFormat::Xrechnung => {
+            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug);
+            let f = formate(ctx, datum).await?;
+            let x = crate::erechnung::schreiben(&beleg, &f, crate::erechnung::Syntax::XrechnungUbl)?;
+            (rendern(&darstellung), Some(x.into_bytes()))
+        }
+    };
     let hash = ablegen(ctx, bytes).await?;
+    let xml_hash = match xml {
+        Some(x) => Some(ablegen_als(ctx, x, "application/xml").await?),
+        None => None,
+    };
+    let mut seiten = vec![hash.clone()];
+    seiten.extend(xml_hash.clone());
+    let am = match wirkung {
+        Some(StornoWirkung::AmTag(t)) => Some(t),
+        _ => None,
+    };
     let buchung_id = match (r.art.as_str(), &original) {
         ("storno", Some(o)) => {
-            let s = crate::journal::stornieren(ctx, o.buchung_id.ok_or_else(|| internal("original without Buchung"))?)
-                .await?;
-            let beleg =
-                crate::journal::neuer_beleg(ctx, std::slice::from_ref(&hash), None, None, None, &[], None).await?;
+            let s = crate::journal::stornieren_am(
+                ctx,
+                o.buchung_id.ok_or_else(|| internal("original without Buchung"))?,
+                am,
+            )
+            .await?;
+            let beleg = crate::journal::neuer_beleg(ctx, &seiten, None, None, None, &[], None).await?;
             sqlx::query(
                 "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
             )
@@ -1899,18 +2179,21 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
-            s.storno_id
+            Some(s.storno_id)
         }
         ("korrektur", Some(o)) => {
             let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
-            crate::journal::stornieren(ctx, alt).await?;
-            buchen(ctx, &r, &kunde, &nummer, datum, std::slice::from_ref(&hash), Some(alt)).await?
+            crate::journal::stornieren_am(ctx, alt, am).await?;
+            Some(buchen(ctx, &r, &kunde, &nummer, datum, &seiten, Some(alt), am).await?)
         }
-        _ => buchen(ctx, &r, &kunde, &nummer, datum, std::slice::from_ref(&hash), None).await?,
+        // § 31 Abs. 5 UStDV: a document that corrects the details only; no Buchung.
+        ("berichtigung", Some(_)) => None,
+        _ => Some(buchen(ctx, &r, &kunde, &nummer, datum, &seiten, None, None).await?),
     };
     sqlx::query(
         "update rechnung set nummer = $2, zaehler = $3, rechnungsdatum = $4, faellig_am = $5, kunde = $6, absender = $7,
-           hinweise = $8, buchung_id = $9, datei = $10, ausgestellt_am = $11, ausgestellt_von = $12 where id = $1",
+           hinweise = $8, buchung_id = $9, datei = $10, ausgestellt_am = $11, ausgestellt_von = $12, format = $13, xml = $14
+         where id = $1",
     )
     .bind(r.id)
     .bind(&nummer)
@@ -1924,6 +2207,8 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     .bind(&hash)
     .bind(ctx.now)
     .bind(actor_json(ctx)?)
+    .bind(partner::text_von(&format))
+    .bind(&xml_hash)
     .execute(ctx.db())
     .await?;
     lesen(ctx, r.id).await
@@ -1943,7 +2228,116 @@ impl Command for Ausstellen {
     }
 }
 
-async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Error> {
+/// Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
+/// "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Grund {
+    /// a: price or service changed afterwards (§ 17 UStG); needs the day of the change.
+    EntgeltGeaendert,
+    /// b1: the tax shown was too high from the start (§ 14c Abs. 1 UStG).
+    SteuerZuHoch,
+    /// b2: the tax shown was too low from the start.
+    SteuerZuNiedrig,
+    /// c: the Rechnung should not have existed with tax (§ 14c Abs. 2 UStG).
+    UnberechtigterSteuerausweis,
+    /// d: only details are wrong or missing, the amounts are right (§ 31 Abs. 5 UStDV).
+    AngabenFalsch,
+    /// e: issued again unchanged.
+    NeuAusstellen,
+}
+
+/// Where the reversal or correction counts.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StornoWirkung {
+    /// In the period of this day (Fall a).
+    AmTag(NaiveDate),
+    /// In the period of the original (Fall b2, e).
+    Ursprung,
+    /// No Buchung, no Voranmeldung changes (Fall d).
+    KeineBuchung,
+}
+
+/// The decision table of the kb; what it leaves to the Finanzamt or to a check outside the product
+/// is refused with the next step (b1, c), never booked by assumption.
+pub fn storno_wirkung(g: &Grund, korrektur: bool, datum: Option<NaiveDate>) -> Result<StornoWirkung, Error> {
+    let nur_korrektur = |was: &str| {
+        validation(
+            format!("{was}: this is corrected, not reversed"),
+            format!("{was}: Das wird berichtigt, nicht storniert."),
+        )
+        .next("Use rechnung.korrigieren with the same reason.")
+        .next_de("Rechnung korrigieren statt stornieren")
+    };
+    match (g, korrektur) {
+        (Grund::EntgeltGeaendert, _) => datum.map(StornoWirkung::AmTag).ok_or_else(|| {
+            validation(
+                "a change of the price or the service counts in the period it happens in (§ 17 Abs. 1 Satz 8 UStG): give its day (datum)",
+                "Eine Änderung von Preis oder Leistung wirkt im Zeitraum, in dem sie eintritt (§ 17 Abs. 1 Satz 8 UStG): gib ihr Datum an.",
+            )
+            .next("Give datum, the day of the change.")
+            .next_de("Datum der Änderung angeben")
+        }),
+        (Grund::SteuerZuHoch, _) => Err(Error::new(
+            Code::Conflict,
+            "a tax shown too high stays owed until the corrected Rechnung has reached the recipient and any excess is repaid (§ 14c Abs. 1 Satz 2 UStG); Decuma does not book this correction itself",
+        )
+        .de("Eine zu hoch ausgewiesene Steuer bleibt geschuldet, bis die berichtigte Rechnung beim Empfänger ist und ein zu viel gezahlter Betrag zurückgezahlt ist (§ 14c Abs. 1 Satz 2 UStG); diese Berichtigung bucht Decuma nicht selbst.")
+        .next("Agree the correction with your Steuerberater and book it as a Buchung.")
+        .next_de("Berichtigung mit der Steuerberatung abstimmen und als Buchung erfassen")),
+        (Grund::UnberechtigterSteuerausweis, _) => Err(Error::new(
+            Code::Conflict,
+            "tax shown without right stays owed in full until the Finanzamt agrees to the correction (§ 14c Abs. 2 Satz 3 bis 5 UStG); a Storno does not lower it",
+        )
+        .de("Unberechtigt ausgewiesene Steuer bleibt in voller Höhe geschuldet, bis das Finanzamt der Berichtigung zustimmt (§ 14c Abs. 2 Satz 3 bis 5 UStG); ein Storno mindert sie nicht.")
+        .next("Apply to the Finanzamt in writing; book the correction for the period and amount it names.")
+        .next_de("Schriftlich beim Finanzamt beantragen; die Berichtigung für den genannten Zeitraum und Betrag buchen")),
+        (Grund::SteuerZuNiedrig, false) => Err(nur_korrektur("Tax too low")),
+        (Grund::AngabenFalsch, false) => Err(nur_korrektur("Wrong details")),
+        (Grund::SteuerZuNiedrig, true) | (Grund::NeuAusstellen, _) => Ok(StornoWirkung::Ursprung),
+        (Grund::AngabenFalsch, true) => Ok(StornoWirkung::KeineBuchung),
+    }
+}
+
+fn grund_aus(g: Option<&str>) -> Result<Grund, Error> {
+    // Drafts from before the question: an unchanged reissue, as the Journal reversed them.
+    partner::aus_text(g.unwrap_or("neu_ausstellen"))
+}
+
+/// Fall d and e: Empfänger, Entgelt and tax stay the same.
+fn gleich_wie(o: &Roh, r: &Roh) -> Result<(), Error> {
+    let (a, b) = (summen(&o.positionen), summen(&r.positionen));
+    let steuer = |s: &Summen| s.steuer.iter().map(|x| (x.satz, x.netto, x.steuer)).collect::<Vec<_>>();
+    if o.kunde_id != r.kunde_id || a.brutto != b.brutto || steuer(&a) != steuer(&b) {
+        return Err(validation(
+            "the new document changes the recipient, the Entgelt or the tax: that is another reason than the one given",
+            "Das neue Dokument ändert Empfänger, Entgelt oder Steuer: Das ist ein anderer Grund als der angegebene.",
+        )
+        .next("Keep recipient and amounts, or start again with the reason that fits.")
+        .next_de("Empfänger und Beträge beibehalten oder mit dem passenden Grund neu beginnen"));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StornoPayload {
+    pub rechnung_id: Uuid,
+    /// Warum wird die Rechnung storniert? Required.
+    pub grund: Grund,
+    /// entgelt_geaendert: the day of the change (or of the repayment).
+    #[serde(default)]
+    pub datum: Option<NaiveDate>,
+}
+
+async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rechnung, Error> {
+    let id = p.rechnung_id;
+    let wirkung = storno_wirkung(&p.grund, art != "storno", p.datum)?;
+    let art = if wirkung == StornoWirkung::KeineBuchung {
+        "berichtigung"
+    } else {
+        art
+    };
     let o = roh(ctx, id).await?;
     let nr = o.nummer.clone().ok_or_else(|| {
         Error::new(Code::Conflict, "an Entwurf is changed or deleted, not reversed")
@@ -1966,7 +2360,9 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
         )
         .de(format!("Die Rechnung {nr} ist schon storniert oder korrigiert ({x}).")));
     }
-    ohne_zahlungen(ctx, &o).await?;
+    if art != "berichtigung" {
+        ohne_zahlungen(ctx, &o).await?;
+    }
     let positionen = o
         .positionen
         .iter()
@@ -1990,6 +2386,8 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
         zahlungsziel_tage: o.zahlungsziel_tage,
         text: if art == "storno" { None } else { o.text.clone() },
         angebot_id: None,
+        teilleistungen: o.teilleistungen,
+        zahlungstermin_vereinbart: o.zahlungstermin_vereinbart,
     };
     let bezug = if art == "storno" {
         (Some(id), None, None)
@@ -1997,6 +2395,12 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
         (None, Some(id), None)
     };
     let neu = entwurf_schreiben(ctx, e, art, bezug).await?;
+    sqlx::query("update rechnung set grund = $2, wirksam_am = $3 where id = $1")
+        .bind(neu)
+        .bind(partner::text_von(&p.grund))
+        .bind(p.datum)
+        .execute(ctx.db())
+        .await?;
     lesen(ctx, neu).await
 }
 
@@ -2004,12 +2408,12 @@ pub struct Stornieren;
 
 impl Command for Stornieren {
     const NAME: &'static str = "rechnung.stornieren";
-    const DESCRIPTION: &'static str = "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated); issuing it reverses the original Buchung and closes the Offener Posten. The original keeps its number.";
+    const DESCRIPTION: &'static str = "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = RechnungId;
+    type Payload = StornoPayload;
     type Output = Rechnung;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
-        ableiten_von(ctx, p.rechnung_id, "storno").await
+    async fn handle(p: StornoPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        ableiten_von(ctx, p, "storno").await
     }
 }
 
@@ -2017,12 +2421,12 @@ pub struct Korrigieren;
 
 impl Command for Korrigieren {
     const NAME: &'static str = "rechnung.korrigieren";
-    const DESCRIPTION: &'static str = "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung; issuing it reverses the original Buchung and books the corrected one; the Offener Posten follows the corrected amount.";
+    const DESCRIPTION: &'static str = "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = RechnungId;
+    type Payload = StornoPayload;
     type Output = Rechnung;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
-        ableiten_von(ctx, p.rechnung_id, "korrektur").await
+    async fn handle(p: StornoPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        ableiten_von(ctx, p, "korrektur").await
     }
 }
 
@@ -2154,6 +2558,8 @@ impl Command for Einliefern {
             zahlungsziel_tage: None,
             text: p.text.clone(),
             angebot_id: None,
+            teilleistungen: false,
+            zahlungstermin_vereinbart: false,
         };
         let id = entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         let r = roh(ctx, id).await?;
@@ -2201,7 +2607,7 @@ impl Command for Einliefern {
             });
             seiten.push(ablegen(ctx, bytes).await?);
         }
-        let buchung_id = buchen(ctx, &r, &kunde, &nummer, p.rechnungsdatum, &seiten, None).await?;
+        let buchung_id = buchen(ctx, &r, &kunde, &nummer, p.rechnungsdatum, &seiten, None, None).await?;
         sqlx::query(
             "update rechnung set quelle = $2, nummer = $3, rechnungsdatum = $4, faellig_am = $5, kunde = $6, absender = $7,
                buchung_id = $8, datei = $9, ausgestellt_am = $10, ausgestellt_von = $11 where id = $1",
@@ -2504,8 +2910,13 @@ pub(crate) async fn zustellen(
         absender_name: Some(format!("{} über Decuma", a.name.clone().unwrap_or_default())),
         antwort_an: a.email.clone(),
         anhaenge: vec![Anhang {
+            medientyp: if datei.0.ends_with(".xml") {
+                "application/xml"
+            } else {
+                "application/pdf"
+            }
+            .into(),
             name: datei.0,
-            medientyp: "application/pdf".into(),
             groesse: datei.1.len(),
             inhalt: datei.1,
         }],
@@ -2571,6 +2982,22 @@ pub struct Gesendet {
     pub zustellung: Zustellung,
 }
 
+/// § 27 Abs. 38 UStG counts the day of transmission: a PDF to a business at home is judged again
+/// when it goes out (kb accounting/e-rechnung.md). A warning, the Rechnung is sent.
+async fn pdf_uebermittlung(ctx: &mut Ctx, r: &Rechnung, am: NaiveDate, elektronisch: bool) -> Result<(), Error> {
+    let Some(tag) = r.leistungsdatum.or(r.leistungszeitraum.map(|z| z.bis)) else {
+        return Ok(());
+    };
+    if r.format != EFormat::Pdf || r.art != "rechnung" {
+        return Ok(());
+    }
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
+    if e_pflicht(&r.kunde, &r.positionen, tag, r.summen.brutto, ku) {
+        e_rechnung_warnen(ctx, tag, am, elektronisch);
+    }
+    Ok(())
+}
+
 pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet, Error> {
     let r = lesen(ctx, p.rechnung_id).await?;
     let Some(nummer) = r.nummer.clone() else {
@@ -2590,11 +3017,21 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet,
         .next("Enter the e-mail address of the Kunde.")
         .next_de("E-Mail-Adresse beim Kunden eintragen")
     })?;
-    let bytes = datei_lesen(ctx, &hash_hex(&r.dateien[0].hash)?).await?;
+    // XRechnung: the XML is the Rechnung; ZUGFeRD and PDF: the PDF.
+    let datei = r
+        .dateien
+        .iter()
+        .find(|d| d.art == "xrechnung")
+        .unwrap_or(&r.dateien[0])
+        .clone();
+    let bytes = datei_lesen(ctx, &hash_hex(&datei.hash)?).await?;
+    let heute = ctx.heute();
+    pdf_uebermittlung(ctx, &r, heute, true).await?;
     let name = r.absender.name.clone().unwrap_or_default();
     let titel = match r.art.as_str() {
         "storno" => "Stornorechnung",
         "korrektur" => "Korrekturrechnung",
+        "berichtigung" => "Rechnungsberichtigung",
         _ => "Rechnung",
     };
     let datum = r.rechnungsdatum.map(datum_text).unwrap_or_default();
@@ -2614,7 +3051,7 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet,
         format!("{titel} {nummer} von {name}"),
         text,
         &r.absender,
-        (format!("{nummer}.pdf"), bytes),
+        (datei.name.clone(), bytes),
     )
     .await?;
     let r = lesen(ctx, p.rechnung_id).await?;
@@ -2693,9 +3130,12 @@ impl Command for AlsGesendetMarkieren {
         if r.nummer.is_none() {
             return Err(Error::new(Code::Conflict, "an Entwurf is not sent").de("Ein Entwurf wird nicht gesendet."));
         }
+        let papier = matches!(p.weg, AndererWeg::Post | AndererWeg::Persoenlich);
         let z = anders_gesendet(ctx, p.datum, p.weg, r.rechnungsdatum)?;
         zustellung_schreiben(ctx, (Some(r.id), None), &z).await?;
-        lesen(ctx, r.id).await
+        let gelesen = lesen(ctx, r.id).await?;
+        pdf_uebermittlung(ctx, &gelesen, p.datum, !papier).await?;
+        Ok(gelesen)
     }
 }
 

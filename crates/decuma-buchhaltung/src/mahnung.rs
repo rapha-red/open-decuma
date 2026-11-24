@@ -550,7 +550,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
     for r in lage
         .roh
         .iter()
-        .filter(|r| r.ausgestellt_am.is_some() && r.art != "storno")
+        .filter(|r| r.ausgestellt_am.is_some() && !matches!(r.art.as_str(), "storno" | "berichtigung"))
     {
         if nur.is_some_and(|n| n != r.id) {
             continue;
