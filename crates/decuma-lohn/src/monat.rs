@@ -142,6 +142,21 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
     for p in personen {
         lohnsteuer::pruefen(&p.lohnsteuer)?;
         let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
+        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the upper limit of the Übergangsbereich the
+        // pay is a Minijob or a Midijob by law, never the ordinary contributions of a run.
+        let obergrenze = w.d("midijob.obergrenze")?;
+        let sv_pflicht = p.sv.krankenversicherung != Krankenversicherung::Keine
+            || p.sv.rentenversicherung
+            || p.sv.arbeitslosenversicherung;
+        if sv_pflicht && p.arbeitslohn <= obergrenze {
+            return Err(Error::new(
+                Code::Validation,
+                format!("Person {}: a monthly pay up to {obergrenze} euro is a Minijob or lies in the Übergangsbereich; neither is settled in a run yet.", p.nr),
+            )
+            .de(format!("Person {}: Ein Monatsentgelt bis {obergrenze} Euro ist ein Minijob oder liegt im Übergangsbereich; beides wird im Lohnlauf noch nicht abgerechnet.", p.nr))
+            .next("Settle this person outside the product for now.")
+            .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
+        }
         if !matches!(
             p.sv.krankenversicherung,
             Krankenversicherung::Pflicht | Krankenversicherung::Keine

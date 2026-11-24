@@ -1,5 +1,30 @@
 # Audit cases of Lohn 1 (independent audit of f16-lohn1): each a bug found, written before its fix.
 
+# A monthly pay up to the upper limit of the Übergangsbereich is a Minijob or a Midijob by law
+# (§ 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: "regelmäßig 2 000 Euro im Monat nicht übersteigen");
+# the run has no Minijob or Midijob kind yet, so a person with SV duty and pay up to 2,000.00 euro
+# must not be settled with the ordinary contributions.
+[[fall]]
+id = "lohn.monat.uebergangsbereich_abgelehnt"
+titel = "Angestellte mit 2.000,00 Euro im Monat (Obergrenze des Übergangsbereichs)"
+klasse = "Entgelt bis zur Obergrenze des Übergangsbereichs im Lohnlauf"
+quelle_kb = "lohn/minijob-und-midijob.md#Übergangsbereich (Midijob)"
+norm = "§ 20 Abs. 2 SGB IV"
+norm_url = "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+[fall.gegeben]
+art = "monat"
+land = "NW"
+[[fall.gegeben.personen]]
+nr = 1
+art = "angestellte"
+arbeitslohn = "2000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90" }
+einzugsstelle = "Beispiel-Kasse"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "2000"
+
 # Privately insured: the PAP takes the Basisbeiträge (PKPV) minus the tax-free employer Zuschuss
 # (PKPVAGZ, § 3 Nr. 62 EStG, § 257 Abs. 2 SGB V, § 61 Abs. 2 SGB XI). kb case P1: 7,000 euro,
 # premiums 700 (here 600 KV, 100 PV), Zuschuss 350, Lohnsteuer 1,547.25 (recorded answer of the
