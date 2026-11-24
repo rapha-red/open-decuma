@@ -211,8 +211,8 @@ impl Command for WebhookEinliefern {
                 ctx,
                 "webhook",
                 &schluessel,
-                &[hash.clone()],
-                &[hash],
+                std::slice::from_ref(&hash),
+                std::slice::from_ref(&hash),
                 Some(&beleg.felder()),
             )
             .await?;
@@ -224,7 +224,15 @@ impl Command for WebhookEinliefern {
         }
         grenzen.pruefen(&p.medientyp, &bytes)?;
         let hash = ablage.ablegen(ctx, bytes, &p.medientyp).await?.to_vec();
-        let (e, ids) = einliefern_kanal(ctx, "webhook", &schluessel, &[hash.clone()], &[hash], None).await?;
+        let (e, ids) = einliefern_kanal(
+            ctx,
+            "webhook",
+            &schluessel,
+            std::slice::from_ref(&hash),
+            std::slice::from_ref(&hash),
+            None,
+        )
+        .await?;
         Ok(Eingeliefert {
             einlieferung_id: Some(e),
             beleg_ids: ids,

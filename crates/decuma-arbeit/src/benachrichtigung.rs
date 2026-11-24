@@ -288,6 +288,7 @@ impl Command for BListe {
     type Output = Liste<Benachrichtigung>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Benachrichtigung>, Error> {
         let a = ich(ctx)?;
+        #[allow(clippy::type_complexity)]
         let r: Vec<(Uuid, String, String, Option<String>, DateTime<Utc>, bool)> = sqlx::query_as(
             "select id, anlass, text, link, erstellt_am, gelesen_am is not null from benachrichtigung
              where empfaenger = $1 order by erstellt_am desc",

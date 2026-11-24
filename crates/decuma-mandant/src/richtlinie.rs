@@ -65,6 +65,7 @@ impl Rechte {
 
 /// The capability an entry needs from a team member: `Ok(None)` for none, `Err(())` when it is
 /// the Inhaber's alone.
+#[allow(clippy::result_unit_err)]
 pub fn recht_fuer(entry: &Entry) -> Result<Option<&'static str>, ()> {
     if entry.kind == Kind::Query {
         return Ok(None);
@@ -370,6 +371,7 @@ pub struct Regel {
 pub struct Leer {}
 
 async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
+    #[allow(clippy::type_complexity)]
     let rows: Vec<(String, Option<Uuid>, String, String, Option<serde_json::Value>)> = sqlx::query_as(
         "select actor_kind, actor_id, freigabeklasse, entscheidung, bedingung from freigaberichtlinie
          order by actor_kind, actor_id nulls first, freigabeklasse",

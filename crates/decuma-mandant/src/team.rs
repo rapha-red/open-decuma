@@ -737,6 +737,7 @@ pub struct EinladungId {
 }
 
 async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Error> {
+    #[allow(clippy::type_complexity)]
     let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
         sqlx::query_as("select email, angenommen_am, zurueckgezogen_am from einladung where id = $1")
             .bind(id)
@@ -980,7 +981,7 @@ async fn annehmen(
     g: Gefunden,
 ) -> Result<Angenommen, Error> {
     offen_pruefen(&g)?;
-    if normalise_email(&email) != g.email {
+    if normalise_email(email) != g.email {
         return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
                 .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
                 .next("Sign out and sign in with the invited address, or ask for an invitation to this address.")
