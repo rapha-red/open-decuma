@@ -1053,8 +1053,7 @@ pub struct Registriert {
     pub account_id: AccountId,
     pub mandant_id: MandantId,
     pub zugriff_id: Uuid,
-    /// Whether the address counts as confirmed now (an instance without SMTP: the link proved
-    /// it); otherwise the confirmation mail was sent.
+    /// Always true: the invitation link proved the address (D-257).
     pub email_bestaetigt: bool,
 }
 
@@ -1102,18 +1101,12 @@ impl Command for EinladungRegistrieren {
             .bind(account.0)
             .execute(ctx.db())
             .await?;
-        // Without SMTP no mail could ever confirm the address; the link reached it.
-        let zustellt = ctx.services.get::<Postausgang>()?.0.zustellt();
-        if zustellt {
-            let sprache = ctx.sprache;
-            crate::email::senden(ctx, account, &email, crate::email::Art::Bestaetigung, sprache).await?;
-        } else {
-            sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
-                .bind(account.0)
-                .bind(ctx.now)
-                .execute(ctx.db())
-                .await?;
-        }
+        // The invitation link reached the address: it counts as confirmed (D-257).
+        sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
+            .bind(account.0)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
         ctx.emit("account.registriert", json!({ "account_id": account }));
         // The Mandant's log entry names the new person.
         ctx.actor = Actor::Human { account_id: account };
@@ -1122,7 +1115,7 @@ impl Command for EinladungRegistrieren {
             account_id: account,
             mandant_id: a.mandant_id,
             zugriff_id: a.zugriff_id,
-            email_bestaetigt: !zustellt,
+            email_bestaetigt: true,
         })
     }
 }
