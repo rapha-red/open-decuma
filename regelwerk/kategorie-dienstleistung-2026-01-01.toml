@@ -215,13 +215,15 @@ abgerufen_am = 2026-11-24
 
 # Platform and intermediary fees: a taxable fee falls under § 13b, a fee for a payment service
 # exempt under § 4 Nr. 8 UStG carries no Kennzahl; the provider's Beleg decides, nothing is
-# preselected (catalog kat-aus-022, 023). Konto: the kb names none (GuV 5. b or 8. open);
-# 6300, the catch-all of position 8, until it does.
+# preselected (catalog kat-aus-022, 023). The Konto follows the answer (kb
+# accounting/konten-je-funktion-skr03-skr04.md, "Plattform- und Vermittlungsgebühren"): the § 13b
+# Konto of GuV 5. b) for the taxable fee, 6855 (GuV 8.) for the exempt payment service.
 [[eintrag]]
 schluessel = "plattform_eu"
 satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
 richtung = "ausgabe"
-konto = "6300"
+konto = "5923"
+konto_je_satz = { "0" = "6855" }
 steuerschluessel = { "0" = "VST_KEINE", "19" = "RC_EU_19" }
 nachfrage = "Weist die Abrechnung die Gebühr als steuerpflichtig aus (Steuerschuldnerschaft des Leistungsempfängers, reverse charge: 19) oder als steuerfreie Zahlungsleistung (0)? Enthält sie beides, erfasse jeden Teil als eigene Position."
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
@@ -233,7 +235,8 @@ abgerufen_am = 2026-11-24
 schluessel = "plattform_drittland"
 satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)"
 richtung = "ausgabe"
-konto = "6300"
+konto = "5925"
+konto_je_satz = { "0" = "6855" }
 steuerschluessel = { "0" = "VST_KEINE", "19" = "RC_AUSLAND_19" }
 nachfrage = "Weist die Abrechnung die Gebühr als steuerpflichtig aus (Steuerschuldnerschaft des Leistungsempfängers, reverse charge: 19) oder als steuerfreie Zahlungsleistung (0)? Enthält sie beides, erfasse jeden Teil als eigene Position."
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"

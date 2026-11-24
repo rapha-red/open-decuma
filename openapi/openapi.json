@@ -6264,6 +6264,14 @@
           "konto": {
             "type": "string"
           },
+          "konto_je_satz": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b\nKonto, an exempt payment service on 6855); other rates book on `konto`.",
+            "type": "object"
+          },
           "nachfrage": {
             "default": null,
             "description": "The question a capture must answer before it books (whether and what tax the Beleg\nshows): no rate is taken by default, not even the only one.",

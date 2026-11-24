@@ -57,6 +57,15 @@ struct Erwartet {
     zusammenfassende_meldung: bool,
     guv_posten: toml::Value,
     konto_skr04: toml::Value,
+    /// The Konto follows the answer: an exempt payment service (§ 4 Nr. 8 UStG) books elsewhere.
+    #[serde(default)]
+    bei_steuerfreier_zahlungsleistung: Option<Steuerfrei>,
+}
+
+#[derive(Deserialize)]
+struct Steuerfrei {
+    guv_posten: String,
+    konto_skr04: String,
 }
 
 #[derive(Deserialize)]
@@ -267,6 +276,26 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     // there (kontenrahmen-skr04, nummer_geprueft).
     if e.konto_skr04.as_str().is_none() && !konto.nummer_geprueft && konto.steuerschluessel.is_none() {
         return Err(format!("{s}: Konto {} not checked against the SKR04 list", k.konto));
+    }
+    if let Some(f) = &e.bei_steuerfreier_zahlungsleistung {
+        let nr = k
+            .steuerschluessel
+            .get("0")
+            .filter(|v| *v == "VST_KEINE")
+            .map(|v| k.konto_fuer(v));
+        if nr != Some(f.konto_skr04.as_str()) {
+            return Err(format!("{s}: exempt fee on Konto {nr:?}, catalog {}", f.konto_skr04));
+        }
+        let posten = konten
+            .iter()
+            .find(|x| x.nummer == f.konto_skr04)
+            .map(|x| x.posten.replace(['.', ')', ' '], ""));
+        if posten.as_deref() != Some(format!("GuV{}", f.guv_posten.replace(' ', "")).as_str()) {
+            return Err(format!(
+                "{s}: exempt fee GuV position {posten:?}, catalog {}",
+                f.guv_posten
+            ));
+        }
     }
     if let Some(p) = e.guv_posten.as_str() {
         let ist: String = konto.posten.chars().filter(|c| c.is_ascii_alphanumeric()).collect();

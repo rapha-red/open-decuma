@@ -74,7 +74,7 @@ def main():
         f.write(commit + "\n")
 
 
-KAT_PROSA = {"anmerkung", "nicht_anbieten", "fragen", "offen", "kandidaten", "hinweis"}
+KAT_PROSA = {"anmerkung", "nicht_anbieten", "fragen", "offen", "kandidaten", "hinweis", "konto_folgt_der_antwort"}
 
 
 def kat_ohne_prosa(v, schluessel=None):

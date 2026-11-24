@@ -5668,6 +5668,14 @@ export interface components {
             abgerufen_am: string;
             konto: string;
             /**
+             * @description Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b
+             *     Konto, an exempt payment service on 6855); other rates book on `konto`.
+             * @default {}
+             */
+            konto_je_satz?: {
+                [key: string]: string;
+            };
+            /**
              * @description The question a capture must answer before it books (whether and what tax the Beleg
              *     shows): no rate is taken by default, not even the only one.
              * @default null
