@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use chrono::{DateTime, Duration, Utc};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Sprache, Target};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Scope, Sprache, Target};
 use decuma_core::{AccountId, Uuid};
 use decuma_ports::{Nachricht, Postausgang};
 use serde::{Deserialize, Serialize};
@@ -152,17 +152,14 @@ fn nachricht(art: Art, sprache: Sprache, an: &str, link: &str, bis: DateTime<Utc
     }
 }
 
-/// Creates a link for the Account (the transaction acts for it) and mails it. Throttled
-/// quietly; a failed delivery is logged, never answered, so a request reads the same.
-pub(crate) async fn senden(
+/// Creates a link for the Account (the transaction acts for it): the link and its expiry, or
+/// none when the Account asked for too many within the hour.
+pub(crate) async fn link_anlegen(
     ctx: &mut Ctx,
     account: AccountId,
-    email: &str,
     art: Art,
-    sprache: Sprache,
-) -> Result<(), Error> {
+) -> Result<Option<(String, DateTime<Utc>)>, Error> {
     let einstellungen = ctx.services.get::<Einstellungen>()?;
-    let post = ctx.services.get::<Postausgang>()?;
     let n: i64 = sqlx::query_scalar(
         "select count(*) from email_link where account_id = $1 and art = $2 and angefordert_am > $3",
     )
@@ -172,7 +169,7 @@ pub(crate) async fn senden(
     .fetch_one(ctx.db())
     .await?;
     if n >= ANFRAGEN_PRO_STUNDE {
-        return Ok(());
+        return Ok(None);
     }
     let id = Uuid::new_v4();
     let secret = random_secret();
@@ -194,6 +191,22 @@ pub(crate) async fn senden(
         art.route(),
         token("dl", account.0, id, &secret)
     );
+    Ok(Some((link, bis)))
+}
+
+/// Creates a link for the Account and mails it. Throttled quietly; a failed delivery is logged,
+/// never answered, so a request reads the same.
+pub(crate) async fn senden(
+    ctx: &mut Ctx,
+    account: AccountId,
+    email: &str,
+    art: Art,
+    sprache: Sprache,
+) -> Result<(), Error> {
+    let post = ctx.services.get::<Postausgang>()?;
+    let Some((link, bis)) = link_anlegen(ctx, account, art).await? else {
+        return Ok(());
+    };
     if let Err(e) = post.0.senden(&nachricht(art, sprache, email, &link, bis)).await {
         tracing::warn!(error = %e, "mail to an Account not delivered");
     }
@@ -301,7 +314,7 @@ impl Command for Bestaetigen {
     }
 }
 
-async fn bestaetigt_setzen(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+pub(crate) async fn bestaetigt_setzen(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
     sqlx::query("update account set email_bestaetigt_am = coalesce(email_bestaetigt_am, $2) where account_id = $1")
         .bind(account.0)
         .bind(ctx.now)
@@ -393,29 +406,5 @@ impl Command for BestaetigtMarkieren {
         let account = AccountId(ctx.target.id());
         bestaetigt_setzen(ctx, account).await?;
         Ok(Ok_ { ok: true })
-    }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LinksPayload {}
-
-pub struct InstallationLinks;
-
-impl Command for InstallationLinks {
-    const NAME: &'static str = "installation.links";
-    const DESCRIPTION: &'static str =
-        "The links to terms, privacy notice and legal notice of this installation; null where unset.";
-    const KIND: Kind = Kind::Query;
-    const SCOPE: Scope = Scope::Installation;
-    const PUBLIC: bool = true;
-    type Payload = LinksPayload;
-    type Output = Links;
-    async fn handle(_: LinksPayload, ctx: &mut Ctx) -> Result<Links, Error> {
-        Ok(ctx
-            .services
-            .get::<Einstellungen>()
-            .map(|e| e.links.clone())
-            .unwrap_or_default())
     }
 }

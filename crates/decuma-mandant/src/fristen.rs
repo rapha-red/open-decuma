@@ -324,24 +324,29 @@ fn monatsende(d: NaiveDate) -> NaiveDate {
     (d.with_day(1).unwrap() + Months::new(1)).pred_opt().unwrap()
 }
 
-/// The Voranmeldungszeiträume that begin in `jahr`, each by the value valid on its first day.
+/// The Voranmeldungszeiträume that begin in `jahr`, each by the value valid on its first day, or
+/// on the last day of its first month when the value starts inside that month (a business that
+/// began then). A quarter whose earlier months have no period of their own is the whole calendar
+/// quarter (D-274: a quarterly period stated in November is the fourth quarter, not December).
 /// `befreit` and months without a value yield none.
 pub fn zeitraeume(jahr: i32, am: impl Fn(NaiveDate) -> Option<Voranmeldungszeitraum>) -> Vec<Zeitraum> {
-    let mut out = Vec::new();
+    let mut out: Vec<Zeitraum> = Vec::new();
     let mut m = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
     while m.year() == jahr {
-        let bis = match am(m) {
-            Some(Voranmeldungszeitraum::Monat) => monatsende(m),
+        let (von, bis) = match am(m).or_else(|| am(monatsende(m))) {
+            Some(Voranmeldungszeitraum::Monat) => (m, monatsende(m)),
             // ponytail: a switch inside a quarter runs to the quarter's end; the kb does not cover it.
             Some(Voranmeldungszeitraum::Quartal) => {
-                monatsende(NaiveDate::from_ymd_opt(jahr, (m.month() - 1) / 3 * 3 + 3, 1).unwrap())
+                let anfang = NaiveDate::from_ymd_opt(jahr, (m.month() - 1) / 3 * 3 + 1, 1).unwrap();
+                let frei = out.last().is_none_or(|z| z.bis < anfang);
+                (if frei { anfang } else { m }, monatsende(anfang + Months::new(2)))
             }
             _ => {
                 m = m + Months::new(1);
                 continue;
             }
         };
-        out.push(Zeitraum { von: m, bis });
+        out.push(Zeitraum { von, bis });
         m = bis + Days::new(1);
     }
     out
@@ -631,5 +636,25 @@ mod tests {
             ]
         );
         assert!(zeitraeume(2026, |_| Some(Voranmeldungszeitraum::Befreit)).is_empty());
+    }
+
+    #[test]
+    fn a_quarterly_period_stated_inside_a_quarter_is_the_whole_quarter() {
+        // D-274: "Jedes Quartal" answered on 24 November 2026 gave "Voranmeldung Dezember 2026".
+        let ab = |von: &'static str, v: Voranmeldungszeitraum| move |t: NaiveDate| (t >= d(von)).then_some(v);
+        let k = |z: Vec<Zeitraum>| z.iter().map(Zeitraum::kennung).collect::<Vec<_>>();
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-11-24", Voranmeldungszeitraum::Quartal))),
+            ["2026-Q4"]
+        );
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-01-01", Voranmeldungszeitraum::Quartal))),
+            ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+        );
+        // A monthly period that begins inside a month includes that month.
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-11-24", Voranmeldungszeitraum::Monat))),
+            ["2026-11", "2026-12"]
+        );
     }
 }

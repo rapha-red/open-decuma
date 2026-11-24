@@ -142,7 +142,11 @@ impl I {
             .json()
             .await
             .unwrap();
-        r["token"].as_str().unwrap().into()
+        let t: String = r["token"].as_str().unwrap().into();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
     }
     async fn mandant(&self, t: &str, payload: Value) -> String {
         let (s, r) = self

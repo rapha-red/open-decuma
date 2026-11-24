@@ -9,6 +9,7 @@
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
+  import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Startseite from './screens/Startseite.svelte'
@@ -43,7 +44,7 @@
     try {
       await laden()
       bereit = true
-      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto') go('/start')
+      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
       else throw e
@@ -184,3 +185,4 @@
 {/if}
 
 <Toast />
+<StepUp />

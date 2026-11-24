@@ -55,6 +55,16 @@
               "null"
             ]
           },
+          "steuer_vorjahr": {
+            "default": null,
+            "description": "The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the\nactivity began in it), valid from 1 January of the year it decides the period of\n(§ 18 Abs. 2 UStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "taetigkeit_beginn": {
             "default": null,
             "description": "The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1\nAbs. 3 UStAE).",
@@ -2261,6 +2271,30 @@
         ],
         "type": "object"
       },
+      "CodePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "CodeStand": {
+        "properties": {
+          "zustand": {
+            "description": "offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zustand"
+        ],
+        "type": "object"
+      },
       "Codes": {
         "properties": {
           "codes": {
@@ -2759,6 +2793,30 @@
         ],
         "type": "object"
       },
+      "Einmallink": {
+        "properties": {
+          "code": {
+            "description": "The code inside the link, in groups of four (Einrichtungscode only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "The link; shown once, never logged.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "gueltig_bis"
+        ],
+        "type": "object"
+      },
       "Einstellungen": {
         "properties": {
           "anlaesse": {
@@ -2946,6 +3004,18 @@
         "type": "object"
       },
       "EmailPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "EmailPayload2": {
         "additionalProperties": false,
         "properties": {
           "email": {
@@ -3742,13 +3812,15 @@
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          }
+          },
+          "verifikation": true
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
+          "verifikation",
           "rundung"
         ],
         "type": "object"
@@ -3793,13 +3865,15 @@
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          }
+          },
+          "verifikation": true
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
+          "verifikation",
           "rundung",
           "kennzahlen",
           "nicht_unterstuetzt"
@@ -4253,6 +4327,19 @@
         ],
         "type": "object"
       },
+      "Geprueft": {
+        "properties": {
+          "rueckfrage_id": {
+            "description": "The Rückfrage raised now, if the stated period disagrees with the rule and none was asked\nfor that year yet.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Gesetzt": {
         "properties": {
           "regeln": {
@@ -4371,7 +4458,7 @@
         "type": "object"
       },
       "GueltigeVersion": {
-        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
+        "description": "A loaded version with its source and Verifikationsstatus.",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -4397,13 +4484,16 @@
             ]
           },
           "inhalt": {
-            "description": "The entries, each with its `schluessel`; internal fields removed (ADR 0039)."
+            "description": "The entries, each with its `schluessel`."
           },
           "kennung": {
             "type": "string"
           },
           "quelle_url": {
             "type": "string"
+          },
+          "verifikation": {
+            "$ref": "#/components/schemas/Verifikation"
           }
         },
         "required": [
@@ -4412,6 +4502,7 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
+          "verifikation",
           "geladen_am",
           "inhalt"
         ],
@@ -4576,6 +4667,45 @@
           "freigabeklassen",
           "erstellt_am",
           "status"
+        ],
+        "type": "object"
+      },
+      "Installation": {
+        "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
+        "properties": {
+          "agb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datenschutz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eingerichtet": {
+            "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
+            "type": "boolean"
+          },
+          "impressum": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registrierung": {
+            "$ref": "#/components/schemas/Registrierung"
+          },
+          "zustellung": {
+            "$ref": "#/components/schemas/Zustellung"
+          }
+        },
+        "required": [
+          "zustellung",
+          "registrierung",
+          "eingerichtet"
         ],
         "type": "object"
       },
@@ -4889,6 +5019,10 @@
             "format": "date",
             "type": "string"
           },
+          "kb": {
+            "description": "The knowledge base document the tax treatment rests on.",
+            "type": "string"
+          },
           "konto": {
             "type": "string"
           },
@@ -4930,6 +5064,7 @@
           "richtung",
           "konto",
           "steuerschluessel",
+          "kb",
           "quelle_url",
           "abgerufen_am"
         ],
@@ -5518,6 +5653,14 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Leer15": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer16": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Leer2": {
         "additionalProperties": false,
         "type": "object"
@@ -5592,34 +5735,6 @@
           "einladung_id",
           "link"
         ],
-        "type": "object"
-      },
-      "Links": {
-        "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
-        "properties": {
-          "agb": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "datenschutz": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "impressum": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "LinksPayload": {
-        "additionalProperties": false,
         "type": "object"
       },
       "Liste": {
@@ -5752,7 +5867,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zustellung"
+              "$ref": "#/components/schemas/Zustellung2"
             },
             "type": "array"
           }
@@ -6769,6 +6884,27 @@
         ],
         "type": "object"
       },
+      "MitCodePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "An unused recovery code of the second factor.",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "neues_passwort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "neues_passwort"
+        ],
+        "type": "object"
+      },
       "Neu": {
         "properties": {
           "id": {
@@ -7333,6 +7469,7 @@
               "not_authenticated",
               "not_allowed",
               "needs_human",
+              "second_factor_required",
               "unknown_command",
               "idempotency_conflict",
               "not_found",
@@ -7755,14 +7892,16 @@
           },
           "quelle_url": {
             "type": "string"
-          }
+          },
+          "verifikation": true
         },
         "required": [
           "art",
           "kennung",
           "gueltig_ab",
           "quelle_url",
-          "abgerufen_am"
+          "abgerufen_am",
+          "verifikation"
         ],
         "type": "object"
       },
@@ -7776,11 +7915,19 @@
               "null"
             ]
           },
+          "einrichtungscode": {
+            "default": null,
+            "description": "The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while\nregistration is closed, with the address counted as confirmed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": "string"
           },
           "passwort": {
-            "description": "At least 10 characters.",
+            "description": "At least 12 characters with one that is neither letter nor digit.",
             "type": "string"
           }
         },
@@ -7839,6 +7986,14 @@
           "email_bestaetigt"
         ],
         "type": "object"
+      },
+      "Registrierung": {
+        "description": "Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an\nEinrichtungscode work under both.",
+        "enum": [
+          "offen",
+          "geschlossen"
+        ],
+        "type": "string"
       },
       "Rolle": {
         "description": "What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax\nthat is owed but not deductible and therefore a cost.",
@@ -7910,11 +8065,17 @@
       },
       "Rundungsparameter": {
         "properties": {
+          "hinweis": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
           "quelle": {
             "$ref": "#/components/schemas/Fundstelle"
+          },
+          "verifiziert": {
+            "type": "boolean"
           },
           "wert": {
             "type": "string"
@@ -7923,7 +8084,9 @@
         "required": [
           "name",
           "wert",
-          "quelle"
+          "quelle",
+          "verifiziert",
+          "hinweis"
         ],
         "type": "object"
       },
@@ -8287,6 +8450,14 @@
               "null"
             ]
           },
+          "steuer_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "taetigkeit_beginn": {
             "type": [
               "boolean",
@@ -8417,7 +8588,7 @@
             ]
           },
           "meldezeitraum": {
-            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
+            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
           "norm": {
@@ -9260,6 +9431,30 @@
         ],
         "type": "object"
       },
+      "Verifikation": {
+        "additionalProperties": false,
+        "description": "Verifikationsstatus of a version.",
+        "properties": {
+          "golden_tests": {
+            "description": "Golden tests cover the content.",
+            "type": "boolean"
+          },
+          "quelle": {
+            "description": "The primary source was checked against the content.",
+            "type": "boolean"
+          },
+          "zweite_ableitung": {
+            "description": "A second, independent derivation agrees.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "quelle",
+          "zweite_ableitung",
+          "golden_tests"
+        ],
+        "type": "object"
+      },
       "VerlaufEintrag": {
         "properties": {
           "at": {
@@ -9391,13 +9586,15 @@
           },
           "quelle_url": {
             "type": "string"
-          }
+          },
+          "verifikation": true
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
-          "abgerufen_am"
+          "abgerufen_am",
+          "verifikation"
         ],
         "type": "object"
       },
@@ -9445,7 +9642,7 @@
         "type": "object"
       },
       "VersionInfo": {
-        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
+        "description": "A loaded version with its source and Verifikationsstatus.",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -9475,6 +9672,9 @@
           },
           "quelle_url": {
             "type": "string"
+          },
+          "verifikation": {
+            "$ref": "#/components/schemas/Verifikation"
           }
         },
         "required": [
@@ -9483,6 +9683,7 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
+          "verifikation",
           "geladen_am"
         ],
         "type": "object"
@@ -9599,7 +9800,7 @@
           "vorschlag": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Vorschlag"
+                "$ref": "#/components/schemas/Vorschlag2"
               },
               {
                 "type": "null"
@@ -9787,6 +9988,27 @@
         "type": "object"
       },
       "Vorschlag": {
+        "properties": {
+          "grund": {
+            "description": "Why, in the caller's language; with the hint on the exemption where it applies.",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "voranmeldungszeitraum": {
+            "$ref": "#/components/schemas/Voranmeldungszeitraum"
+          }
+        },
+        "required": [
+          "jahr",
+          "voranmeldungszeitraum",
+          "grund"
+        ],
+        "type": "object"
+      },
+      "Vorschlag2": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
           "erfassung": {
@@ -9799,6 +10021,41 @@
         "required": [
           "satz",
           "erfassung"
+        ],
+        "type": "object"
+      },
+      "VorschlagPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "default": null,
+            "description": "The year the period is for; default this year.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steuer": {
+            "description": "The expected tax of `jahr` when the activity began in it, else the tax of the previous\nyear (converted to a full year when the activity began in it), in Euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "taetigkeit_beginn": {
+            "default": null,
+            "description": "The day the activity began, if known.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "steuer"
         ],
         "type": "object"
       },
@@ -10867,6 +11124,26 @@
         "type": "string"
       },
       "Zustellung": {
+        "description": "How mail leaves this installation.",
+        "oneOf": [
+          {
+            "const": "smtp",
+            "description": "An SMTP server delivers.",
+            "type": "string"
+          },
+          {
+            "const": "dev_post",
+            "description": "`decuma dev`: mail is collected at /dev/post.",
+            "type": "string"
+          },
+          {
+            "const": "protokoll",
+            "description": "No SMTP server: links go to the server log; the operator makes them with a server command.",
+            "type": "string"
+          }
+        ]
+      },
+      "Zustellung2": {
         "properties": {
           "dauer_ms": {
             "format": "int64",
@@ -11040,7 +11317,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11109,7 +11387,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11177,7 +11456,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11246,7 +11526,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11314,7 +11595,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": true
         }
       }
     },
@@ -11382,7 +11664,78 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/account.passwort_mit_wiederherstellungscode": {
+      "post": {
+        "operationId": "account.passwort_mit_wiederherstellungscode",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MitCodePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a new password with your e-mail address and an unused recovery code; ends every session.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11451,7 +11804,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11520,7 +11874,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11589,7 +11944,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11657,7 +12013,77 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/account.zugang_zuruecksetzen": {
+      "post": {
+        "operationId": "account.zugang_zuruecksetzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EmailPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einmallink"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11725,7 +12151,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": true
         }
       }
     },
@@ -11793,7 +12220,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11861,7 +12289,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -11940,7 +12369,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": true
         }
       }
     },
@@ -12019,7 +12449,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12107,7 +12538,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12186,7 +12618,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12265,7 +12698,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12344,7 +12778,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12423,7 +12858,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12502,7 +12938,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12590,7 +13027,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12678,7 +13116,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12756,7 +13195,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).",
+        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).",
         "tags": [
           "bankumsatz"
         ],
@@ -12766,7 +13205,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12854,7 +13294,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -12942,7 +13383,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13030,7 +13472,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13109,7 +13552,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13188,7 +13632,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13276,7 +13721,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13355,7 +13801,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13423,7 +13870,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -13502,7 +13950,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13581,7 +14030,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13660,7 +14110,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13739,7 +14190,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13818,7 +14270,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13897,7 +14350,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -13985,7 +14439,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14073,7 +14528,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14161,7 +14617,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14249,7 +14706,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14328,7 +14786,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14407,7 +14866,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14495,7 +14955,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14574,7 +15035,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14642,7 +15104,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -14721,86 +15184,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
-        }
-      }
-    },
-    "/v1/commands/einladung.link": {
-      "post": {
-        "operationId": "einladung.link",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "begruendung": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  },
-                  "payload": {
-                    "$ref": "#/components/schemas/EinladungId"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Link"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working.",
-        "tags": [
-          "einladung"
-        ],
-        "x-decuma": {
-          "flag": null,
-          "freigabeklasse": null,
-          "humanInhaberOnly": true,
-          "idempotent": false,
-          "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -14869,7 +15254,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -14948,7 +15334,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15027,7 +15414,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15106,7 +15494,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15185,7 +15574,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15264,7 +15654,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15343,7 +15734,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15422,7 +15814,77 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/installation.einrichtungscode_erzeugen": {
+      "post": {
+        "operationId": "installation.einrichtungscode_erzeugen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer10"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einmallink"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).",
+        "tags": [
+          "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -15501,7 +15963,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15579,7 +16042,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -15658,7 +16122,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15737,7 +16202,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": true
         }
       }
     },
@@ -15816,7 +16282,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15895,7 +16362,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -15974,7 +16442,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": true
         }
       }
     },
@@ -16053,7 +16522,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16132,7 +16602,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16211,7 +16682,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16279,7 +16751,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -16347,7 +16820,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -16426,7 +16900,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16505,7 +16980,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16584,7 +17060,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16663,7 +17140,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16742,7 +17220,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16821,7 +17300,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -16889,7 +17369,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -16957,7 +17438,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -17026,7 +17508,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -17094,7 +17577,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -17173,7 +17657,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17252,7 +17737,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17331,7 +17817,88 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/voranmeldungszeitraum.pruefen": {
+      "post": {
+        "operationId": "voranmeldungszeitraum.pruefen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer14"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geprueft"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.",
+        "tags": [
+          "voranmeldungszeitraum"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17410,7 +17977,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17489,7 +18057,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17568,7 +18137,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17647,7 +18217,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17726,7 +18297,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17805,7 +18377,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17884,7 +18457,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -17963,7 +18537,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18051,7 +18626,8 @@
           "humanInhaberOnly": false,
           "idempotent": true,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18130,7 +18706,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18209,7 +18786,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18288,7 +18866,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18367,7 +18946,8 @@
           "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18495,7 +19075,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -18563,7 +19144,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -18642,7 +19224,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18721,7 +19304,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18803,7 +19387,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18882,7 +19467,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -18961,7 +19547,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19040,7 +19627,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19119,7 +19707,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19187,7 +19776,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -19266,7 +19856,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19345,7 +19936,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19424,7 +20016,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19503,7 +20096,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19582,7 +20176,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19661,7 +20256,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19740,7 +20336,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19819,7 +20416,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19898,7 +20496,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -19984,7 +20583,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20053,7 +20653,88 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/einladung.link": {
+      "post": {
+        "operationId": "einladung.link",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EinladungId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The link of an open invitation on an installation without SMTP (\"Link kopieren\"); the same link, valid once.",
+        "tags": [
+          "einladung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20132,7 +20813,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20211,7 +20893,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20283,7 +20966,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -20365,7 +21049,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20424,7 +21109,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.",
+        "summary": "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.",
         "tags": [
           "formulardefinition"
         ],
@@ -20434,7 +21119,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -20516,7 +21202,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20595,7 +21282,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20674,7 +21362,78 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/installation.einrichtungscode_lesen": {
+      "post": {
+        "operationId": "installation.einrichtungscode_lesen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CodePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeStand"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.",
+        "tags": [
+          "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -20746,7 +21505,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -20765,7 +21525,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/LinksPayload"
+                    "$ref": "#/components/schemas/Leer10"
                   }
                 },
                 "type": "object"
@@ -20779,7 +21539,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Links"
+                  "$ref": "#/components/schemas/Installation"
                 }
               }
             },
@@ -20805,7 +21565,7 @@
             "cookie": []
           }
         ],
-        "summary": "The links to terms, privacy notice and legal notice of this installation; null where unset.",
+        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.",
         "tags": [
           "installation"
         ],
@@ -20815,7 +21575,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -20894,7 +21655,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -20963,7 +21725,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -21032,7 +21795,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.",
+        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.",
         "tags": [
           "kleinunternehmer"
         ],
@@ -21042,7 +21805,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21121,7 +21885,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21200,7 +21965,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21230,7 +21996,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -21282,7 +22048,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21312,7 +22079,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -21361,7 +22128,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21429,7 +22197,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -21508,7 +22277,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21587,7 +22357,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21666,7 +22437,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21745,7 +22517,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21824,7 +22597,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -21893,7 +22667,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -21972,7 +22747,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22051,7 +22827,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22130,7 +22907,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22209,7 +22987,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22291,7 +23070,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22321,7 +23101,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -22373,7 +23153,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22432,7 +23213,7 @@
             "cookie": []
           }
         ],
-        "summary": "The version of a rule set valid on a date, with its content and source.",
+        "summary": "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.",
         "tags": [
           "regelwerk"
         ],
@@ -22442,7 +23223,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -22504,7 +23286,7 @@
             "cookie": []
           }
         ],
-        "summary": "List the loaded Regelwerk versions with their source.",
+        "summary": "List the loaded Regelwerk versions with source and Verifikationsstatus.",
         "tags": [
           "regelwerk"
         ],
@@ -22514,7 +23296,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -22582,7 +23365,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "account"
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },
@@ -22661,7 +23445,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22691,7 +23476,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -22743,7 +23528,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22773,7 +23559,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -22822,7 +23608,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -22891,7 +23678,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "installation"
+          "scope": "installation",
+          "secondFactor": false
         }
       }
     },
@@ -22970,7 +23758,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23049,7 +23838,88 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/voranmeldungszeitraum.vorschlag": {
+      "post": {
+        "operationId": "voranmeldungszeitraum.vorschlag",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorschlagPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorschlag"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.",
+        "tags": [
+          "voranmeldungszeitraum"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23128,7 +23998,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23158,7 +24029,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -23210,7 +24081,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23289,7 +24161,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23371,7 +24244,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23450,7 +24324,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -23480,7 +24355,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -23529,7 +24404,8 @@
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "query",
-          "scope": "mandant"
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     }

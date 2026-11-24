@@ -21,6 +21,7 @@ use decuma_ports::{
 use sqlx::PgPool;
 
 mod dateien;
+pub mod einmal;
 pub mod export;
 mod run;
 mod web;
@@ -71,6 +72,10 @@ pub trait Build: Send + Sync {
         ablage: decuma_belege::Ablage,
         dev: bool,
     ) -> Result<(App, Router)>;
+    /// Who may register under `serve` when `DECUMA_REGISTRIERUNG` is unset (ADR 0036): closed in
+    /// the open build, so that a self-hosted instance takes no stranger; a hosted build that
+    /// lets everyone sign up returns `Registrierung::Offen`. `dev` is always open by default.
+    fn registrierung(&self) -> decuma_mandant::Registrierung;
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, _app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
         vec![]
@@ -89,6 +94,9 @@ impl Build for Open {
     }
     fn migrator(&self) -> decuma_store::Migrator {
         decuma_store::migrator(&[])
+    }
+    fn registrierung(&self) -> decuma_mandant::Registrierung {
+        decuma_mandant::Registrierung::Geschlossen
     }
     fn open(
         &self,
@@ -196,11 +204,38 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Print a one-time link that creates an Account while registration is closed (the first
+    /// Inhaber). Only to a terminal: a log must not hold it.
+    Einrichtungslink {
+        #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
+    },
+    /// Print a one-time password reset link for an Account, for an installation without SMTP.
+    /// Only to a terminal. The second factor and the recovery codes stay.
+    ZugangZuruecksetzen {
+        email: String,
+        #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
+    },
     /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
     RegelwerkPruefen { dir: std::path::PathBuf },
 }
 
-pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "login", "logout", "regelwerk-pruefen"];
+pub const BUILTINS: &[&str] = &[
+    "serve",
+    "migrate",
+    "dev",
+    "mcp",
+    "login",
+    "logout",
+    "einrichtungslink",
+    "zugang-zuruecksetzen",
+    "regelwerk-pruefen",
+];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
 pub fn cli(registry: &Registry) -> clap::Command {
@@ -376,6 +411,12 @@ impl App {
         self
     }
 
+    /// The installation with its registration policy (unset: open).
+    pub fn mit_registrierung(mut self, r: decuma_mandant::Registrierung) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(r));
+        self
+    }
+
     /// The address the links in mail point to, unless `DECUMA_PUBLIC_URL` set one.
     pub fn listening_on(&self, addr: SocketAddr) {
         if let Ok(e) = self.exec.services.get::<decuma_mandant::Einstellungen>() {
@@ -442,7 +483,26 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
                 .with_state(fake),
         );
     }
-    routes(app, false).merge(dev)
+    let einrichtung = Router::new()
+        .route("/dev/einrichtungslink", post(einrichtungslink))
+        .with_state(app.clone());
+    routes(app, false).merge(dev).merge(einrichtung)
+}
+
+/// `decuma einrichtungslink` of a dev instance, for the browser tests of the first access.
+async fn einrichtungslink(State(app): State<App>) -> Result<Json<serde_json::Value>, String> {
+    let call = Call {
+        actor: Actor::System { name: "dev".into() },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Account(AccountId(Uuid::nil())),
+        name: "installation.einrichtungscode_erzeugen".into(),
+        payload: serde_json::json!({}),
+        idempotency_key: None,
+        begruendung: None,
+    };
+    app.exec.execute(call).await.map(Json).map_err(|e| e.to_string())
 }
 
 async fn eingang_webhook(
@@ -566,6 +626,8 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     // The seed books against the rule data of this build; loading is idempotent.
     decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
     let mut exec = app.exec.clone();
+    // The seed is the installation: it registers its persons whatever the policy says.
+    exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
     let clock = Arc::new(SettableClock::new(seed.zeit));
     exec.clock = clock.clone();
     // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
@@ -686,4 +748,40 @@ async fn shutdown() {
             .await
     };
     tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term => {} }
+}
+
+/// Switches the second factor on for the Account of a session token, as that person would with
+/// their authenticator app (tests and scripted set-ups of critical Commands, ADR 0036). Returns
+/// the base32 secret.
+pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) -> Result<String> {
+    let account: Uuid = token.split('.').nth(1).context("no session token")?.parse()?;
+    let call = |name: &str, payload: serde_json::Value| Call {
+        actor: Actor::Human {
+            account_id: AccountId(account),
+        },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Account(AccountId(account)),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let f = app
+        .exec
+        .execute(call(
+            "account.zweiter_faktor.einrichten",
+            serde_json::json!({ "passwort": passwort }),
+        ))
+        .await?;
+    let geheimnis = f["geheimnis"].as_str().context("no secret")?.to_string();
+    let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now()).context("secret")?;
+    app.exec
+        .execute(call(
+            "account.zweiter_faktor.bestaetigen",
+            serde_json::json!({ "code": code }),
+        ))
+        .await?;
+    Ok(geheimnis)
 }

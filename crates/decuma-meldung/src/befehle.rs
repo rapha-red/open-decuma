@@ -1239,6 +1239,7 @@ pub struct Freigeben;
 
 impl Command for Freigeben {
     const NAME: &'static str = "meldung.freigeben";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;

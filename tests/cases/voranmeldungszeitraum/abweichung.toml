@@ -1,0 +1,34 @@
+# Where a stated Voranmeldungszeitraum and the rule disagree: one Rückfrage, the stated period stays
+# until the person changes it (voranmeldungszeitraum.pruefen). kb as in vorschlag.toml.
+
+[[fall]]
+name = "Gründung 2026, für 2027 vierteljährlich angegeben"
+norm = "§ 18 Abs. 2 Satz 4 UStG"
+jahr = 2027
+angegeben = "quartal"
+beginn = "2026-03-01"
+rueckfrage = true
+
+[[fall]]
+name = "Vorjahressteuer über 9.000 Euro, vierteljährlich angegeben"
+norm = "§ 18 Abs. 2 Satz 2 UStG"
+jahr = 2026
+angegeben = "quartal"
+steuer_vorjahr = "12000"
+rueckfrage = true
+
+[[fall]]
+name = "Gründung 2026, für 2026 vierteljährlich angegeben: ausgesetzt, keine Rückfrage"
+norm = "§ 18 Abs. 2 Satz 6 UStG"
+jahr = 2026
+angegeben = "quartal"
+beginn = "2026-03-01"
+rueckfrage = false
+
+[[fall]]
+name = "Monatlich angegeben: keine Rückfrage"
+norm = "§ 18 Abs. 2 UStG"
+jahr = 2027
+angegeben = "monat"
+beginn = "2026-03-01"
+rueckfrage = false

@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password with your e-mail address and an unused recovery code; ends every session. */
+        post: operations["account.passwort_mit_wiederherstellungscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.passwort_vergessen": {
         parameters: {
             query?: never;
@@ -168,6 +185,23 @@ export interface paths {
         put?: never;
         /** Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password. */
         post: operations["account.wiederherstellungscodes_erzeugen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server). */
+        post: operations["account.zugang_zuruecksetzen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -973,6 +1007,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server). */
+        post: operations["installation.einrichtungscode_erzeugen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/konto.anlegen": {
         parameters: {
             query?: never;
@@ -1392,6 +1443,23 @@ export interface paths {
         put?: never;
         /** Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
         post: operations["stammdaten.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays. */
+        post: operations["voranmeldungszeitraum.pruefen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2129,6 +2197,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones. */
+        post: operations["installation.einrichtungscode_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/installation.flags": {
         parameters: {
             query?: never;
@@ -2155,7 +2240,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The links to terms, privacy notice and legal notice of this installation; null where unset. */
+        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists. */
         post: operations["installation.links"];
         delete?: never;
         options?: never;
@@ -2656,6 +2741,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption. */
+        post: operations["voranmeldungszeitraum.vorschlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/vorgang.lesen": {
         parameters: {
             query?: never;
@@ -2790,6 +2892,13 @@ export interface components {
              * @default null
              */
             kleinunternehmer_verzicht?: boolean | null;
+            /**
+             * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
+             *     activity began in it), valid from 1 January of the year it decides the period of
+             *     (§ 18 Abs. 2 UStG).
+             * @default null
+             */
+            steuer_vorjahr?: string | number | null;
             /**
              * @description The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
              *     Abs. 3 UStAE).
@@ -3469,6 +3578,13 @@ export interface components {
         Code6: {
             code: string;
         };
+        CodePayload: {
+            code: string;
+        };
+        CodeStand: {
+            /** @description offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one). */
+            zustand: string;
+        };
         Codes: {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
@@ -3629,6 +3745,14 @@ export interface components {
             /** @description The SHA-256 of the stored files (`datei.ablegen`), in page order. */
             seiten: string[];
         };
+        Einmallink: {
+            /** @description The code inside the link, in groups of four (Einrichtungscode only). */
+            code?: string | null;
+            /** Format: date-time */
+            gueltig_bis: string;
+            /** @description The link; shown once, never logged. */
+            link: string;
+        };
         Einstellungen: {
             anlaesse: components["schemas"]["Kanaele"][];
             /** Format: int32 */
@@ -3672,6 +3796,9 @@ export interface components {
             warnungen: components["schemas"]["Warnung"][];
         };
         EmailPayload: {
+            email: string;
+        };
+        EmailPayload2: {
             email: string;
         };
         Empfangen: {
@@ -4073,6 +4200,14 @@ export interface components {
             /** Format: uuid */
             umsatz_id: string;
         };
+        Geprueft: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage raised now, if the stated period disagrees with the rule and none was asked
+             *     for that year yet.
+             */
+            rueckfrage_id?: string | null;
+        };
         Gesetzt: {
             /** Format: uint */
             regeln: number;
@@ -4174,6 +4309,16 @@ export interface components {
             status: string;
             /** Format: date-time */
             widerrufen_am?: string | null;
+        };
+        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
+        Installation: {
+            agb?: string | null;
+            datenschutz?: string | null;
+            /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
+            eingerichtet: boolean;
+            impressum?: string | null;
+            registrierung: components["schemas"]["Registrierung"];
+            zustellung: components["schemas"]["Zustellung"];
         };
         JahrPayload: {
             /**
@@ -4448,6 +4593,8 @@ export interface components {
         Leer12: Record<string, never>;
         Leer13: Record<string, never>;
         Leer14: Record<string, never>;
+        Leer15: Record<string, never>;
+        Leer16: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
@@ -4468,13 +4615,6 @@ export interface components {
             einladung_id: string;
             link: string;
         };
-        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
-        Links: {
-            agb?: string | null;
-            datenschutz?: string | null;
-            impressum?: string | null;
-        };
-        LinksPayload: Record<string, never>;
         /** @description One page of a list. */
         Liste: {
             /**
@@ -4533,7 +4673,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Zustellung"][];
+            zeilen: components["schemas"]["Zustellung2"][];
         };
         /** @description One page of a list. */
         Liste2: {
@@ -4900,6 +5040,12 @@ export interface components {
             von: string;
             zustand: string;
         };
+        MitCodePayload: {
+            /** @description An unused recovery code of the second factor. */
+            code: string;
+            email: string;
+            neues_passwort: string;
+        };
         Neu: {
             /** Format: uuid */
             id: string;
@@ -5073,7 +5219,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
+            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "second_factor_required" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
             /** @description What is wrong. */
             detail?: string;
             /** @description What to do next. */
@@ -5225,8 +5371,14 @@ export interface components {
         RegistrierenPayload: {
             /** @default null */
             anzeigename?: string | null;
+            /**
+             * @description The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+             *     registration is closed, with the address counted as confirmed.
+             * @default null
+             */
+            einrichtungscode?: string | null;
             email: string;
-            /** @description At least 10 characters. */
+            /** @description At least 12 characters with one that is neither letter nor digit. */
             passwort: string;
         };
         RegistrierenPayload2: {
@@ -5245,6 +5397,12 @@ export interface components {
             /** Format: uuid */
             zugriff_id: string;
         };
+        /**
+         * @description Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+         *     Einrichtungscode work under both.
+         * @enum {string}
+         */
+        Registrierung: "offen" | "geschlossen";
         /**
          * @description What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
          *     that is owed but not deductible and therefore a cost.
@@ -5383,6 +5541,7 @@ export interface components {
             finanzamt_land?: components["schemas"]["Land"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
+            steuer_vorjahr?: string | number | null;
             taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
@@ -5809,7 +5968,7 @@ export interface components {
             umsatz_id?: string | null;
             /** Format: uuid */
             vorgang_id: string;
-            vorschlag?: components["schemas"]["Vorschlag"] | null;
+            vorschlag?: components["schemas"]["Vorschlag2"] | null;
             zustand: string;
         };
         VorgangId: {
@@ -5857,10 +6016,36 @@ export interface components {
             /** Format: uuid */
             regel_id: string;
         };
-        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         Vorschlag: {
+            /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
+            grund: string;
+            /** Format: int32 */
+            jahr: number;
+            voranmeldungszeitraum: components["schemas"]["Voranmeldungszeitraum"];
+        };
+        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
+        Vorschlag2: {
             erfassung: components["schemas"]["Erfassung"];
             satz: string;
+        };
+        VorschlagPayload: {
+            /**
+             * Format: int32
+             * @description The year the period is for; default this year.
+             * @default null
+             */
+            jahr?: number | null;
+            /**
+             * @description The expected tax of `jahr` when the activity began in it, else the tax of the previous
+             *     year (converted to a full year when the activity began in it), in Euro.
+             */
+            steuer: string | number;
+            /**
+             * Format: date
+             * @description The day the activity began, if known.
+             * @default null
+             */
+            taetigkeit_beginn?: string | null;
         };
         Vorzeichen: {
             /** @constant */
@@ -6200,7 +6385,9 @@ export interface components {
         };
         /** @enum {string} */
         Zustand: "gelesen" | "bitte_pruefen";
-        Zustellung: {
+        /** @description How mail leaves this installation. */
+        Zustellung: "smtp" | "dev_post" | "protokoll";
+        Zustellung2: {
             /** Format: int64 */
             dauer_ms?: number | null;
             ereignis_typ: string;
@@ -6458,6 +6645,43 @@ export interface operations {
             };
         };
     };
+    "account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MitCodePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.passwort_vergessen": {
         parameters: {
             query?: never;
@@ -6593,6 +6817,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Codes"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmailPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
                 };
             };
             /** @description Problem */
@@ -8494,6 +8755,43 @@ export interface operations {
             };
         };
     };
+    "installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer10"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "konto.anlegen": {
         parameters: {
             query?: never;
@@ -9463,6 +9761,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StammdatenPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer14"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geprueft"];
                 };
             };
             /** @description Problem */
@@ -11174,6 +11512,43 @@ export interface operations {
             };
         };
     };
+    "installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["CodePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeStand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "installation.flags": {
         parameters: {
             query?: never;
@@ -11223,7 +11598,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["LinksPayload"];
+                    payload?: components["schemas"]["Leer10"];
                 };
             };
         };
@@ -11234,7 +11609,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Links"];
+                    "application/json": components["schemas"]["Installation"];
                 };
             };
             /** @description Problem */
@@ -11460,7 +11835,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer10"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -11500,7 +11875,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer10"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -12014,7 +12389,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -12205,7 +12580,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer10"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -12245,7 +12620,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer12"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -12387,6 +12762,46 @@ export interface operations {
             };
         };
     };
+    "voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschlagPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschlag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "vorgang.lesen": {
         parameters: {
             query?: never;
@@ -12442,7 +12857,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -12602,7 +13017,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };

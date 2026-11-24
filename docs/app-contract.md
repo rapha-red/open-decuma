@@ -302,6 +302,8 @@ The Voranmeldungszeitraum of a period is the value valid on its first day; a cha
 - `lage` against today: `heute` on the day of the Frist, `abgelaufen` after it. `tage`: days from today to `abgabe_bis` (negative when passed). `folge`: with `heute` or `abgelaufen` the one sentence with the consequence (from the rule data, caller's language); null when `offen`, and null in `meldung.lesen` and `meldung.liste` for a period with a transmitted version (a Berichtigung is due without delay, not late; § 153 Abs. 1 AO). The Fristen screen shows it as the line under the Frist unless the period has a Transferticket; nothing is blocked.
 - The Meldung engine takes the same `Frist` from `decuma_mandant::fristen::frist_der_meldung(ctx, meldungsart, Zeitraum {von, bis})`.
 - `lage` says nothing about the state of the Meldung; Steuern > Fristen combines it with the state from the Meldung queries.
+- D-274: `voranmeldungszeitraum.vorschlag` (query) `{jahr?, taetigkeit_beginn?, steuer}` -> `{jahr, voranmeldungszeitraum: "monat" | "quartal", grund}`; `voranmeldungszeitraum.pruefen` `{}` -> `{rueckfrage_id | null}`, one Rückfrage of art `voranmeldungszeitraum` with the answers `finanzamt_vierteljaehrlich` and `wird_geaendert` (both keep the stated period). `stammdaten.ab_setzen` takes `steuer_vorjahr` (Euro, from 1 January of the year it decides). Onboarding: "Weiß ich noch nicht" asks the Tätigkeitsbeginn and the tax and takes the proposal.
+
 ## Books 2: bank import
 
 Bankkonten, mapping profiles, the import of bank statement files and the delivery of Bankumsätze through the API (issue #115, first block; ADR 0027). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings with sign where they are Bankumsätze (`"-200.00"` is a debit), dates `YYYY-MM-DD`.
@@ -618,3 +620,19 @@ The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a read
 ### Export and isolation
 
 The export contains the new tables (`zugriff`, `einladung`, `regel`, `bestaetigung`, `webhook`, `webhook_zustellung`, `eingang_webhook`, `email_adresse`, `email_nachricht`, `benachrichtigung`); the Account-scoped `account_mandant` (now with `art`), `benachrichtigung_einstellung` and `push_abo` are covered by the isolation suite as Account tables.
+
+## Self-hosting and first access
+
+ADR 0036. Every refusal carries `code`, `detail` and `next_step` in German and English.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `installation.links` (query, public) | `{}` | `{agb, datenschutz, impressum, zustellung: "smtp" \| "dev_post" \| "protokoll", registrierung: "offen" \| "geschlossen", eingerichtet: bool}` |
+| `installation.einrichtungscode_lesen` (query, public) | `{code}` | `{zustand: "offen" \| "abgelaufen" \| "benutzt" \| "unbekannt"}`; `not_allowed` while locked (five wrong codes within 5 minutes; an unknown code counts) |
+| `installation.einrichtungscode_erzeugen` | `{}` | `{link, code, gueltig_bis}`; only the installation (`decuma einrichtungslink`); `link` = `<public url>/#/einrichtung?code=<12 characters>` |
+| `account.registrieren` | `{email, passwort, anzeigename?, einrichtungscode?}` | `{account_id}`; with a valid code the Account is created under either policy and counts as confirmed; `conflict` for a wrong, used or expired code; `not_allowed` under `geschlossen` without a code (next step: the Einrichtungslink while no Account exists, else an invitation). Under `offen` without SMTP the address counts as confirmed |
+| `account.passwort_mit_wiederherstellungscode` (public) | `{email, code, neues_passwort}` | `{ok}`; uses the code up, ends every session; `not_authenticated` alike for an unknown address and a wrong or used code |
+| `account.zugang_zuruecksetzen` | `{email}` | `{link, gueltig_bis}`; only the installation (`decuma zugang-zuruecksetzen <e-mail>`); `not_found` for an unknown address |
+
+- Screens: `#/einrichtung?code=` (states from `einrichtungscode_lesen`: form, `abgelaufen` and `unbekannt` with the command to copy, `benutzt` with "Anmelden"; without a code the command), then `#/einrichtung/zweiter-faktor` (the Sicherheit flow, "Später einrichten"), then `#/start`. Sign-in under `geschlossen`: no "Registrieren", the line about invitations; while `eingerichtet` is false, the command for the link. `#/registrieren` under `geschlossen`: "Registrierung ist geschlossen". Forgotten password under `protokoll`: e-mail, recovery code and new password, or the operator's command; nothing says whether an Account exists. Under `dev_post` the mail screens link to `/dev/post`.
+- Second factor for critical actions: Commands marked `ZWEITER_FAKTOR` (`meldung.freigeben`, `account.passwort_aendern`, `api_schluessel.anlegen`, `mandant.loeschen`, `account.loeschen`, `account.zweiter_faktor.ausschalten`) refuse a person without a second factor with `second_factor_required` (403, CLI exit 11). `x-decuma.secondFactor` in the OpenAPI document marks them. The app opens the set-up in a dialog and repeats the Command once.
