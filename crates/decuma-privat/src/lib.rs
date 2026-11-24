@@ -501,14 +501,15 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         Vec<String>,
         Vec<String>,
         Option<Uuid>,
+        Option<Decimal>,
     );
     let e: Option<ErklRow> = sqlx::query_as(
-        "select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite, person_a from est_erklaerung where jahr = $1",
+        "select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite, person_a, aufteilung_35a_a from est_erklaerung where jahr = $1",
     )
     .bind(jahr)
     .fetch_optional(ctx.db())
     .await?;
-    let Some((art, haelftig, ausserhalb, erledigt, beiseite, person_a)) = e else {
+    let Some((art, haelftig, ausserhalb, erledigt, beiseite, person_a, aufteilung_35a_a)) = e else {
         erklaerung_da(ctx, jahr).await?;
         unreachable!()
     };
@@ -739,6 +740,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         kinder,
         aufwendungen,
         haelftig,
+        aufteilung_35a_a,
         mietobjekte,
         ausserhalb,
     };

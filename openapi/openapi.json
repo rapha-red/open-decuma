@@ -521,6 +521,13 @@
           "anschaffungsnah": {
             "$ref": "#/components/schemas/Anschaffungsnah"
           },
+          "hinweise": {
+            "description": "Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "nicht_abgezogen": {
             "items": {
               "type": "string"
@@ -589,6 +596,7 @@
           "abschreibung_basis",
           "anschaffungsnah",
           "nicht_abgezogen",
+          "hinweise",
           "offen"
         ],
         "type": "object"
@@ -2420,10 +2428,12 @@
       "Einfach": {
         "properties": {
           "betrag": {
+            "description": "None while an open point withholds the estimate (a Rückfrage, a refusal).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ]
           },
           "naechster_schritt": {
@@ -2451,7 +2461,6 @@
         },
         "required": [
           "satz",
-          "betrag",
           "richtung",
           "zeilen",
           "naechster_schritt"
@@ -2703,6 +2712,16 @@
       "EinstellenPayload": {
         "additionalProperties": false,
         "properties": {
+          "aufteilung_35a_a": {
+            "default": null,
+            "description": "Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when\nboth notify another split than half each; null: half each.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "ausserhalb": {
             "default": null,
             "description": "The cases outside the scope answered with yes (keys of `ausserhalb_fragen`).",
@@ -2725,6 +2744,15 @@
           "jahr": {
             "format": "int32",
             "type": "integer"
+          },
+          "person_a": {
+            "default": null,
+            "description": "Correction of Person A of the form (a Person id); null: the rule of the form.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "veranlagungsart": {
             "anyOf": [
@@ -2963,6 +2991,12 @@
             "format": "int32",
             "type": "integer"
           },
+          "meldungen": {
+            "items": {
+              "$ref": "#/components/schemas/MeldungStand"
+            },
+            "type": "array"
+          },
           "offen": {
             "items": {
               "$ref": "#/components/schemas/Offen"
@@ -3007,7 +3041,8 @@
           "renten",
           "betriebe",
           "pflicht",
-          "offen"
+          "offen",
+          "meldungen"
         ],
         "type": "object"
       },
@@ -3456,14 +3491,18 @@
             "description": "pflicht, antrag, nicht_bestimmbar."
           },
           "datum": {
+            "description": "None while the duty cannot be determined (an open Rückfrage).",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "fall": {
             "type": "string"
           },
           "lage": {
-            "description": "offen, heute, abgelaufen.",
+            "description": "offen, heute, abgelaufen, unbestimmt.",
             "type": "string"
           },
           "text": {
@@ -3471,7 +3510,6 @@
           }
         },
         "required": [
-          "datum",
           "art",
           "fall",
           "lage",
@@ -3630,7 +3668,15 @@
             "type": "array"
           },
           "schaetzung": {
-            "$ref": "#/components/schemas/Schaetzung"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schaetzung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None while an open point withholds the estimate."
           },
           "stand": true,
           "stand_hash": {
@@ -3659,7 +3705,6 @@
           "werte",
           "stand",
           "stand_hash",
-          "schaetzung",
           "offene_punkte",
           "anlage_euer",
           "abweichungen",
@@ -6962,6 +7007,13 @@
       },
       "MeldungName": {
         "properties": {
+          "frist": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "meldung": {
             "type": "string"
           },
@@ -6972,11 +7024,16 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "pflicht": {
+            "$ref": "#/components/schemas/PflichtArt",
+            "description": "The duty of this Meldung and its Frist (none while it cannot be determined)."
           }
         },
         "required": [
           "meldung",
-          "personen"
+          "personen",
+          "pflicht"
         ],
         "type": "object"
       },
@@ -6990,6 +7047,33 @@
         },
         "required": [
           "meldung"
+        ],
+        "type": "object"
+      },
+      "MeldungStand": {
+        "description": "One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes\nof the open points that block its Freigabe, and its duty with the Frist.",
+        "properties": {
+          "person": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pflicht": {
+            "$ref": "#/components/schemas/Pflicht"
+          },
+          "sperrt": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sperrt",
+          "pflicht"
         ],
         "type": "object"
       },
@@ -7169,13 +7253,22 @@
         "type": "object"
       },
       "Offen": {
-        "description": "A point the engine does not decide: the case of the household is outside what the rules\nsettle. `sperrt` true: a value of the form depends on it (the Freigabe is refused); false: only\nthe estimate depends on it (the figure is labelled an estimate with this text). The texts\ndescribe the household's case and never the state of our sources (ADR 0039).",
+        "description": "A point the engine does not decide. The texts describe the household's case and never the\nstate of our sources (ADR 0039).",
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/OffenArt"
+          },
           "code": {
             "type": "string"
           },
-          "sperrt": {
-            "type": "boolean"
+          "person": {
+            "description": "The Person it belongs to (index), where it touches only her Meldung.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "text": {
             "type": "string"
@@ -7186,11 +7279,36 @@
         },
         "required": [
           "code",
-          "sperrt",
+          "art",
           "text",
           "text_en"
         ],
         "type": "object"
+      },
+      "OffenArt": {
+        "description": "What an open point withholds (catalog rule: a point that can move an amount by more than one\neuro is a refusal or a Rückfrage, never a computed figure; pure rounding points are no open\npoints but configured rules of the rule data).",
+        "oneOf": [
+          {
+            "const": "freigabe",
+            "description": "A value of the form depends on it: the Freigabe is refused.",
+            "type": "string"
+          },
+          {
+            "const": "schaetzung",
+            "description": "The estimate depends on it: no tax figure is shown as a result.",
+            "type": "string"
+          },
+          {
+            "const": "rueckfrage",
+            "description": "A question to the person; until it is answered the part it touches is not computed.",
+            "type": "string"
+          },
+          {
+            "const": "fachlich",
+            "description": "The entry touches a topic that depends on the facts of the case; computed as stated.",
+            "type": "string"
+          }
+        ]
       },
       "OffenerPosten": {
         "properties": {
@@ -7481,6 +7599,14 @@
               "null"
             ]
           },
+          "geschlecht": {
+            "default": null,
+            "description": "männlich, weiblich, divers: decides Person A on the form together with the names.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "haushaltsgemeinschaft": {
             "default": false,
             "type": "boolean"
@@ -7520,8 +7646,12 @@
             "type": "string"
           },
           "frist": {
+            "description": "None while the duty cannot be determined: until the Rückfrage is answered neither a duty nor\na deadline is shown.",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "nebeneinkuenfte": {
             "description": "Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG).",
@@ -7535,7 +7665,6 @@
         "required": [
           "art",
           "fall",
-          "frist",
           "elektronisch_pflicht",
           "nebeneinkuenfte"
         ],
@@ -7969,6 +8098,15 @@
             "type": [
               "string",
               "number"
+            ]
+          },
+          "hoechstbetrag_handwerker": {
+            "description": "Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
             ]
           },
           "kirchensteuer": {

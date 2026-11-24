@@ -65,6 +65,10 @@ pub struct EinstellenPayload {
     /// Correction of Person A of the form (a Person id); null: the rule of the form.
     #[serde(default)]
     pub person_a: Option<Option<Uuid>>,
+    /// Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
+    /// both notify another split than half each; null: half each.
+    #[serde(default)]
+    pub aufteilung_35a_a: Option<Option<Decimal>>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -124,6 +128,19 @@ impl Command for ErklaerungEinstellen {
                 "person_a: no Person of this Mandant",
                 "person_a: keine Person dieses Mandanten",
             ));
+        }
+        if let Some(a) = p.aufteilung_35a_a {
+            if a.is_some_and(|x| x < Z || x > Decimal::ONE) {
+                return Err(validation(
+                    "aufteilung_35a_a: between 0 and 1",
+                    "aufteilung_35a_a: zwischen 0 und 1",
+                ));
+            }
+            sqlx::query("update est_erklaerung set aufteilung_35a_a = $2 where jahr = $1")
+                .bind(p.jahr)
+                .bind(a)
+                .execute(ctx.db())
+                .await?;
         }
         if let Some(a) = p.person_a {
             sqlx::query("update est_erklaerung set person_a = $2 where jahr = $1")

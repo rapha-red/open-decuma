@@ -81,6 +81,32 @@ pub fn vorsorge_hoechstbetrag(p: &Parameter, mit_zuschuss: bool) -> Result<Decim
     )
 }
 
+/// The Höchstbetrag for a person (#130 clarification, kb sonderausgaben-vorsorge-kinder.md): 1.900
+/// Euro with wages (employer share), with a subsidy or contribution share of the gesetzliche
+/// Rentenversicherung, Beihilfe, or family insurance without own contributions, also for part of
+/// the year (`zuschuss`); otherwise 2.800 Euro. Unknown facts: a Rückfrage when the answer changes
+/// the deduction.
+pub fn vorsorge_hoechstbetrag_fuer(
+    p: &Parameter,
+    mit_lohn: bool,
+    zuschuss: Option<bool>,
+    basis: Decimal,
+    sonstige: Decimal,
+) -> Result<Result<Decimal, crate::Offen>, Fehlt> {
+    match (mit_lohn, zuschuss) {
+        (true, _) => Ok(Ok(vorsorge_hoechstbetrag(p, true)?)),
+        (false, Some(z)) => Ok(Ok(vorsorge_hoechstbetrag(p, z)?)),
+        (false, None) => {
+            let (h1, h2) = (vorsorge_hoechstbetrag(p, true)?, vorsorge_hoechstbetrag(p, false)?);
+            if vorsorge(basis, sonstige, h1).0 == vorsorge(basis, sonstige, h2).0 {
+                Ok(Ok(h1))
+            } else {
+                Ok(Err(crate::veranlagung::VORSORGE_ZUSCHUSS_FRAGE))
+            }
+        }
+    }
+}
+
 /// Kranken-, Pflege- and sonstige Vorsorge: the Basisbeiträge always in full; sonstige Vorsorge only
 /// as far as the sum stays within the Höchstbetrag (§ 10 Abs. 4 Satz 4 EStG). Returns the deduction
 /// and the part of the sonstige Vorsorge that has an effect.

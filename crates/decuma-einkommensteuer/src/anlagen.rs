@@ -135,9 +135,7 @@ pub fn verteilter_anteil(
     } else if ende == Some(jahr) {
         // The rest in the year the letting ends (§ 82b Abs. 2 EStDV).
         aufwand - anteil * dec((jahr - bezahlt) as i64) - if rest_zuerst { rest } else { Z }
-    } else if rest_zuerst && jahr == bezahlt {
-        anteil + rest
-    } else if !rest_zuerst && jahr == letzter {
+    } else if (rest_zuerst && jahr == bezahlt) || (!rest_zuerst && jahr == letzter) {
         anteil + rest
     } else {
         anteil

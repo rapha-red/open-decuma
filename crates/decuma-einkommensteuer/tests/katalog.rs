@@ -538,14 +538,14 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 ist.d("anrechnungsvolumen", x.anrechnungsvolumen)
                     .d("ermaessigungshoechstbetrag", x.hoechstbetrag)
                     .d("ermaessigung_35", x.ermaessigung);
-            } else if hat("festzusetzende_einkommensteuer") {
-                if let Some((je, termine)) = e(vorauszahlungen(
+            } else if hat("festzusetzende_einkommensteuer")
+                && let Some((je, termine)) = e(vorauszahlungen(
                     &p,
                     gd(c, "festzusetzende_einkommensteuer"),
                     gd(c, "anrechnungsbetraege"),
-                ))? {
-                    ist.d("vorauszahlung_je_termin", je).set("termine", termine);
-                }
+                ))?
+            {
+                ist.d("vorauszahlung_je_termin", je).set("termine", termine);
             }
         }
         "erklaerung" => {
@@ -707,7 +707,16 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                         gd(c, "summe_positive_gewerbliche_einkuenfte"),
                         gd(c, "summe_aller_positiven_einkuenfte"),
                     ))?;
-                    ist.offen.extend(pruefe_35_kinder(&e35, true));
+                    let _ = e35;
+                    if e(guenstiger_35_kippt(
+                        &p,
+                        &gp,
+                        &betriebe_35(c),
+                        gd(c, "summe_positive_gewerbliche_einkuenfte"),
+                        gd(c, "summe_aller_positiven_einkuenfte"),
+                    ))? {
+                        ist.offen.push(HOECHSTBETRAG_35_KINDER);
+                    }
                 }
             } else if !z {
                 for (k, ek) in [("person_a", "einkommen_person_a"), ("person_b", "einkommen_person_b")] {
@@ -731,6 +740,71 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     z,
                 ))?;
                 ist.d("beitraege_gesamt", s).d("hoechstbetrag", hb).d("abzug", a);
+            } else if hat("person") && hat("basisbeitraege") {
+                let t = g(c, "person").as_str().unwrap_or("");
+                let zuschuss = if t.contains("keine Angaben") {
+                    None
+                } else if t.contains("kein Zuschuss") {
+                    Some(false)
+                } else if t.contains("pflichtversichert") || t.contains("Zuschuss") || t.contains("familienversichert")
+                {
+                    Some(true)
+                } else {
+                    None
+                };
+                let (basis, sonst) = (gd(c, "basisbeitraege"), gd(c, "sonstige_vorsorge"));
+                match e(ab::vorsorge_hoechstbetrag_fuer(&p, false, zuschuss, basis, sonst))? {
+                    Ok(hb) => {
+                        ist.d("hoechstbetrag", hb).d("abzug", ab::vorsorge(basis, sonst, hb).0);
+                    }
+                    Err(o) => ist.offen.push(o),
+                }
+            } else if hat("handwerker_arbeitskosten_person_a") {
+                let mut h = einfacher_haushalt(
+                    j,
+                    vec![
+                        Person {
+                            lohn: lohn(Decimal::new(50_000, 0)),
+                            ..Default::default()
+                        },
+                        Person {
+                            lohn: lohn(Decimal::new(50_000, 0)),
+                            ..Default::default()
+                        },
+                    ],
+                );
+                h.veranlagungsart = Some(Veranlagungsart::EinzelveranlagungEhegatten);
+                let (ka, kb) = (
+                    gd(c, "handwerker_arbeitskosten_person_a"),
+                    gd(c, "handwerker_arbeitskosten_person_b"),
+                );
+                for (t, b) in [(Traeger::A, ka), (Traeger::B, kb)] {
+                    h.aufwendungen.push(Aufwand {
+                        art: AufwandArt::Handwerker,
+                        betrag: b,
+                        getragen: t,
+                        ueberweisung: true,
+                        kind: None,
+                    });
+                }
+                h.haelftig = g(c, "antrag_haelftige_aufteilung").as_bool().unwrap_or(false);
+                if g(c, "antrag_andere_aufteilung").as_bool() == Some(true) {
+                    h.aufteilung_35a_a = Some(ka / (ka + kb));
+                }
+                let erg = e(veranlagen(&p, &h))?;
+                let (a, b) = (&erg.einzeln[0], &erg.einzeln[1]);
+                ist.d("ermaessigung_person_a", a.ermaessigung_35a)
+                    .d("ermaessigung_person_b", b.ermaessigung_35a);
+                if let (Some(ha), Some(hb)) = (a.hoechstbetrag_handwerker, b.hoechstbetrag_handwerker) {
+                    ist.d("hoechstbetrag_je_person", ha)
+                        .d("hoechstbetrag_person_a", ha)
+                        .d("hoechstbetrag_person_b", hb)
+                        .d(
+                            "nicht_genutzt",
+                            decuma_einkommensteuer::cent(ka * Decimal::new(2, 1)) - a.ermaessigung_35a,
+                        );
+                }
+                ist.offen = erg.offen;
             } else if hat("sonstige_vorsorge") {
                 let basis = if hat("krankenversicherung") {
                     e(ab::basisbeitraege(
@@ -1189,6 +1263,27 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
                 .as_ref()
                 .map_or(Decimal::ZERO, |x| x.ermaessigung),
         );
+    } else if hat("steuer_mit_freibetraegen") && hat("betriebe") {
+        // § 35 with the Freibeträge deducted: the ceiling from Steuer B, the Kindergeld afterwards.
+        let b = gd(c, "steuer_mit_freibetraegen");
+        let x = e(an::ermaessigung_35(
+            p,
+            &betriebe_35(c),
+            b,
+            gd(c, "summe_positive_gewerbliche_einkuenfte"),
+            gd(c, "summe_aller_positiven_einkuenfte"),
+        ))?;
+        let kg = e(ab::kindergeld(p, 12))? * Decimal::from(gi(c, "kinder"));
+        ist.d("tarifliche_einkommensteuer", b)
+            .d("anrechnungsvolumen", x.anrechnungsvolumen)
+            .d("ermaessigungshoechstbetrag", x.hoechstbetrag)
+            .d("ermaessigung_35", x.ermaessigung)
+            .d("hinzurechnung_kindergeld", kg)
+            .d(
+                "festzusetzende_einkommensteuer",
+                festzusetzende(b, x.ermaessigung, Decimal::ZERO, kg),
+            )
+            .d("bemessungsgrundlage_solidaritaetszuschlag", b - x.ermaessigung);
     } else if hat("gewerbeertrag_vor_rundung") {
         let x = e(an::gewerbesteuer(
             p,

@@ -2,13 +2,6 @@
 //! version with `[verifikation] quelle = false` or an entry with `verifiziert = false` must be
 //! listed here, with how it ships; the test fails when the set changes without this list.
 //! Users never see this state (ADR 0039); it lives here, in the rule data comments and in the ADR.
-//!
-//! Unsettled items that live in code (not checked by this test, listed for the audits):
-//! - `decuma-einkommensteuer` veranlagung.rs: the ceiling of the sonstige Vorsorge for a person
-//!   without wages (1.900 or 2.800 Euro) is asked (Rückfrage `vorsorge_zuschuss_frage`) when the
-//!   answer changes the deduction; without an answer the estimate uses 1.900 Euro and is withheld.
-//! - `decuma-einkommensteuer` veranlagung.rs: the § 35a EStG Ermäßigung of the household split
-//!   between spouses under Einzelveranlagung in proportion to their shares (audit a077403).
 
 use std::collections::BTreeSet;
 

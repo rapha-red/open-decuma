@@ -46,6 +46,10 @@ pub struct Haushalt {
     /// Übereinstimmender Antrag: joint costs half each under Einzelveranlagung (§ 26a Abs. 2 Satz 2).
     #[serde(default)]
     pub haelftig: bool,
+    /// Under Einzelveranlagung of spouses: the share of the § 35a ceilings for Person A that both
+    /// notified jointly (fraction); none: half each.
+    #[serde(default)]
+    pub aufteilung_35a_a: Option<Decimal>,
     #[serde(default)]
     pub mietobjekte: Vec<Mietobjekt>,
     /// Cases outside the scope the household answered with yes (keys of `AUSSERHALB`).
@@ -570,6 +574,8 @@ pub struct Rechnung {
     pub tarifliche_einkommensteuer: Decimal,
     pub ermaessigung_35: Option<an::Ermaessigung35>,
     pub ermaessigung_35a: Decimal,
+    /// Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen.
+    pub hoechstbetrag_handwerker: Option<Decimal>,
     pub hinzurechnung_kindergeld: Decimal,
     pub festzusetzende_einkommensteuer: Decimal,
     pub bemessungsgrundlage_solz: Decimal,
@@ -702,10 +708,21 @@ pub fn guenstiger_offen(kinder: usize, einzel_ehegatten: bool) -> Vec<Offen> {
     v
 }
 
-/// § 35 EStG limited by the Höchstbetrag while there are children (BMF vom 03.11.2016; kb
-/// anlage-s-g-aus-euer.md, Offene Punkte).
-pub fn pruefe_35_kinder(e: &an::Ermaessigung35, kinder: bool) -> Option<Offen> {
-    (kinder && e.hoechstbetrag < e.anrechnungsvolumen).then_some(HOECHSTBETRAG_35_KINDER)
+/// § 35 EStG and the Günstigerprüfung for children (#130 clarification, case est-sg-021): the
+/// Höchstbetrag uses the tax after the Freibeträge when they are deducted, the Kindergeld is added
+/// afterwards. Open is only whether the comparison with the Kindergeld takes the tax before or
+/// after the credit; true when the two readings give different results (est-offen-004).
+pub fn guenstiger_35_kippt(
+    p: &Parameter,
+    g: &Guenstigerpruefung,
+    betriebe: &[(Decimal, Decimal)],
+    positive_gewerbliche: Decimal,
+    alle_positiven: Decimal,
+) -> Result<bool, Fehlt> {
+    let e_a = an::ermaessigung_35(p, betriebe, g.steuer_a, positive_gewerbliche, alle_positiven)?.ermaessigung;
+    let e_b = an::ermaessigung_35(p, betriebe, g.steuer_b, positive_gewerbliche, alle_positiven)?.ermaessigung;
+    let nach = (g.steuer_a - e_a) - (g.steuer_b - e_b);
+    Ok((g.entlastung > g.kindergeld) != (nach > g.kindergeld))
 }
 
 pub const HINZURECHNUNGEN_FRAGE: Offen = offen(
@@ -1163,7 +1180,6 @@ fn rechnung(
         // With wages the employer pays towards the health insurance (1.900 Euro); without wages it
         // depends on a subsidy (for example of the Rentenversicherung): stated, or asked when the
         // answer changes the deduction.
-        // internal (ADR 0039, reservation list): the question for a person with a pension only.
         let zuschuss = match (x.lohn.is_empty(), x.vorsorge.zuschuss) {
             (false, _) => true,
             (true, Some(z)) => z,
@@ -1306,8 +1322,10 @@ fn rechnung(
             })
             .sum();
         let e = an::ermaessigung_35(p, &gewerbe, r.tarifliche_einkommensteuer, pos_gew, pos_alle)?;
-        if let Some(o) = pruefe_35_kinder(&e, !kinder.is_empty()) {
-            push(&mut r.offen, o);
+        if let Some(g) = &r.guenstigerpruefung
+            && guenstiger_35_kippt(p, g, &gewerbe, pos_gew, pos_alle)?
+        {
+            push(&mut r.offen, HOECHSTBETRAG_35_KINDER);
         }
         for o in &e.vermerke {
             push(&mut r.offen, o.clone());
@@ -1315,40 +1333,53 @@ fn rechnung(
         erm35 = e.ermaessigung;
         r.ermaessigung_35 = Some(e);
     }
-    // § 35a EStG: the Höchstbeträge hold for the household; under Einzelveranlagung of spouses
-    // the Ermäßigung of the household is shared in the measure of the costs, not the costs capped
-    // twice (§ 26a Abs. 2 EStG; ELSTER-Anleitung 2025: "nur die Höchstbeträge ... aufgeteilt").
-    // Abs. 2 and 3 only with payment to the provider's account (Abs. 5 Satz 3).
+    // § 35a EStG (kb sonderausgaben-vorsorge-kinder.md, #130 clarification): the Höchstbeträge
+    // hold for the household. Under Einzelveranlagung of spouses each gets 20 Prozent of the costs
+    // she bore, capped at half the household ceiling per type, or at the share both notified
+    // jointly; with the joint Antrag on halves (§ 26a Abs. 2 Satz 2 EStG) each gets half the credit
+    // of the household. Abs. 2 and 3 only with payment to the provider's account (Abs. 5 Satz 3).
     use AufwandArt::{Handwerker, HaushaltsnaheDienstleistung as Dienst, Minijob};
-    let summe_35a = |art: AufwandArt, voll: bool| -> Decimal {
+    let kosten = |art: AufwandArt, eigene: Option<usize>| -> Decimal {
         h.aufwendungen
             .iter()
             .filter(|a| a.art == art && (a.ueberweisung || art == Minijob))
-            .map(|a| {
-                a.betrag
-                    * if voll {
-                        dec(1)
-                    } else {
-                        anteil(a.getragen, personen, zwei)
-                    }
+            .map(|a| match (eigene, a.getragen) {
+                (None, _) => a.betrag,
+                (Some(_), Traeger::Gemeinsam) => a.betrag / dec(2),
+                (Some(0), Traeger::A) | (Some(1), Traeger::B) => a.betrag,
+                _ => Z,
             })
             .sum()
     };
-    let hv = ab::haushaltsnahe(
+    let haushalt = ab::haushaltsnahe(
         p,
-        summe_35a(Minijob, true),
-        summe_35a(Dienst, true),
-        summe_35a(Handwerker, true),
+        kosten(Minijob, None),
+        kosten(Dienst, None),
+        kosten(Handwerker, None),
         true,
     )?;
-    let teil = |x: Decimal, art| {
-        let v = summe_35a(art, true);
-        if v > Z { cent(x * summe_35a(art, false) / v) } else { Z }
-    };
-    let hn = ab::Haushaltsnahe {
-        minijob: teil(hv.minijob, Minijob),
-        dienstleistungen: teil(hv.dienstleistungen, Dienst),
-        handwerker: teil(hv.handwerker, Handwerker),
+    let einzeln_ehegatte = (zwei && personen.len() == 1).then(|| personen[0]);
+    let hn = match einzeln_ehegatte {
+        None => haushalt,
+        Some(_) if h.haelftig => ab::Haushaltsnahe {
+            minijob: cent(haushalt.minijob / dec(2)),
+            dienstleistungen: cent(haushalt.dienstleistungen / dec(2)),
+            handwerker: cent(haushalt.handwerker / dec(2)),
+        },
+        Some(i) => {
+            let anteil_a = h.aufteilung_35a_a.unwrap_or(Decimal::new(5, 1));
+            let anteil = if i == 0 { anteil_a } else { dec(1) - anteil_a };
+            let satz = p.d("haushaltsnahe", "satz")?;
+            let je = |art, cap: &str| -> Result<Decimal, Fehlt> {
+                Ok(cent(kosten(art, Some(i)) * satz).min(cent(p.d("haushaltsnahe", cap)? * anteil)))
+            };
+            r.hoechstbetrag_handwerker = Some(cent(p.d("haushaltsnahe", "handwerker_hoechstens")? * anteil));
+            ab::Haushaltsnahe {
+                minijob: je(Minijob, "minijob_hoechstens")?,
+                dienstleistungen: je(Dienst, "dienstleistung_hoechstens")?,
+                handwerker: je(Handwerker, "handwerker_hoechstens")?,
+            }
+        }
     };
     let (e35a, _) = ab::ermaessigung_begrenzt(r.tarifliche_einkommensteuer - erm35, hn.summe());
     r.ermaessigung_35a = e35a;

@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-v.toml of the knowledge base
-# (decuma-plugin 504e927). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkünfte aus Vermietung und Verpachtung, Anlage V 2025: Einnahmen, Abschreibung, Erhaltungsaufwand, 15-Prozent-Regel, verbilligte Vermietung.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
