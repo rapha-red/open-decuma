@@ -69,6 +69,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<kasse::KassensturzErfassen>(),
         entry::<kasse::Lesen>(),
         entry::<rechnungspruefung::Lesen>(),
+        entry::<rechnungspruefung::EingangsrechnungListe>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

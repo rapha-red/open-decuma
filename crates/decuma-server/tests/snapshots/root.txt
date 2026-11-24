@@ -175,6 +175,8 @@ Commands:
           Create or rotate the inbound webhook of the Mandant; the secret is shown once.
   eingang_webhook.lesen
           The inbound webhook of the Mandant (without its secret) and the last refused requests.
+  eingangsrechnung.liste
+          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
   einladung.annehmen
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
   einladung.erneut_senden

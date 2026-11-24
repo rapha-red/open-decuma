@@ -828,7 +828,7 @@ The export of the Mandant contains the new tables (`geschaeftspartner`, `produkt
 
 Foreign currency on a Beleg, the capture at a bank line whose amount differs from the Beleg, the check of the invoice requirements for the Vorsteuer, structured E-Rechnungen read without a model, Skonto, Anzahlung, Forderungsausfall, Bewirtung, Einfuhrumsatzsteuer and the Kassenbuch (issue #124, ADR 0031; priority of #141). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings, dates `YYYY-MM-DD`, months `YYYY-MM`.
 
-Not built yet (ADR 0031 says why and what each waits for): Fixkosten, the mixed-use and low-value-asset cases, the Rückfragen of a wrong recipient and of the supplier's seat, the list `eingangsrechnung.liste`, "als Kleindifferenz ausbuchen", a Kandidat reason `skonto`, the Anzahlungsrechnung and Schlussrechnung as documents of Books 3, foreign-currency Bankumsätze.
+Not built yet (ADR 0031 says why and what each waits for): Fixkosten, the mixed-use and low-value-asset cases, the Rückfragen of a wrong recipient and of the supplier's seat, "als Kleindifferenz ausbuchen", a Kandidat reason `skonto`, the Anzahlungsrechnung and Schlussrechnung as documents of Books 3, foreign-currency Bankumsätze.
 
 ### Belegdaten grow
 
@@ -899,6 +899,12 @@ Steuerschlüssel `EUST` (kb umsatzsteuer/steuerschluessel-und-kennzahlen.md): th
 ### Kleinunternehmer: Gesamtumsatz
 
 The Gesamtumsatz counts the Entgelte received (§ 19 Abs. 2 Satz 1 UStG): a Skonto granted at payment is taken off (for a Kleinunternehmer on `4730`), a written-off rest never counts, a refund in the year of its payment reduces it. A refund in another year than the payment it returns is refused for a Kleinunternehmer (`validation`, next step to clarify the year).
+
+### Eingangsrechnungen (section Ausgaben)
+
+| Name | Payload | Result |
+|---|---|---|
+| `eingangsrechnung.liste` (query) | `Listenabfrage` | `Liste` of `{vorgang_id, beleg_id, zustand, lieferant, rechnungsnummer, belegdatum, brutto, waehrung, zahlung, rest, posten_id, pruefung, rueckfrage_offen, buchung_id}`: every Vorgang whose Beleg is an incoming invoice (Belegart `rechnung` or `kleinbetragsrechnung`, or booked against Verbindlichkeiten). Text `lieferant`, `rechnungsnummer`; date `belegdatum`; categorical `zustand`, `zahlung` (`offen`, `teilweise`, `bezahlt`, `ohne_posten`), `pruefung` (`ok`, `fehlgeschlagen`, `nicht_geprueft`); sortable `belegdatum`, `brutto`; CSV yes. A row opens the drawer from `vorgang.lesen`, `beleg.lesen` and `rechnungspruefung.lesen` |
 
 ### Kategorien
 

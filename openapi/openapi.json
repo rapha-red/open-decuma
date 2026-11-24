@@ -3483,6 +3483,96 @@
         ],
         "type": "object"
       },
+      "Eingangsrechnungszeile": {
+        "description": "One row of the section Ausgaben > Eingangsrechnungen.",
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdatum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lieferant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pruefung": {
+            "description": "ok, fehlgeschlagen, nicht_geprueft.",
+            "type": "string"
+          },
+          "rechnungsnummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rest": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "rueckfrage_offen": {
+            "type": "boolean"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "waehrung": {
+            "type": "string"
+          },
+          "zahlung": {
+            "description": "offen, teilweise, bezahlt, ohne_posten.",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "The state of the Vorgang.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorgang_id",
+          "beleg_id",
+          "zustand",
+          "waehrung",
+          "zahlung",
+          "pruefung",
+          "rueckfrage_offen"
+        ],
+        "type": "object"
+      },
       "Eingeladen": {
         "properties": {
           "einladung_id": {
@@ -7963,7 +8053,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Regel2"
+              "$ref": "#/components/schemas/MandantKurz"
             },
             "type": "array"
           }
@@ -8011,7 +8101,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Serie"
+              "$ref": "#/components/schemas/Regel2"
             },
             "type": "array"
           }
@@ -8059,7 +8149,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/SitzungInfo"
+              "$ref": "#/components/schemas/Serie"
             },
             "type": "array"
           }
@@ -8107,7 +8197,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Teamzeile"
+              "$ref": "#/components/schemas/SitzungInfo"
             },
             "type": "array"
           }
@@ -8122,6 +8212,54 @@
         "type": "object"
       },
       "Liste14": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Teamzeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste15": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -8443,7 +8581,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Ereigniszeile"
+              "$ref": "#/components/schemas/Eingangsrechnungszeile"
             },
             "type": "array"
           }
@@ -8490,7 +8628,9 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": true,
+            "items": {
+              "$ref": "#/components/schemas/Ereigniszeile"
+            },
             "type": "array"
           }
         },
@@ -8536,9 +8676,7 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": {
-              "$ref": "#/components/schemas/MandantKurz"
-            },
+            "items": true,
             "type": "array"
           }
         },
@@ -29044,6 +29182,86 @@
         }
       }
     },
+    "/v1/queries/eingangsrechnung.liste": {
+      "post": {
+        "operationId": "eingangsrechnung.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste7"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.",
+        "tags": [
+          "eingangsrechnung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/einladung.lesen": {
       "post": {
         "operationId": "einladung.lesen",
@@ -29314,7 +29532,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste7"
+                  "$ref": "#/components/schemas/Liste8"
                 }
               }
             },
@@ -29943,7 +30161,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste8"
+                  "$ref": "#/components/schemas/Liste9"
                 }
               }
             },
@@ -31264,7 +31482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste9"
+                  "$ref": "#/components/schemas/Liste10"
                 }
               }
             },
@@ -31744,7 +31962,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste8"
+                  "$ref": "#/components/schemas/Liste9"
                 }
               }
             },
@@ -32534,7 +32752,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste10"
+                  "$ref": "#/components/schemas/Liste11"
                 }
               }
             },
@@ -33083,7 +33301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste11"
+                  "$ref": "#/components/schemas/Liste12"
                 }
               }
             },
@@ -33152,7 +33370,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste12"
+                  "$ref": "#/components/schemas/Liste13"
                 }
               }
             },
@@ -33545,7 +33763,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste13"
+                  "$ref": "#/components/schemas/Liste14"
                 }
               }
             },
@@ -33948,7 +34166,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste14"
+                  "$ref": "#/components/schemas/Liste15"
                 }
               }
             },

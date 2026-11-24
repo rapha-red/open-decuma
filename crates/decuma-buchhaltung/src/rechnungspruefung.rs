@@ -182,19 +182,24 @@ impl Command for Lesen {
             .transpose()
             .map_err(crate::internal)?
             .ok_or_else(|| crate::not_found("Belegdaten", "Belegdaten zu diesem Beleg"))?;
-        let brutto = f.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
-            f.zeilen
-                .iter()
-                .map(|z| {
-                    z.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
-                        z.netto.as_ref().map_or(Betrag::ZERO, |n| n.wert)
-                            + z.steuer.as_ref().map_or(Betrag::ZERO, |s| s.wert)
-                    })
-                })
-                .sum()
-        });
+        let brutto = brutto_der_felder(&f);
         Ok(pruefen(&f, brutto))
     }
+}
+
+/// The gross total the Belegdaten state, else the sum of their lines.
+pub fn brutto_der_felder(f: &Felder) -> Betrag {
+    f.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
+        f.zeilen
+            .iter()
+            .map(|z| {
+                z.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
+                    z.netto.as_ref().map_or(Betrag::ZERO, |n| n.wert)
+                        + z.steuer.as_ref().map_or(Betrag::ZERO, |s| s.wert)
+                })
+            })
+            .sum()
+    })
 }
 
 /// Belegarten that are no invoice: no Vorsteuer from them (§ 14 Abs. 1 Satz 1 UStG).
@@ -316,5 +321,116 @@ mod tests {
             "entgelt_und_steuer",
             "re-eingang-006"
         );
+    }
+}
+
+/// One row of the section Ausgaben > Eingangsrechnungen.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Eingangsrechnungszeile {
+    pub vorgang_id: Uuid,
+    pub beleg_id: Uuid,
+    /// The state of the Vorgang.
+    pub zustand: String,
+    pub lieferant: Option<String>,
+    pub rechnungsnummer: Option<String>,
+    pub belegdatum: Option<chrono::NaiveDate>,
+    pub brutto: Option<Betrag>,
+    pub waehrung: String,
+    /// offen, teilweise, bezahlt, ohne_posten.
+    pub zahlung: String,
+    pub rest: Option<Betrag>,
+    pub posten_id: Option<Uuid>,
+    /// ok, fehlgeschlagen, nicht_geprueft.
+    pub pruefung: String,
+    pub rueckfrage_offen: bool,
+    pub buchung_id: Option<Uuid>,
+}
+
+const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten {
+    text: &["lieferant", "rechnungsnummer"],
+    datum: Some("belegdatum"),
+    kategorien: &["zustand", "zahlung", "pruefung"],
+    sortierbar: &["belegdatum", "brutto"],
+    csv: Some(&[
+        "belegdatum",
+        "lieferant",
+        "rechnungsnummer",
+        "brutto",
+        "waehrung",
+        "zahlung",
+        "rest",
+        "pruefung",
+        "zustand",
+    ]),
+};
+
+type ZeileRow = (Uuid, Uuid, String, serde_json::Value, Option<Uuid>, bool);
+
+/// `eingangsrechnung.liste`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
+/// kleinbetragsrechnung, or booked as an expense), with its payment state and the check.
+pub struct EingangsrechnungListe;
+
+impl Command for EingangsrechnungListe {
+    const NAME: &'static str = "eingangsrechnung.liste";
+    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.";
+    const KIND: Kind = Kind::Query;
+    type Payload = decuma_commands::liste::Listenabfrage;
+    type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;
+    async fn handle(q: decuma_commands::liste::Listenabfrage, ctx: &mut Ctx) -> Result<Self::Output, Error> {
+        crate::betrieb(ctx, None).await?;
+        let rows: Vec<ZeileRow> = sqlx::query_as(
+            "select v.id, b.id, v.zustand, d.felder,
+               (select x.id from buchung x join buchung_beleg bb on bb.buchung_id = x.id
+                where bb.beleg_id = b.id and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)
+                order by x.nummer desc limit 1),
+               exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen')
+             from vorgang v join beleg b on b.vorgang_id = v.id
+             join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+             where b.eigenbeleg is null",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;
+        let mut zeilen = vec![];
+        for (vorgang, beleg, zustand, felder, buchung, rf) in rows {
+            let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
+            let posten = buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b));
+            let art = f.belegart.as_ref().map(|x| x.wert);
+            let ausgabe = posten.is_some_and(|p| p.art == crate::zahlung::Art::Verbindlichkeit);
+            if !(matches!(art, Some(Belegart::Rechnung | Belegart::Kleinbetragsrechnung)) || ausgabe) {
+                continue;
+            }
+            let brutto = Some(brutto_der_felder(&f)).filter(|b| !b.is_zero());
+            let pruefung = match brutto {
+                Some(b) if pruefen(&f, b).fehlend().is_empty() => "ok",
+                Some(_) => "fehlgeschlagen",
+                None => "nicht_geprueft",
+            };
+            let zahlung = match posten {
+                // Booked and paid at once (bank, bar, privat ausgelegt): no Posten.
+                None if buchung.is_some() => "bezahlt",
+                None => "ohne_posten",
+                Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
+                Some(p) if p.rest < p.betrag => "teilweise",
+                Some(_) => "offen",
+            };
+            zeilen.push(Eingangsrechnungszeile {
+                vorgang_id: vorgang,
+                beleg_id: beleg,
+                zustand,
+                lieferant: f.aussteller.map(|x| x.wert),
+                rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
+                belegdatum: f.belegdatum.map(|x| x.wert),
+                brutto,
+                waehrung: f.waehrung.map_or_else(|| "EUR".into(), |x| x.wert),
+                zahlung: zahlung.into(),
+                rest: posten.map(|p| p.rest),
+                posten_id: posten.map(|p| p.posten_id),
+                pruefung: pruefung.into(),
+                rueckfrage_offen: rf,
+                buchung_id: buchung,
+            });
+        }
+        q.anwenden(zeilen, &SPALTEN)
     }
 }

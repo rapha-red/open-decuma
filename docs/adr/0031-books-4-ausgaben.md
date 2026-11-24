@@ -21,7 +21,7 @@ Reservation list (rounding parameters, a cent at most, not gated per D-262; guar
 Open points (for the requirements session):
 
 1. The invoice check is unconditional for Vorsteuer from an invoice; the app form must carry the invoice fields (integration).
-2. Fixkosten, the mixed-use and low-value-asset cases (the kb names no SKR04 Konten for GWG and Sammelposten in `accounting/konten-je-funktion-skr03-skr04.md`), Kleindifferenz (no Konto in the kb), `eingangsrechnung.liste`, the Rückfragen of the recipient and the supplier's seat: not built.
+2. Fixkosten, the mixed-use and low-value-asset cases (the kb names no SKR04 Konten for GWG and Sammelposten in `accounting/konten-je-funktion-skr03-skr04.md`), Kleindifferenz (no Konto in the kb), the Rückfragen of the recipient and the supplier's seat: not built.
 3. Vorsteuer from an invoice paid in advance (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG, op-anzahlung-007) and the Anzahlungsrechnung and Schlussrechnung as documents (op-anzahlung-001 to -005) need Books 3 invoice kinds.
 4. A Bankumsatz in a foreign currency stays refused with a next step: the kb treats no foreign-currency bank account.
 5. A platform fee: the catalog asks whether it is taxable or an exempt payment service before booking; the Kategorien book § 13b directly and leave the exempt case to `bankgebuehren`.

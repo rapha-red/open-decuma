@@ -652,6 +652,24 @@ async fn bewirtung_and_the_invoice_check() {
         )
         .await;
     assert_eq!(p["kleinbetrag"], false, "{p}");
+    // The section Ausgaben lists both invoices with payment state and check.
+    let l = i
+        .q(&t, &m, "eingangsrechnung.liste", json!({ "sortierung": "belegdatum" }))
+        .await;
+    let zeile = |nr: &str| {
+        l["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["lieferant"].as_str().unwrap_or_default().contains(nr))
+            .cloned()
+    };
+    let er = zeile("Technik").expect("ER-9 listed");
+    assert_eq!(
+        (er["zahlung"].as_str(), er["pruefung"].as_str()),
+        (Some("offen"), Some("fehlgeschlagen")),
+        "{l}"
+    );
     i.ende().await;
 }
 
