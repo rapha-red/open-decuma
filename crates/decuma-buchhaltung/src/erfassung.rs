@@ -192,6 +192,15 @@ pub(crate) async fn erfassen(
     // conditions at the performance decide); without a Leistungsdatum only keys without a period
     // reach this, and the Belegdatum stands in.
     let status = regeln::status(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+    // Revenue performed as a Kleinunternehmer but received after the change by the limit is taxed.
+    let status_einnahme = crate::kleinunternehmer::status_umsatz(
+        ctx,
+        status,
+        d.leistungsdatum.unwrap_or(belegdatum),
+        matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)).then_some(belegdatum),
+        korrektur_von,
+    )
+    .await;
     let heute = ctx.heute();
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
@@ -268,6 +277,11 @@ pub(crate) async fn erfassen(
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
         }
+        let status = if k.richtung == "ausgabe" {
+            status
+        } else {
+            status_einnahme.clone()?
+        };
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?;
         if e.erstattung && regel.meldezeitraum != "keine" {
             return Err(validation(

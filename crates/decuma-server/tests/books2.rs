@@ -1325,6 +1325,25 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
         )
         .await;
     assert_eq!(codes(&z), ["kleinunternehmer_nachversteuerung"], "{z}");
+    // Its Korrektur with the taxed key: performed in February, before the change, received in
+    // April; under Soll the period of its tax is open (Abschnitt 19.7 Abs. 1 UStAE): refused.
+    let g = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": offen["buchung_id"] }))
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.korrigieren",
+            json!({ "buchung_id": offen["buchung_id"], "neu": { "erfassung": {
+                "beleg_id": g["belege"][0]["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "aussteller": "Aussteller RE-42", "belegdatum": "2027-02-10",
+                "leistungsdatum": "2027-02-10", "rechnungsnummer": "RE-42", "rechnung_erhalten_am": "2027-02-10",
+                "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19" }] } } } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Voranmeldungszeitraum"), "{r}");
     i.ende().await;
 }
 

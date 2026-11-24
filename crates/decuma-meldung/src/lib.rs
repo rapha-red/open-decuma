@@ -364,6 +364,20 @@ pub(crate) async fn berechnen(
         },
     );
     let mut ergebnis = ergebnis;
+    if let Some(w) = datum_wechsel {
+        let leistung: Option<Value> = sqlx::query_scalar(
+            "select wert from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel_leistung' and gueltig_ab = $1",
+        )
+        .bind(w)
+        .fetch_optional(ctx.db())
+        .await?;
+        if let Some(l) = leistung
+            .and_then(|v| serde_json::from_value::<NaiveDate>(v).ok())
+            .filter(|l| *l != w)
+        {
+            ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
+        }
+    }
     // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
     // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
     // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.

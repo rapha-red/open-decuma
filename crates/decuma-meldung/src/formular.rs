@@ -488,6 +488,26 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
     Ergebnis { werte, pruefungen }
 }
 
+/// Kennzahl 70 after a change by the limit whose crossing turnover was performed on another day
+/// than its Entgelt was received: whether the "Datum des Umsatzes" is the one or the other no source
+/// settles (kb kleinunternehmer-19-ustg.md, open point); it is gated (ADR 0039).
+pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -> Pruefung {
+    let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
+    Pruefung {
+        code: "kz70_datum".into(),
+        kennzahl: Some("70".into()),
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Der Umsatz, mit dem du die Kleinunternehmergrenze überschritten hast, wurde am {l} ausgeführt und am {e} vereinnahmt. Welches Datum in Kennzahl 70 gehört, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
+            ),
+            Sprache::En => format!(
+                "The turnover that crossed the Kleinunternehmer limit was performed on {l} and received on {e}. Which date belongs in Kennzahl 70 Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
+            ),
+        },
+    }
+}
+
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
 pub fn text(w: &Wert) -> String {
     match w.feld.einheit.as_str() {

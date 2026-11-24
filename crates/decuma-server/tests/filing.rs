@@ -284,12 +284,13 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     let feb = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
         .await;
-    assert_eq!(
+    // Kennzahl 45 by the Leistungsausführung (ADR 0039): computed, not blocked.
+    assert_ne!(
         feb["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen",
         "{}",
         feb["freigabe_fehlt"]
     );
-    assert!(feb["freigabe_fehlt"]["text"].as_str().unwrap().contains("Kennzahl 45"));
+    assert_eq!(kz(&feb, "45")["exakt"], "1500.00");
 
     let apr = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))

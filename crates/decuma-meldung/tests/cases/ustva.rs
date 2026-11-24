@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use decuma_buchhaltung::journal::{self, Basis, Rolle, Seite, Teil, Zeile as JZeile};
 use decuma_buchhaltung::regeln::{Status, Tage};
-use decuma_buchhaltung::{erfassung, zahlung};
+use decuma_buchhaltung::{erfassung, kleinunternehmer, zahlung};
 use decuma_commands::{Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Zeitraum};
@@ -167,12 +167,20 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             .rechnung
             .or(tage(erste).leistung)
             .expect("a day of the Beleg");
+        let wechsel = g.regelbesteuerung_ab.filter(|_| g.wechsel.as_deref() == Some("grenze"));
+        let erhalten = wechsel.and_then(|w| erste.zahlung.iter().map(|z| z.datum).filter(|d| *d >= w).min());
         let status = st.status(belegdatum);
+        let status_einnahme = kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten);
         let mut teile = vec![];
         let mut einnahme = false;
         for b in &zeilen_des_belegs {
             let regel = plan.regel(&b.schluessel)?;
             einnahme |= regel.richtung == "ausgang";
+            let status = if regel.richtung == "ausgang" {
+                status_einnahme.clone()?
+            } else {
+                status
+            };
             let abziehbar = journal::zulassen(regel, status, &plan.schluessel)?;
             let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
             let (betrag, ist_brutto) = match (b.netto, b.brutto) {
@@ -311,7 +319,17 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
         .regelbesteuerung_ab
         .filter(|d| *d >= z.von && *d <= z.bis)
         .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht")));
-    formular::berechnen(
+    // The crossing turnover: a Buchung with a payment on the day of the change by the limit.
+    let kreuzend = datum_wechsel
+        .filter(|_| g.wechsel.as_deref() == Some("grenze"))
+        .and_then(|w| {
+            g.buchung
+                .iter()
+                .filter(|b| b.zahlung.iter().any(|z| z.datum == w))
+                .find_map(|b| b.leistung.or(b.tag).filter(|l| *l != w))
+                .map(|l| (l, w))
+        });
+    let mut e = formular::berechnen(
         &r.def,
         &Eingabe {
             von: z.von,
@@ -322,7 +340,11 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
             sondervorauszahlung: g.sondervorauszahlung,
             sprache: Sprache::De,
         },
-    )
+    );
+    if let Some((l, w)) = kreuzend {
+        e.pruefungen.push(formular::kz70_datum_offen(Sprache::De, l, w));
+    }
+    e
 }
 
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
