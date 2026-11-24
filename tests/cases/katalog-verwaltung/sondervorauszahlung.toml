@@ -1,0 +1,66 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/sondervorauszahlung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-svz-001"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der Sondervorauszahlung, § 47 UStDV“, „Durchgerechnetes Beispiel“ (Schritte 1, 2, 4 und 5) und „Offene Punkte“ (Rundung des Elftels)"
+norm = "§ 47 Abs. 1 Satz 2, § 48 Abs. 2 Satz 1 UStDV; Vordruck USt 1 H, Zeilen 8 und 9"
+gegeben = { mandant = { art = "GmbH", zeitraumart = "Kalendermonat", dauerfristverlaengerung = "beantragt für 2027" }, vorjahr = { summe_kz83 = "35416.00", kz39 = "0.00" }, zeile_48_dezember_2027 = "3600.00", summe_zeile_48_januar_bis_november_2027 = "36000.00" }
+erwartet = { variante_abgerundet = { bemessungsgrundlage = "35416.00", rechnerisch = "3219.6363", kz38 = "3219", anmeldung_und_zahlung_bis = "2027-02-10", dezember_kz39 = "3219.00", dezember_kz83 = "381.00", gezahlt_im_jahr = "39600.00" }, variante_kaufmaennisch = { bemessungsgrundlage = "35416.00", rechnerisch = "3219.6363", kz38 = "3220", anmeldung_und_zahlung_bis = "2027-02-10", dezember_kz39 = "3220.00", dezember_kz83 = "380.00", gezahlt_im_jahr = "39600.00" } }
+
+[[fall]]
+id = "vw-svz-002"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Schritt 6)"
+norm = "§ 47 Abs. 1 Satz 2 UStDV; Anleitung USt 5 E 2026 zu Zeile 8"
+gegeben = { vorjahr = [{ lesart = "abgerundet", summe_kz83 = "36381.00", kz39 = "3219.00" }, { lesart = "kaufmännisch", summe_kz83 = "36380.00", kz39 = "3220.00" }] }
+erwartet = { bemessungsgrundlage = "39600.00", kz38 = "3600", anmeldung_und_zahlung_bis = "2028-02-10", jedes_jahr_neu = true, monatsverlaengerung_fuer_die_sondervorauszahlung = false }
+
+[[fall]]
+id = "vw-svz-003"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Abwandlungen: Überschuss im Dezember)"
+norm = "§ 47 Abs. 1 Satz 2, § 48 Abs. 4 Satz 2 UStDV"
+gegeben = { vorjahr = { summe_kz83_januar_bis_november = "36000.00", dezember_zeile_48 = "2000.00", kz39 = "3220.00" } }
+erwartet = { variante_abgerundet = { dezember_kz83 = "-1220.00", bemessungsgrundlage = "38000.00", rechnerisch = "3454.5454", kz38 = "3454" }, variante_kaufmaennisch = { dezember_kz83 = "-1220.00", bemessungsgrundlage = "38000.00", rechnerisch = "3454.5454", kz38 = "3455" } }
+
+[[fall]]
+id = "vw-svz-004"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der Sondervorauszahlung“ (Anleitung USt 5 E) und „Durchgerechnetes Beispiel“ (Abwandlungen: negative Bemessungsgrundlage)"
+norm = "§ 47 Abs. 1 UStDV; Anleitung USt 5 E 2026"
+gegeben = { vorjahr = { summe_kz83 = "-4400.00", kz39 = "0.00" } }
+erwartet = { kz38 = "0", dauerfristverlaengerung_gilt = true }
+
+[[fall]]
+id = "vw-svz-005"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Beispiele für Neugründungen, erster Punkt)"
+norm = "§ 47 Abs. 2 UStDV"
+gegeben = { beginn_der_taetigkeit = "2026-08-15", summe_der_vorauszahlungen_2026 = "11000.00" }
+erwartet = { monate = 5, jahressumme = "26400.00", kz38 = "2400" }
+
+[[fall]]
+id = "vw-svz-006"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der Sondervorauszahlung“ (Abs. 3) und „Durchgerechnetes Beispiel“ (Beispiele für Neugründungen, zweiter Punkt)"
+norm = "§ 47 Abs. 3 UStDV; Anleitung USt 5 E 2026"
+gegeben = { beginn_der_taetigkeit = "2027-01-01", erwartete_vorauszahlungen_des_jahres = "24000.00" }
+erwartet = { kz38 = "2000", herkunft = "Schätzwert des Nutzers", erlaeuterung_an_das_finanzamt = true }
+
+[[fall]]
+id = "vw-svz-007"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Beispiele für Neugründungen: Beginn mitten im laufenden Jahr, Zusammenfassung der drei Formeln)"
+norm = "§ 47 Abs. 3 UStDV; Anleitung USt 5 E 2026 (BMF vom 29.12.2025), Zeilen 8 bis 9"
+gegeben = { beginn_der_taetigkeit = "2027-07-01", erwartete_vorauszahlungen_des_jahres = "12000.00" }
+erwartet = { monate = 6, durchschnitt_je_monat = "2000.00", kz38 = "2000", erlaeuterung_der_berechnung_beifuegen = true, falsch_waere = ["1090 oder 1091 (ein Elftel der erwarteten Summe)", "2181 oder 2182 (ein Elftel einer hochgerechneten Jahressumme)"] }
+
+[[fall]]
+id = "vw-svz-008"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (letzte drei Punkte vor „Folgen für die Software“)"
+norm = "§ 47 Abs. 1 Satz 1 und 2, § 48 Abs. 2 UStDV"
+gegeben = { unternehmer = [{ nr = 1, vorjahr = "Kalendervierteljahr", jahr = "Kalendermonat", summe_der_vorauszahlungen_vorjahr = "22000.00" }, { nr = 2, vorjahr = "Kalendermonat", jahr = "Kalendervierteljahr", summe_der_vorauszahlungen_vorjahr = "8000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, sondervorauszahlung = true, kz38 = "2000" }, { nr = 2, sondervorauszahlung = false }] }
+
+[[fall]]
+id = "vw-svz-009"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der Sondervorauszahlung“ (letzter Punkt) und „Offene Punkte“"
+norm = "Abschnitt 18.4 Abs. 4 UStAE"
+erwartet_ablehnung = true
+gegeben = { vorjahr = { summe_kz83 = "110000.00", darin_einmaliger_umsatz_steuer = "66000.00" }, gewuenscht = "Sondervorauszahlung ohne den einmaligen Umsatz" }

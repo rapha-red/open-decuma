@@ -168,19 +168,12 @@ pub fn vereinnahmt(zahlungen: &[(NaiveDate, Betrag)]) -> Result<std::collections
     Ok(jahre)
 }
 
-/// The day the business began, as the master data state it.
-async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
-    Ok(sqlx::query_scalar(
-        "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
-    )
-    .fetch_one(ctx.db())
-    .await?)
-}
-
 /// The limit of the running year: the lower one in the year of foundation (Abschnitt 19.1 Abs. 3 UStAE).
 async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
     let g = grenzen(ctx, jahr).await?;
-    let gruendung = taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
+    // The stated Beginn only: the year of foundation decides whether a turnover is taxable, so it
+    // is never taken from the first Buchung (ADR 0039 gate; KU keeps ADR 0028).
+    let gruendung = crate::taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
     let (betrag, art) = g.werte.des_jahres(gruendung);
     Ok((betrag, art, g))
 }
@@ -344,10 +337,57 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
     }
     vorjahr_pruefen(ctx, tag).await?;
     let jahr = tag.year();
-    let Ok((grenze, _, _)) = grenze_des_jahres(ctx, jahr).await else {
+    let Ok((grenze, _, g)) = grenze_des_jahres(ctx, jahr).await else {
         return Ok(());
     };
     let summe = gesamtumsatz(ctx, jahr).await?;
+    // Without a stated Beginn (and no revenue Buchung of an earlier year) the year of foundation is never
+    // assumed: where its lower limit would decide (orchestrator 2026-11-24, ADR 0039 gate), the date is asked and nothing is
+    // computed on a guess; revenue with KLEINUNTERNEHMER waits (sperre).
+    // A revenue Buchung (Umsatz) of an earlier year proves the activity began before: then no
+    // question, and the previous-year limit is checked as usual. An expense alone does not
+    // settle it (requirements 2026-11-24).
+    let frueher: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b join buchungszeile l on l.buchung_id = b.id
+           where b.datum < make_date($1, 1, 1) and b.storno_von is null
+             and not exists (select 1 from buchung s where s.storno_von = b.id)
+             and l.seite = 'haben' and l.rolle = 'basis' and l.steuerschluessel in (
+               select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+               where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang'))",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?;
+    if !frueher
+        && crate::taetigkeit_beginn(ctx).await?.is_none()
+        && summe > g.werte.gruendungsjahr
+        && summe <= g.werte.laufendes_jahr
+    {
+        let (klein, gross) = (g.werte.gruendungsjahr, g.werte.laufendes_jahr);
+        if offene(ctx).await?.is_none() {
+            rueckfrage(
+                ctx,
+                "kleinunternehmer_beginn",
+                &["beginn_eingetragen"],
+                json!({
+                    "jahr": jahr,
+                    "buchung_id": buchung,
+                    "datum": tag,
+                    "betrag": summe.to_string(),
+                    "zeile": format!("Gesamtumsatz {jahr} zwischen {klein} und {gross}"),
+                    "frage_de": format!("Der Gesamtumsatz {jahr} liegt bei {summe}. Ob {jahr} das Jahr der Gründung ist, entscheidet, ob die Grenze von {klein} oder von {gross} gilt. Wann hat die Tätigkeit begonnen? Trag den Beginn der Tätigkeit des Betriebs ein."),
+                    "frage_en": format!("The Gesamtumsatz of {jahr} is {summe}. Whether {jahr} is the year of foundation decides whether the limit is {klein} or {gross}. When did the activity begin? Enter the Beginn der Tätigkeit of the Betrieb."),
+                }),
+            )
+            .await?;
+        }
+        ctx.warn(
+            "kleinunternehmer_beginn_fehlt",
+            &format!("Gesamtumsatz {jahr}: {summe}. Enter the Beginn der Tätigkeit and answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
+            &format!("Gesamtumsatz {jahr}: {summe}. Trag den Beginn der Tätigkeit ein und beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
+        );
+        return Ok(());
+    }
     let l = lage(summe, grenze, Some(warnung_prozent(ctx)));
     if l == Some(Lage::Ueberschritten) {
         if offene(ctx).await?.is_none() {
@@ -420,6 +460,16 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
         .await?;
     let jahr = bezug["jahr"].as_i64().unwrap_or_default() as i32;
     match antwort {
+        "beginn_eingetragen" => {
+            if crate::taetigkeit_beginn(ctx).await?.is_none() {
+                return Err(validation(
+                    "the Beginn der Tätigkeit is still missing",
+                    "Der Beginn der Tätigkeit fehlt noch.",
+                )
+                .next("Enter it (betrieb.taetigkeit_setzen), then answer again.")
+                .next_de("Beginn der Tätigkeit eintragen, dann noch einmal antworten"));
+            }
+        }
         "regelbesteuerung" => {
             let (ab, grund) = if art == "kleinunternehmer_grenze" {
                 let d = bezug["datum"]
@@ -606,7 +656,7 @@ impl Command for Status {
         )
         .fetch_one(ctx.db())
         .await?;
-        let beginn = taetigkeit_beginn(ctx).await?;
+        let beginn = crate::taetigkeit_beginn(ctx).await?;
         let (grenze, art, g) = grenze_des_jahres(ctx, jahr).await?;
         let summe = gesamtumsatz(ctx, jahr).await?;
         let vorjahr = vorjahresumsatz(ctx, jahr).await?;

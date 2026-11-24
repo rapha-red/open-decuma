@@ -338,6 +338,9 @@ pub struct BetriebInfo {
     pub id: Uuid,
     pub bezeichnung: String,
     pub person_id: Option<Uuid>,
+    /// Beginn der Tätigkeit; none: not stated (the Betrieb counts from the year of its first Buchung).
+    pub taetigkeit_beginn: Option<NaiveDate>,
+    pub taetigkeit_ende: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -394,8 +397,10 @@ impl Command for Lesen {
             sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
                 .fetch_all(ctx.db())
                 .await?;
-        let betriebe: Vec<(Uuid, String, Option<Uuid>)> =
-            sqlx::query_as("select id, bezeichnung, person_id from betrieb order by angelegt_am, id")
+        #[allow(clippy::type_complexity)]
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
+            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende from betrieb order by angelegt_am, id",
+        )
                 .fetch_all(ctx.db())
                 .await?;
         let heute = ctx.heute();
@@ -419,11 +424,15 @@ impl Command for Lesen {
                 .collect(),
             betriebe: betriebe
                 .into_iter()
-                .map(|(id, bezeichnung, person_id)| BetriebInfo {
-                    id,
-                    bezeichnung,
-                    person_id,
-                })
+                .map(
+                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende)| BetriebInfo {
+                        id,
+                        bezeichnung,
+                        person_id,
+                        taetigkeit_beginn,
+                        taetigkeit_ende,
+                    },
+                )
                 .collect(),
         })
     }
@@ -609,11 +618,9 @@ impl Command for StammdatenAbSetzen {
         // [nicht verifiziert]).
         let ab_beginn = p.kleinunternehmer_verzicht == Some(true)
             && (p.taetigkeit_beginn == Some(true)
-                || sqlx::query_scalar::<_, Option<NaiveDate>>(
-                    "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
-                )
-                .fetch_one(ctx.db())
-                .await?
+                || sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                    .fetch_one(ctx.db())
+                    .await?
                     == Some(p.gueltig_ab));
         if p.kleinunternehmer_verzicht == Some(true) {
             if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) && !ab_beginn {
@@ -663,11 +670,11 @@ impl Command for StammdatenAbSetzen {
         {
             let beginn = match p.taetigkeit_beginn {
                 Some(true) => Some(p.gueltig_ab),
-                _ => sqlx::query_scalar::<_, Option<NaiveDate>>(
-                    "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
-                )
-                .fetch_one(ctx.db())
-                .await?,
+                _ => {
+                    sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                        .fetch_one(ctx.db())
+                        .await?
+                }
             };
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
@@ -696,13 +703,28 @@ impl Command for StammdatenAbSetzen {
             .fetch_one(ctx.db())
             .await?
         {
-            let beginn = sqlx::query_scalar::<_, Option<NaiveDate>>(
-                "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
-            )
-            .fetch_one(ctx.db())
-            .await?;
+            let beginn = sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                .fetch_one(ctx.db())
+                .await?;
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             vaz_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
+        }
+        // The Beginn is the Stammdatum of the Betrieb (one field); this shortcut sets it for the only one.
+        if p.taetigkeit_beginn == Some(true) {
+            let n = sqlx::query("update betrieb set taetigkeit_beginn = $1 where (select count(*) from betrieb) = 1")
+                .bind(p.gueltig_ab)
+                .execute(ctx.db())
+                .await?
+                .rows_affected();
+            if n != 1 {
+                return Err(Error::new(
+                    Code::Validation,
+                    "the Beginn der Tätigkeit belongs to a Betrieb; this Mandant has not exactly one",
+                )
+                .de("Der Beginn der Tätigkeit gehört zu einem Betrieb; dieser Mandant hat nicht genau einen.")
+                .next("Set it per Betrieb (betrieb.taetigkeit_setzen).")
+                .next_de("Beginn je Betrieb setzen"));
+            }
         }
         let verzicht = p.kleinunternehmer_verzicht == Some(true);
         let felder = [
@@ -727,7 +749,6 @@ impl Command for StammdatenAbSetzen {
                     Value::Null
                 },
             ),
-            ("taetigkeit_beginn", json!(p.taetigkeit_beginn)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
             ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
             ("steuer_vorjahr", json!(p.steuer_vorjahr)),
@@ -778,7 +799,7 @@ impl Command for StammdatenAbSetzen {
             }
             res?;
         }
-        if !any {
+        if !any && p.taetigkeit_beginn != Some(true) {
             return Err(Error::new(Code::Validation, "give at least one field").de("Gib mindestens ein Feld an."));
         }
         if frueher_geaendert {
@@ -921,7 +942,11 @@ impl Command for StammdatenGueltig {
             dauerfristverlaengerung: serde_json::from_value(get("dauerfristverlaengerung")).map_err(internal)?,
             finanzamt_land: serde_json::from_value(get("finanzamt_land")).map_err(internal)?,
             kleinunternehmer_verzicht: serde_json::from_value(get("kleinunternehmer_verzicht")).map_err(internal)?,
-            taetigkeit_beginn: serde_json::from_value(get("taetigkeit_beginn")).map_err(internal)?,
+            taetigkeit_beginn: sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                .fetch_one(ctx.db())
+                .await?
+                .filter(|b| *b <= p.datum)
+                .map(|_| true),
             gewinnermittlung: gewinnermittlung(ctx, p.datum).await?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
@@ -1005,6 +1030,68 @@ impl Command for BetriebAnlegen {
         let m = MandantId(ctx.target.id());
         Ok(Id {
             id: betrieb_anlegen(ctx, m, Some(p.person_id), &p.bezeichnung, p.kontenrahmen.as_deref()).await?,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaetigkeitPayload {
+    pub betrieb_id: Uuid,
+    /// Beginn der Tätigkeit; null: not known.
+    #[serde(default)]
+    pub beginn: Option<NaiveDate>,
+    /// Ende der Tätigkeit, optional.
+    #[serde(default)]
+    pub ende: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Taetigkeit {
+    pub betrieb_id: Uuid,
+    pub beginn: Option<NaiveDate>,
+    pub ende: Option<NaiveDate>,
+    /// One neutral line when an Ende is recorded.
+    pub hinweis: Option<String>,
+}
+
+pub struct TaetigkeitSetzen;
+
+impl Command for TaetigkeitSetzen {
+    const NAME: &'static str = "betrieb.taetigkeit_setzen";
+    const DESCRIPTION: &'static str = "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.";
+    type Payload = TaetigkeitPayload;
+    type Output = Taetigkeit;
+    async fn handle(p: TaetigkeitPayload, ctx: &mut Ctx) -> Result<Taetigkeit, Error> {
+        if let (Some(b), Some(e)) = (p.beginn, p.ende)
+            && e < b
+        {
+            return Err(
+                Error::new(Code::Validation, "the Ende lies before the Beginn").de("Das Ende liegt vor dem Beginn.")
+            );
+        }
+        let n = sqlx::query("update betrieb set taetigkeit_beginn = $2, taetigkeit_ende = $3 where id = $1")
+            .bind(p.betrieb_id)
+            .bind(p.beginn)
+            .bind(p.ende)
+            .execute(ctx.db())
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        }
+        Ok(Taetigkeit {
+            betrieb_id: p.betrieb_id,
+            beginn: p.beginn,
+            ende: p.ende,
+            hinweis: p.ende.map(|_| {
+                ctx.sprache
+                    .pick(
+                        "The Ende der Tätigkeit is recorded; it changes no calculation.",
+                        "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung.",
+                    )
+                    .to_string()
+            }),
         })
     }
 }

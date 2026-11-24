@@ -71,3 +71,10 @@ quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Me
 norm = "§ 18b Satz 2 UStG; Anleitung USt 1 E 2026 zu den Zeilen 19 bis 21"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "1500.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-007"
+quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „Elektronischer Datensatz und Prüfungen der Schnittstelle“ (Vorsteuer aus Erwerben; „Was daraus folgt und was nicht“)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 3 UStG; Jahresdokumentation der Datenart UStVA 2026, Regel `UstVA_Kz61_ohne_Kz89_Kz93_Kz95` (Regelart Hinweis); Vordruck USt 1 A 2026 Zeile 39 und 50"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, eingetragen = { zeitraum = "2026-05", kennzahlen = { 61 = "190.00" } } }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "61", zeile = 39, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss", warnung = "Kennzahl 61 ist gefüllt, ohne dass im selben Zeitraum ein innergemeinschaftlicher Erwerb in Kennzahl 89, 93 oder 95 steht; die Schnittstelle gibt dazu einen Hinweis aus. Zuordnung prüfen." }] }

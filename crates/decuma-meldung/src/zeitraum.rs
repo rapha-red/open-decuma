@@ -51,10 +51,7 @@ impl Command for Pruefen {
                 .find(|(f, ab, _)| f == feld && *ab <= d)
                 .map(|(_, ab, w)| (*ab, w.clone()))
         };
-        let beginn = verlauf
-            .iter()
-            .find(|(f, _, w)| f == "taetigkeit_beginn" && *w == json!(true))
-            .map(|(_, ab, _)| *ab);
+        let beginn = decuma_buchhaltung::taetigkeit_ab(ctx).await?;
         let heute = ctx.heute().year();
         for jahr in [heute, heute + 1] {
             let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);

@@ -219,6 +219,28 @@ pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
     }
 }
 
+/// The day the activity began as stated (Stammdatum of the Betrieb; the earliest Betrieb for the
+/// Unternehmer of the Umsatzsteuer).
+pub async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<chrono::NaiveDate>, Error> {
+    Ok(sqlx::query_scalar("select min(taetigkeit_beginn) from betrieb")
+        .fetch_one(ctx.db())
+        .await?)
+}
+
+/// The day the activity counts from: the stated Beginn, without one 1 January of the year of the
+/// first Buchung (orchestrator, requirements session 2026-11-24). Used by the founders' rule of
+/// the Voranmeldungszeitraum, which only raises a Rückfrage; never for a rule that decides whether
+/// an amount is taxable (the Kleinunternehmer year of foundation reads the stated Beginn).
+pub async fn taetigkeit_ab(ctx: &mut Ctx) -> Result<Option<chrono::NaiveDate>, Error> {
+    if let Some(b) = taetigkeit_beginn(ctx).await? {
+        return Ok(Some(b));
+    }
+    let erste: Option<chrono::NaiveDate> = sqlx::query_scalar("select min(datum) from buchung")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok(erste.and_then(|d| chrono::NaiveDate::from_ymd_opt(chrono::Datelike::year(&d), 1, 1)))
+}
+
 /// Whether the Mandant has a Betrieb at all.
 pub(crate) async fn hat_betrieb(ctx: &mut Ctx) -> Result<bool, Error> {
     Ok(sqlx::query_scalar("select exists(select 1 from betrieb)")

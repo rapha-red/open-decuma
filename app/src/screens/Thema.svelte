@@ -49,8 +49,8 @@
   type Eintrag = { feld: string; gueltig_ab: string; wert: unknown; erfasst_am: string }
   const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart', 'taetigkeit_beginn', 'kleinunternehmer_verzicht'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
   let verlauf = $state<Eintrag[]>([])
-  // Tätigkeitsbeginn (it decides the year of foundation and its lower limit) and the Verzicht on
-  // § 19 UStG: master data from a date, read from the history.
+  // Tätigkeitsbeginn (it decides the year of foundation and its lower limit), a Stammdatum of the
+  // Betrieb, and the Verzicht on § 19 UStG, read from the history.
   let beginn = $state('')
   let beginnVorher = ''
   let verzicht = $state(false)
@@ -59,7 +59,8 @@
     AB[thema] &&
     query('stammdaten.verlauf', {}).then((r: Eintrag[]) => {
       verlauf = r.filter((e) => AB[thema].includes(e.feld))
-      beginn = beginnVorher = verlauf.filter((e) => e.feld === 'taetigkeit_beginn' && e.wert === true).map((e) => e.gueltig_ab).sort().at(-1) ?? ''
+      // The Beginn is the Stammdatum of the Betrieb (the earliest one).
+      beginn = beginnVorher = info.betriebe.map((b) => b.taetigkeit_beginn).filter((d): d is string => !!d).sort()[0] ?? ''
       verzicht = verzichtVorher = verlauf.some((e) => e.feld === 'kleinunternehmer_verzicht' && e.wert === true)
     })
   ladeVerlauf()

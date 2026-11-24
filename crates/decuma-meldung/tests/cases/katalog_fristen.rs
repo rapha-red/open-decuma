@@ -759,6 +759,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         "katalog-lohn" => crate::katalog_lohn::fall,
         "katalog-rechnungen" => crate::katalog_rechnungen::fall,
         "katalog-jahresabschluss" => crate::katalog_jahresabschluss::fall,
+        "katalog-verwaltung" => crate::katalog_verwaltung::fall,
         _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
@@ -827,6 +828,13 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                     }
                     for k in gelesen {
                         e.gedeckt.entry(format!("lohn.{k}")).or_default().push(id.clone());
+                    }
+                    // Kennzahl 38, computed under every setting of its rounding (katalog_verwaltung).
+                    if id.starts_with("vw-svz-") {
+                        e.gedeckt
+                            .entry("parameter.sondervorauszahlung_rundung".into())
+                            .or_default()
+                            .push(id.clone());
                     }
                 }
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {

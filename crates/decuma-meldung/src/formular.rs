@@ -189,8 +189,11 @@ impl Definition {
         d.param("bemessungsgrundlage")?;
         d.param("steuer_basis")?;
         // Optional: without it Kennzahl 70 is not repeated.
-        if d.parameter.iter().any(|p| p.schluessel == "kz70_folgemeldungen") {
-            d.param("kz70_folgemeldungen")?;
+        // Optional: without them Kennzahl 70 is not repeated and Kennzahl 38 rounds commercially.
+        for name in ["kz70_folgemeldungen", "sondervorauszahlung_rundung"] {
+            if d.parameter.iter().any(|p| p.schluessel == name) {
+                d.param(name)?;
+            }
         }
         Ok(d)
     }
@@ -204,7 +207,8 @@ impl Definition {
         match (name, p.wert.as_str()) {
             ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden")
             | ("steuer_basis", "exakte_summe" | "gerundete_bmg")
-            | ("kz70_folgemeldungen", "nicht_wiederholen" | "wiederholen") => Ok(&p.wert),
+            | ("kz70_folgemeldungen", "nicht_wiederholen" | "wiederholen")
+            | ("sondervorauszahlung_rundung", "kaufmaennisch" | "abgerundet") => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
     }
@@ -324,6 +328,29 @@ fn euro(x: Betrag, regel: &str) -> Betrag {
         RoundingStrategy::MidpointAwayFromZero
     };
     x.round_dp_with_strategy(0, s)
+}
+
+/// Kennzahl 61 without an acquisition in Kennzahl 89, 93 or 95 of the same period: the Meldung is
+/// computed and warns, never refused; the interface's rule `UstVA_Kz61_ohne_Kz89_Kz93_Kz95` is a
+/// Hinweis (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz und
+/// Prüfungen der Schnittstelle"; case ustva-ig-erwerb-007).
+pub fn kz61_ohne_erwerb(e: &Ergebnis) -> bool {
+    let w = |k: &str| e.wert(k).map_or(Betrag::ZERO, |w| w.gemeldet);
+    !w("61").is_zero() && ["89", "93", "95"].iter().all(|k| w(k).is_zero())
+}
+
+/// Kennzahl 38 of the Antrag USt 1 H: one eleventh of the base, the sum of Kennzahl 83 of the
+/// previous year plus the Sondervorauszahlung deducted in its Kennzahl 39 (§ 47 Abs. 1 Satz 2
+/// UStDV), 0 when the base is a surplus (Anleitung USt 5 E 2026), in full euros by the parameter
+/// `sondervorauszahlung_rundung` (kb umsatzsteuer/dauerfristverlaengerung.md, "Folgen für die
+/// Software"). The amount is stored when recorded; Kennzahl 39 deducts the stored amount.
+pub fn sondervorauszahlung(d: &Definition, bemessungsgrundlage: Betrag) -> Betrag {
+    let s = if d.param("sondervorauszahlung_rundung") == Ok("abgerundet") {
+        RoundingStrategy::ToZero
+    } else {
+        RoundingStrategy::MidpointAwayFromZero
+    };
+    (bemessungsgrundlage.max(Betrag::ZERO) / Betrag::from(11)).round_dp_with_strategy(0, s)
 }
 
 fn cent(x: Betrag) -> Betrag {

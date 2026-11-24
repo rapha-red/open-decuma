@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Ports the case catalogs of the knowledge base into tests/cases/katalog*/, deterministically.
 
-Usage: katalog-port.py <commit> [<checkout of the knowledge-base repository> [<catalog> ...]]
-The checkout defaults to $DECUMA_KATALOG_REPO; without catalog names every catalog is ported. Given facts and expected values are copied
+Usage: katalog-port.py <commit> [<checkout of the knowledge-base repository> [<catalog>[/<file>.toml] ...]]
+The checkout defaults to $DECUMA_KATALOG_REPO; without catalog names every catalog is ported; a
+catalog named with a file ports only that file (the others of the folder stay). Given facts and expected values are copied
 unchanged, ids kept; prose (class sentence, reasons, steps, calendar sentences, remarks) is not
 ported. The commit is recorded in `QUELLE` of each target folder (a folder without one was ported
 at the commit of tests/cases/katalog/QUELLE); `abweichungen.toml` files are kept.
@@ -17,6 +18,7 @@ KATALOGE = {
     "rechnungen": "katalog-rechnungen",
     "kategorien": "katalog/kategorien",
     "jahresabschluss": "katalog-jahresabschluss",
+    "verwaltung": "katalog-verwaltung",
 }
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
 # The category catalog keeps its class sentence and reasons (its runner reads them); help texts,
@@ -77,16 +79,22 @@ def main():
     if not repo:
         sys.exit("give the checkout as second argument or in DECUMA_KATALOG_REPO")
     commit = git(repo, "rev-parse", "--verify", commit + "^{commit}").decode().strip()
-    nur = sys.argv[3:] or list(KATALOGE)
+    nur = {}
+    for a in sys.argv[3:] or list(KATALOGE):
+        k, _, datei = a.partition("/")
+        nur.setdefault(k, set()).add(datei)
     for name, ziel in KATALOGE.items():
         if name not in nur:
             continue
+        einzeln = nur[name] - {""}
         dst = os.path.join(ROOT, "tests/cases", ziel)
         os.makedirs(dst, exist_ok=True)
         for alt in os.listdir(dst):
-            if alt.endswith(".toml") and alt != "abweichungen.toml":
+            if alt.endswith(".toml") and alt != "abweichungen.toml" and (not einzeln or alt in einzeln):
                 os.remove(os.path.join(dst, alt))
         dateien = git(repo, "ls-tree", "--name-only", commit, f"testfaelle/{name}/").decode().split()
+        if einzeln:
+            dateien = [p for p in dateien if os.path.basename(p) in einzeln]
         n = 0
         for pfad in sorted(p for p in dateien if p.endswith(".toml")):
             text = git(repo, "show", f"{commit}:{pfad}").decode()

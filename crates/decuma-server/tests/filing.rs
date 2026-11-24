@@ -987,6 +987,99 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
     i.ende().await;
 }
 
+/// R13, Kennzahl 38 (kb umsatzsteuer/dauerfristverlaengerung.md, "Folgen für die Software"; case
+/// vw-svz-001): without an amount the Sondervorauszahlung is one eleventh of the recorded
+/// Voranmeldungen of the previous year, 35.416,00 / 11 -> 3.220 by the shipped rounding; it is
+/// stored, and December deducts the stored amount even when the Formulardefinition of that year
+/// rounds the other way. Kz 39 stays out of the Meldungsstand from January to November.
+#[tokio::test]
+async fn sondervorauszahlung_computed_stored_and_deducted() {
+    let i = start("2028-01-05T09:00:00Z", None).await;
+    // A later Formulardefinition with the rounding switched (a parameter change is a new version).
+    let text = decuma_regelwerk::eingebaut()
+        .into_iter()
+        .find(|d| d.name.ends_with("formulardefinition-ustva-2026-01-01.toml"))
+        .unwrap()
+        .text
+        .replace(
+            "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31",
+            "gueltig_ab = 2027-01-01\ngueltig_bis = 2027-12-31",
+        )
+        .replace(
+            "the yearly sum is the same.\nwert = \"kaufmaennisch\"",
+            "the yearly sum is the same.\nwert = \"abgerundet\"",
+        );
+    assert!(text.contains("wert = \"abgerundet\""));
+    let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
+    let neu = decuma_regelwerk::laden(
+        &pool,
+        &[decuma_regelwerk::Datei {
+            name: "formulardefinition-ustva-2027-01-01.toml".into(),
+            text,
+        }],
+        i.clock.now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(neu, 1);
+    let (t, m) = i.gmbh("svz@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+    )
+    .await;
+    let svz = json!({ "jahr": 2027, "angemeldet_am": "2027-02-10" });
+    let (st, r) = i.cmd(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
+    assert_eq!(
+        (st, r["code"].as_str()),
+        (422, Some("validation")),
+        "no Voranmeldung of 2026: {r}"
+    );
+    for monat in 1..=12 {
+        let kz83 = if monat == 3 { "35416.00" } else { "0.00" };
+        i.ok(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": format!("ustva-2026-{monat:02}"), "uebermittelt_am": "2027-01-20",
+                "transferticket": format!("et-{monat}"), "werte": { "83": kz83 } }),
+        )
+        .await;
+    }
+    let r = i.ok(&t, &m, "sondervorauszahlung.erfassen", svz).await;
+    assert_eq!(
+        (r["betrag"].as_str(), r["abzug_in"].as_str()),
+        (Some("3220"), Some("ustva-2027-12"))
+    );
+    let dez = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2027-12" }))
+        .await;
+    assert_eq!(kz(&dez, "39")["gemeldet"], "3220.00", "the stored amount, not 3219");
+    assert_eq!(dez["stand"]["werte"]["39"], "3220.00");
+    assert!(
+        !dez["formular"]["rundung"].to_string().contains("sondervorauszahlung"),
+        "the rounding of Kz 38 is never shown"
+    );
+    for monat in ["01", "11"] {
+        let l = i
+            .q(
+                &t,
+                &m,
+                "meldung.lesen",
+                json!({ "meldung": format!("ustva-2027-{monat}") }),
+            )
+            .await;
+        assert!(
+            l["stand"]["werte"].get("39").is_none(),
+            "Kz 39 empty in {monat}: {}",
+            l["stand"]
+        );
+    }
+    i.ende().await;
+}
+
 /// Audit: a natürliche Person with two Betriebe files one Meldung over both, with each Betrieb's
 /// share beside the value; a Storno in a later period cancels in the period of the original
 /// (its deciding day), warns that the period was filed and leaves the later period untouched;
@@ -1426,6 +1519,74 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
         text.contains("Kennzahl 67") && text.contains("63,34 €") && !text.contains("verifiziert"),
         "{text}"
     );
+    i.ende().await;
+}
+
+/// Beginn and Ende der Tätigkeit are Stammdaten of the Betrieb (orchestrator 2026-11-24), one
+/// field for the Kleinunternehmer status and the founders' rule (§ 18 Abs. 2 Satz 4 UStG, R15):
+/// a stated Beginn decides both; without one the founders' rule counts from the year of the first
+/// Buchung (a Rückfrage), the Kleinunternehmer year of foundation is never guessed; recording an
+/// Ende computes nothing and says so in one line.
+#[tokio::test]
+async fn the_taetigkeit_of_the_betrieb_is_one_field() {
+    let i = start("2027-03-01T10:00:00Z", None).await;
+    let (t, m) = i.gmbh_mit("taetigkeit@example.com", "quartal").await;
+    let b = i.q(&t, &m, "mandant.lesen", json!({})).await["betriebe"][0]["id"].clone();
+    let setzen = |beginn: Value, ende: Value| json!({ "betrieb_id": b, "beginn": beginn, "ende": ende });
+    i.rechnung(&t, &m, "AR-1", "2027-02-10", "erloes_inland_19", "100.00")
+        .await;
+    let pruefen = || i.ok(&t, &m, "voranmeldungszeitraum.pruefen", json!({}));
+    let ku = || i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2027 }));
+
+    // Stated Beginn 2020: an older business; the first Buchung of 2027 does not make it a founder.
+    i.ok(
+        &t,
+        &m,
+        "betrieb.taetigkeit_setzen",
+        setzen(json!("2020-01-01"), Value::Null),
+    )
+    .await;
+    assert!(pruefen().await["rueckfrage_id"].is_null());
+    assert_eq!(ku().await["gruendungsjahr"], false);
+    i.ok(
+        &t,
+        &m,
+        "betrieb.taetigkeit_setzen",
+        setzen(json!("2027-02-01"), Value::Null),
+    )
+    .await;
+    assert_eq!(ku().await["gruendungsjahr"], true, "the same field decides the limit");
+    // Without a Beginn: the founders' rule counts from the first Buchung (2027, monthly); the
+    // Kleinunternehmer limit does not guess a year of foundation.
+    i.ok(&t, &m, "betrieb.taetigkeit_setzen", setzen(Value::Null, Value::Null))
+        .await;
+    assert_eq!(ku().await["gruendungsjahr"], false);
+    assert!(
+        pruefen().await["rueckfrage_id"].is_string(),
+        "quarterly against the founders' rule"
+    );
+    // An Ende is stored and computes nothing.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.taetigkeit_setzen",
+            setzen(json!("2020-01-01"), json!("2027-06-30")),
+        )
+        .await;
+    assert_eq!(
+        r["hinweis"],
+        "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung."
+    );
+    let l = i.q(&t, &m, "mandant.lesen", json!({})).await;
+    assert_eq!(
+        (
+            &l["betriebe"][0]["taetigkeit_beginn"],
+            &l["betriebe"][0]["taetigkeit_ende"]
+        ),
+        (&json!("2020-01-01"), &json!("2027-06-30"))
+    );
+    assert_eq!(ku().await["gruendungsjahr"], false);
     i.ende().await;
 }
 

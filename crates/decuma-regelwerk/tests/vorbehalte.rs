@@ -49,6 +49,10 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "setting: Kennzahl 70 not repeated in later Meldungen of the year; carries no amount, never a block (owner decision 2026-11-24)",
     ),
     (
+        "formulardefinition-ustva-2026-01-01/sondervorauszahlung_rundung",
+        "rounding: the eleventh of Kennzahl 38 in full euros, commercial by default (owner decision 2026-11-24, kb variant B); one euro moves between February and December, never shown",
+    ),
+    (
         "kategorie-ausgaben-2026-01-01",
         "suggestion: the list awaits the owner's approval (Books 4: Bewirtung, Einfuhrumsatzsteuer)",
     ),
