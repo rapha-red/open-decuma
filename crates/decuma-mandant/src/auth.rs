@@ -70,8 +70,14 @@ impl Zugang {
             .await
             .map_err(crate::internal)?;
         let row: Option<(bool, Option<Uuid>)> = sqlx::query_as(
-            "select token_hash = $2 and widerrufen_am is null and (gueltig_bis is null or gueltig_bis > $3), erstellt_von
-             from api_schluessel where id = $1",
+            // A key ends with its creator's Zugriff (read-only limits it through the policy).
+            "select token_hash = $2 and widerrufen_am is null and (gueltig_bis is null or gueltig_bis > $3)
+                    and (erstellt_von is null
+                         or exists(select 1 from mandant where inhaber_account_id = k.erstellt_von)
+                         or exists(select 1 from zugriff z where z.mitglied = k.erstellt_von
+                                   and z.zustand = 'erteilt')),
+                    erstellt_von
+             from api_schluessel k where id = $1",
         )
         .bind(id)
         .bind(sha256(secret.as_bytes()))

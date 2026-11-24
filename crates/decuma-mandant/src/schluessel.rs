@@ -165,9 +165,27 @@ impl Command for Liste {
     type Payload = Listenabfrage;
     type Output = Liste_<Info>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Info>, Error> {
+        // A team member (or their key) sees only their own keys; the Inhaber sees every key.
+        let person = match ctx.actor.clone() {
+            Actor::Human { account_id } => Some(account_id.0),
+            Actor::ApiSchluessel { id } => {
+                sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                    .bind(id)
+                    .fetch_optional(ctx.db())
+                    .await?
+                    .flatten()
+            }
+            _ => None,
+        };
+        let nur_von = match person {
+            Some(a) if mitglied_rechte(ctx, a).await?.is_some() => Some(a),
+            _ => None,
+        };
         let rows: Vec<Row> = sqlx::query_as(
-            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel order by erstellt_am",
+            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel
+             where $1::uuid is null or erstellt_von = $1 order by erstellt_am",
         )
+        .bind(nur_von)
         .fetch_all(ctx.db())
         .await?;
         let now = ctx.now;

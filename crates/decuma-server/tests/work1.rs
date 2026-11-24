@@ -3802,3 +3802,58 @@ async fn ownership_transfer_needs_the_second_factor() {
     assert_eq!(team["zeilen"][0]["email"], "ohne@example.com", "nothing changed");
     i.ende().await;
 }
+
+/// API-Schlüssel of team members: a person with Verwalten sees and revokes only their own, the
+/// Inhaber every key; a key ends with its creator's Zugriff and never writes beyond the creator's
+/// current rights (read-only stops it at once).
+#[tokio::test]
+async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
+    let i = start().await;
+    let (t, m) = i.gmbh("chef@example.com").await;
+    let mut keys = vec![];
+    for n in ["a", "b", "c"] {
+        let email = format!("{n}@example.com");
+        let (tok, zugriff) = i.mitglied(&t, &m, &email, Value::Null).await;
+        i.faktor(&email, &tok).await;
+        let k = i
+            .ok(
+                &tok,
+                &m,
+                "api_schluessel.anlegen",
+                json!({ "bezeichnung": n, "freigabeklassen": ["ledger_write"] }),
+            )
+            .await;
+        keys.push((tok, zugriff, k["id"].clone(), k["token"].as_str().unwrap().to_string()));
+    }
+    let ablegen =
+        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("K")) });
+    let (ta, _, ka_id, ka) = &keys[0];
+    let (_, zb, kb_id, kb) = &keys[1];
+    let (_, zc, _, kc) = &keys[2];
+    assert_eq!(i.cmd(ka, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
+    // A member lists and revokes only their own key.
+    let l = i.q(ta, &m, "api_schluessel.liste", json!({})).await;
+    let ids: Vec<&Value> = l["zeilen"].as_array().unwrap().iter().map(|z| &z["id"]).collect();
+    assert_eq!(ids, [ka_id], "{l}");
+    let (s, _) = i.cmd(ta, &m, "api_schluessel.widerrufen", json!({ "id": kb_id })).await;
+    assert_eq!(s, 404);
+    // The Inhaber sees and revokes every key.
+    assert_eq!(i.q(&t, &m, "api_schluessel.liste", json!({})).await["gesamt"], 3);
+    i.ok(&t, &m, "api_schluessel.widerrufen", json!({ "id": ka_id })).await;
+    assert_ne!(i.cmd(ka, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
+    // Read-only: the creator's key writes nothing from the next request.
+    assert_eq!(i.cmd(kb, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
+    i.ok(
+        &t,
+        &m,
+        "zugriff.nur_lesen",
+        json!({ "zugriff_id": zb, "nur_lesen": true }),
+    )
+    .await;
+    assert_eq!(i.cmd(kb, &m, "datei.ablegen", ablegen.clone()).await.0, 403);
+    // Revoked: the key is refused.
+    i.ok(&t, &m, "zugriff.entziehen", json!({ "zugriff_id": zc })).await;
+    let (s, r) = i.cmd(kc, &m, "datei.ablegen", ablegen).await;
+    assert_eq!(s, 401, "{r}");
+    i.ende().await;
+}
