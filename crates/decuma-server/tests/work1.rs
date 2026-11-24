@@ -58,6 +58,8 @@ struct I {
     push: Arc<decuma_arbeit::webpush::PushSammler>,
     namen: Namen,
     http: reqwest::Client,
+    /// The second-factor secret per address, for a later sign-in (ADR 0036).
+    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
 }
 
 async fn start() -> I {
@@ -109,6 +111,7 @@ async fn start() -> I {
         push,
         namen,
         http: reqwest::Client::new(),
+        geheimnisse: Default::default(),
     }
 }
 
@@ -173,11 +176,23 @@ impl I {
             .anon(
                 "commands",
                 "sitzung.anmelden",
-                json!({ "email": email, "passwort": PASSWORT }),
+                json!({ "email": email, "passwort": PASSWORT, "code": self.code(email) }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
         r["token"].as_str().unwrap().into()
+    }
+    /// The current code of the second factor, if the Account has it.
+    fn code(&self, email: &str) -> Option<String> {
+        let g = self.geheimnisse.lock().unwrap().get(email).cloned()?;
+        decuma_mandant::totp_code(&g, self.clock.now())
+    }
+    /// Switches the second factor on, as critical Commands need it.
+    async fn faktor(&self, email: &str, token: &str) {
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
+            .await
+            .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
     }
     async fn account(&self, email: &str) -> String {
         assert_eq!(
@@ -198,7 +213,9 @@ impl I {
                 .0,
             200
         );
-        self.anmelden(email).await
+        let t = self.anmelden(email).await;
+        self.faktor(email, &t).await;
+        t
     }
     async fn gmbh(&self, email: &str) -> (String, String) {
         let t = self.account(email).await;
@@ -347,6 +364,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(info["zustand"], "angenommen");
     let z = r["zugriff_id"].as_str().unwrap().to_string();
     let tm = i.anmelden("team@example.com").await;
+    i.faktor("team@example.com", &tm).await;
     let liste = i.q(&tm, "", "mandant.liste", json!({})).await;
     assert_eq!(liste["zeilen"][0]["mandant_id"], m);
     // Works in the Mandant within the capabilities.
