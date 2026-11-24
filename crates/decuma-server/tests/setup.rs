@@ -72,6 +72,8 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
     let pw = value(&env, "POSTGRES_PASSWORD").unwrap().to_string();
     assert_eq!(pw.len(), 48);
     assert_ne!(value(&env, "DECUMA_APP_PASSWORD"), Some(pw.as_str()));
+    let schluessel = value(&env, "DECUMA_GEHEIMNIS_SCHLUESSEL").unwrap().to_string();
+    assert_eq!(schluessel.len(), 43, "32 bytes, base64url without padding");
 
     let env = run(&dir, &["--zugang", "lokal", "--ablage", "ordner"]);
     assert_eq!(

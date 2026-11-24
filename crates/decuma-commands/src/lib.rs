@@ -19,6 +19,7 @@ pub mod chain;
 pub mod liste;
 pub mod outbox;
 pub mod surface;
+pub mod tresor;
 pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -365,6 +366,9 @@ pub trait Command: Send + Sync + 'static {
     /// A critical Command (ADR 0036): a person without a second factor is refused with
     /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
     const ZWEITER_FAKTOR: bool = false;
+    /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
+    /// transferring it, managing the team.
+    const NUR_INHABER: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -394,6 +398,7 @@ pub struct Entry {
     pub public: bool,
     pub fuer_team: bool,
     pub zweiter_faktor: bool,
+    pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
@@ -433,6 +438,7 @@ pub fn entry<C: Command>() -> Entry {
         public: C::PUBLIC,
         fuer_team: C::FUER_TEAM,
         zweiter_faktor: C::ZWEITER_FAKTOR,
+        nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
@@ -709,7 +715,7 @@ impl Ctx {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Inhaber,
-    Zugriff { freigabe: bool },
+    Zugriff { freigabe: bool, verwalten: bool },
     Other,
 }
 
@@ -722,7 +728,15 @@ impl Access {
         matches!(actor, Actor::Human { .. })
             && match self {
                 Access::Inhaber => true,
-                Access::Zugriff { freigabe } => freigabe && entry.freigabeklasse == Some(Freigabeklasse::Filing),
+                // The Freigabe needs its own capability; Verwalten passes the other human-only
+                // Commands except those marked NUR_INHABER (deleting the Mandant, the team).
+                Access::Zugriff { freigabe, verwalten } => {
+                    if entry.freigabeklasse == Some(Freigabeklasse::Filing) {
+                        freigabe
+                    } else {
+                        verwalten && !entry.nur_inhaber
+                    }
+                }
                 Access::Other => false,
             }
     }

@@ -34,9 +34,7 @@ create table einladung (
   laeuft_ab_am timestamptz not null,
   zurueckgezogen_am timestamptz,
   angenommen_am timestamptz,
-  zugriff_id uuid references zugriff,
-  -- Only on an installation without SMTP, for "Link kopieren".
-  link text
+  zugriff_id uuid references zugriff
 );
 select decuma_mandant_table('einladung');
 
@@ -53,6 +51,17 @@ alter table freigaberichtlinie drop constraint freigaberichtlinie_bedingung_chec
 alter table freigaberichtlinie drop constraint freigaberichtlinie_entscheidung_check;
 alter table freigaberichtlinie add constraint freigaberichtlinie_entscheidung_check
   check (entscheidung in ('allow', 'ask') or (entscheidung = 'freigabe' and freigabeklasse = 'filing'));
+
+-- Secrets at rest, encrypted with the instance key (webhook signing secrets, invitation links
+-- kept for "Link kopieren"); left out of the Mandant export.
+create table geheimnis (
+  mandant_id uuid not null references mandant,
+  art text not null check (art in ('webhook', 'einladung_link')),
+  ref_id uuid not null,
+  wert bytea not null,
+  primary key (mandant_id, art, ref_id)
+);
+select decuma_mandant_table('geheimnis');
 
 -- ---------- Regeln ----------
 
@@ -94,7 +103,6 @@ create table webhook (
   url text not null,
   ereignisse text[] not null,
   beschreibung text,
-  geheimnis text not null,
   aktiv boolean not null default true,
   pausiert_grund text check (pausiert_grund in ('von_hand', 'fehler')),
   fehlschlaege_in_folge int not null default 0,

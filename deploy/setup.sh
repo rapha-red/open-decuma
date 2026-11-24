@@ -428,6 +428,9 @@ ENV
   for name in POSTGRES_PASSWORD DECUMA_OWNER_PASSWORD DECUMA_APP_PASSWORD; do
     [ -n "$(env_value "$name")" ] || set_env "$name" "$(secret)"
   done
+  # The key the instance encrypts stored secrets with (webhook secrets, invitation links to copy).
+  [ -n "$(env_value DECUMA_GEHEIMNIS_SCHLUESSEL)" ] ||
+    set_env DECUMA_GEHEIMNIS_SCHLUESSEL "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
   set_env DECUMA_PUBLIC_URL "$PUBLIC_URL"
   set_env DECUMA_BIND "$BIND"
   set_env DECUMA_PORT "$PORT"

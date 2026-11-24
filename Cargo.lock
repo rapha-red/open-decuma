@@ -696,11 +696,13 @@ name = "decuma-commands"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "decuma-core",
  "decuma-store",
  "hex",
+ "ring",
  "rust_decimal",
  "schemars",
  "serde",

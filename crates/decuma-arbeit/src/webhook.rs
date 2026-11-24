@@ -303,21 +303,22 @@ impl Command for Anlegen {
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
         typen_pruefen(&p.ereignisse)?;
         ziel(&netz(ctx), &p.url).await?;
+        decuma_commands::tresor::pruefen(ctx)?;
         let id = Uuid::new_v4();
         let g = geheimnis();
         sqlx::query(
-            "insert into webhook (mandant_id, id, url, ereignisse, beschreibung, geheimnis, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6, $7)",
+            "insert into webhook (mandant_id, id, url, ereignisse, beschreibung, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6)",
         )
         .bind(ctx.target.id())
         .bind(id)
         .bind(&p.url)
         .bind(&p.ereignisse)
         .bind(&p.beschreibung)
-        .bind(&g)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        decuma_commands::tresor::speichern(ctx, "webhook", id, &g).await?;
         Ok(Geheimnis {
             webhook_id: id,
             geheimnis: g,
@@ -378,11 +379,7 @@ impl Command for Rotieren {
     async fn handle(p: WebhookId, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
         lesen(ctx, p.webhook_id).await?;
         let g = geheimnis();
-        sqlx::query("update webhook set geheimnis = $2 where id = $1")
-            .bind(p.webhook_id)
-            .bind(&g)
-            .execute(ctx.db())
-            .await?;
+        decuma_commands::tresor::speichern(ctx, "webhook", p.webhook_id, &g).await?;
         Ok(Geheimnis {
             webhook_id: p.webhook_id,
             geheimnis: g,
@@ -673,8 +670,8 @@ impl Zusteller {
                     .and_then(|s| s.parse::<Uuid>().ok())
             })
             .flatten();
-        let ziele: Vec<(Uuid, String, String)> = sqlx::query_as(
-            "select id, url, geheimnis from webhook where aktiv and geloescht_am is null
+        let ziele: Vec<(Uuid, String)> = sqlx::query_as(
+            "select id, url from webhook where aktiv and geloescht_am is null
                and (case when $2::uuid is null then $1 = any(ereignisse) else id = $2 end)",
         )
         .bind(&event.event_type)
@@ -684,6 +681,15 @@ impl Zusteller {
         if event.event_type == "webhook.nachricht" && gezielt.is_none() {
             return Ok(());
         }
+        let tresor = self.exec.services.get::<decuma_commands::tresor::Tresor>()?;
+        let mut mit = vec![];
+        for (id, url) in ziele {
+            let g = decuma_commands::tresor::lesen(&tresor, &mut tx, event.target.id(), "webhook", id)
+                .await?
+                .unwrap_or_default();
+            mit.push((id, url, g));
+        }
+        let ziele = mit;
         let daten = if gezielt.is_some() {
             event.payload.get("daten").cloned().unwrap_or(Value::Null)
         } else {

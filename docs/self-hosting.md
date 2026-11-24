@@ -34,7 +34,7 @@ Then it asks four questions; Enter takes the default in brackets:
 | Belegablage | `ordner` | `ordner`: a Docker volume on this machine. `s3`: an S3-compatible bucket (endpoint, region, key, secret). |
 | SMTP | `skip` | `skip`, or the host, port, encryption, user and sender address. |
 
-It writes `.env` (readable only by you; lines you add are kept), generates the database passwords, builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
+It writes `.env` (readable only by you; lines you add are kept), generates the database passwords and the key for stored secrets (`DECUMA_GEHEIMNIS_SCHLUESSEL`), builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
 
 ```
 To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:
@@ -130,6 +130,11 @@ Everything comes from the environment.
 | `DECUMA_PUBLIC_URL` | `serve`, `einrichtungslink`, `zugang-zuruecksetzen` | Address users reach, used in links; default the listen address. Plain http only on this machine or the home network; then the session cookie is not `Secure` |
 | `DECUMA_REGISTRIERUNG` | `serve`, `dev` | `geschlossen` (default of `serve` in the open build: new persons by invitation, the first account by Einrichtungslink) or `offen` (default of `dev`) |
 | `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION` (`starttls` default, `tls`, `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`, `DECUMA_SMTP_FROM` | `serve` | Outgoing mail; `DECUMA_SMTP_FROM` is required with a host. Without a host, links go to the log and the app says what to do instead (see "Without SMTP") |
+| `DECUMA_GEHEIMNIS_SCHLUESSEL` | `serve` | 32 random bytes, base64url (`openssl rand -base64 32 \| tr '+/' '-_'`): the key the instance encrypts stored secrets with (webhook signing secrets, invitation links kept without SMTP). Without it, creating a webhook is refused with a FIX message, and "Link kopieren" is not offered. Keep it in the password manager: secrets stored with it cannot be read without it. The Mandant export leaves these secrets out |
+| `DECUMA_WEBHOOK_ERLAUBTE_NETZE` | `serve` | Comma-separated CIDR of internal networks a webhook may reach (default none: only public addresses) |
+| `DECUMA_EMAIL_EMPFANG`, `DECUMA_EMAIL_DOMAIN`, `DECUMA_EMAIL_MAX_MB` | `serve` | The receiver for Belege by e-mail: listen address (such as `0.0.0.0:25`), the receiving domain (an MX record points to this host), size limit (default 30). Off when unset |
+| `DECUMA_VAPID_PRIVATE_KEY`, `DECUMA_VAPID_SUBJECT` | `serve` with the flag `web_push` | Web push through the browser vendor's push service: base64url of a P-256 PKCS#8 key and `mailto:` of the operator |
+| `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |

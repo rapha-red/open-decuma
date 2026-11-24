@@ -7649,22 +7649,21 @@
       },
       "Rechte": {
         "additionalProperties": false,
-        "description": "The capabilities of a team member (ADR 0030).",
+        "description": "The rights of a team member (ADR 0030, prototype version 10 \"team right Verwalten\"). Seeing\nand working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;\n\"Nur lesen\" switches it off.",
         "properties": {
-          "belege_buchen": {
-            "default": false,
-            "type": "boolean"
-          },
-          "berichte_exportieren": {
-            "default": false,
-            "type": "boolean"
-          },
           "freigabe": {
             "default": false,
+            "description": "\"Darf Meldungen freigeben\": its own explicit switch.",
             "type": "boolean"
           },
-          "rechnungen": {
+          "lohn": {
             "default": false,
+            "description": "\"Sieht Lohn\".",
+            "type": "boolean"
+          },
+          "verwalten": {
+            "default": false,
+            "description": "Everything the Inhaber does in bookkeeping and administration (Bankkonten, settings,\nKategorien, Regeln, webhooks, imports, the team, own API-Schlüssel), except deleting the\nMandant, transferring it, the Zugriff of the Inhaber and opening the Freigabe to further\npeople. Not the Freigabe itself.",
             "type": "boolean"
           }
         },

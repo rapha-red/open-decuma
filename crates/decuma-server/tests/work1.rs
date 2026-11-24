@@ -313,7 +313,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
             &t,
             &m,
             "zugriff.einladen",
-            json!({ "email": "TEAM@example.com", "rechte": { "belege_buchen": true } }),
+            json!({ "email": "TEAM@example.com", "rechte": { "verwalten": false } }),
         )
         .await;
     assert_eq!(e["per_mail"], true);
@@ -351,15 +351,17 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(liste["zeilen"][0]["mandant_id"], m);
     // Works in the Mandant within the capabilities.
     assert_eq!(i.cmd(&tm, &m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
-    let (s, r) = i.cmd(&tm, &m, "mandant.exportieren", json!({})).await;
+    assert_eq!(
+        i.cmd(&tm, &m, "mandant.exportieren", json!({})).await.0,
+        200,
+        "the books include exports"
+    );
+    let (s, r) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     assert!(
-        r["detail"].as_str().unwrap().contains("berichte_exportieren")
-            && r["next_step"] == "den Inhaber um das Recht bitten",
+        r["detail"].as_str().unwrap().contains("verwalten") && r["next_step"] == "den Inhaber um das Recht bitten",
         "{r}"
     );
-    let (s, _) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
-    assert_eq!(s, 403, "administration is the Inhaber's");
     let key = i
         .ok(
             &tm,
@@ -389,7 +391,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
             json!({ "zugriff_id": z, "nur_lesen": false }),
         )
         .await;
-    assert_eq!(zr["rechte"]["belege_buchen"], true);
+    assert_eq!(zr["nur_lesen"], false);
     assert_eq!(i.cmd(&tm, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
     // Revoked: the next request answers like a Mandant that does not exist; the key is dead.
     let r = i.ok(&t, &m, "zugriff.entziehen", json!({ "zugriff_id": z })).await;
@@ -429,7 +431,7 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
     assert!(freigeben.human_inhaber_only);
     let freigabe = Uuid::new_v4();
     let (tm, z) = i
-        .mitglied(&t, &m, "ohne@example.com", json!({ "belege_buchen": true }))
+        .mitglied(&t, &m, "ohne@example.com", json!({ "verwalten": false }))
         .await;
     let payload = json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true });
     // Every policy the data can hold: the cells of every Actor kind "darf allein".
@@ -516,7 +518,7 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
             &t,
             &m,
             "zugriff.rechte_setzen",
-            json!({ "zugriff_id": z, "rechte": { "belege_buchen": true, "freigabe": true } }),
+            json!({ "zugriff_id": z, "rechte": { "freigabe": true } }),
         )
         .await;
     assert_eq!(codes(&r), ["recht_freigabe_erteilt"]);
@@ -1303,5 +1305,230 @@ async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
     assert!(z["ungelesen"].as_i64().unwrap() >= 1, "{z}");
     i.ok(&t, &m, "benachrichtigung.gelesen", json!({})).await;
     assert_eq!(i.q(&t, &m, "benachrichtigung.zaehler", json!({})).await["ungelesen"], 0);
+    i.ende().await;
+}
+
+// ---------- owner decisions of 2026-11-24 ----------
+
+fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
+    Call {
+        actor,
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target,
+        name: name.into(),
+        payload: p,
+        idempotency_key: None,
+        begruendung: None,
+    }
+}
+
+/// A team member with Verwalten manages the books and the administration like the Inhaber, but
+/// neither the team nor the Mandant's deletion, and gives no Freigabe without its own right.
+#[tokio::test]
+async fn verwalten_manages_everything_but_the_team_and_the_freigabe() {
+    let i = start().await;
+    let (t, m) = i.gmbh("chef@example.com").await;
+    // The default of an invitation: Verwalten on, the Freigabe off.
+    let (tm, eigene) = i.mitglied(&t, &m, "kanzlei@example.com", Value::Null).await;
+    let (_, andere) = i
+        .mitglied(&t, &m, "kollegin@example.com", json!({ "verwalten": false }))
+        .await;
+    let mut verboten = vec![
+        (
+            "zugriff.rechte_setzen",
+            json!({ "zugriff_id": eigene, "rechte": { "verwalten": true, "lohn": true } }),
+        ),
+        ("zugriff.entziehen", json!({ "zugriff_id": eigene })),
+        (
+            "zugriff.rechte_setzen",
+            json!({ "zugriff_id": andere, "rechte": { "freigabe": true } }),
+        ),
+        (
+            "zugriff.einladen",
+            json!({ "email": "frei@example.com", "rechte": { "freigabe": true } }),
+        ),
+    ];
+    for (name, p) in verboten.drain(..) {
+        let (s, r) = i.cmd(&tm, &m, name, p).await;
+        assert_eq!(
+            (s, r["next_step"].as_str()),
+            (403, Some("Das legt der Inhaber fest.")),
+            "{name}: {r}"
+        );
+    }
+    // The team of others is managed.
+    i.ok(
+        &tm,
+        &m,
+        "zugriff.rechte_setzen",
+        json!({ "zugriff_id": andere, "rechte": { "verwalten": true } }),
+    )
+    .await;
+    i.ok(&tm, &m, "zugriff.einladen", json!({ "email": "neu@example.com" }))
+        .await;
+    i.ok(&tm, &m, "stammdaten.setzen", json!({ "finanzamt": "Finanzamt Muster" }))
+        .await;
+    i.ok(&tm, &m, "bankkonto.anlegen", json!({ "name": "Konto", "iban": "DE00000000000000000009", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" })).await; // leakguard: allow (synthetic)
+    i.ok(
+        &tm,
+        &m,
+        "freigaberichtlinie.zelle_setzen",
+        json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "fragt_nach" }),
+    )
+    .await;
+    i.ok(
+        &tm,
+        &m,
+        "datei.ablegen",
+        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("V")) }),
+    )
+    .await;
+    let (s, r) = i
+        .cmd(&tm, &m, "mandant.loeschen", json!({ "passwort": PASSWORT }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = i
+        .cmd(
+            &tm,
+            &m,
+            "meldung.freigeben",
+            json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ende().await;
+}
+
+/// Signing secrets are encrypted at rest, shown once and left out of the export (the manifest
+/// says so); without the instance key a webhook is refused with a FIX message; an invitation link
+/// kept without SMTP is encrypted, handed out again unchanged, and gone after acceptance.
+#[tokio::test]
+async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
+    let i = start().await;
+    let (t, m) = i.gmbh("tresor@example.com").await;
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let (port, _, _) = sink(200).await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let w = i
+        .ok(
+            &t,
+            &m,
+            "webhook.anlegen",
+            json!({ "url": format!("http://sink.test:{port}/h"), "ereignisse": ["buchung.gebucht"] }),
+        )
+        .await;
+    let g = w["geheimnis"].as_str().unwrap().to_string();
+    let mut db = i.admin().await;
+    let klar: i64 = sqlx::query_scalar(
+        "select (select count(*) from geheimnis where position(convert_to($1, 'UTF8') in wert) > 0)
+              + (select count(*) from webhook where to_jsonb(webhook)::text like '%' || $1 || '%')",
+    )
+    .bind(&g)
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(klar, 0, "never stored in plain text");
+    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    // The export leaves the table out and says so.
+    let e = i.ok(&t, &m, "mandant.exportieren", json!({})).await;
+    let zip = i
+        .http
+        .get(format!("{}{}", i.url, e["download_url"].as_str().unwrap()))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip.to_vec())).unwrap();
+    assert!(!z.file_names().any(|n| n.unwrap().starts_with("tabellen/geheimnis.")));
+    let mut manifest = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("manifest.json").unwrap(), &mut manifest).unwrap();
+    assert!(manifest.contains("\"tabelle\": \"geheimnis\""), "{manifest}");
+    assert!(!String::from_utf8_lossy(&zip).contains(&g));
+    // Without the instance key: refused with what the operator must fix.
+    let mut ohne = i.app.exec.clone();
+    ohne.services = Arc::new(
+        (*ohne.services)
+            .clone()
+            .with(decuma_commands::tresor::Tresor::from_env(false).unwrap()),
+    );
+    let inhaber: Uuid = sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
+        .bind(Uuid::parse_str(&m).unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let mensch = Actor::Human {
+        account_id: decuma_core::AccountId(inhaber),
+    };
+    let err = ohne
+        .execute(als(
+            mensch.clone(),
+            target,
+            "webhook.anlegen",
+            json!({ "url": format!("http://sink.test:{port}/h"), "ereignisse": ["buchung.gebucht"] }),
+        ))
+        .await
+        .unwrap_err();
+    assert!(
+        err.message.contains("FIX") && err.message.contains("DECUMA_GEHEIMNIS_SCHLUESSEL"),
+        "{err:?}"
+    );
+    // Without SMTP the invitation link is kept encrypted, the same link again, gone at acceptance.
+    let mut ohne_smtp = i.app.exec.clone();
+    ohne_smtp.services = Arc::new(
+        (*ohne_smtp.services)
+            .clone()
+            .with(decuma_ports::Postausgang(Arc::new(decuma_ports::Protokoll))),
+    );
+    let e = ohne_smtp
+        .execute(als(
+            mensch.clone(),
+            target,
+            "zugriff.einladen",
+            json!({ "email": "ohne.smtp@example.com" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(e["per_mail"], false);
+    let l = ohne_smtp
+        .query(als(
+            mensch.clone(),
+            target,
+            "einladung.link",
+            json!({ "einladung_id": e["einladung_id"] }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(l["link"], e["link"]);
+    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'einladung_link'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    let (s, r) = i
+        .anon(
+            "commands",
+            "einladung.registrieren",
+            json!({ "token": e["link"], "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'einladung_link'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "deleted at acceptance");
     i.ende().await;
 }
