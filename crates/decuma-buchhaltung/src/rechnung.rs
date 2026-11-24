@@ -240,6 +240,24 @@ fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
         ),
         "erloes_eu_unternehmer" => ("steuerschuldnerschaft", RC_HINWEIS, "§ 14a Abs. 1 UStG"),
         "erloes_kunde_schuldet_steuer" => ("steuerschuldnerschaft", RC_HINWEIS, "§ 14a Abs. 5 UStG"),
+        // § 14 Abs. 4 Satz 1 Nr. 8 UStG: a tax-free position needs a note that an exemption
+        // applies; Abschnitt 14.5 Abs. 20 Satz 4 to 6 UStAE: no norm needed, the reason in plain
+        // words ("Ausfuhr", "innergemeinschaftliche Lieferung").
+        "erloes_igl" => (
+            "steuerbefreiung",
+            "Steuerfreie innergemeinschaftliche Lieferung",
+            "§ 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 3 UStG; Abschnitt 14.5 Abs. 20 UStAE",
+        ),
+        "erloes_ausfuhr" => (
+            "steuerbefreiung",
+            "Steuerfreie Ausfuhr",
+            "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE",
+        ),
+        "erloes_steuerfrei" => (
+            "steuerbefreiung",
+            "Steuerfreie Leistung",
+            "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE",
+        ),
         // [nicht verifiziert] wording of the product: the kb names no note for a service to a
         // business outside the EU (open point of ADR 0029).
         "erloes_drittland_unternehmer" => (
@@ -538,7 +556,11 @@ fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool
             "date or period of the service (Entwurf)".into(),
         );
     }
-    if pos.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
+    // Both USt-IdNr.: § 14a Abs. 1 Satz 3 (EU service) and Abs. 3 Satz 2 UStG (igL).
+    if pos
+        .iter()
+        .any(|p| matches!(p.kategorie.as_str(), "erloes_eu_unternehmer" | "erloes_igl"))
+    {
         if leer(&k.ust_idnr) {
             fehlt(
                 "kunde.ust_idnr".into(),
@@ -1450,6 +1472,48 @@ pub(crate) fn nummer_nach(muster: &str, jahr: i32, n: i64) -> String {
     s.replace("{nummer}", &n.to_string())
 }
 
+/// Whether two days lie in one Voranmeldungszeitraum (`monat`, `quartal`; `befreit`: the year).
+pub fn ein_zeitraum(vaz: &str, a: NaiveDate, b: NaiveDate) -> bool {
+    a.year() == b.year()
+        && match vaz {
+            "befreit" => true,
+            "quartal" => a.month0() / 3 == b.month0() / 3,
+            _ => a.month() == b.month(),
+        }
+}
+
+/// A sonstige Leistung is executed when completed, a Dauerleistung at its end, unless parts with
+/// prices of their own were agreed (Teilleistungen: § 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG,
+/// Abschnitt 13.1 Abs. 3 Satz 2 UStAE). The product does not hold that fact, so a period over
+/// more than one Voranmeldungszeitraum is refused (gate, D-262); within one both readings meet.
+async fn zeitraum_pruefen(ctx: &mut Ctx, r: &Roh) -> Result<(), Error> {
+    let (None, Some(z)) = (r.leistungsdatum, r.leistungszeitraum) else {
+        return Ok(());
+    };
+    let mut vaz = vec![];
+    for tag in [z.von, z.bis] {
+        let v: Option<String> = sqlx::query_scalar(
+            "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+             order by gueltig_ab desc limit 1",
+        )
+        .bind(tag)
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+        vaz.push(v.unwrap_or_else(|| "monat".into()));
+    }
+    if vaz[0] == vaz[1] && ein_zeitraum(&vaz[0], z.von, z.bis) {
+        return Ok(());
+    }
+    let (von, bis) = (datum_text(z.von), datum_text(z.bis));
+    Err(validation(
+        format!("the period {von} to {bis} spans more than one Voranmeldungszeitraum; whether it is one service completed at its end or parts with prices of their own decides when the tax arises (§ 13 Abs. 1 Nr. 1 Buchst. a UStG)"),
+        format!("Der Leistungszeitraum {von} bis {bis} reicht über mehr als einen Voranmeldungszeitraum; ob es eine an seinem Ende vollendete Leistung ist oder Teile mit eigenem Preis, entscheidet, wann die Steuer entsteht (§ 13 Abs. 1 Nr. 1 Buchst. a UStG)."),
+    )
+    .next("Create one Rechnung per Voranmeldungszeitraum, or give a Leistungsdatum instead of the period when it is one service completed on that day.")
+    .next_de("Je Voranmeldungszeitraum eine Rechnung erstellen, oder statt des Zeitraums ein Leistungsdatum angeben, wenn es eine an diesem Tag vollendete Leistung ist"))
+}
+
 /// One capture line per Kategorie and rate, "noch offen" against Forderungen, the given Beleg.
 async fn buchen_mit_beleg(
     ctx: &mut Ctx,
@@ -1460,6 +1524,7 @@ async fn buchen_mit_beleg(
     beleg: Uuid,
     korrektur: Option<Uuid>,
 ) -> Result<Uuid, Error> {
+    zeitraum_pruefen(ctx, r).await?;
     let mut zeilen: Vec<ZeileErfassung> = vec![];
     for p in &r.positionen {
         match zeilen
@@ -1541,12 +1606,14 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
 
 /// kb accounting/e-rechnung.md and umsatzsteuer/rechnungsanforderungen-vorsteuer.md: a structured
 /// E-Rechnung is due between businesses at home, not for a Kleinunternehmer (§ 34a Satz 4 UStDV)
-/// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE); until 2026 a PDF with consent, 2027
-/// depending on the Gesamtumsatz 2026, from 2028 always (§ 27 Abs. 38 UStG).
+/// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE). § 27 Abs. 38 UStG allows another format
+/// only for a service of 2026 invoiced by 31.12.2026 (with consent, Nr. 1) and of 2027 invoiced by
+/// 31.12.2027 (Gesamtumsatz 2026 at most 800,000 euro, Nr. 2); any other Rechnung needs it.
 fn e_rechnung(
     ctx: &mut Ctx,
     k: &Geschaeftspartner,
     leistung: NaiveDate,
+    datum: NaiveDate,
     brutto: Betrag,
     ku: bool,
 ) -> Vec<RechnungHinweis> {
@@ -1555,19 +1622,29 @@ fn e_rechnung(
     if !pflicht {
         return vec![];
     }
-    if leistung.year() >= 2027 {
-        ctx.warn(
-            "e_rechnung",
-            "A structured E-Rechnung is required for this Kunde: from 2027 unless your Gesamtumsatz 2026 was at most 800,000 euro, from 2028 always (§ 27 Abs. 38 UStG). This build issues PDF only.",
-            "Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: ab 2027, außer dein Gesamtumsatz 2026 lag bei höchstens 800.000 Euro, ab 2028 immer (§ 27 Abs. 38 UStG). Dieser Build stellt nur PDF aus.",
-        );
-        return vec![];
+    match (leistung.year(), datum.year()) {
+        (..=2026, ..=2026) => vec![RechnungHinweis {
+            code: "e_rechnung_zustimmung".into(),
+            text: "Für Leistungen bis 31.12.2026 ist eine bis 31.12.2026 ausgestellte PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
+            norm: "§ 27 Abs. 38 Nr. 1 UStG".into(),
+        }],
+        (2027, ..=2027) => {
+            ctx.warn(
+                "e_rechnung",
+                "A structured E-Rechnung is required for this Kunde: for a service of 2027 a PDF is allowed only with consent and if your Gesamtumsatz 2026 was at most 800,000 euro (§ 27 Abs. 38 Nr. 2 UStG). This build issues PDF only.",
+                "Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: für eine Leistung aus 2027 ist PDF nur mit Zustimmung zulässig und wenn dein Gesamtumsatz 2026 höchstens 800.000 Euro betrug (§ 27 Abs. 38 Nr. 2 UStG). Dieser Build stellt nur PDF aus.",
+            );
+            vec![]
+        }
+        _ => {
+            ctx.warn(
+                "e_rechnung",
+                &format!("A structured E-Rechnung is required for this Kunde: the transition of § 27 Abs. 38 UStG does not cover a Rechnung of {} for a service of {}. This build issues PDF only.", datum.year(), leistung.year()),
+                &format!("Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: die Übergangsregel des § 27 Abs. 38 UStG gilt nicht für eine Rechnung aus {} über eine Leistung aus {}. Dieser Build stellt nur PDF aus.", datum.year(), leistung.year()),
+            );
+            vec![]
+        }
     }
-    vec![RechnungHinweis {
-        code: "e_rechnung_zustimmung".into(),
-        text: "Für Leistungen bis 31.12.2026 ist eine PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
-        norm: "§ 27 Abs. 38 Nr. 1 UStG".into(),
-    }]
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1627,10 +1704,30 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         None => None,
     };
     let (nummer, zaehler) = naechste_nummer(ctx, r.betrieb_id, datum.year()).await?;
+    // The number identifies the Rechnung of the Unternehmer, over all its Betriebe (§ 14 Abs. 4
+    // Satz 1 Nr. 4 UStG; Abschnitt 14.5 Abs. 11 Satz 4 UStAE).
+    let vergeben: bool = sqlx::query_scalar(
+        "select exists(select 1 from rechnung where nummer = $1 and quelle is null and betrieb_id <> $2)",
+    )
+    .bind(&nummer)
+    .bind(r.betrieb_id)
+    .fetch_one(ctx.db())
+    .await?;
+    if vergeben {
+        return Err(Error::new(
+            Code::Conflict,
+            format!("the number {nummer} is taken by the Nummernkreis of another Betrieb"),
+        )
+        .de(format!(
+            "Die Nummer {nummer} ist im Nummernkreis eines anderen Betriebs schon vergeben."
+        ))
+        .next("Give this Betrieb a pattern of its own in the Rechnungsangaben (for example a prefix).")
+        .next_de("Diesem Betrieb in den Rechnungsangaben ein eigenes Muster geben (etwa ein Präfix)"));
+    }
     let ziel = zahlungsziel(ctx, &kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
     let faellig = datum + Duration::days(ziel.into());
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
-    hinweise.extend(e_rechnung(ctx, &kunde, tag, summen(&r.positionen).brutto, ku));
+    hinweise.extend(e_rechnung(ctx, &kunde, tag, datum, summen(&r.positionen).brutto, ku));
     if r.positionen.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
         partner::warnen_ustid(ctx, &kunde);
     }
@@ -2496,6 +2593,35 @@ mod tests {
             n += 1;
         }
         assert!(n >= 9, "{n} cases");
+    }
+
+    /// The notes (hinweis-*.toml) and the period gate (zeitraum-*.toml).
+    #[test]
+    fn note_and_period_cases() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases/einnahmen");
+        let mut n = 0;
+        for f in std::fs::read_dir(&dir).unwrap() {
+            let p = f.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            let t: toml::Table = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            let s = |k: &str| t[k].as_str().unwrap().to_string();
+            let ist = if name.starts_with("hinweis-") {
+                super::hinweis_der_kategorie(&s("kategorie")).map_or("keiner".into(), |h| h.code)
+            } else if name.starts_with("zeitraum-") {
+                let d = |k: &str| t[k].as_datetime().unwrap().to_string().parse().unwrap();
+                let ein = super::ein_zeitraum(&s("voranmeldungszeitraum"), d("von"), d("bis"));
+                (if ein { "ausgestellt" } else { "verweigert" }).into()
+            } else {
+                continue;
+            };
+            assert!(
+                !s("quelle").is_empty() && !s("norm").is_empty(),
+                "{p:?} cites kb and norm"
+            );
+            assert_eq!(ist, s("erwartet"), "{p:?}");
+            n += 1;
+        }
+        assert!(n >= 6, "{n} cases");
     }
 
     #[test]

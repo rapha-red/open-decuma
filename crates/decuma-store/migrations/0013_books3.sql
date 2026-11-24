@@ -91,7 +91,9 @@ create table rechnung (
   ausgestellt_von jsonb,
   check ((nummer is null) = (ausgestellt_am is null))
 );
-create unique index rechnung_eigene_nummer on rechnung (mandant_id, betrieb_id, nummer) where quelle is null and nummer is not null;
+-- One Unternehmer per Mandant (ADR 0025): a number is unique over all its Betriebe
+-- (Abschnitt 14.5 Abs. 11 Satz 4 UStAE), so each Betrieb needs a pattern of its own.
+create unique index rechnung_eigene_nummer on rechnung (mandant_id, nummer) where quelle is null and nummer is not null;
 create index on rechnung (kunde_id);
 select decuma_mandant_table('rechnung');
 
