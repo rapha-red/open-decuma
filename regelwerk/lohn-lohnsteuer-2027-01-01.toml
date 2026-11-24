@@ -1,0 +1,84 @@
+# Lohnsteuer 2027: only a draft of the Programmablaufplan exists (BMF, "Stand: 8.10.2026 (Entwurf)").
+# kb lohn/werte-2027.md ("Stand aller Angaben: 24.11.2026"), status per value: endgueltig, entwurf
+# or nicht_veroeffentlicht. A calculation reads only final values (crates/decuma-lohn werte::Werte::d),
+# so a month of 2027 is refused, naming the value, while any value it needs is not final. A value
+# that becomes final is a new version of this file.
+art = "lohn"
+kennung = "lohnsteuer"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Web/DE/Themen/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/programmablaufplan.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "pap.GFB"
+wert = "12564"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.ANP_ARBEITNEHMER"
+wert = "1430"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER"
+wert = "10056"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER_STKL4"
+wert = "5028"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.W1STKL5"
+wert = "14251"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.W2STKL5"
+wert = "35299"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.W3STKL5"
+wert = "200000"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.BBGRVALV"
+wert = "106200"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.PVZ_ZUSCHLAG"
+wert = "0.009"
+status = "entwurf"
+norm = "Entwurf PAP 2027"
+
+[[eintrag]]
+schluessel = "pap.SOLZFREI"
+wert = "20350"
+status = "endgueltig"
+norm = "§ 3 Abs. 3 SolZG"
+
+[[eintrag]]
+schluessel = "pap.VSPHB_HOECHST"
+wert = "1900"
+status = "entwurf"
+norm = "Entwurf PAP 2027"

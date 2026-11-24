@@ -12,6 +12,7 @@ case "${1:-quick}" in
     cargo test -q -p decuma-buchhaltung --lib
     cargo test -q -p decuma-mandant --lib fristen
     cargo test -q -p decuma-meldung --lib --test ustva2026
+    cargo test -q -p decuma-lohn
     cargo test -q -p decuma-meldung --test cases
     ;;
   full) exec scripts/gate.sh ;;
