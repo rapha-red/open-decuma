@@ -354,22 +354,47 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         } else if !f.abzug_von.is_empty() {
             // Vorsteuer of § 13b and Erwerb is the declared tax itself, as far as deductible
             // (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG; Abschnitt 13b.15 Abs. 3 Satz 2, 15.10 Abs. 2 UStAE;
-            // kb rundung-und-berechnung-voranmeldung.md). Full deduction is proven when no line of
-            // these keys is booked as not deductible and the booked Vorsteuer equals the booked
-            // tax; then it is the declared tax and the difference is zero. Otherwise the booked sum
-            // (rounding of a deductible part: not verified, the Meldung shows a Hinweis).
-            let von = || werte.iter().filter(|w| f.abzug_von.contains(&w.feld.schluessel));
-            let nicht_abziehbar = e.zeilen.iter().any(|z| {
-                f.auswahl.iter().any(|a| {
-                    let a = Auswahl {
-                        rolle: "nicht_abziehbar".into(),
-                        ..a.clone()
+            // kb rundung-und-berechnung-voranmeldung.md). Per named field, full deduction is proven
+            // when the non-deductible lines of its keys in the period sum to zero (a Storno in the
+            // same period cancels its original) and the booked Vorsteuer of its keys equals its
+            // booked tax; then it is that field's declared tax. Otherwise the booked Vorsteuer of
+            // its keys (rounding of a deductible part: not verified, the Meldung shows a Hinweis).
+            let gemeldet = werte
+                .iter()
+                .filter(|g| f.abzug_von.contains(&g.feld.schluessel))
+                .map(|g| {
+                    let von_g = |z: &Zeile| {
+                        z.steuerschluessel
+                            .as_ref()
+                            .is_some_and(|k| g.feld.auswahl.iter().any(|a| a.schluessel.contains(k)))
                     };
-                    zaehlt(z, &a, e)
+                    let vorsteuer: Betrag = beitraege
+                        .iter()
+                        .filter(|(i, _)| von_g(&e.zeilen[*i]))
+                        .map(|(_, b)| *b)
+                        .sum();
+                    let nicht_abziehbar: Betrag = e
+                        .zeilen
+                        .iter()
+                        .filter(|z| von_g(z))
+                        .filter_map(|z| {
+                            f.auswahl.iter().find_map(|a| {
+                                let a = Auswahl {
+                                    rolle: "nicht_abziehbar".into(),
+                                    ..a.clone()
+                                };
+                                zaehlt(z, &a, e).then(|| vorzeichen(z, &a))
+                            })
+                        })
+                        .sum();
+                    if nicht_abziehbar.is_zero() && vorsteuer == g.exakt {
+                        g.gemeldet
+                    } else {
+                        vorsteuer
+                    }
                 })
-            });
-            let voll = !nicht_abziehbar && summe == von().map(|w| w.exakt).sum::<Betrag>();
-            (summe, if voll { von().map(|w| w.gemeldet).sum() } else { summe })
+                .sum();
+            (summe, gemeldet)
         } else if !f.plus.is_empty() {
             let s = f.plus.iter().map(|k| get(k)).sum::<Betrag>() - f.minus.iter().map(|k| get(k)).sum::<Betrag>();
             (s, s)

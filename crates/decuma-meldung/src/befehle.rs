@@ -548,8 +548,9 @@ fn hinweis(code: &str, text: String) -> Hinweis {
 /// Kz 67 and 61 are the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG;
 /// kb rundung-und-berechnung-voranmeldung.md): with full deduction proven from the lines the
 /// Formulardefinition (`abzug_von`) reports the declared tax and the difference is zero. When
-/// the lines do not prove it (a line not deductible, or booked Vorsteuer and tax differ), the
-/// booked Vorsteuer is reported and the difference is shown here; how a deductible part is
+/// the lines of a declared field do not prove it (non-deductible lines that do not cancel out, or
+/// booked Vorsteuer and tax differ), its booked Vorsteuer is reported and the difference is shown
+/// here; how a deductible part is
 /// rounded is not verified.
 fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
     let e = &s.b.ergebnis;
