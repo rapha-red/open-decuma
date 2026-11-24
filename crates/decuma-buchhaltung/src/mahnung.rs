@@ -462,7 +462,7 @@ pub struct Bankdaten {
     pub alt: bool,
 }
 
-#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Mahnfall {
     pub rechnung: Rechnungszeile,
     pub zustand: String,
