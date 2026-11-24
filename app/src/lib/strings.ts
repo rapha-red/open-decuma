@@ -1553,6 +1553,8 @@ export const S = {
   'nt.anlass.frist_naht': { de: 'Frist', en: 'Frist' },
   'nt.anlass.frist_naht.tip': { de: 'Die Frist einer Meldung liegt innerhalb deiner Vorlaufzeit.', en: 'The Frist (deadline) of a Meldung lies within your lead time.' },
   'nt.anlass.webhook_pausiert': { de: 'Webhook pausiert', en: 'Webhook paused' },
+  'nt.anlass.regel_zurueckgenommen': { de: 'Regel zurückgenommen', en: 'Regel taken back' },
+  'nt.anlass.regel_zurueckgenommen.tip': { de: 'Jemand hat alles zurückgenommen, was eine Regel gebucht hat; die Vorgänge liegen im Eingang.', en: 'Someone took back everything a Regel booked; the Vorgänge are in the Eingang.' },
   'nt.anlass.webhook_pausiert.tip': { de: 'Ein Webhook ist mehrmals hintereinander fehlgeschlagen und wurde pausiert.', en: 'A webhook failed several times in a row and was paused.' },
   'nt.anlass.uebermittlung_bestaetigt': { de: 'Übermittlung', en: 'Übermittlung' },
   'nt.anlass.uebermittlung_bestaetigt.tip': { de: 'Die Bestätigung nach jeder Übermittlung.', en: 'The confirmation after every Übermittlung (transmission).' },

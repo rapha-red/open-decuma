@@ -3,7 +3,7 @@
 // acceptance criterion with a screen; every one runs at 390 px and at 1280 px.
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, png, pdf, einliefern, lesung } from './hilfe'
+import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
 
 type Kat = { schluessel: string; satz: string; richtung: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
@@ -200,6 +200,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   const { mandant } = await konto(page, { mandant: 'Offen Muster GmbH' })
   const [a, sa] = await zweiSaetze(page)
   const h = { 'Decuma-Mandant': mandant! }
+  await kasse(page.request, h)
   const gebucht = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
   const b = await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: gebucht.beleg_id, belegdaten: { aussteller: 'Telefon Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '40.00' }] }, bezahlt: 'bank' }, h)
   expect(b.status, JSON.stringify(b.body)).toBe(200)

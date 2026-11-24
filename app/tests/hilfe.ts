@@ -54,6 +54,12 @@ export async function link(r: APIRequestContext, email: string): Promise<string>
   throw new Error(`no mail for ${email}`)
 }
 
+/** A Kasse for cash payments ("bar" needs one, Books 4 D-279). */
+export async function kasse(r: APIRequestContext, h: Record<string, string>) {
+  const k = await api(r, 'commands', 'kasse.anlegen', { name: 'Kasse', anfangsbestand: '1000.00', eroeffnet_am: '2026-01-01' }, h)
+  if (k.status !== 200) throw new Error(JSON.stringify(k.body))
+}
+
 export const neueAdresse = () => `test-${randomUUID().slice(0, 8)}@example.com`
 
 /** An Account with a confirmed address, signed in in the browser context of the page. */

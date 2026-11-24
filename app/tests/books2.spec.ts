@@ -5,7 +5,7 @@
 // file runs with its clock set to 20 March 2026 and the browser with the same day, so no test
 // depends on the wall clock. Every test runs at 390 px and at 1280 px; every test has its Mandant.
 import type { Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, einliefern } from './hilfe'
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, einliefern, kasse } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-03-20T09:00:00Z'
@@ -89,6 +89,7 @@ function csv(start: number, zeilen: [string, number, string, string][]) {
 
 test('Der manuelle Weg allein: Rechnung "noch offen" ist ein Offener Posten, eine Zahlung von Hand gleicht ihn aus, ohne Bankdatei', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
+  await kasse(page.request, h)
   const id = await rechnung(page, h, 'RE-2026-0001', '1000.00', 'Kunde Muster AG')
 
   await page.goto('/#/auswertungen/offene-posten')
@@ -120,7 +121,7 @@ test('Der manuelle Weg allein: Rechnung "noch offen" ist ein Offener Posten, ein
   await expect(page.locator('.toast')).toContainText('Zahlung gebucht.')
   await expect(sheet.getByTestId('rest')).toHaveText('0,00 €')
   await expect(sheet).toContainText('ausgeglichen')
-  await expect(sheet.getByRole('listitem').filter({ hasText: 'Bar' })).toContainText('1.190,00 €')
+  await expect(sheet.getByRole('listitem').filter({ hasText: '· Bar' })).toContainText('1.190,00 €')
 
   const p = await posten(page, h, id)
   expect(p.zustand).toBe('ausgeglichen')
@@ -352,6 +353,7 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
 
 test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
   const { h } = await mandant(page, { klein: true })
+  await kasse(page.request, h)
   const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
   ok(nah)
   expect(nah.body.warnungen.map((w: { code: string }) => w.code)).toContain('kleinunternehmer_grenze_nah')

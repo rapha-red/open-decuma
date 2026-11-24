@@ -5,7 +5,7 @@
 // clock set and every test sets it again (and the browser's) before it starts, so no test depends
 // on the wall clock or on another test. Every test runs at 390 px and at 1280 px.
 import type { Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, PASSWORT, kasse } from './hilfe'
 import { starte } from './instanz'
 
 const START = '2026-03-02T09:00:00Z'
@@ -72,6 +72,7 @@ const pruefen = async (page: Page, isMobile: boolean) => {
 
 test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und senden; nach einer Zahlung von Hand ist sie bezahlt', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
+  await kasse(page.request, h)
 
   await page.goto('/#/einnahmen/kunden/neu')
   await expect(page.getByRole('navigation', { name: 'Einnahmen' }).getByRole('link', { name: 'Kunden' })).toHaveAttribute('aria-current', 'page')
@@ -269,6 +270,7 @@ test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gil
 
 test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die nächste, Aussetzen braucht einen Grund, ein passender Bankumsatz hält die Mahnung an', async ({ page, isMobile }) => {
   const { email, h } = await mandant(page)
+  await kasse(page.request, h)
   const r = await rechnung(page, h, await kunde(page, h), await produkt(page, h))
   ok(await api(page.request, 'commands', 'rechnung.senden', { rechnung_id: r.rechnung_id }, h))
 
