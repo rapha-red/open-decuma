@@ -193,7 +193,8 @@ impl Definition {
             .find(|p| p.schluessel == name)
             .ok_or(format!("no parameter {name}"))?;
         match (name, p.wert.as_str()) {
-            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden") | ("steuer_basis", "exakte_summe") => Ok(&p.wert),
+            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden")
+            | ("steuer_basis", "exakte_summe" | "gerundete_bmg") => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
     }
@@ -317,6 +318,9 @@ fn cent(x: Betrag) -> Betrag {
 /// Computes every field of the definition in order; then runs the checks.
 pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
     let bmg = d.param("bemessungsgrundlage").unwrap_or("kaufmaennisch");
+    // exakte_summe: rate times the exact sum per rate; gerundete_bmg: rate times that sum in full
+    // euros by `bemessungsgrundlage` (ADR 0039: a rounding parameter, on the reservation list).
+    let gerundet = d.param("steuer_basis") == Ok("gerundete_bmg");
     let mut werte: Vec<Wert> = Vec::new();
     for f in &d.felder {
         let mut beitraege = Vec::new();
@@ -333,7 +337,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 .map_or(Betrag::ZERO, |w| w.gemeldet)
         };
         let (exakt, gemeldet) = if let Some(basis) = &f.aus {
-            // Rate times the exact sum of the Bemessungsgrundlage, per rate (steuer_basis exakte_summe).
+            // Rate times the sum of the Bemessungsgrundlage, per rate, by steuer_basis.
             let b = werte
                 .iter()
                 .find(|w| &w.feld.schluessel == basis)
@@ -348,7 +352,10 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             }
             let steuer = je_satz
                 .values()
-                .map(|(satz, s)| cent(*s * *satz / Betrag::ONE_HUNDRED))
+                .map(|(satz, s)| {
+                    let s = if gerundet { euro(*s, bmg) } else { *s };
+                    cent(s * *satz / Betrag::ONE_HUNDRED)
+                })
                 .sum();
             (summe, steuer)
         } else if !f.abzug_von.is_empty() {
@@ -775,6 +782,22 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
                 .unwrap()
                 .gemeldet,
             b("100")
+        );
+
+        // steuer_basis gerundete_bmg: 19 % of the reported 900, not of 899.99.
+        let mut rund = def.clone();
+        rund.parameter
+            .iter_mut()
+            .find(|p| p.schluessel == "steuer_basis")
+            .unwrap()
+            .wert = "gerundete_bmg".into();
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z)).wert("1.steuer").unwrap().gemeldet,
+            b("171.00")
+        );
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z[..2])).wert("1.steuer").unwrap().gemeldet,
+            b("63.27")
         );
 
         // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines

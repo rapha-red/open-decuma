@@ -699,6 +699,8 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
 }
 
 pub struct Ergebnis {
+    /// Runs of the cases with rounding variants under the other settings of the parameters.
+    pub varianten: (usize, usize),
     pub n: usize,
     pub bestanden: usize,
     pub abweichend: Vec<String>,
@@ -717,6 +719,7 @@ pub fn alle(r: &Regeln) -> Ergebnis {
         .map(|a| (a.id.as_str(), a.herleitung.as_str()))
         .collect();
     let mut e = Ergebnis {
+        varianten: (0, 0),
         n: 0,
         bestanden: 0,
         abweichend: vec![],
@@ -731,6 +734,44 @@ pub fn alle(r: &Regeln) -> Ergebnis {
     dateien.sort();
     let mut ids = BTreeSet::new();
     let mut gegeben = BTreeMap::new();
+    // Every setting of the two rounding parameters, the shipped one first; a case with named
+    // variants is checked against the variant matching each setting.
+    let einstellungen: Vec<Regeln> = [
+        ("exakte_summe", "abschneiden"),
+        ("gerundete_bmg", "kaufmaennisch"),
+        ("gerundete_bmg", "abschneiden"),
+        ("exakte_summe", "kaufmaennisch"),
+    ]
+    .into_iter()
+    .map(|(basis, richtung)| {
+        let mut x = Regeln::laden();
+        for p in &mut x.def.parameter {
+            match p.schluessel.as_str() {
+                "steuer_basis" => p.wert = basis.into(),
+                "bemessungsgrundlage" => p.wert = richtung.into(),
+                _ => {}
+            }
+        }
+        x
+    })
+    .filter(|x| {
+        let w = |n: &str| {
+            x.def
+                .parameter
+                .iter()
+                .find(|p| p.schluessel == n)
+                .map(|p| p.wert.clone())
+        };
+        let v = |n: &str| {
+            r.def
+                .parameter
+                .iter()
+                .find(|p| p.schluessel == n)
+                .map(|p| p.wert.clone())
+        };
+        (w("steuer_basis"), w("bemessungsgrundlage")) != (v("steuer_basis"), v("bemessungsgrundlage"))
+    })
+    .collect();
     for pfad in dateien {
         let d: Datei = match toml::from_str(&std::fs::read_to_string(&pfad).unwrap()) {
             Ok(d) => d,
@@ -747,6 +788,19 @@ pub fn alle(r: &Regeln) -> Ergebnis {
             }
             if let Some(a) = gegeben.insert(serde_json::to_string(&k.gegeben).unwrap(), k.id.clone()) {
                 res = Err(format!("same given as {a}"));
+            }
+            if bekannt.get(k.id.as_str()).is_none() && k.erwartet.keys().any(|n| n.starts_with("variante_")) {
+                for x in &einstellungen {
+                    e.varianten.0 += 1;
+                    match fall(x, &k) {
+                        Ok(_) => e.varianten.1 += 1,
+                        Err(d) => e.fehler.push(format!(
+                            "{} (rounding variant {:?}): {d}",
+                            k.id,
+                            x.def.parameter.iter().map(|p| p.wert.as_str()).collect::<Vec<_>>()
+                        )),
+                    }
+                }
             }
             match (res, bekannt.get(k.id.as_str())) {
                 (Ok(g), None) => {

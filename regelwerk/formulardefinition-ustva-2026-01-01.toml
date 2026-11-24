@@ -58,6 +58,8 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "steuer_basis"
 typ = "parameter"
+# Values: exakte_summe (rate times the exact sum per rate) or gerundete_bmg (rate times that sum
+# in full euros by `bemessungsgrundlage`); a rounding parameter, not gated (ADR 0039).
 wert = "exakte_summe"
 verifiziert = false
 fundstelle = "§ 16 Abs. 1 Satz 3 in Verbindung mit § 18 Abs. 1 Satz 3 UStG: von der Summe der Umsätze ausgehen"

@@ -395,6 +395,10 @@ fn main() {
         kat.abweichend.len(),
         kat.abweichend.join(", ")
     );
+    println!(
+        "rounding variants: {} runs under the other parameter settings, {} pass",
+        kat.varianten.0, kat.varianten.1
+    );
     let (inv_ok, inv_fehler) = invarianten::alle(&r);
     for e in &inv_fehler {
         println!("FAILED invariant {e}");
