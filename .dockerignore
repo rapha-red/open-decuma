@@ -6,3 +6,7 @@ app/test-results
 .env
 backups
 .setup.log
+# Not needed to build: a change to the guide or the setup does not rebuild the binary
+docs
+deploy
+sdk
