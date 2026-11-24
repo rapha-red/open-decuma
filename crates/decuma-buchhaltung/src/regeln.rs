@@ -397,6 +397,53 @@ pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>
     }
 }
 
+/// § 13b Abs. 3 UStG: a service under § 13b Abs. 1 or Abs. 2 Nr. 1 UStG performed continuously
+/// over more than one year (`von` to `bis`): the tax arises at the latest at the end of each
+/// calendar year in which it is performed (Abschnitt 13b.12 Abs. 2 UStAE), never only with the
+/// final invoice (kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, "Meldezeitraum je
+/// Kennzahl"). Which part of the Entgelt falls on a year follows from no source: the person
+/// answers it per year but the last (`je_jahr`), the last year takes the rest of `netto`. Returns
+/// the deciding day and base per year, None when the rule does not apply; Err is the Rückfrage
+/// naming the first year without an answer.
+pub fn dauerleistung_13b(
+    regel: &SchluesselRegel,
+    netto: Betrag,
+    von: NaiveDate,
+    bis: NaiveDate,
+    rechnung: Option<NaiveDate>,
+    je_jahr: &BTreeMap<i32, Betrag>,
+) -> Result<Option<Vec<(NaiveDate, Betrag)>>, Error> {
+    // ponytail: the paragraph read from the key's norm; a field of the rule data if a third key needs it.
+    let absatz = regel.norm.starts_with("§ 13b Abs. 1 ") || regel.norm.starts_with("§ 13b Abs. 2 Nr. 1 ");
+    if !absatz || von.checked_add_months(chrono::Months::new(12)).is_none_or(|j| bis < j) {
+        return Ok(None);
+    }
+    let mut out = vec![];
+    let mut rest = netto;
+    for jahr in von.year()..bis.year() {
+        let Some(b) = je_jahr.get(&jahr) else {
+            return Err(Error::new(
+                Code::Validation,
+                format!("the service runs from {von} to {bis}: the tax for the part performed in {jahr} is due with the end of {jahr}, not with the final invoice; which part of the Entgelt falls on {jahr} is not stated"),
+            )
+            .de(format!("Die Leistung läuft vom {} bis {}: Die Steuer für den {jahr} erbrachten Teil entsteht mit Ablauf des Jahres {jahr}, nicht erst mit der Schlussrechnung; welcher Teil des Entgelts auf {jahr} entfällt, ist nicht angegeben.", von.format("%d.%m.%Y"), bis.format("%d.%m.%Y")))
+            .next(format!("Answer: which part of the Entgelt falls on the service actually performed in {jahr}, and what is it based on?"))
+            .next_de(format!("Beantworte: Welcher Teil des Entgelts entfällt auf die {jahr} tatsächlich erbrachte Leistung, und worauf stützt sich die Angabe?")));
+        };
+        out.push((NaiveDate::from_ymd_opt(jahr, 12, 31).expect("a day"), *b));
+        rest -= *b;
+    }
+    let ende = NaiveDate::from_ymd_opt(bis.year(), 12, 31).expect("a day");
+    let t = Tage {
+        leistung: Some(bis),
+        rechnung,
+        ..Default::default()
+    };
+    let tag = meldedatum(regel, &t).ok().flatten().map_or(ende, |d| d.min(ende));
+    out.push((tag, rest));
+    Ok(Some(out))
+}
+
 /// The Umsatzsteuer status of a Mandant on a day, from its master data.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Status {
@@ -568,6 +615,32 @@ mod tests {
             erhalten: erhalten.map(d),
             eingang: eingang.map(d),
         }
+    }
+
+    /// § 13b Abs. 3 UStG (case ustva-rc-dauerleistung-001): 18 months from 01.07.2026, invoice
+    /// 10.01.2028. Without the part of 2026 a Rückfrage, never the whole amount with the invoice;
+    /// answered, the tax of each year is due on 31.12. (December Voranmeldung); a service of
+    /// exactly one year and a key of § 13b Abs. 2 Nr. 3 keep their own rule.
+    #[test]
+    fn dauerleistung_ueber_ein_jahr() {
+        let mut r = regel("rechnung_spaetestens_folgemonat");
+        r.norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1 UStG".into();
+        let x = |r: &SchluesselRegel, von, bis, je: &[(i32, i64)]| {
+            let m: BTreeMap<i32, Betrag> = je.iter().map(|(j, b)| (*j, Betrag::from(*b))).collect();
+            dauerleistung_13b(r, Betrag::from(18000), d(von), d(bis), Some(d("2028-01-10")), &m)
+        };
+        let e = x(&r, "2026-07-01", "2027-12-31", &[]).unwrap_err();
+        assert!(e.next_step_de.unwrap().contains("2026 tatsächlich erbrachte Leistung"));
+        assert_eq!(
+            x(&r, "2026-07-01", "2027-12-31", &[(2026, 6000)]).unwrap(),
+            Some(vec![
+                (d("2026-12-31"), Betrag::from(6000)),
+                (d("2027-12-31"), Betrag::from(12000))
+            ])
+        );
+        assert_eq!(x(&r, "2026-07-01", "2027-06-30", &[]).unwrap(), None);
+        r.norm = "§ 13b Abs. 2 Nr. 3 und Abs. 5 Satz 1 UStG".into();
+        assert_eq!(x(&r, "2026-07-01", "2027-12-31", &[]).unwrap(), None);
     }
 
     /// The deciding day of each rule, and tax to the cent rounded half away from zero.

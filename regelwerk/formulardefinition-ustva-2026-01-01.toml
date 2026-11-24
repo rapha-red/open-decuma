@@ -84,6 +84,22 @@ hinweis = "Kennzahl 70 steht in der Voranmeldung des Zeitraums, in dem der Wechs
 url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
 abgerufen_am = 2026-11-24
 
+[[eintrag]]
+schluessel = "sondervorauszahlung_rundung"
+typ = "parameter"
+# Values: kaufmaennisch (half euros away from zero) or abgerundet: the eleventh of Kennzahl 38 of
+# the Antrag USt 1 H in full euros (decuma_meldung::formular::sondervorauszahlung). A rounding
+# parameter, not gated and never shown (ADR 0039, D-262; owner decision 2026-11-24): the
+# difference is one euro moved between February and December, the yearly sum is the same.
+wert = "kaufmaennisch"
+verifiziert = false
+fundstelle = "§ 47 Abs. 1 Satz 2 UStDV; Vordruck USt 1 H 2026, Zeilen 8 und 9 (Kennzahl 38 in vollen Euro)"
+# internal (ADR 0039, not shown): Rundungsrichtung des Elftels in keiner Quelle geregelt (kb umsatzsteuer/dauerfristverlaengerung.md, Offene Punkte); Voreinstellung Variante B des kb (kaufmännisch), Fall vw-svz-001 variante_kaufmaennisch.
+hinweis = ""
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__47.html"
+abgerufen_am = 2026-11-24
+
 # ---------- Fields, in the order of the form ----------
 
 [[eintrag]]

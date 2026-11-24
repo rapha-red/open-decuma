@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, NaiveDate};
 use decuma_buchhaltung::kleinunternehmer::{Lage, lage};
 use decuma_buchhaltung::regeln::steuer_aus_netto;
-use decuma_core::Betrag;
+use decuma_core::{Betrag, Uuid};
 use decuma_meldung::formular;
 use serde::Deserialize;
 
@@ -51,6 +51,7 @@ struct KFall {
 #[serde(deny_unknown_fields)]
 struct KGegeben {
     mandant: Mandant,
+    #[serde(default)]
     vorgaenge: Vec<Vorgang>,
     #[serde(default)]
     nur_arithmetik: bool,
@@ -66,6 +67,10 @@ struct KGegeben {
     laufender_zeitraum: Option<String>,
     #[serde(default)]
     sondervorauszahlung: Option<Svz>,
+    /// Values the person assigned by hand in a period (a journal line with a key): the Kennzahl
+    /// and its amount.
+    #[serde(default)]
+    eingetragen: Option<Eingetragen>,
     // § 14c Abs. 2 UStG: the steps towards a correction (no input of the product).
     #[serde(default)]
     storno_dem_rechnungsempfaenger_zugegangen_am: Option<NaiveDate>,
@@ -129,6 +134,11 @@ struct Vorgang {
     steuer: Option<Betrag>,
     #[serde(default)]
     leistungsdatum: Option<NaiveDate>,
+    /// A service performed over a span (§ 13b Abs. 3 UStG).
+    #[serde(default)]
+    leistung_von: Option<NaiveDate>,
+    #[serde(default)]
+    leistung_bis: Option<NaiveDate>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
     #[serde(default)]
@@ -258,6 +268,13 @@ struct Uebermittelt {
 
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
+struct Eingetragen {
+    zeitraum: String,
+    kennzahlen: BTreeMap<String, Betrag>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 struct Svz {
     fuer_jahr: i32,
     angemeldet_kennzahl_38: Betrag,
@@ -282,6 +299,9 @@ struct Periode {
     ergebnis: Option<String>,
     #[serde(default)]
     abgabe: Option<bool>,
+    /// The Meldung is computed and warns (no refusal).
+    #[serde(default)]
+    warnung: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -549,6 +569,26 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             ));
         }
         let Some(mut key) = schluessel(v)? else { continue };
+        // A service over more than a year (§ 13b Abs. 3 UStG): one line per calendar year, the
+        // part of a year the person's answer (none given here: the Rückfrage).
+        if let (Some(von), Some(bis), Some(n)) = (v.leistung_von, v.leistung_bis, v.netto)
+            && let Some(regel) = r.schluessel.iter().find(|x| x.schluessel == key)
+            && let Some(teile) =
+                decuma_buchhaltung::regeln::dauerleistung_13b(regel, n, von, bis, v.rechnungsdatum, &BTreeMap::new())
+                    .map_err(|e| format!("refused: {}", e.message))?
+        {
+            for (tag, netto) in teile {
+                g.buchung.push(Buchung {
+                    schluessel: key.clone(),
+                    netto: Some(netto),
+                    leistung: Some(tag),
+                    rechnung: Some(tag),
+                    eingang: Some(tag),
+                    ..Default::default()
+                });
+            }
+            continue;
+        }
         // A Kleinunternehmer has no Vorsteuerabzug: the capture refuses VST_19 and VST_7 and
         // names VST_KEINE, which the person then books (journal::zulassen).
         if g.kleinunternehmer && key.starts_with("VST_") {
@@ -778,7 +818,38 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
     let z = ustva::zeitraum(periode)?;
     let b = ustva::buchen(r, &g).map_err(|e| format!("refused: {}", e.message))?;
     let st = ustva::Stammdaten(&g);
-    let zeilen = ustva::lesen(r, &g, &z, &b);
+    let mut zeilen = ustva::lesen(r, &g, &z, &b);
+    for (kz, betrag) in k
+        .gegeben
+        .eingetragen
+        .iter()
+        .filter(|e| e.zeitraum == periode)
+        .flat_map(|e| &e.kennzahlen)
+    {
+        // Kz 61 by hand: the Vorsteuer line of an acquisition key, without the acquisition.
+        if kz != "61" {
+            return Err(nicht_abbildbar("a Kennzahl other than 61 entered by hand"));
+        }
+        zeilen.push(formular::Zeile {
+            buchung_id: Uuid::from_u128(999),
+            nummer: 999,
+            datum: z.von,
+            text: "IGE_19".into(),
+            pos: 1,
+            konto: "Vorsteuer".into(),
+            seite: "soll".into(),
+            betrag: *betrag,
+            steuerschluessel: Some("IGE_19".into()),
+            rolle: Some("vorsteuer".into()),
+            meldedatum: Some(z.von),
+            betrieb_id: Uuid::nil(),
+            beleg_ids: vec![],
+            bei_zahlung: false,
+            satz: None,
+            ist_bei_zahlung: false,
+            ist: false,
+        });
+    }
     if !decuma_meldung::meldet(
         st.kleinunternehmer(z.von) && st.kleinunternehmer(z.bis),
         &z,
@@ -864,6 +935,9 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
             }
         }
     }
+    if p.warnung.is_some() && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
+        diff.push("expected the warning about Kz 61 without an acquisition".into());
+    }
     if offen_ist.is_empty()
         && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &lauf.werte)
     {
@@ -938,7 +1012,13 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
         return gesamtumsatz_fall(k);
     }
-    let g = abbilden(r, k)?;
+    let g = match abbilden(r, k) {
+        // A Rückfrage of the capture: the period is not computed.
+        Err(x) if x.starts_with("refused") && k.erwartet_status.as_deref() == Some("nicht_berechenbar") => {
+            return Ok(Gedeckt::new());
+        }
+        g => g?,
+    };
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
     if let Some(Err(_)) = minderung_14c(k)
         && k.erwartet_ablehnung.is_some()

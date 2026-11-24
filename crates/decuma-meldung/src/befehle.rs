@@ -228,9 +228,12 @@ fn formular(v: &decuma_buchhaltung::regeln::Version, d: &Definition) -> Formular
         quelle_url: v.quelle_url.clone(),
         abgerufen_am: v.abgerufen_am,
         verifikation: v.verifikation.clone(),
+        // The rounding of Kennzahl 38 belongs to the Sondervorauszahlung, not to this form, and is
+        // silent (ADR 0039).
         rundung: d
             .parameter
             .iter()
+            .filter(|p| p.schluessel != "sondervorauszahlung_rundung")
             .map(|p| Rundungsparameter {
                 name: p.schluessel.clone(),
                 wert: p.wert.clone(),
@@ -757,6 +760,16 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     // The rounding parameters that are not verified are on the reservation list of ADR 0039,
     // silent to users (their worst case is a rounding difference).
     hinweise.extend(rundung_vorsteuer(s));
+    if crate::formular::kz61_ohne_erwerb(&s.b.ergebnis) {
+        hinweise.push(hinweis(
+            "kz61_ohne_erwerb",
+            tx(
+                s.sp,
+                "Kennzahl 61 is filled although no intra-Community acquisition stands in Kennzahl 89, 93 or 95 of this period. Check the assignment of the Vorsteuer.",
+                "Kennzahl 61 ist gefüllt, ohne dass in diesem Zeitraum ein innergemeinschaftlicher Erwerb in Kennzahl 89, 93 oder 95 steht. Prüfe die Zuordnung der Vorsteuer.",
+            ),
+        ));
+    }
     let wege = wege(ctx)
         .into_iter()
         .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
@@ -2071,8 +2084,10 @@ impl Command for Organkreis {
 #[serde(deny_unknown_fields)]
 pub struct SvzPayload {
     pub jahr: i32,
-    /// Full euros as anmeldet (Kennzahl 38).
-    pub betrag: Betrag,
+    /// Full euros as anmeldet (Kennzahl 38). Absent: computed, one eleventh of the recorded
+    /// Voranmeldungen of the previous year (§ 47 Abs. 1 Satz 2 UStDV).
+    #[serde(default)]
+    pub betrag: Option<Betrag>,
     pub angemeldet_am: NaiveDate,
     /// The last Meldung with Dauerfristverlängerung when it ended during the year (ustva-<jahr>-<mm>).
     #[serde(default)]
@@ -2094,12 +2109,12 @@ pub struct Sondervorauszahlung;
 
 impl Command for Sondervorauszahlung {
     const NAME: &'static str = "sondervorauszahlung.erfassen";
-    const DESCRIPTION: &'static str = "Records the Sondervorauszahlung of a year as anmeldet in the portal (full euros). It is deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.";
+    const DESCRIPTION: &'static str = "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = SvzPayload;
     type Output = SvzErfasst;
     async fn handle(p: SvzPayload, ctx: &mut Ctx) -> Result<SvzErfasst, Error> {
-        if p.betrag < Betrag::ZERO || !p.betrag.fract().is_zero() {
+        if p.betrag.is_some_and(|b| b < Betrag::ZERO || !b.fract().is_zero()) {
             return Err(validation(
                 "the Sondervorauszahlung is entered in full euros, not negative (Kennzahl 38)",
                 "Die Sondervorauszahlung steht in vollen Euro und ist nicht negativ (Kennzahl 38).",
@@ -2132,6 +2147,15 @@ impl Command for Sondervorauszahlung {
             .next("Enter the Dauerfristverlängerung in Steuern > Einstellungen.")
             .next_de("Dauerfristverlängerung in Steuern > Einstellungen eintragen"));
         }
+        let betrag = match p.betrag {
+            Some(b) => b,
+            None => {
+                // The rounding is versioned with the Formulardefinition of the year whose
+                // Voranmeldungen form the base.
+                let (_, d) = crate::definition(ctx, jan.pred_opt().ok_or_else(|| internal("year"))?).await?;
+                crate::formular::sondervorauszahlung(&d, vorjahr(ctx, &v, p.jahr - 1).await?)
+            }
+        };
         let id = Uuid::new_v4();
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
@@ -2141,7 +2165,7 @@ impl Command for Sondervorauszahlung {
         .bind(ctx.target.id())
         .bind(id)
         .bind(p.jahr)
-        .bind(p.betrag)
+        .bind(betrag)
         .bind(p.angemeldet_am)
         .bind(&abzug_in)
         .bind(actor)
@@ -2151,8 +2175,37 @@ impl Command for Sondervorauszahlung {
         Ok(SvzErfasst {
             id,
             jahr: p.jahr,
-            betrag: p.betrag,
+            betrag,
             abzug_in,
         })
     }
+}
+
+/// The base of Kennzahl 38: Kennzahl 83 plus Kennzahl 39 of the newest recorded version of every
+/// Voranmeldung of `jahr` (§ 47 Abs. 1 Satz 2 UStDV). A period without a recorded Voranmeldung
+/// is refused: the sum would be wrong.
+async fn vorjahr(ctx: &mut Ctx, v: &Verlauf, jahr: i32) -> Result<Betrag, Error> {
+    let mut summe = Betrag::ZERO;
+    let perioden = zeitraeume(v, jahr);
+    let fehlt = || {
+        validation(
+            format!("not every Voranmeldung of {jahr} is recorded; the Sondervorauszahlung is one eleventh of all of them"),
+            format!("Nicht jede Voranmeldung {jahr} ist erfasst; die Sondervorauszahlung ist ein Elftel aus allen."),
+        )
+        .next("Record the missing Voranmeldungen (meldung.extern_erfassen for those filed elsewhere), or enter the amount (betrag).")
+        .next_de("Fehlende Voranmeldungen erfassen (anderswo abgegebene mit „extern abgegeben“) oder den Betrag eingeben")
+    };
+    if perioden.is_empty() {
+        return Err(fehlt());
+    }
+    for z in perioden {
+        let g = crate::gesendet(ctx, &name(&z)).await?;
+        let w = &g.last().ok_or_else(fehlt)?.werte;
+        for kz in ["83", "39"] {
+            if let Some(x) = w.get(kz) {
+                summe += x.parse::<Betrag>().map_err(internal)?;
+            }
+        }
+    }
+    Ok(summe)
 }

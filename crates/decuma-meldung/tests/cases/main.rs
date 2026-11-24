@@ -15,6 +15,7 @@ mod katalog;
 mod katalog_fristen;
 mod katalog_lohn;
 mod katalog_rechnungen;
+mod katalog_verwaltung;
 mod kategorien;
 mod regeln;
 mod struktur;
@@ -400,6 +401,7 @@ fn main() {
         "katalog-offene-posten",
         "katalog-lohn",
         "katalog-rechnungen",
+        "katalog-verwaltung",
     ]
     .into_iter()
     .map(|d| (d, katalog_fristen::alle(&r, d)))

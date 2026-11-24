@@ -1,0 +1,66 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/gruendung-und-kalender.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-gruend-001"
+quelle_kb = "kb/verwaltung/gruendung-steuerliche-erfassung.md, Abschnitte „Ergebnis“ und „Anwendung“"
+norm = "§ 137 Abs. 1 und 2, § 138 Abs. 1b und 4 AO; § 14 Abs. 1 Satz 1 GewO; § 192 Abs. 1 SGB VII; § 20 Abs. 1 GwG; § 18 Abs. 1 und 2 UStG"
+gegeben = { notarielle_gruendung = "2027-01-04", eintragung_im_handelsregister = "2027-01-25", beginn_der_taetigkeit = "2027-02-01", personal = false }
+erwartet = { termine = [{ aufgabe = "ELSTER-Organisationskonto beantragen", datum = "2027-01-04", art = "sofort" }, { aufgabe = "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen", spaetestens = "2027-02-04" }, { aufgabe = "Mitteilung an das Transparenzregister", datum = "2027-01-25", art = "unverzüglich nach der Eintragung" }, { aufgabe = "Gewerbeanzeige", datum = "2027-02-01", art = "gleichzeitig mit dem Beginn" }, { aufgabe = "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist", spaetestens = "2027-02-08" }, { aufgabe = "erste Voranmeldung für Februar 2027", spaetestens = "2027-03-10" }], kennzeichnung = "Monatsfrist ab der Beurkundung gerechnet: Für die Anzeige ist die Gründung meldepflichtiges Ereignis (§ 137 Abs. 1 AO); für den Fragebogen ist der Tag der Betriebseröffnung nicht verifiziert", ohne_eigenes_zutun = ["Zugehörigkeit zur Industrie- und Handelskammer", "Steuernummer und Wirtschafts-Identifikationsnummer"], nicht_faellig = ["Betriebsnummer (kein Personal)"] }
+
+[[fall]]
+id = "vw-gruend-002"
+quelle_kb = "kb/verwaltung/gruendung-steuerliche-erfassung.md, Abschnitt „Erste Voranmeldungen: Regel für Neugründer“"
+norm = "§ 18 Abs. 2 Satz 1, 2, 4 und 6 UStG; Abschnitt 18.7 Abs. 5 UStAE"
+gegeben = { gesellschaften = [{ nr = 1, aufnahme_der_taetigkeit = 2026, besteuerungszeitraum = 2026, voraussichtliche_steuer_des_jahres = "12000.00" }, { nr = 2, aufnahme_der_taetigkeit = 2026, besteuerungszeitraum = 2026, voraussichtliche_steuer_des_jahres = "9000.00" }, { nr = 3, aufnahme_der_taetigkeit = 2025, besteuerungszeitraum = 2026, auf_ein_jahr_umgerechnete_steuer_2025 = "9600.00" }, { nr = 4, aufnahme_der_taetigkeit = 2026, besteuerungszeitraum = 2027 }, { nr = 5, aufnahme_der_taetigkeit = 2027, besteuerungszeitraum = 2027 }, { nr = 6, aufnahme_der_taetigkeit = 2027, besteuerungszeitraum = 2028 }] }
+erwartet = { voranmeldungszeitraum = [{ nr = 1, zeitraum = "Kalendermonat" }, { nr = 2, zeitraum = "Kalendervierteljahr" }, { nr = 3, zeitraum = "Kalendermonat" }, { nr = 4, zeitraum = "Kalendermonat", kennzeichnung = "nach dem Wortlaut; keine Verwaltungsaussage eigens zum Jahr 2027" }, { nr = 5, zeitraum = "Kalendermonat" }, { nr = 6, zeitraum = "Kalendermonat" }] }
+
+[[fall]]
+id = "vw-gruend-003"
+quelle_kb = "kb/verwaltung/gruendung-steuerliche-erfassung.md, Abschnitt „Ergebnis“ (Schritt 8); kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Pflicht“"
+norm = "§ 242 Abs. 1 Satz 1 HGB; § 5b Abs. 1 Satz 4 EStG"
+gegeben = { notarielle_gruendung = "2027-01-04" }
+erwartet = { eroeffnungsbilanz = true, als_e_bilanz = true, bilanzart = "Eröffnungsbilanz", uebermittlungsfrist = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "vw-gruend-004"
+quelle_kb = "kb/verwaltung/gruendung-steuerliche-erfassung.md, Abschnitt „Ergebnis“ (Schritt 10)"
+norm = "§ 18i Abs. 1 und 2 SGB IV"
+gegeben = { erste_einstellung = "2027-04-01" }
+erwartet = { aufgabe = "Betriebsnummer bei der Bundesagentur für Arbeit beantragen", vor = "der ersten Meldung zur Sozialversicherung" }
+
+[[fall]]
+id = "vw-kal-001"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Ergebnis“ und „Anwendung“"
+norm = "§ 165 Abs. 1 SGB VII; § 99 Abs. 1 SGB IV; § 27 Abs. 1 KSVG; § 18j Abs. 4 UStG; § 42a Abs. 2 GmbHG; § 325 Abs. 1a HGB"
+gegeben = { mandant = { art = "GmbH, Beratungsleistungen", kunden = "nur Unternehmer", warenverkehr = false, beschaeftigte_2026 = "eine versicherte Angestellte", entgelte_an_kuenstler_oder_publizisten_2026 = "0.00", betriebsstaetten = 1 }, jahr = 2027 }
+erwartet = { eintraege = [{ pflicht = "Rundfunkbeitrag, Beschäftigtenzahl prüfen", von = "2027-01-01", bis = "2027-03-31", eintrag = true }, { pflicht = "Lohnnachweis 2026", datum = "2027-02-16", eintrag = true }, { pflicht = "Künstlersozialabgabe, Meldung 2026", datum = "2027-03-31", eintrag = false }, { pflicht = "One-Stop-Shop", eintrag = false }, { pflicht = "Intrastat", eintrag = false }, { pflicht = "IHK-Beitrag", eintrag = true, datum = "laut Bescheid, bei Zugang" }, { pflicht = "Feststellung Jahresabschluss 2026", datum = "2027-11-30", eintrag = true }, { pflicht = "Hinterlegung oder Offenlegung 2026", datum = "2027-12-31", eintrag = true }], offen = ["Ob der Geschäftsführer ohne Sozialversicherungspflicht im Lohnnachweis mitzählt"] }
+
+[[fall]]
+id = "vw-kal-002"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Die Pflichten im Einzelnen“ (One-Stop-Shop, Intrastat, Künstlersozialabgabe) und „Folgen für die Software“ (Auslöser aus den Büchern)"
+norm = "§ 18j Abs. 1 UStG; § 24 Abs. 2 Satz 2 KSVG; § 14 Abs. 5 AHStatG"
+gegeben = { werte = [{ nr = 1, groesse = "Erlöse an Nichtunternehmer in anderen EU-Staaten im Kalenderjahr", betrag = "10000.00" }, { nr = 2, groesse = "Erlöse an Nichtunternehmer in anderen EU-Staaten im Kalenderjahr", betrag = "10000.01" }, { nr = 3, groesse = "Entgelte an als Künstler oder Publizist markierte Lieferanten im Kalenderjahr (Eigenwerbung)", betrag = "1000.00" }, { nr = 4, groesse = "Entgelte an als Künstler oder Publizist markierte Lieferanten im Kalenderjahr (Eigenwerbung)", betrag = "1000.01" }, { nr = 5, groesse = "Versendungen in andere EU-Staaten im Kalenderjahr", betrag = "1000000.00" }, { nr = 6, groesse = "Versendungen in andere EU-Staaten im Kalenderjahr", betrag = "1000000.01" }, { nr = 7, groesse = "Eingänge aus anderen EU-Staaten im Kalenderjahr", betrag = "3000000.01" }] }
+erwartet = { ausloeser = [{ nr = 1, spricht_an = false }, { nr = 2, spricht_an = true }, { nr = 3, spricht_an = false }, { nr = 4, spricht_an = true }, { nr = 5, spricht_an = false }, { nr = 6, spricht_an = true }, { nr = 7, spricht_an = true }] }
+
+[[fall]]
+id = "vw-kal-003"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Ergebnis“ (Tabelle), „Anwendung“ und „Offene Punkte“ (erster Punkt)"
+norm = "§ 99 Abs. 1 SGB IV; § 27 Abs. 1 KSVG; § 18j Abs. 4 UStG"
+gegeben = { jahr = 2027, teilnahme_am_one_stop_shop = true }
+erwartet = { lohnnachweis_2026 = "2027-02-16", kuenstlersozialabgabe_meldung_2026 = "2027-03-31", one_stop_shop = ["2027-04-30", "2027-07-31", "2027-10-31", "2028-01-31"], kennzeichnung = "One-Stop-Shop: Kalendertag ohne Wochenendverschiebung gerechnet (Verschiebung nicht verifiziert)" }
+
+[[fall]]
+id = "vw-kal-004"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Künstlersozialabgabe“ (Abgabesatz, Rechenbeispiel, Vorauszahlung) und „Folgen für die Software“ (Berechnung)"
+norm = "§ 25 Abs. 1 und 2, § 27 Abs. 1 bis 3 KSVG; Künstlersozialabgabe-Verordnung 2027"
+gegeben = { abgabesatz = { 2026 = "4.9", 2027 = "5.0" }, entgelte_2026 = [{ nr = 1, betrag = "6000.00" }, { nr = 2, betrag = "9600.00" }, { nr = 3, betrag = "12000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, abgabe_2026 = "294.00", meldung_bis = "2027-03-31", vorauszahlung_je_monat_2027 = "0.00" }, { nr = 2, abgabe_2026 = "470.40", meldung_bis = "2027-03-31", vorauszahlung_je_monat_2027 = "0.00" }, { nr = 3, abgabe_2026 = "588.00", meldung_bis = "2027-03-31", vorauszahlung_je_monat_2027 = "50.00" }] }
+
+[[fall]]
+id = "vw-kal-005"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Folgen für die Software“ (Jahreswerte als Regeldaten) und „Offene Punkte“ (Abgabesatz 2028)"
+norm = "§ 26 Abs. 5 KSVG"
+erwartet_ablehnung = true
+gegeben = { jahr = 2028, entgelte_vorjahr = "12000.00" }

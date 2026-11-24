@@ -106,3 +106,10 @@ quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „
 norm = "§ 3 Abs. 4, § 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Anleitung USt 1 E 2026 zu den Zeilen 30 bis 32"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-04-20", rechnungsdatum = "2026-04-28", rechnung_erhalten = "2026-04-30", gegenpartei = "Unternehmer, übriges Gemeinschaftsgebiet" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "84", zeile = 32, gemeldet = "3000", exakt = "3000.00" }, { kz = "85", zeile = 32, gemeldet = "570.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "570.00" }, { kz = "67", zeile = 41, gemeldet = "570.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-rc-dauerleistung-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Meldezeitraum je Kennzahl“ (73/74, 84/85) und „Rechtsgrundlagen“ (§ 13b Abs. 3 UStG); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Rechtsgrundlagen“ (UStAE 13b.12 Abs. 2)"
+norm = "§ 13b Abs. 2 Nr. 1, Abs. 3 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.12 Abs. 2 UStAE; Vordruck USt 1 A 2026 Zeile 32 und 41"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "18000.00", leistung_von = "2026-07-01", leistung_bis = "2027-12-31", rechnungsdatum = "2028-01-10", gegenpartei = "Unternehmer, Drittland" }] }
