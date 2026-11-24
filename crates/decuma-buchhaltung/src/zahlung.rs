@@ -411,12 +411,8 @@ pub fn zahlung_pruefen(
     }
     if ist_zahlung && !ist_rechnung && regel.eigene_steuer() && vorher + betrag > brutto {
         return Err(von_hand(validation(
-            format!(
-                "this payment exceeds the Rechnung, which was taxed under Sollversteuerung; it is received under Istversteuerung, and in which period and how the excess is declared after that change Decuma does not determine"
-            ),
-            format!(
-                "Diese Zahlung übersteigt die Rechnung, die nach vereinbarten Entgelten versteuert wurde; sie geht unter Istversteuerung ein, und wann und wie der Mehrbetrag nach diesem Wechsel anzumelden ist, bestimmt Decuma nicht."
-            ),
+            "this payment exceeds the Rechnung, which was taxed under Sollversteuerung; it is received under Istversteuerung, and in which period and how the excess is declared after that change Decuma does not determine",
+            "Diese Zahlung übersteigt die Rechnung, die nach vereinbarten Entgelten versteuert wurde; sie geht unter Istversteuerung ein, und wann und wie der Mehrbetrag nach diesem Wechsel anzumelden ist, bestimmt Decuma nicht.",
         )));
     }
     Ok(())
