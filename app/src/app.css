@@ -883,6 +883,10 @@ td {
 td.first {
   font-weight: var(--fw-semibold);
 }
+/* an item of a group (the items of one statement entry) sits under its heading row */
+tr.teil > td.first {
+  padding-left: var(--s5);
+}
 /* the row's name is bold, not a link-looking line; the whole name still opens the row */
 td.first > a {
   text-decoration: none;

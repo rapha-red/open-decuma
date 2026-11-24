@@ -192,6 +192,13 @@
       zaehlen()
       await laden()
     })
+  let anfangsdatum = $state('')
+  const anfangDatieren = () =>
+    tun(async () => {
+      await command('bankimport.anfangsdatum_festlegen', { rueckfrage_id: offen!.rueckfrage_id, datum: anfangsdatum })
+      zaehlen()
+      await laden()
+    })
   const datieren = () =>
     tun(async () => {
       await command('bankumsaetze.buchungstag_festlegen', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
@@ -264,6 +271,11 @@
                 {/each}
               </ul>
               <button type="button" class="btn primary" disabled={busy || (offen.zeilen ?? []).some((z) => wahl[z.nr] === undefined)} onclick={entscheiden}>{t('vorgang.entscheiden')}</button>
+            {:else if offen.art === 'anfangsdatum_fehlt'}
+              <form class="actions left" onsubmit={(e) => (e.preventDefault(), anfangDatieren())}>
+                <label class="field"><span>{t('vorgang.anfangsdatum')}</span><input type="date" bind:value={anfangsdatum} required /></label>
+                <button class="btn primary" disabled={busy}>{t('vorgang.anfangsdatum.aktion')}</button>
+              </form>
             {:else if offen.art === 'buchungstag_fehlt'}
               <form onsubmit={(e) => (e.preventDefault(), datieren())}>
                 <ul class="plain" data-testid="ohne-buchungstag">

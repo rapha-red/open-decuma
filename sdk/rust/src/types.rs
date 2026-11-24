@@ -314,6 +314,14 @@ pub enum AndererWeg {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnfangsdatumFestlegung {
+    /// The day of the opening balance: the statement runs from the day after it.
+    pub datum: chrono::NaiveDate,
+    /// The Rückfrage `anfangsdatum_fehlt` of the import.
+    pub rueckfrage_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnfragePayload {
     /// The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`).
     pub meldung: String,
@@ -914,6 +922,12 @@ pub struct Bankumsatz {
     pub betrag: rust_decimal::Decimal,
     pub buchungstag: chrono::NaiveDate,
     pub einlieferung_id: uuid::Uuid,
+    /// For an item of a batch entry: the entry it belongs to (its items show as one entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eintrag: Option<Eintrag>,
+    /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ende_zu_ende_referenz: Option<String>,
     /// Of the other side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
@@ -2144,8 +2158,16 @@ pub struct EinstellungenPayload {
     pub gueltig_ab: chrono::NaiveDate,
 }
 
+/// The statement entry of a batch item: the bank's reference and the entry's total.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Eintrag {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankreferenz: Option<String>,
+    pub betrag: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Eintrag2 {
     pub art: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_id: Option<uuid::Uuid>,
@@ -3794,7 +3816,7 @@ pub struct KasseNeu {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kassenbuch {
     pub anfangsbestand: rust_decimal::Decimal,
-    pub eintraege: Vec<Eintrag>,
+    pub eintraege: Vec<Eintrag2>,
     pub endbestand: rust_decimal::Decimal,
     pub kasse: Kasse,
 }
@@ -7200,6 +7222,9 @@ pub struct UmsatzEingabe {
     /// Credit positive, debit negative.
     pub betrag: rust_decimal::Decimal,
     pub buchungstag: chrono::NaiveDate,
+    /// The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ende_zu_ende_referenz: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7257,6 +7282,12 @@ pub struct Umsatzzeile {
     pub betrag: rust_decimal::Decimal,
     pub buchungstag: chrono::NaiveDate,
     pub einlieferung_id: uuid::Uuid,
+    /// For an item of a batch entry: the entry it belongs to (its items show as one entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eintrag: Option<Eintrag>,
+    /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ende_zu_ende_referenz: Option<String>,
     /// Of the other side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
@@ -7569,6 +7600,8 @@ pub struct VorgelegtEntscheidung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorgelegtEntschieden {
     pub rueckfrage_id: uuid::Uuid,
+    /// Further Rückfragen the answer opened (lines still without booking day).
+    pub rueckfrage_ids: Vec<uuid::Uuid>,
     pub umsatz_ids: Vec<uuid::Uuid>,
 }
 
@@ -7582,6 +7615,11 @@ pub struct VorgelegteZeile {
     /// None: the file names none (the value date is a hint only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchungstag: Option<chrono::NaiveDate>,
+    /// MT940: the booking date as month and day ("MM-TT"), its year not yet known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchungstag_ohne_jahr: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ende_zu_ende_referenz: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8585,6 +8623,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Import>, crate::Error> {
         self.command("bankdatei.importieren", payload, opts).await
+    }
+    /// Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).
+    pub async fn bankimport_anfangsdatum_festlegen(
+        &self,
+        payload: &AnfangsdatumFestlegung,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+        self.command("bankimport.anfangsdatum_festlegen", payload, opts).await
     }
     /// Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
     pub async fn bankimport_saldo_pruefen(

@@ -447,6 +447,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankimport.anfangsdatum_festlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt). */
+        post: operations["bankimport.anfangsdatum_festlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankimport.saldo_pruefen": {
         parameters: {
             query?: never;
@@ -5222,6 +5239,18 @@ export interface components {
         };
         /** @enum {string} */
         AndererWeg: "post" | "eigenes_mailprogramm" | "persoenlich";
+        AnfangsdatumFestlegung: {
+            /**
+             * Format: date
+             * @description The day of the opening balance: the statement runs from the day after it.
+             */
+            datum: string;
+            /**
+             * Format: uuid
+             * @description The Rückfrage `anfangsdatum_fehlt` of the import.
+             */
+            rueckfrage_id: string;
+        };
         AnfragePayload: {
             /** @description The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`). */
             meldung: string;
@@ -5782,6 +5811,10 @@ export interface components {
             buchungstag: string;
             /** Format: uuid */
             einlieferung_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["Eintrag"] | null;
+            /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
+            ende_zu_ende_referenz?: string | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -6936,7 +6969,12 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
         };
+        /** @description The statement entry of a batch item: the bank's reference and the entry's total. */
         Eintrag: {
+            bankreferenz?: string | null;
+            betrag: string | number;
+        };
+        Eintrag2: {
             art: string;
             /** Format: uuid */
             beleg_id?: string | null;
@@ -8358,7 +8396,7 @@ export interface components {
         };
         Kassenbuch: {
             anfangsbestand: string | number;
-            eintraege: components["schemas"]["Eintrag"][];
+            eintraege: components["schemas"]["Eintrag2"][];
             endbestand: string | number;
             kasse: components["schemas"]["Kasse"];
         };
@@ -11655,6 +11693,11 @@ export interface components {
             betrag: string | number;
             /** Format: date */
             buchungstag: string;
+            /**
+             * @description The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
+             * @default null
+             */
+            ende_zu_ende_referenz?: string | null;
             /** @default null */
             iban?: string | null;
             /** @default null */
@@ -11719,6 +11762,10 @@ export interface components {
             buchungstag: string;
             /** Format: uuid */
             einlieferung_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["Eintrag"] | null;
+            /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
+            ende_zu_ende_referenz?: string | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -12007,6 +12054,8 @@ export interface components {
         VorgelegtEntschieden: {
             /** Format: uuid */
             rueckfrage_id: string;
+            /** @description Further Rückfragen the answer opened (lines still without booking day). */
+            rueckfrage_ids: string[];
             umsatz_ids: string[];
         };
         /**
@@ -12021,6 +12070,13 @@ export interface components {
              * @description None: the file names none (the value date is a hint only).
              */
             buchungstag?: string | null;
+            /**
+             * @description MT940: the booking date as month and day ("MM-TT"), its year not yet known.
+             * @default null
+             */
+            buchungstag_ohne_jahr?: string | null;
+            /** @default null */
+            ende_zu_ende_referenz?: string | null;
             iban?: string | null;
             name?: string | null;
             /** Format: uint32 */
@@ -13801,6 +13857,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankimport.anfangsdatum_festlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnfangsdatumFestlegung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorgelegtEntschieden"];
                 };
             };
             /** @description Problem */

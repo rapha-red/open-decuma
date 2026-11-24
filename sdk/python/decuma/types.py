@@ -208,6 +208,11 @@ class Altersklasse(TypedDict):
     summe: Decimal | str
 
 
+class AnfangsdatumFestlegung(TypedDict):
+    datum: str
+    rueckfrage_id: str
+
+
 class AnfragePayload(TypedDict):
     meldung: str
     notiz: NotRequired[str | None]
@@ -535,6 +540,8 @@ class Bankumsatz(TypedDict):
     betrag: Decimal | str
     buchungstag: str
     einlieferung_id: str
+    eintrag: NotRequired[Eintrag | None]
+    ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     position: int
@@ -1265,6 +1272,12 @@ class EinstellungenPayload(TypedDict):
 
 
 class Eintrag(TypedDict):
+    "The statement entry of a batch item: the bank's reference and the entry's total."
+    bankreferenz: NotRequired[str | None]
+    betrag: Decimal | str
+
+
+class Eintrag2(TypedDict):
     art: str
     beleg_id: NotRequired[str | None]
     bestand: Decimal | str
@@ -2320,7 +2333,7 @@ class KasseNeu(TypedDict):
 
 class Kassenbuch(TypedDict):
     anfangsbestand: Decimal | str
-    eintraege: list[Eintrag]
+    eintraege: list[Eintrag2]
     endbestand: Decimal | str
     kasse: Kasse
 
@@ -4510,6 +4523,7 @@ class UmsatzEingabe(TypedDict):
     bankreferenz: NotRequired[str | None]
     betrag: Decimal | str
     buchungstag: str
+    ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     valuta: NotRequired[str | None]
@@ -4550,6 +4564,8 @@ class Umsatzzeile(TypedDict):
     betrag: Decimal | str
     buchungstag: str
     einlieferung_id: str
+    eintrag: NotRequired[Eintrag | None]
+    ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     passt: bool
@@ -4749,6 +4765,7 @@ class VorgelegtEntscheidung(TypedDict):
 
 class VorgelegtEntschieden(TypedDict):
     rueckfrage_id: str
+    rueckfrage_ids: list[str]
     umsatz_ids: list[str]
 
 
@@ -4757,6 +4774,8 @@ class VorgelegteZeile(TypedDict):
     bankreferenz: NotRequired[str | None]
     betrag: Decimal | str
     buchungstag: NotRequired[str | None]
+    buchungstag_ohne_jahr: NotRequired[str | None]
+    ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     nr: int
@@ -5450,6 +5469,10 @@ class Methods:
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def bankimport_anfangsdatum_festlegen(self, payload: AnfangsdatumFestlegung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt)."
+        return self.command("bankimport.anfangsdatum_festlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankimport_saldo_pruefen(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
         "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."

@@ -940,6 +940,26 @@
         ],
         "type": "string"
       },
+      "AnfangsdatumFestlegung": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "description": "The day of the opening balance: the statement runs from the day after it.",
+            "format": "date",
+            "type": "string"
+          },
+          "rueckfrage_id": {
+            "description": "The Rückfrage `anfangsdatum_fehlt` of the import.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "datum"
+        ],
+        "type": "object"
+      },
       "AnfragePayload": {
         "additionalProperties": false,
         "properties": {
@@ -2674,6 +2694,24 @@
           "einlieferung_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "eintrag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Eintrag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an item of a batch entry: the entry it belongs to (its items show as one entry)."
+          },
+          "ende_zu_ende_referenz": {
+            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "description": "Of the other side.",
@@ -6324,6 +6362,28 @@
         "type": "object"
       },
       "Eintrag": {
+        "description": "The statement entry of a batch item: the bank's reference and the entry's total.",
+        "properties": {
+          "bankreferenz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "betrag"
+        ],
+        "type": "object"
+      },
+      "Eintrag2": {
         "properties": {
           "art": {
             "type": "string"
@@ -11358,7 +11418,7 @@
           },
           "eintraege": {
             "items": {
-              "$ref": "#/components/schemas/Eintrag"
+              "$ref": "#/components/schemas/Eintrag2"
             },
             "type": "array"
           },
@@ -21784,6 +21844,14 @@
             "format": "date",
             "type": "string"
           },
+          "ende_zu_ende_referenz": {
+            "default": null,
+            "description": "The end-to-end reference the payer gave; the Abgleich matches it before the reference text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "iban": {
             "default": null,
             "type": [
@@ -21985,6 +22053,24 @@
           "einlieferung_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "eintrag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Eintrag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an item of a batch entry: the entry it belongs to (its items show as one entry)."
+          },
+          "ende_zu_ende_referenz": {
+            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "description": "Of the other side.",
@@ -22893,6 +22979,14 @@
             "format": "uuid",
             "type": "string"
           },
+          "rueckfrage_ids": {
+            "description": "Further Rückfragen the answer opened (lines still without booking day).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "umsatz_ids": {
             "items": {
               "format": "uuid",
@@ -22903,7 +22997,8 @@
         },
         "required": [
           "rueckfrage_id",
-          "umsatz_ids"
+          "umsatz_ids",
+          "rueckfrage_ids"
         ],
         "type": "object"
       },
@@ -22926,6 +23021,21 @@
           "buchungstag": {
             "description": "None: the file names none (the value date is a hint only).",
             "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buchungstag_ohne_jahr": {
+            "default": null,
+            "description": "MT940: the booking date as month and day (\"MM-TT\"), its year not yet known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ende_zu_ende_referenz": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -27365,6 +27475,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bankimport.anfangsdatum_festlegen": {
+      "post": {
+        "operationId": "bankimport.anfangsdatum_festlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnfangsdatumFestlegung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorgelegtEntschieden"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).",
+        "tags": [
+          "bankimport"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false

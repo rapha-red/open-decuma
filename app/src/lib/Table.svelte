@@ -56,6 +56,7 @@
     exporte = [],
     foot,
     bis,
+    gruppe,
   }: {
     label: string
     columns: Col<T>[]
@@ -75,6 +76,8 @@
     foot?: Snippet<[Page<T>]>
     /** The day a list as of a day is computed for (its Stichtag); a list without a date column. */
     bis?: string
+    /** Rows that belong together (the items of one statement entry): a heading row once before them. */
+    gruppe?: (row: T) => { key: string; text: string } | null
   } = $props()
 
   const q = $derived(route.query)
@@ -204,7 +207,11 @@
       </thead>
       <tbody>
         {#each page.rows as row, i (i)}
-          <tr>
+          {@const g = gruppe?.(row)}
+          {#if g && gruppe?.(page.rows[i - 1] as T)?.key !== g.key}
+            <tr class="gruppe" data-testid="eintrag"><th scope="rowgroup" colspan={shown.length + (actions ? 1 : 0)}>{g.text}</th></tr>
+          {/if}
+          <tr class:teil={!!g}>
             {#each shown as c, j (c.key)}
               <td data-label={c.label} class:num={c.num} class:amount={c.key === amount} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
