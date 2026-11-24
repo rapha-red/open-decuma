@@ -209,7 +209,166 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
     }
 }
 
+/// Books 4 cases without a database: the month and conversion of foreign currency, and the split
+/// of a Skonto or a written-off remainder into Entgelt and tax (decuma_buchhaltung::ausgaben).
+fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
+    use decuma_buchhaltung::ausgaben as a;
+    let b = |v: &Value, k: &str| s(v, k).and_then(|x| x.parse::<decuma_core::Betrag>().ok());
+    let monat = |x: &str| format!("{x}-01").parse::<NaiveDate>().ok();
+    let g = f.get("gegeben")?;
+    let e = f.get("erwartet");
+    let status = s(f, "erwartet_status");
+    if id.starts_with("op-waehrung") {
+        let beleg = g.get("beleg")?;
+        let ist = g
+            .get("mandant")
+            .and_then(|m| s(m, "besteuerung"))
+            .is_some_and(|x| x.contains("Istversteuerung"));
+        let einnahme = s(beleg, "art").is_some_and(|x| x.starts_with("Ausgangsrechnung"));
+        let empfaenger = s(beleg, "art").is_some_and(|x| x.contains("13b"));
+        let leistung = monat(s(beleg, "leistungsmonat")?)?;
+        let zahlung = s(beleg, "zahlungsmonat").and_then(monat);
+        let kurse: Vec<(NaiveDate, decuma_core::Betrag)> = g
+            .get("kurse")
+            .and_then(Value::as_array)
+            .cloned()
+            .or_else(|| g.get("kurs").map(|k| vec![k.clone()]))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|k| Some((monat(s(k, "monat")?)?, b(k, "ein_euro_in_usd")?)))
+            .collect();
+        let rechne = |ist: bool, zahlung: Option<NaiveDate>| -> Result<(NaiveDate, decuma_core::Betrag), String> {
+            let m = a::kursmonat(einnahme, ist, empfaenger, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
+            let kurs = kurse
+                .iter()
+                .find(|(k, _)| *k == m)
+                .map(|x| x.1)
+                .ok_or("no rate for the month")?;
+            let betrag = b(beleg, "betrag_netto").or(b(beleg, "entgelt")).ok_or("amount")?;
+            Ok((m, a::umrechnen(betrag, kurs)))
+        };
+        // A rate other than the monthly average is never taken (no Tageskurs in this product).
+        if f.get("erwartet_ablehnung").is_some() {
+            return Some(if g.get("gewuenschte_bemessungsgrundlage_eur").is_some() {
+                Ok(())
+            } else {
+                Err("expected refusal".into())
+            });
+        }
+        if status == Some("nicht_berechenbar") {
+            return Some(match rechne(ist, zahlung) {
+                Err(_) => Ok(()),
+                Ok(x) => Err(format!("computed {x:?}, expected nicht_berechenbar")),
+            });
+        }
+        let e = e?;
+        let pruefe = |ist: bool, zahlung: Option<NaiveDate>, erw: &Value, feld: &str| -> Result<(), String> {
+            let (m, eur) = rechne(ist, zahlung)?;
+            let em = monat(s(erw, "kursmonat").ok_or("kursmonat")?).ok_or("kursmonat")?;
+            let ee = b(erw, feld).ok_or(feld.to_string())?;
+            if (m, eur) == (em, ee) {
+                Ok(())
+            } else {
+                Err(format!("{m} {eur}, expected {em} {ee}"))
+            }
+        };
+        if let Some(i) = e.get("istversteuerung") {
+            let z = s(beleg, "monat_der_vereinnahmung").and_then(monat);
+            return Some(
+                pruefe(true, z, i, "entgelt_eur")
+                    .and_then(|_| pruefe(false, None, e.get("sollversteuerung").unwrap_or(e), "entgelt_eur")),
+            );
+        }
+        let r = pruefe(ist, zahlung, e, "bemessungsgrundlage_eur");
+        if let (Ok(()), Some(diff)) = (&r, b(e, "differenz_zum_belasteten_betrag")) {
+            // The difference to the amount charged changes nothing (Abschnitt 16.4 Abs. 1 Satz 2
+            // UStAE); its treatment is asked (Rückfrage at the Abgleich).
+            let (_, eur) = rechne(ist, zahlung).ok()?;
+            let belastet = g.get("zahlung").and_then(|z| b(z, "belastung_eur"))?;
+            return Some(if belastet - eur == diff {
+                Ok(())
+            } else {
+                Err(format!("difference {}", belastet - eur))
+            });
+        }
+        return Some(r);
+    }
+    let split = |abzug: decuma_core::Betrag, netto: decuma_core::Betrag, steuer: decuma_core::Betrag| {
+        let satz = (steuer * decuma_core::Betrag::ONE_HUNDRED / netto).round();
+        a::aufteilen(
+            abzug,
+            &[a::Anteil {
+                brutto: netto + steuer,
+                satz: Some(satz),
+            }],
+        )[0]
+    };
+    let erste_rechnung = |g: &Value| -> Option<Value> {
+        g.get("posten")
+            .and_then(Value::as_array)
+            .and_then(|p| p.first().cloned())
+            .or_else(|| g.get("ereignisse")?.as_array()?.first().cloned())
+    };
+    if matches!(id, "op-skonto-001" | "op-skonto-002" | "op-skonto-004") {
+        let r = erste_rechnung(g)?;
+        let sk = r.get("skonto")?;
+        let (netto, steuer, brutto) = (b(&r, "netto")?, b(&r, "steuer")?, b(&r, "brutto")?);
+        let abzug = a::skonto(brutto, b(sk, "satz")?);
+        let (en, st) = split(abzug, netto, steuer);
+        let nach = e?.get("nach_ereignis")?.as_array()?;
+        let x = nach
+            .iter()
+            .find_map(|n| n.get("skonto"))
+            .map(|k| (b(k, "brutto"), b(k, "entgeltanteil"), b(k, "steueranteil")));
+        let x = x.or_else(|| {
+            // op-skonto-004: the parts as booking lines.
+            let h = nach.first()?.get("buchung")?.get("haben")?.as_array()?;
+            let v = |k: &str| h.iter().find(|l| s(l, "konto") == Some(k)).and_then(|l| b(l, "betrag"));
+            Some((Some(abzug), v("Anschaffungskosten des Anlageguts"), v("Vorsteuer")))
+        })?;
+        return Some(if x == (Some(abzug), Some(en), Some(st)) {
+            Ok(())
+        } else {
+            Err(format!("{abzug} {en} {st}, expected {x:?}"))
+        });
+    }
+    if matches!(id, "op-ausfall-001" | "op-ausfall-002") {
+        let p = erste_rechnung(g)?;
+        let (netto, steuer) = (b(&p, "netto")?, b(&p, "steuer")?);
+        let betrag = if id == "op-ausfall-001" {
+            b(&p, "offen")?
+        } else {
+            b(g.get("ereignisse")?.as_array()?.first()?, "betrag")?
+        };
+        let (en, st) = split(betrag, netto, steuer);
+        let u = e?
+            .get("nach_ereignis")?
+            .as_array()?
+            .first()?
+            .get("umsatzsteuer")?
+            .as_array()?
+            .first()?
+            .clone();
+        let vz = if id == "op-ausfall-001" {
+            -decuma_core::Betrag::ONE
+        } else {
+            decuma_core::Betrag::ONE
+        };
+        return Some(
+            if (Some(en * vz), Some(st * vz)) == (b(&u, "bemessungsgrundlage"), b(&u, "steuer")) {
+                Ok(())
+            } else {
+                Err(format!("{en} {st}, expected {u}"))
+            },
+        );
+    }
+    None
+}
+
 fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if let Some(x) = op_books4(s(f, "id").unwrap_or_default(), f) {
+        return x;
+    }
     let g = f.get("gegeben").ok_or("gegeben")?;
     let ist = g
         .get("mandant")

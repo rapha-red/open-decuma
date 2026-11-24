@@ -8,7 +8,8 @@
 # needs: those of its Kategorien, the tax Konten, bank, Kasse, Forderungen, Verbindlichkeiten and
 # equity. The full chart follows with the reports and year-end tickets. Books 4 (#124) adds the
 # Konten of Bewirtung, Aufmerksamkeiten, Skonti, Forderungsverluste, low-value assets and the
-# Sammelposten, other Betriebs- und Geschäftsausstattung and Privatentnahmen, each checked against the
+# Sammelposten, other Betriebs- und Geschäftsausstattung, Privatentnahmen and the exchange
+# differences of a payment in a foreign currency (4840, 6880), each checked against the
 # same list; the list marks 6930 to 6936 as Forderungsverluste of usual amount and 2100 for
 # Einzelunternehmen and Personengesellschaften.
 #
@@ -482,6 +483,18 @@ url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-24
 
 [[eintrag]]
+schluessel = "4840"
+bezeichnung = "Erträge aus der Währungsumrechnung"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "4925"
 bezeichnung = "Erträge aus abgeschriebenen Forderungen"
 klasse = 4
@@ -810,6 +823,18 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+[[eintrag]]
+schluessel = "6880"
+bezeichnung = "Aufwendungen aus der Währungsumrechnung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
 [[eintrag]]
 schluessel = "6930"
 bezeichnung = "Forderungsverluste ohne Umsatzsteuer"

@@ -206,60 +206,20 @@ id = "op-ist-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-001"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-002"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-003"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-004"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-005"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-006"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-waehrung-007"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-skonto-001"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-skonto-002"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-003"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-skonto-004"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-005"
@@ -306,15 +266,7 @@ id = "op-anzahlung-008"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-ausfall-001"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
-[[abweichung]]
-id = "op-ausfall-002"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-003"
