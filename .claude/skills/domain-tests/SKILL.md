@@ -5,7 +5,7 @@ description: Prove that bookkeeping, tax calculation, filings and Fristen are co
 
 # Domain tests
 
-Done when the case suite prints `domain cases: N passed, 0 failed`, `invariants: ... 0 failed`, a coverage line without failures, and your report carries the proof block below. Design: `docs/adr/0038-domain-test-kit.md`; overview: `docs/testing.md`.
+Done when the case suite prints `domain cases: N passed, 0 failed`, `invariants: ... 0 failed`, a coverage line without failures, and your report carries the proof block below. Design: `docs/adr/0038-domain-test-kit.md`; what is verified and how, for users and auditors: `docs/verification.md`.
 
 ## When
 

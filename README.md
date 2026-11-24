@@ -35,6 +35,10 @@ cargo test --workspace                   # every test runs against throwaway loc
 
 A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (Docker Compose or the binary, configuration, backups, TLS, upgrades).
 
+## Verification
+
+How results are checked (primary sources, case catalogs with a coverage matrix, an independent second derivation, official validators as oracles) and what is not externally verified yet: `docs/verification.md`. Run the checks locally with `scripts/gate.sh`.
+
 ## Contributing
 
 Not open for contributions yet. Before any commit, run `git config core.hooksPath .githooks`: the pre-commit hook runs `scripts/leakguard.py`, which blocks secrets, personal and company identifiers and real data files.
