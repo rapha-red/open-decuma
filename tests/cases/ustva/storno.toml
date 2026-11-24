@@ -1,0 +1,56 @@
+# Storno: a Buchung that was wrong is reversed in the period it was reported for, so the
+# Meldung of that period is berichtigt with its full values (kb
+# umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md); a Storno is not an Entgeltminderung.
+
+[[fall]]
+id = "ustva.storno.im_folgemonat"
+titel = "Storno im April hebt die Märzbuchung im März auf"
+klasse = "Storno across periods"
+quelle_kb = "umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Ergebnis (Berichtigung für denselben Zeitraum, vollständige Werte)"
+norm = "§ 153 Abs. 1 AO; § 18 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__153.html"
+herleitung = "The Storno keeps the deciding day of each line (ADR 0006, docs/adr/0024-books-1.md), so March nets to zero and April holds nothing."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-03-10"
+storniert = "2026-04-15"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+
+[[fall]]
+id = "ustva.storno.korrektur"
+titel = "Storno und neue Buchung mit dem richtigen Betrag: der März meldet nur den neuen"
+klasse = "Korrektur = Storno + new Buchung"
+quelle_kb = "umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Anwendung (Rechnung gehört in diesen Zeitraum)"
+norm = "§ 153 Abs. 1 AO; § 12 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__153.html"
+herleitung = "1,200.00 x 19 % = 228.00; the reversed 1,000.00 cancels in March."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-03-10"
+storniert = "2026-04-02"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1200.00"
+tag = "2026-03-10"
+[fall.erwartet]
+werte = { "81" = "1200", "z13.steuer" = "228.00", "z37" = "228.00", "z45" = "228.00", "z48" = "228.00", "83" = "228.00" }
+
+[[fall]]
+id = "ustva.storno.berichtigte_anmeldung"
+titel = "Berichtigte Anmeldung: Kennzahl 10 ist 1"
+klasse = "Kennzahl 10"
+quelle_kb = "umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Ergebnis (Kennzahl 10 Berichtigte Anmeldung = 1)"
+norm = "§ 153 Abs. 1 AO; § 168 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__153.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+berichtigt = true
+[fall.erwartet]
+werte = { "10" = "1", "83" = "0.00" }

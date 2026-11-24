@@ -1,0 +1,417 @@
+//! Runner of the domain `ustva`: a case books Belege as the capture does (the same pure steps:
+//! allowed keys, derived lines, tax per invoice, Ist at payment, Storno), turns the lines into
+//! what the engine reads and computes the Meldung of one period with the Formulardefinition.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::NaiveDate;
+use decuma_buchhaltung::journal::{self, Basis, Rolle, Seite, Teil, Zeile as JZeile};
+use decuma_buchhaltung::regeln::{Status, Tage};
+use decuma_buchhaltung::{erfassung, zahlung};
+use decuma_commands::{Error, Sprache};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::fristen::{self, Zeitraum};
+use decuma_mandant::mandant::Voranmeldungszeitraum;
+use decuma_meldung::formular::{self, Eingabe, Ergebnis, Zeile};
+use serde::Deserialize;
+
+use crate::regeln::Regeln;
+use crate::{Fall, Gedeckt};
+
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gegeben {
+    /// `2026-03` or `2026-Q1`.
+    pub zeitraum: String,
+    /// soll (default) or ist.
+    #[serde(default)]
+    pub besteuerungsart: Option<String>,
+    /// Istversteuerung from this day on, Soll before.
+    #[serde(default)]
+    pub ist_ab: Option<NaiveDate>,
+    #[serde(default)]
+    pub kleinunternehmer: bool,
+    /// The Kleinunternehmer status ends on this day.
+    #[serde(default)]
+    pub regelbesteuerung_ab: Option<NaiveDate>,
+    /// Why it ends: grenze, verzicht (Kennzahl 70) or vorjahr (no date in Kennzahl 70).
+    #[serde(default)]
+    pub wechsel: Option<String>,
+    /// The Meldung is a Berichtigung (version 2 or later).
+    #[serde(default)]
+    pub berichtigt: bool,
+    #[serde(default)]
+    pub sondervorauszahlung: Option<Betrag>,
+    #[serde(default)]
+    pub buchung: Vec<Buchung>,
+}
+
+/// One line of a Beleg as captured. Lines with the same `beleg` are one invoice.
+#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Buchung {
+    pub schluessel: String,
+    #[serde(default)]
+    pub netto: Option<Betrag>,
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    /// The tax as typed from the invoice.
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+    /// Shorthand: Leistung, Rechnung and Eingang on this day unless given.
+    #[serde(default)]
+    pub tag: Option<NaiveDate>,
+    #[serde(default)]
+    pub leistung: Option<NaiveDate>,
+    #[serde(default)]
+    pub rechnung: Option<NaiveDate>,
+    /// The day the invoice came into possession, as stated.
+    #[serde(default)]
+    pub erhalten: Option<NaiveDate>,
+    /// The day the Beleg came into the product.
+    #[serde(default)]
+    pub eingang: Option<NaiveDate>,
+    #[serde(default)]
+    pub beleg: Option<String>,
+    /// Overrides what the status allows (a Vorgang used for tax-free turnover, for example).
+    #[serde(default)]
+    pub vorsteuer_abziehbar: Option<bool>,
+    /// sofort: paid on the Rechnung date (bank or cash); default noch offen.
+    #[serde(default)]
+    pub bezahlt: Option<String>,
+    /// Later payments of a Forderung (gross; the last without amount takes the rest).
+    #[serde(default)]
+    pub zahlung: Vec<Zahlung>,
+    /// Reversed by a Storno on this day.
+    #[serde(default)]
+    pub storniert: Option<NaiveDate>,
+}
+
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Zahlung {
+    pub datum: NaiveDate,
+    #[serde(default)]
+    pub betrag: Option<Betrag>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Erwartet {
+    /// The values of the Meldungsstand, exactly: every field with a value plus the required ones.
+    #[serde(default)]
+    werte: BTreeMap<String, String>,
+    /// Exact (unrounded) sums of chosen fields.
+    #[serde(default)]
+    exakt: BTreeMap<String, Betrag>,
+    /// Failed checks as `code:kennzahl`.
+    #[serde(default)]
+    pruefungen: Vec<String>,
+}
+
+pub struct Stammdaten<'a>(pub &'a Gegeben);
+
+impl Stammdaten<'_> {
+    pub fn ist(&self, d: NaiveDate) -> bool {
+        match self.0.ist_ab {
+            Some(ab) => d >= ab,
+            None => self.0.besteuerungsart.as_deref() == Some("ist"),
+        }
+    }
+    pub fn kleinunternehmer(&self, d: NaiveDate) -> bool {
+        self.0.kleinunternehmer && self.0.regelbesteuerung_ab.is_none_or(|ab| d < ab)
+    }
+    pub fn status(&self, d: NaiveDate) -> Status {
+        Status {
+            kleinunternehmer: self.kleinunternehmer(d),
+            ist: self.ist(d),
+        }
+    }
+}
+
+pub fn zeitraum(kennung: &str) -> Result<Zeitraum, String> {
+    let jahr: i32 = kennung.get(..4).and_then(|j| j.parse().ok()).ok_or("zeitraum")?;
+    let vaz = if kennung.contains('Q') {
+        Voranmeldungszeitraum::Quartal
+    } else {
+        Voranmeldungszeitraum::Monat
+    };
+    fristen::zeitraeume(jahr, |_| Some(vaz))
+        .into_iter()
+        .find(|z| z.kennung() == kennung)
+        .ok_or_else(|| format!("no period {kennung}"))
+}
+
+/// The Journal lines of the given Buchungen (each with its Buchung date), as the capture, the
+/// payment and the Storno post them.
+pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, Error> {
+    let plan = r.plan();
+    let st = Stammdaten(g);
+    let mut belege: Vec<(Option<&str>, Vec<&Buchung>)> = vec![];
+    for b in &g.buchung {
+        match belege.iter_mut().find(|(k, _)| k.is_some() && *k == b.beleg.as_deref()) {
+            Some((_, v)) => v.push(b),
+            None => belege.push((b.beleg.as_deref(), vec![b])),
+        }
+    }
+    let mut out = vec![];
+    for (_, zeilen_des_belegs) in belege {
+        let erste = zeilen_des_belegs[0];
+        let tage = |b: &Buchung| Tage {
+            leistung: b.leistung.or(b.tag),
+            rechnung: b.rechnung.or(b.tag),
+            erhalten: b.erhalten,
+            eingang: b.eingang.or(b.tag),
+        };
+        let belegdatum = tage(erste)
+            .rechnung
+            .or(tage(erste).leistung)
+            .expect("a day of the Beleg");
+        let status = st.status(belegdatum);
+        let mut teile = vec![];
+        let mut einnahme = false;
+        for b in &zeilen_des_belegs {
+            let regel = plan.regel(&b.schluessel)?;
+            einnahme |= regel.richtung == "ausgang";
+            let abziehbar = journal::zulassen(regel, status, &plan.schluessel)?;
+            let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+            let (betrag, ist_brutto) = match (b.netto, b.brutto) {
+                (Some(n), _) => (n, false),
+                (None, Some(x)) => (x, !empfaenger),
+                _ => panic!("netto or brutto"),
+            };
+            let a = journal::ableiten(
+                &plan,
+                &Basis {
+                    konto: if regel.richtung == "ausgang" {
+                        "ertrag"
+                    } else {
+                        "aufwand"
+                    }
+                    .into(),
+                    seite: if regel.richtung == "ausgang" {
+                        Seite::Haben
+                    } else {
+                        Seite::Soll
+                    },
+                    betrag,
+                    ist_brutto,
+                    steuer: b.steuer,
+                    schluessel: b.schluessel.clone(),
+                    vorsteuer_abziehbar: b.vorsteuer_abziehbar.unwrap_or(abziehbar),
+                },
+                &tage(b),
+            )?;
+            teile.push(Teil {
+                schluessel: b.schluessel.clone(),
+                ist_brutto,
+                getippt: b.steuer.is_some(),
+                betrag,
+                a,
+            });
+        }
+        journal::je_rechnung(&plan, &mut teile)?;
+        let mut zeilen: Vec<JZeile> = teile.into_iter().flat_map(|t| t.a.zeilen).collect();
+        if einnahme && status.ist && erste.bezahlt.as_deref() == Some("sofort") {
+            erfassung::bei_zahlung(&plan, &mut zeilen, belegdatum);
+        }
+        let s = journal::saldo(&zeilen);
+        zeilen.push(JZeile {
+            konto: if s > Betrag::ZERO {
+                "verbindlichkeit"
+            } else {
+                "forderung"
+            }
+            .into(),
+            seite: if s > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
+            betrag: s.abs(),
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        });
+        let brutto = s.abs();
+        // Payments of the Forderung under Ist: the due shares of each line.
+        let mut vorher = Betrag::ZERO;
+        for z in &erste.zahlung {
+            let betrag = z.betrag.unwrap_or(brutto - vorher);
+            let rechnung: Vec<(JZeile, bool)> = zeilen
+                .iter()
+                .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer)) && !l.bei_zahlung)
+                .filter(|l| l.steuerschluessel.is_some())
+                .map(|l| {
+                    let zaehlt = l
+                        .steuerschluessel
+                        .as_deref()
+                        .and_then(|k| r.regel(k))
+                        .is_some_and(|x| x.eigene_steuer())
+                        && l.meldedatum.is_some_and(|d| st.ist(d));
+                    (l.clone(), zaehlt)
+                })
+                .collect();
+            let anteile = zahlung::ist_anteile_aus(&rechnung, vorher, betrag, brutto, z.datum)?;
+            out.push((z.datum, anteile));
+            vorher += betrag;
+        }
+        if let Some(tag) = erste.storniert {
+            out.push((tag, journal::storno(zeilen.clone())));
+        }
+        out.push((belegdatum, zeilen));
+    }
+    Ok(out)
+}
+
+/// The lines as the engine reads them (only lines with a key).
+pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec<JZeile>)]) -> Vec<Zeile> {
+    let st = Stammdaten(g);
+    let mut out = vec![];
+    for (n, (datum, zeilen)) in buchungen.iter().enumerate() {
+        for (pos, l) in zeilen.iter().enumerate() {
+            let Some(key) = &l.steuerschluessel else { continue };
+            let mut zeile = Zeile {
+                buchung_id: Uuid::from_u128(n as u128 + 1),
+                nummer: n as i64 + 1,
+                datum: *datum,
+                text: key.clone(),
+                pos: pos as i32 + 1,
+                konto: l.konto.clone(),
+                seite: if l.seite == Seite::Soll { "soll" } else { "haben" }.into(),
+                betrag: l.betrag,
+                steuerschluessel: Some(key.clone()),
+                rolle: l
+                    .rolle
+                    .map(|x| serde_json::to_value(x).unwrap().as_str().unwrap().to_string()),
+                meldedatum: l.meldedatum,
+                betrieb_id: Uuid::nil(),
+                beleg_ids: vec![],
+                bei_zahlung: l.bei_zahlung,
+                satz: None,
+                ist_bei_zahlung: false,
+                ist: false,
+            };
+            decuma_meldung::einordnen(&mut zeile, r.regel(key), l.leistung_meldedatum, z, None, |d| st.ist(d));
+            out.push(zeile);
+        }
+    }
+    out
+}
+
+pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergebnis {
+    let datum_wechsel = g
+        .regelbesteuerung_ab
+        .filter(|d| *d >= z.von && *d <= z.bis)
+        .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht")));
+    formular::berechnen(
+        &r.def,
+        &Eingabe {
+            von: z.von,
+            bis: z.bis,
+            zeilen,
+            datum_wechsel,
+            berichtigt: g.berichtigt,
+            sondervorauszahlung: g.sondervorauszahlung,
+            sprache: Sprache::De,
+        },
+    )
+}
+
+pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    let g: Gegeben = crate::gegeben(f)?;
+    let e: Erwartet = crate::erwartet(f)?;
+    let z = zeitraum(&g.zeitraum)?;
+    let buchungen = match buchen(r, &g) {
+        Ok(b) => b,
+        Err(err) => return crate::ablehnung_pruefen(f, &err).map(|_| Gedeckt::new()),
+    };
+    if f.erwartet_ablehnung.is_some() {
+        return Err("expected a refusal, the Buchungen were accepted".into());
+    }
+    let zeilen = lesen(r, &g, &z, &buchungen);
+    let st = Stammdaten(&g);
+    let ku = st.kleinunternehmer(z.von) && st.kleinunternehmer(z.bis);
+    let status = f.erwartet_status.as_deref().unwrap_or("berechnet");
+    let mut gedeckt = Gedeckt::new();
+    for (_, b) in &buchungen {
+        for l in b {
+            let Some(k) = &l.steuerschluessel else { continue };
+            gedeckt.insert(format!("steuerschluessel.{k}"));
+            if l.bei_zahlung {
+                gedeckt.insert(format!("steuerschluessel.{k}@ist"));
+            }
+            if l.rolle == Some(Rolle::NichtAbziehbar) {
+                gedeckt.insert(format!("steuerschluessel.{k}@ohne_vorsteuerabzug"));
+            }
+        }
+    }
+    if !decuma_meldung::meldet(ku, &z, &zeilen, &r.schluessel) {
+        return if status == "keine_meldung" {
+            Ok(gedeckt)
+        } else {
+            Err("no Meldung is due for this Kleinunternehmer period".into())
+        };
+    }
+    if status == "keine_meldung" {
+        return Err("a Meldung is due, expected none".into());
+    }
+    let ergebnis = rechnen(r, &g, &z, &zeilen);
+    let werte = formular::werte(&r.def, &ergebnis);
+    let mut diff = vec![];
+    let alle: BTreeSet<&String> = werte.keys().chain(e.werte.keys()).collect();
+    for k in alle {
+        let (ist, soll) = (werte.get(k), e.werte.get(k));
+        if ist != soll {
+            diff.push(format!(
+                "{k}: got {}, expected {}",
+                ist.map_or("-", String::as_str),
+                soll.map_or("-", String::as_str)
+            ));
+        }
+    }
+    for (k, soll) in &e.exakt {
+        match ergebnis.wert(k) {
+            Some(w) if w.exakt == *soll => {}
+            w => diff.push(format!("{k} exakt: got {:?}, expected {soll}", w.map(|w| w.exakt))),
+        }
+    }
+    let offen: Vec<String> = ergebnis
+        .pruefungen
+        .iter()
+        .filter(|p| !p.ok)
+        .map(|p| format!("{}:{}", p.code, p.kennzahl.as_deref().unwrap_or("")))
+        .collect();
+    if offen != e.pruefungen {
+        diff.push(format!("failed checks: got {offen:?}, expected {:?}", e.pruefungen));
+    }
+    if (status == "nicht_berechenbar") == offen.is_empty() {
+        diff.push(format!("status {status}, failed checks {offen:?}"));
+    }
+    if !diff.is_empty() {
+        return Err(diff.join("\n"));
+    }
+    for (k, v) in &werte {
+        if v != "0" && v != "0.00" || k == "83" {
+            gedeckt.insert(format!("feld.{k}"));
+        }
+    }
+    let kz_feld = |kz: &str| {
+        r.def
+            .felder
+            .iter()
+            .find(|f| f.kennzahl.as_deref() == Some(kz))
+            .map(|f| f.schluessel.clone())
+    };
+    for p in ergebnis.pruefungen.iter().filter(|p| !p.ok) {
+        if let Some(k) = p.kennzahl.as_deref().and_then(kz_feld) {
+            gedeckt.insert(format!("feld.{k}"));
+        }
+        for d in r.def.pruefungen.iter().filter(|d| d.code == p.code) {
+            gedeckt.insert(format!("pruefung.{}", d.schluessel));
+        }
+    }
+    if werte.get("83").is_some_and(|v| v == "0.00") {
+        gedeckt.insert("pruefung.83.pflicht".into());
+    }
+    Ok(gedeckt)
+}

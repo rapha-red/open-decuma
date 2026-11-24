@@ -1,0 +1,219 @@
+# Own turnover (Ausgangsseite) under Sollversteuerung: one case per Steuerschlüssel, and the day
+# that decides the Meldezeitraum at its boundaries. Mapping key to Kennzahl:
+# kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, "Steuerschlüssel der Ausgangsseite";
+# period per Kennzahl: same document, "Meldezeitraum je Kennzahl". Tax = rate x the exact sum of
+# the period, Bemessungsgrundlage in full euros rounded half away from zero (the parameters of the
+# Formulardefinition, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Folgen für die Software").
+
+[[fall]]
+id = "ustva.ausgang.ust19.unrund"
+titel = "Steuerpflichtiger Umsatz 19 %, unrunder Betrag"
+klasse = "UST_19, cents in the base"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (UST_19: Kz 81, Zeile 13)"
+norm = "§ 12 Abs. 1, § 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "1,000.40 x 19 % = 190.076, to the cent 190.08; Kz 81 in full euros 1,000."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.40"
+tag = "2026-03-02"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.08", "z37" = "190.08", "z45" = "190.08", "z48" = "190.08", "83" = "190.08" }
+exakt = { "81" = "1000.40" }
+
+[[fall]]
+id = "ustva.ausgang.ust7.halber_euro"
+titel = "Steuerpflichtiger Umsatz 7 %, Bemessungsgrundlage mit 50 Cent"
+klasse = "UST_7, half a euro rounds up"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (UST_7: Kz 86, Zeile 14)"
+norm = "§ 12 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "100.50 x 7 % = 7.035, to the cent 7.04; Kz 86 half away from zero 101 (parameter bemessungsgrundlage = kaufmaennisch)."
+deckt = ["parameter.bemessungsgrundlage"]
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_7"
+netto = "100.50"
+tag = "2026-03-03"
+[fall.erwartet]
+werte = { "86" = "101", "z14.steuer" = "7.04", "z37" = "7.04", "z45" = "7.04", "z48" = "7.04", "83" = "7.04" }
+
+[[fall]]
+id = "ustva.ausgang.ust19.leistung_entscheidet"
+titel = "Soll: Leistung am letzten Tag des Monats zählt im Monat, Leistung am Ersten des Folgemonats nicht"
+klasse = "period boundary, Leistungsdatum against Rechnungsdatum"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Ergebnis (Sollversteuerung: Ablauf des Zeitraums der Leistung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "Amounts chosen: 1,000.00 performed on 31 March (invoice 3 April) belongs to March; 500.00 invoiced on 30 March and performed on 1 April belongs to April."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+leistung = "2026-03-31"
+rechnung = "2026-04-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "500.00"
+leistung = "2026-04-01"
+rechnung = "2026-03-30"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.ausgang.frei_igl.rechnung_im_monat"
+titel = "Innergemeinschaftliche Lieferung: der Monat der Rechnung, vor Ablauf des Folgemonats"
+klasse = "FREI_IGL, Rechnung decides"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (41)"
+norm = "§ 18b Satz 2, § 4 Nr. 1 Buchst. b UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+herleitung = "Delivered 20 February, invoiced 5 March: the invoice falls before the end of the month after the delivery, so March; 800.50 in full euros 801."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_IGL"
+netto = "800.50"
+leistung = "2026-02-20"
+rechnung = "2026-03-05"
+[fall.erwartet]
+werte = { "41" = "801", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.frei_igl.spaetestens_folgemonat"
+titel = "Innergemeinschaftliche Lieferung: späte Rechnung, gemeldet im Zeitraum, in dem der Folgemonat endet"
+klasse = "FREI_IGL, latest period"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (41)"
+norm = "§ 18b Satz 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+herleitung = "Delivered 20 January, invoiced 10 March: the month after the delivery ends on 28 February, so February."
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_IGL"
+netto = "1200.00"
+leistung = "2026-01-20"
+rechnung = "2026-03-10"
+[fall.erwartet]
+werte = { "41" = "1200", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.frei_mit_vst"
+titel = "Steuerfreier Umsatz mit Vorsteuerabzug (Ausfuhr)"
+klasse = "FREI_MIT_VST"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (FREI_MIT_VST: Kz 43, Zeile 22)"
+norm = "§ 4 Nr. 1 Buchst. a, § 15 Abs. 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_MIT_VST"
+netto = "600.00"
+tag = "2026-03-05"
+[fall.erwartet]
+werte = { "43" = "600", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.frei_ohne_vst"
+titel = "Steuerfreier Umsatz ohne Vorsteuerabzug"
+klasse = "FREI_OHNE_VST"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (FREI_OHNE_VST: Kz 48, Zeile 23)"
+norm = "§ 4 Nr. 8 bis 29, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_OHNE_VST"
+netto = "499.49"
+tag = "2026-03-06"
+[fall.erwartet]
+werte = { "48" = "499", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.nstb_eu_b2b.leistung_am_monatsende"
+titel = "Sonstige Leistung an Unternehmer im übrigen Gemeinschaftsgebiet: der Monat der Leistung, nicht der Rechnung"
+klasse = "NSTB_EU_B2B, Leistung decides"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (21)"
+norm = "§ 18b Satz 1 Nr. 2 und Satz 3, § 3a Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2000.00"
+leistung = "2026-03-31"
+rechnung = "2026-04-02"
+[fall.erwartet]
+werte = { "21" = "2000", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.nstb_inland.keine_angabe"
+titel = "Nicht steuerbarer Innenumsatz: keine Angabe in der Voranmeldung"
+klasse = "NSTB_INLAND"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (NSTB_INLAND: keine Kennzahl)"
+norm = "Anleitung USt 1 E 2026 zu Zeile 36; § 1 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_INLAND"
+netto = "500.00"
+tag = "2026-03-19"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ausgang.ust_13b_ausgang.zeitraum_offen"
+titel = "Eigener Umsatz mit Steuerschuld des Empfängers: Zeitraum nicht belegt, keine Freigabe"
+klasse = "UST_13B_AUSGANG, period not settled"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (60: Folgerung, nicht ausdrücklich geregelt)"
+norm = "§ 13b Abs. 1, 2 und 5 UStG; Anleitung USt 1 E 2026 zu Zeile 34"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "The kb gives the Leistung only as an inference; the rule data do not guess the period, so the Meldung is blocked for Kennzahl 60."
+erwartet_status = "nicht_berechenbar"
+grund = "Meldezeitraum of Kennzahl 60 not settled by the sources"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_13B_AUSGANG"
+netto = "3000.00"
+tag = "2026-03-06"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+pruefungen = ["zeitraum_nicht_belegt:60"]
+
+[[fall]]
+id = "ustva.ausgang.nstb_ausland.zeitraum_offen"
+titel = "Übriger nicht steuerbarer Umsatz (Drittland): Zeitraum nicht belegt, keine Freigabe"
+klasse = "NSTB_AUSLAND, period not settled"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (45: Folgerung)"
+norm = "§ 3a Abs. 2 UStG; Anleitung USt 1 E 2026 zu Zeile 36"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+herleitung = "As for Kennzahl 60: the period is an inference of the kb only, so the Meldung is blocked for Kennzahl 45."
+erwartet_status = "nicht_berechenbar"
+grund = "Meldezeitraum of Kennzahl 45 not settled by the sources"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_AUSLAND"
+netto = "1500.00"
+tag = "2026-03-10"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+pruefungen = ["zeitraum_nicht_belegt:45"]
+
+[[fall]]
+id = "ustva.ausgang.leer"
+titel = "Ein Zeitraum ohne Buchungen meldet Kennzahl 83 mit 0,00"
+klasse = "required field"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Welche Felder volle Euro, welche Cent (Kennzahl 83 = Zeile 48 abzüglich Kennzahl 39)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+herleitung = "A Voranmeldung is due for every period (§ 18 Abs. 1); without turnover its result is 0.00."
+[fall.gegeben]
+zeitraum = "2026-04"
+[fall.erwartet]
+werte = { "83" = "0.00" }

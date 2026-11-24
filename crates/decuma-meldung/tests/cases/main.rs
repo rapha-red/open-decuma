@@ -1,0 +1,260 @@
+//! The domain test kit (ADR 0038, skill `.claude/skills/domain-tests`): every case file under
+//! `tests/cases/<domain>/*.toml` run against the engine without a database, the invariants, the
+//! coverage matrix of the rule data (`docs/testing/coverage.md`) and the golden files of the
+//! format writers. One summary line per part; a failure prints the case id, its source and the diff.
+//!
+//! `cargo test -p decuma-meldung --test cases`; `UPDATE_SNAPSHOTS=1` rewrites the coverage matrix
+//! and the golden files.
+
+mod abdeckung;
+mod fristen;
+mod grenze;
+mod invarianten;
+mod regeln;
+mod ustva;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+/// One case of a case file (`[[fall]]`). The metadata are required: a case without its source is
+/// not evidence.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fall {
+    /// Stable, `<domain>.<topic>.<class>`; ported oracle cases keep their id.
+    pub id: String,
+    pub titel: String,
+    /// The equivalence class, free text.
+    #[serde(default)]
+    pub klasse: Option<String>,
+    /// kb document path and section, e.g. `umsatzsteuer/soll-und-istversteuerung.md#Anwendung`.
+    pub quelle_kb: String,
+    pub norm: String,
+    pub norm_url: String,
+    /// How the expected value follows from the norm when the kb gives no number.
+    #[serde(default)]
+    pub herleitung: Option<String>,
+    /// berechnung (default) or format.
+    #[serde(default)]
+    pub art: Option<String>,
+    /// Coverage items the case proves that are not visible in its given and expected values.
+    #[serde(default)]
+    pub deckt: Vec<String>,
+    /// The engine disagrees with the source: the expectation stays, the case is reported and
+    /// does not fail the run until it passes (then the marker must go).
+    #[serde(default)]
+    pub bekannt_abweichend: Option<String>,
+    pub gegeben: toml::Value,
+    #[serde(default)]
+    pub erwartet: Option<toml::Value>,
+    /// berechnet (default), nicht_berechenbar (a check blocks the Freigabe) or keine_meldung.
+    #[serde(default)]
+    pub erwartet_status: Option<String>,
+    #[serde(default)]
+    pub grund: Option<String>,
+    #[serde(default)]
+    pub erwartet_ablehnung: Option<Ablehnung>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ablehnung {
+    /// The refusal code (validation, conflict, ...).
+    pub code: String,
+    /// A text the refusal (message or next step, either language) contains.
+    #[serde(default)]
+    pub enthaelt: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Datei {
+    fall: Vec<Fall>,
+}
+
+/// What a passing case proves: the coverage items it touched.
+pub type Gedeckt = BTreeSet<String>;
+
+pub fn wurzel() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn lesen<T: serde::de::DeserializeOwned>(v: &Option<toml::Value>) -> Result<T, String> {
+    v.clone()
+        .unwrap_or_else(|| toml::Value::Table(Default::default()))
+        .try_into()
+        .map_err(|e| format!("erwartet: {e}"))
+}
+
+pub fn erwartet<T: serde::de::DeserializeOwned>(f: &Fall) -> Result<T, String> {
+    lesen(&f.erwartet)
+}
+
+pub fn gegeben<T: serde::de::DeserializeOwned>(f: &Fall) -> Result<T, String> {
+    f.gegeben.clone().try_into().map_err(|e| format!("gegeben: {e}"))
+}
+
+/// A refusal against the expectation: the code and the text.
+pub fn ablehnung_pruefen(f: &Fall, e: &decuma_commands::Error) -> Result<(), String> {
+    let Some(a) = &f.erwartet_ablehnung else {
+        return Err(format!("refused unexpectedly: {:?} {}", e.code, e.message));
+    };
+    let code = serde_json::to_value(e.code).unwrap();
+    if code.as_str() != Some(a.code.as_str()) {
+        return Err(format!("refusal code {code}, expected {}: {}", a.code, e.message));
+    }
+    if let Some(t) = &a.enthaelt {
+        let alle = [
+            Some(&e.message),
+            e.message_de.as_ref(),
+            e.next_step.as_ref(),
+            e.next_step_de.as_ref(),
+        ];
+        if !alle.iter().flatten().any(|s| s.contains(t.as_str())) {
+            return Err(format!("refusal without \"{t}\": {}", e.message));
+        }
+    }
+    Ok(())
+}
+
+/// Compares a golden file of a format writer; `UPDATE_SNAPSHOTS=1` rewrites it.
+pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
+    let p = wurzel().join("tests/cases/golden").join(name);
+    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, inhalt).unwrap();
+    }
+    let alt = std::fs::read_to_string(&p).unwrap_or_default();
+    if alt == inhalt {
+        Ok(())
+    } else {
+        Err(format!(
+            "golden file tests/cases/golden/{name} differs (UPDATE_SNAPSHOTS=1 rewrites it):\n--- file\n{alt}\n--- now\n{inhalt}"
+        ))
+    }
+}
+
+type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
+
+const DOMAENEN: [(&str, Runner); 3] = [
+    ("ustva", ustva::fall),
+    ("fristen", fristen::fall),
+    ("kleinunternehmer", grenze::fall),
+];
+
+fn main() {
+    let r = regeln::Regeln::laden();
+    let mut fehler: Vec<String> = Vec::new();
+    let mut je_domaene: Vec<String> = Vec::new();
+    let mut abweichend: Vec<String> = Vec::new();
+    let mut gedeckt: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let (mut bestanden, mut durchgefallen, mut formate) = (0usize, 0usize, Vec::<String>::new());
+    let mut ids = BTreeSet::new();
+    for (domaene, lauf) in DOMAENEN {
+        let dir = wurzel().join("tests/cases").join(domaene);
+        let mut dateien: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .collect();
+        dateien.sort();
+        let mut n = 0;
+        let mut gegeben_gesehen: BTreeMap<String, String> = BTreeMap::new();
+        for pfad in dateien {
+            let text = std::fs::read_to_string(&pfad).unwrap();
+            let datei: Datei = match toml::from_str(&text) {
+                Ok(d) => d,
+                Err(e) => {
+                    durchgefallen += 1;
+                    fehler.push(format!("{}: {e}", pfad.display()));
+                    continue;
+                }
+            };
+            for f in datei.fall {
+                n += 1;
+                let quelle = format!("{} | {} ({})", f.quelle_kb, f.norm, f.norm_url);
+                let mut pruefung = || -> Result<Gedeckt, String> {
+                    if !ids.insert(f.id.clone()) {
+                        return Err("duplicate id".into());
+                    }
+                    if !f.id.starts_with(&format!("{domaene}.")) {
+                        return Err(format!("the id must start with {domaene}."));
+                    }
+                    if f.quelle_kb.trim().is_empty() || f.norm.trim().is_empty() || !f.norm_url.starts_with("https://")
+                    {
+                        return Err("quelle_kb, norm and norm_url (https) are required".into());
+                    }
+                    // Two cases with the same given are one case.
+                    let schluessel = serde_json::to_string(&f.gegeben).unwrap();
+                    if let Some(andere) = gegeben_gesehen.insert(schluessel, f.id.clone()) {
+                        return Err(format!("same given as {andere}"));
+                    }
+                    if f.art.as_deref() == Some("format") {
+                        formate.push(f.id.clone());
+                        return Ok(Gedeckt::new());
+                    }
+                    lauf(&f, &r)
+                };
+                let ergebnis = pruefung();
+                if f.art.as_deref() == Some("format") && ergebnis.is_ok() {
+                    continue;
+                }
+                match (ergebnis, &f.bekannt_abweichend) {
+                    (Ok(items), None) => {
+                        bestanden += 1;
+                        for i in items.into_iter().chain(f.deckt.iter().cloned()) {
+                            gedeckt.entry(i).or_default().push(f.id.clone());
+                        }
+                    }
+                    (Err(diff), Some(grund)) => {
+                        bestanden += 1;
+                        abweichend.push(format!("{} ({grund}; engine: {diff})", f.id));
+                    }
+                    (Ok(_), Some(_)) => {
+                        durchgefallen += 1;
+                        fehler.push(format!("{} [{quelle}]: passes now; remove bekannt_abweichend", f.id));
+                    }
+                    (Err(diff), None) => {
+                        durchgefallen += 1;
+                        fehler.push(format!("{} [{quelle}]:\n  {}", f.id, diff.replace('\n', "\n  ")));
+                    }
+                }
+            }
+        }
+        je_domaene.push(format!("{domaene}: {n}"));
+    }
+    for e in &fehler {
+        println!("FAILED {e}");
+    }
+    println!(
+        "domain cases: {bestanden} passed, {durchgefallen} failed ({})",
+        je_domaene.join(", ")
+    );
+    if !abweichend.is_empty() {
+        println!("known deviations: {} ({})", abweichend.len(), abweichend.join("; "));
+    }
+    println!(
+        "format cases: {} skipped (validator not configured){}",
+        formate.len(),
+        if formate.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", formate.join(", "))
+        }
+    );
+    let (inv_ok, inv_fehler) = invarianten::alle(&r);
+    for e in &inv_fehler {
+        println!("FAILED invariant {e}");
+    }
+    println!("invariants: {inv_ok} passed, {} failed", inv_fehler.len());
+    let (zeile, abd_fehler) = abdeckung::matrix(&r, &gedeckt);
+    for e in &abd_fehler {
+        println!("FAILED coverage {e}");
+    }
+    println!("{zeile}");
+    if durchgefallen + inv_fehler.len() + abd_fehler.len() > 0 {
+        std::process::exit(1);
+    }
+}
