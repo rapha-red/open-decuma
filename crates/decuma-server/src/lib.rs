@@ -277,7 +277,7 @@ impl App {
         let netz = decuma_arbeit::webhook::Netz::from_env().map_err(anyhow::Error::msg)?;
         let mut email = decuma_arbeit::eingang::EmailEmpfang::from_env().map_err(anyhow::Error::msg)?;
         if dev && email.domain.is_none() {
-            email.domain = Some("belege.localhost".into());
+            email.domain = Some("example.net".into());
         }
         let mut services = Services::default()
             .with(zeitzone)

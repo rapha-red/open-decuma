@@ -1,0 +1,1278 @@
+//! Work 1 (#125): Team and Zugriffe, Regeln, Freigaberichtlinie with conditions, webhooks,
+//! the Kanal e-mail, notifications. One test per backend acceptance criterion plus the security
+//! guards, against a local instance with the mail sink, a local HTTP sink and the clock set; no
+//! network. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use base64::Engine;
+use decuma_arbeit::webhook::Netz;
+use decuma_commands::outbox::Dispatcher;
+use decuma_commands::{Actor, Call, Target};
+use decuma_core::{Clock, MandantId, SettableClock, Uuid};
+use decuma_ports::LesungFake;
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
+
+const PASSWORT: &str = "Muster-Passwort-4711";
+
+static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+
+struct Buf(Arc<Mutex<Vec<u8>>>);
+impl std::io::Write for Buf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn server_log() -> Arc<Mutex<Vec<u8>>> {
+    LOG.get_or_init(|| {
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let b = buf.clone();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || Buf(b.clone()))
+            .init();
+        buf
+    })
+    .clone()
+}
+
+/// Names the tests resolve without the network.
+type Namen = Arc<Mutex<std::collections::HashMap<String, std::net::IpAddr>>>;
+
+struct I {
+    ablage_dir: std::path::PathBuf,
+    db: DevDatabase,
+    url: String,
+    app: App,
+    clock: Arc<SettableClock>,
+    fake: Arc<LesungFake>,
+    push: Arc<decuma_arbeit::webpush::PushSammler>,
+    namen: Namen,
+    http: reqwest::Client,
+}
+
+async fn start() -> I {
+    server_log();
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
+        .await
+        .unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-04-02T09:00:00Z".parse().unwrap()));
+    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now())
+        .await
+        .unwrap();
+    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
+    let app = App::open(
+        pool,
+        clock.clone(),
+        decuma_server::registry("web_push").unwrap(),
+        ablage,
+        true,
+    )
+    .unwrap();
+    let (app, fake) = app.mit_lesung_fake();
+    let (mut app, push) = app.mit_push_fake();
+    let namen: Namen = Default::default();
+    let n = namen.clone();
+    let netz = Netz {
+        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
+        aufloesen: Arc::new(move |host, port| {
+            let ip = n.lock().unwrap().get(&host).copied();
+            Box::pin(async move {
+                ip.map(|ip| vec![SocketAddr::new(ip, port)])
+                    .ok_or("unknown".to_string())
+            })
+        }),
+    };
+    app.exec.services = Arc::new((*app.exec.services).clone().with(netz));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    I {
+        ablage_dir,
+        db,
+        url,
+        app,
+        clock,
+        fake,
+        push,
+        namen,
+        http: reqwest::Client::new(),
+    }
+}
+
+fn pdf(text: &str) -> Vec<u8> {
+    format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes()
+}
+
+fn codes(r: &Value) -> Vec<String> {
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| w["code"].as_str().unwrap().to_string())
+        .collect()
+}
+
+impl I {
+    async fn post(&self, path: &str, token: &str, mandant: Option<&str>, body: Value) -> (u16, Value) {
+        let mut r = self
+            .http
+            .post(format!("{}{path}", self.url))
+            .bearer_auth(token)
+            .json(&body);
+        if let Some(m) = mandant {
+            r = r.header("decuma-mandant", m);
+        }
+        let r = r.header("accept-language", "de").send().await.unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
+        self.post(&format!("/v1/commands/{name}"), t, Some(m), json!({ "payload": p }))
+            .await
+    }
+    async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.cmd(t, m, name, p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self
+            .post(&format!("/v1/queries/{name}"), t, Some(m), json!({ "payload": p }))
+            .await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn anon(&self, kind: &str, name: &str, p: Value) -> (u16, Value) {
+        let r = self
+            .http
+            .post(format!("{}/v1/{kind}/{name}", self.url))
+            .json(&json!({ "payload": p }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    fn post_an(&self, email: &str) -> Vec<decuma_ports::Nachricht> {
+        let s = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        s.into_iter().filter(|n| n.an == email).collect()
+    }
+    async fn anmelden(&self, email: &str) -> String {
+        let (s, r) = self
+            .anon(
+                "commands",
+                "sitzung.anmelden",
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        r["token"].as_str().unwrap().into()
+    }
+    async fn account(&self, email: &str) -> String {
+        assert_eq!(
+            self.anon(
+                "commands",
+                "account.registrieren",
+                json!({ "email": email, "passwort": PASSWORT })
+            )
+            .await
+            .0,
+            200
+        );
+        let link = self.post_an(email).last().unwrap().link.clone().unwrap();
+        let token = link.split("token=").nth(1).unwrap();
+        assert_eq!(
+            self.anon("commands", "account.email_bestaetigen", json!({ "token": token }))
+                .await
+                .0,
+            200
+        );
+        self.anmelden(email).await
+    }
+    async fn gmbh(&self, email: &str) -> (String, String) {
+        let t = self.account(email).await;
+        let (s, r) = self
+            .post(
+                "/v1/commands/mandant.anlegen",
+                &t,
+                None,
+                json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        (t, r["mandant_id"].as_str().unwrap().into())
+    }
+    /// Invites `email` with `rechte` and lets the person register through the link.
+    async fn mitglied(&self, t: &str, m: &str, email: &str, rechte: Value) -> (String, String) {
+        let e = self
+            .ok(t, m, "zugriff.einladen", json!({ "email": email, "rechte": rechte }))
+            .await;
+        let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+        let (s, r) = self
+            .anon(
+                "commands",
+                "einladung.registrieren",
+                json!({ "token": token, "passwort": PASSWORT }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        (self.anmelden(email).await, r["zugriff_id"].as_str().unwrap().into())
+    }
+    async fn exec_als(&self, actor: Actor, m: &str, name: &str, p: Value) -> Result<Value, decuma_commands::Error> {
+        self.app
+            .exec
+            .execute(Call {
+                actor,
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(MandantId(m.parse().unwrap())),
+                name: name.into(),
+                payload: p,
+                idempotency_key: None,
+                begruendung: None,
+            })
+            .await
+    }
+    fn dispatcher(&self) -> Dispatcher {
+        Dispatcher::new(
+            self.app.exec.pool.clone(),
+            self.clock.clone(),
+            decuma_arbeit::consumers(&self.app.exec),
+        )
+    }
+    /// Delivers until nothing is due.
+    async fn zustellen(&self) {
+        let d = self.dispatcher();
+        for _ in 0..50 {
+            if d.run_once().await.unwrap() == 0 {
+                return;
+            }
+        }
+        panic!("the outbox does not settle");
+    }
+    async fn beleg(&self, t: &str, m: &str, n: &str, brutto: &str) -> Value {
+        let bytes = pdf(n);
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        self.fake.setzen(
+            &hash,
+            json!({
+                "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+                "aussteller": { "wert": "Energie Muster AG", "zustand": "gelesen" },
+                "belegdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+                "leistungsdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+                "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
+                "brutto": { "wert": brutto, "zustand": "gelesen" },
+            }),
+        );
+        let d = self
+            .ok(t, m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+            .await;
+        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await
+    }
+    async fn admin(&self) -> PgConnection {
+        PgConnection::connect_with(&self.db.admin).await.unwrap()
+    }
+    async fn ende(self) {
+        let _ = std::fs::remove_dir_all(&self.ablage_dir);
+        self.db.drop().await.unwrap();
+    }
+}
+
+fn erfassung(b: &Value, n: &str, brutto: &str) -> Value {
+    json!({ "beleg_id": b["beleg_id"], "vorgang_id": b["vorgang_id"], "bezahlt": "bank", "belegdaten": {
+        "aussteller": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnungsnummer": n, "brutto": brutto,
+        "zeilen": [{ "kategorie": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
+}
+
+// ---------- Team and Zugriffe ----------
+
+/// An invited person accepts and works in the Mandant; a Command outside the capabilities is
+/// `not_allowed` with its next step; "Nur lesen" applies on the next request and its undo restores
+/// the switches; after "Zugriff entziehen" the next request is refused and the person's
+/// API-Schlüssel no longer works. The invitation states are told by `einladung.lesen`.
+#[tokio::test]
+async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
+    let i = start().await;
+    let (t, m) = i.gmbh("inhaber@example.com").await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "zugriff.einladen",
+            json!({ "email": "TEAM@example.com", "rechte": { "belege_buchen": true } }),
+        )
+        .await;
+    assert_eq!(e["per_mail"], true);
+    assert!(i.post_an("team@example.com").last().unwrap().link.as_deref() == e["link"].as_str());
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (_, info) = i.anon("queries", "einladung.lesen", json!({ "token": token })).await;
+    assert_eq!(
+        (info["zustand"].as_str(), info["email"].as_str()),
+        (Some("offen"), Some("team@example.com"))
+    );
+    // Signed in with another address: refused with what to do.
+    let fremd = i.account("fremd@example.com").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/einladung.annehmen",
+            &fremd,
+            None,
+            json!({ "payload": { "token": token } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = i
+        .anon(
+            "commands",
+            "einladung.registrieren",
+            json!({ "token": token, "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["email_bestaetigt"].as_bool()), (200, Some(true)), "{r}");
+    let (_, info) = i.anon("queries", "einladung.lesen", json!({ "token": token })).await;
+    assert_eq!(info["zustand"], "angenommen");
+    let z = r["zugriff_id"].as_str().unwrap().to_string();
+    let tm = i.anmelden("team@example.com").await;
+    let liste = i.q(&tm, "", "mandant.liste", json!({})).await;
+    assert_eq!(liste["zeilen"][0]["mandant_id"], m);
+    // Works in the Mandant within the capabilities.
+    assert_eq!(i.cmd(&tm, &m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
+    let (s, r) = i.cmd(&tm, &m, "mandant.exportieren", json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert!(
+        r["detail"].as_str().unwrap().contains("berichte_exportieren")
+            && r["next_step"] == "den Inhaber um das Recht bitten",
+        "{r}"
+    );
+    let (s, _) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
+    assert_eq!(s, 403, "administration is the Inhaber's");
+    let key = i
+        .ok(
+            &tm,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await;
+    let key = key["token"].as_str().unwrap().to_string();
+    // Nur lesen: the next request (also of the member's key) is refused; undo restores.
+    i.ok(
+        &t,
+        &m,
+        "zugriff.nur_lesen",
+        json!({ "zugriff_id": z, "nur_lesen": true }),
+    )
+    .await;
+    let ablegen =
+        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("U")) });
+    assert_eq!(i.cmd(&tm, &m, "datei.ablegen", ablegen.clone()).await.0, 403);
+    assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen.clone()).await.0, 403);
+    let zr = i
+        .ok(
+            &t,
+            &m,
+            "zugriff.nur_lesen",
+            json!({ "zugriff_id": z, "nur_lesen": false }),
+        )
+        .await;
+    assert_eq!(zr["rechte"]["belege_buchen"], true);
+    assert_eq!(i.cmd(&tm, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
+    // Revoked: the next request answers like a Mandant that does not exist; the key is dead.
+    let r = i.ok(&t, &m, "zugriff.entziehen", json!({ "zugriff_id": z })).await;
+    assert_eq!(r["schluessel_widerrufen"], 1);
+    let (s1, r1) = i.cmd(&tm, &m, "datei.ablegen", ablegen.clone()).await;
+    let (s2, r2) = i
+        .cmd(&tm, &Uuid::new_v4().to_string(), "datei.ablegen", ablegen.clone())
+        .await;
+    assert_eq!((s1, r1["code"].clone()), (s2, r2["code"].clone()));
+    assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen).await.0, 401);
+    assert!(
+        i.q(&tm, "", "mandant.liste", json!({})).await["zeilen"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let team = i.q(&t, &m, "team.liste", json!({})).await;
+    assert!(
+        team["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["zustand"] == "widerrufen" && z["email"] == "team@example.com")
+    );
+    i.ende().await;
+}
+
+/// Over generated policies and Zugriffe: no API-Schlüssel, Regel or Agent gives a Freigabe;
+/// a team member gives one only with the capability; without it `needs_human`, and "Freigabe
+/// anfragen" notifies the Inhaber once.
+#[tokio::test]
+async fn only_a_human_of_the_mandant_gives_a_freigabe() {
+    let i = start().await;
+    let (t, m) = i.gmbh("frei@example.com").await;
+    let entry = |name: &str| i.app.exec.registry.get(name).unwrap();
+    let freigeben = entry("meldung.freigeben");
+    assert!(freigeben.human_inhaber_only);
+    let freigabe = Uuid::new_v4();
+    let (tm, z) = i
+        .mitglied(&t, &m, "ohne@example.com", json!({ "belege_buchen": true }))
+        .await;
+    let payload = json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true });
+    // Every policy the data can hold: the cells of every Actor kind "darf allein".
+    for spalte in ["regel", "agent", "api_schluessel", "teammitglied"] {
+        for klasse in ["ledger_write", "money", "external_communication"] {
+            i.ok(
+                &t,
+                &m,
+                "freigaberichtlinie.zelle_setzen",
+                json!({ "freigabeklasse": klasse, "spalte": spalte, "entscheidung": "darf_allein" }),
+            )
+            .await;
+        }
+    }
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "freigaberichtlinie.zelle_setzen",
+            json!({ "freigabeklasse": "filing", "spalte": "regel", "entscheidung": "darf_allein" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "the row Übermittlung is fixed"
+    );
+    let key = i.ok(&t, &m, "api_schluessel.anlegen", json!({ "bezeichnung": "Alles", "freigabeklassen": ["ledger_write", "filing", "money", "external_communication"] })).await;
+    let key_id: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    for actor in [
+        Actor::ApiSchluessel { id: key_id },
+        Actor::Regel { id: freigabe },
+        Actor::Agent { id: freigabe },
+    ] {
+        let e = i
+            .exec_als(actor.clone(), &m, "meldung.freigeben", payload.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, decuma_commands::Code::NeedsHuman, "{actor:?}");
+    }
+    // A team member without the capability: needs_human with "Freigabe anfragen".
+    let (s, r) = i.cmd(&tm, &m, "meldung.freigeben", payload.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert!(r["next_step"].as_str().unwrap().starts_with("Freigabe anfragen"), "{r}");
+    for _ in 0..2 {
+        i.ok(&tm, &m, "freigabe.anfragen", json!({ "meldung": "ustva-2026-03" }))
+            .await;
+    }
+    i.zustellen().await;
+    let an_inhaber: Vec<_> = i
+        .post_an("frei@example.com")
+        .into_iter()
+        .filter(|n| n.betreff.contains("Freigabe"))
+        .collect();
+    assert_eq!(an_inhaber.len(), 1, "once per Meldung and person");
+    // With the capability the member passes the mark (and reaches the handler).
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "zugriff.rechte_setzen",
+            json!({ "zugriff_id": z, "rechte": { "belege_buchen": true, "freigabe": true } }),
+        )
+        .await;
+    assert_eq!(codes(&r), ["recht_freigabe_erteilt"]);
+    let (_, r) = i.cmd(&tm, &m, "meldung.freigeben", payload.clone()).await;
+    assert!(
+        !["needs_human", "not_allowed"].contains(&r["code"].as_str().unwrap_or("")),
+        "{r}"
+    );
+    // A key the member creates never carries filing.
+    let (s, _) = i
+        .cmd(
+            &tm,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "F", "freigabeklassen": ["filing"] }),
+        )
+        .await;
+    assert_eq!(s, 403);
+    i.ende().await;
+}
+
+// ---------- Regeln ----------
+
+/// A Kontierungsregel from "Immer so behandeln" books a second identical Beleg as Actor Regel
+/// with its id as Begründung; its Verlauf lists exactly what the Command-Log holds; one Buchung
+/// of it is corrected by the normal Storno; a Regel read through the API is one sentence and JSON;
+/// a paused Regel issues nothing; the Freigaberichtlinie condition lets it book below the
+/// amount and ask above it.
+#[tokio::test]
+async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
+    let i = start().await;
+    let (t, m) = i.gmbh("regel@example.com").await;
+    let b1 = i.beleg(&t, &m, "E-1", "119.00").await;
+    i.ok(&t, &m, "buchung.erfassen", erfassung(&b1, "E-1", "119.00")).await;
+    i.zustellen().await;
+    let e = i
+        .q(
+            &t,
+            &m,
+            "regel.entwurf_aus_vorgang",
+            json!({ "vorgang_id": b1["vorgang_id"] }),
+        )
+        .await;
+    assert!(e["satz"].as_str().unwrap().contains("Energie Muster AG"), "{e}");
+    let r = i.ok(&t, &m, "regel.anlegen", json!({ "regel": e["regel"] })).await;
+    let id = r["regel_id"].as_str().unwrap().to_string();
+    assert_eq!(
+        i.q(&t, &m, "regel.lesen", json!({ "regel_id": id })).await["satz"],
+        r["satz"]
+    );
+    let a = i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    assert_eq!(codes(&a), ["regel_ungetestet"]);
+    // Test run: one case (the first Beleg), nothing changes.
+    let mut db = i.admin().await;
+    let vorher: i64 = sqlx::query_scalar("select (select count(*) from buchung) + (select count(*) from command_log)")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let tl = i.q(&t, &m, "regel.testen", json!({ "regel": e["regel"] })).await;
+    assert_eq!(
+        (tl["ereignisse"].as_u64(), tl["treffer"].as_u64()),
+        (Some(1), Some(1)),
+        "{tl}"
+    );
+    assert_eq!(
+        tl["faelle"][0]["aktion"]["payload"]["belegdaten"]["rechnungsnummer"],
+        "E-1"
+    );
+    let nachher: i64 = sqlx::query_scalar("select (select count(*) from buchung) + (select count(*) from command_log)")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(vorher, nachher, "a test run changes nothing");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "regel.aktivieren",
+            json!({ "regel_id": id, "pruefsumme": tl["pruefsumme"] }),
+        )
+        .await;
+    assert!(codes(&a).is_empty(), "{a}");
+    // The second identical Beleg is booked by the Regel.
+    let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
+    i.zustellen().await;
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b2["vorgang_id"] }))
+        .await;
+    assert_eq!(
+        (v["zustand"].as_str(), v["gebucht_von"]["kind"].as_str()),
+        (Some("gebucht"), Some("regel")),
+        "{v}"
+    );
+    assert_eq!(v["gebucht_von"]["id"], id);
+    let log: Vec<(Value, Option<String>)> = sqlx::query_as(
+        "select actor, begruendung from command_log where command = 'buchung.erfassen' and actor->>'kind' = 'regel'",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(log.len(), 1);
+    assert!(
+        log[0].1.as_deref().unwrap().starts_with(&format!("Regel {id}")),
+        "{log:?}"
+    );
+    let verlauf = i.q(&t, &m, "regel.verlauf", json!({ "regel_id": id })).await;
+    let ok: Vec<_> = verlauf
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["ergebnis"] == "ok")
+        .collect();
+    assert_eq!(ok.len(), log.len(), "{verlauf}");
+    let buchung = ok[0]["objekt"]["buchung_id"].clone();
+    // Redelivery issues nothing twice.
+    let ev: (i64, Uuid, String, Value, chrono::DateTime<chrono::Utc>) = sqlx::query_as(
+        "select seq, id, type, payload, at from event where type = 'vorgang.bereit' order by seq desc limit 1",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    let event = decuma_commands::outbox::Event {
+        target: Target::Mandant(MandantId(m.parse().unwrap())),
+        seq: ev.0,
+        id: ev.1,
+        event_type: ev.2,
+        payload: ev.3,
+        at: ev.4,
+    };
+    let engine = decuma_arbeit::regel::Engine {
+        exec: i.app.exec.clone(),
+    };
+    decuma_commands::outbox::Consumer::deliver(&engine, &event)
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where actor->>'kind' = 'regel'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    // One Buchung of the list is corrected by the normal Storno; the Vorgang returns.
+    let s = i
+        .ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": buchung }))
+        .await;
+    assert!(s["storno_id"].is_string());
+    // Paused: the trigger fires, nothing is issued.
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    i.beleg(&t, &m, "E-3", "118.00").await;
+    i.zustellen().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where actor->>'kind' = 'regel'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "a paused Regel issues nothing");
+    // Condition "Buchung up to an amount": below it the Regel books, above it it asks.
+    i.ok(&t, &m, "freigaberichtlinie.zelle_setzen", json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "darf_allein", "bis_betrag": "120.00" })).await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    let klein = i.beleg(&t, &m, "E-4", "100.00").await;
+    let gross = i.beleg(&t, &m, "E-5", "150.00").await;
+    i.zustellen().await;
+    let zustand = |v: &Value| v["zustand"].as_str().unwrap().to_string();
+    assert_eq!(
+        zustand(
+            &i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": klein["vorgang_id"] }))
+                .await
+        ),
+        "gebucht"
+    );
+    assert_ne!(
+        zustand(
+            &i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": gross["vorgang_id"] }))
+                .await
+        ),
+        "gebucht"
+    );
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 1, "{offen}");
+    let ang = i
+        .ok(
+            &t,
+            &m,
+            "bestaetigung.annehmen",
+            json!({ "bestaetigung_id": offen["zeilen"][0]["bestaetigung_id"] }),
+        )
+        .await;
+    assert!(ang["ergebnis"]["buchung_id"].is_string(), "{ang}");
+    assert_eq!(
+        zustand(
+            &i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": gross["vorgang_id"] }))
+                .await
+        ),
+        "gebucht"
+    );
+    i.ende().await;
+}
+
+/// No Command of the registry reverses several Buchungen of a Regel at once.
+#[test]
+fn no_command_reverses_several_buchungen() {
+    let reg = decuma_server::registry("").unwrap();
+    let mut g = schemars::SchemaGenerator::default();
+    for e in reg.iter() {
+        let s = serde_json::to_string(&(e.payload_schema)(&mut g)).unwrap();
+        assert!(
+            !s.contains("buchung_ids") && !e.name.contains("alle_rueckgaengig"),
+            "{}",
+            e.name
+        );
+    }
+}
+
+/// A Regel whose action triggers itself stops at the depth limit and is paused; switching it on
+/// again is `conflict`. A Command the Freigaberichtlinie refuses is `needs_human`, changes
+/// nothing and leaves one pending confirmation a person accepts.
+#[tokio::test]
+async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
+    let i = start().await;
+    let (t, m) = i.gmbh("schleife@example.com").await;
+    let sink = sink(200).await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let w = i
+        .ok(
+            &t,
+            &m,
+            "webhook.anlegen",
+            json!({ "url": format!("http://sink.test:{}/h", sink.0), "ereignisse": ["regel.pausiert"] }),
+        )
+        .await;
+    let regel = |name: &str| {
+        json!({ "regel": { "name": name, "art": "webhook_aktion", "ausloeser": "webhook.nachricht",
+        "aktion": { "command": "webhook.senden", "payload": { "webhook_id": w["webhook_id"], "daten": { "von": "{{webhook_id}}" } } } } })
+    };
+    let (s, r) = i.cmd(&t, &m, "regel.anlegen", json!({ "regel": { "name": "x", "art": "automatisierung", "ausloeser": "gibt.es_nicht", "aktion": { "command": "webhook.senden", "payload": {} } } })).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
+    assert!(r["detail"].as_str().unwrap().contains("gibt.es_nicht"));
+    // Default policy: a Regel asks before external communication.
+    let r = i.ok(&t, &m, "regel.anlegen", regel("Weiter")).await;
+    let id = r["regel_id"].as_str().unwrap().to_string();
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    i.ok(
+        &t,
+        &m,
+        "webhook.senden",
+        json!({ "webhook_id": w["webhook_id"], "daten": {} }),
+    )
+    .await;
+    i.zustellen().await;
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 1, "{offen}");
+    let mut db = i.admin().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where actor->>'kind' = 'regel'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "needs_human changes nothing");
+    i.ok(
+        &t,
+        &m,
+        "bestaetigung.annehmen",
+        json!({ "bestaetigung_id": offen["zeilen"][0]["bestaetigung_id"] }),
+    )
+    .await;
+    // Allowed alone, the Regel feeds itself until the depth limit.
+    i.ok(
+        &t,
+        &m,
+        "freigaberichtlinie.zelle_setzen",
+        json!({ "freigabeklasse": "external_communication", "spalte": "regel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    i.ok(
+        &t,
+        &m,
+        "webhook.senden",
+        json!({ "webhook_id": w["webhook_id"], "daten": {} }),
+    )
+    .await;
+    i.zustellen().await;
+    let r = i.q(&t, &m, "regel.lesen", json!({ "regel_id": id })).await;
+    assert_eq!(
+        (r["aktiv"].as_bool(), r["pausiert_grund"].as_str()),
+        (Some(false), Some("schleife")),
+        "{r}"
+    );
+    let (s, r) = i.cmd(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    assert_eq!(
+        (s, r["code"].as_str(), r["next_step"].as_str()),
+        (409, Some("conflict"), Some("Regel bearbeiten"))
+    );
+    i.ende().await;
+}
+
+// ---------- outbound webhooks ----------
+
+type Empfangen = Arc<Mutex<Vec<(axum::http::HeaderMap, Vec<u8>)>>>;
+
+/// A local HTTP sink answering `status`; returns its port and what it received.
+async fn sink(status: u16) -> (u16, Empfangen, Arc<Mutex<u16>>) {
+    let got: Empfangen = Default::default();
+    let code = Arc::new(Mutex::new(status));
+    let (g, c) = (got.clone(), code.clone());
+    let app = axum::Router::new().fallback(move |h: axum::http::HeaderMap, b: axum::body::Bytes| {
+        let (g, c) = (g.clone(), c.clone());
+        async move {
+            g.lock().unwrap().push((h, b.to_vec()));
+            axum::http::StatusCode::from_u16(*c.lock().unwrap()).unwrap()
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    (port, got, code)
+}
+
+/// A delivery verifies with the secret in an independent script; a failing endpoint is retried
+/// with the clock moved, then marked failed; three failures pause the webhook with a
+/// notification; an internal address is refused at creation and when the name later resolves
+/// there. Secrets appear nowhere in the Command-Log, the attempts or the server log.
+#[tokio::test]
+async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
+    let i = start().await;
+    let (t, m) = i.gmbh("hook@example.com").await;
+    let (port, got, code) = sink(200).await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("intern.test".into(), "10.0.0.5".parse().unwrap());
+    for url in [
+        "https://intern.test/h",
+        "http://169.254.169.254/latest",
+        "https://[::1]/x",
+    ] {
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "webhook.anlegen",
+                json!({ "url": url, "ereignisse": ["buchung.gebucht"] }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{url}: {r}");
+    }
+    let w = i.ok(&t, &m, "webhook.anlegen", json!({ "url": format!("http://sink.test:{port}/h"), "ereignisse": ["regel.pausiert", "webhook.pausiert"] })).await;
+    let geheimnis = w["geheimnis"].as_str().unwrap().to_string();
+    let wid = w["webhook_id"].as_str().unwrap().to_string();
+    let ein = i.ok(&t, &m, "eingang_webhook.anlegen", json!({})).await;
+    let ein_geheimnis = ein["geheimnis"].as_str().unwrap().to_string();
+    // A delivery, verified by scripts/verify_webhook.py.
+    i.ok(
+        &t,
+        &m,
+        "webhook.senden",
+        json!({ "webhook_id": wid, "daten": { "x": 1 } }),
+    )
+    .await;
+    i.zustellen().await;
+    let (h, body) = got.lock().unwrap()[0].clone();
+    let f = std::env::temp_dir().join(format!("body-{}", Uuid::new_v4()));
+    std::fs::write(&f, &body).unwrap();
+    let out = std::process::Command::new("python3")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_webhook.py"))
+        .arg(&geheimnis)
+        .arg(h["decuma-signatur"].to_str().unwrap())
+        .arg(&f)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    // Failing endpoint: retried with the clock, the fifth try fails it; three in a row pause.
+    *code.lock().unwrap() = 500;
+    let d = i.dispatcher();
+    for n in 0..3 {
+        i.ok(
+            &t,
+            &m,
+            "webhook.senden",
+            json!({ "webhook_id": wid, "daten": { "n": n } }),
+        )
+        .await;
+        for _ in 0..5 {
+            d.run_once().await.unwrap();
+            i.clock.set(i.clock.now() + chrono::Duration::minutes(30));
+        }
+    }
+    let z = i
+        .q(
+            &t,
+            &m,
+            "webhook.zustellungen",
+            json!({ "filter": { "status": ["fehlgeschlagen"] } }),
+        )
+        .await;
+    assert_eq!(z["gesamt"], 3, "{z}");
+    assert_eq!(z["zeilen"][0]["versuche"], 5);
+    assert_eq!(z["zeilen"][0]["http_code"], 500);
+    let wl = i.q(&t, &m, "webhook.liste", json!({})).await;
+    assert_eq!(wl[0]["pausiert_grund"], "fehler", "{wl}");
+    i.zustellen().await;
+    assert!(
+        i.post_an("hook@example.com")
+            .iter()
+            .any(|n| n.betreff.contains("pausiert"))
+    );
+    let ev = i
+        .q(
+            &t,
+            &m,
+            "ereignis.liste",
+            json!({ "filter": { "status": ["fehlgeschlagen"] } }),
+        )
+        .await;
+    assert_eq!(ev["gesamt"], 3);
+    // The name later resolves to an internal address: refused at delivery.
+    i.ok(&t, &m, "webhook.aktivieren", json!({ "webhook_id": wid })).await;
+    *code.lock().unwrap() = 200;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "10.0.0.5".parse().unwrap());
+    let vorher = got.lock().unwrap().len();
+    i.ok(&t, &m, "webhook.senden", json!({ "webhook_id": wid, "daten": {} }))
+        .await;
+    d.run_once().await.unwrap();
+    assert_eq!(got.lock().unwrap().len(), vorher, "nothing sent to an internal address");
+    let z = i
+        .q(&t, &m, "webhook.zustellungen", json!({ "sortierung": "-erstellt_am" }))
+        .await;
+    assert!(z["zeilen"][0]["fehler"].as_str().unwrap().contains("10.0.0.5"), "{z}");
+    // A wrong inbound secret is an attempt, without the secret.
+    let r = i
+        .http
+        .post(format!("{}/v1/eingang/{m}", i.url))
+        .bearer_auth("falsch-geheim")
+        .header("idempotency-key", "k")
+        .body(pdf("x"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 401);
+    let mut db = i.admin().await;
+    let alles: String = sqlx::query_scalar("select coalesce(string_agg(payload::text || result::text || coalesce(begruendung, ''), ''), '') from command_log")
+        .fetch_one(&mut db).await.unwrap();
+    let versuche: String =
+        sqlx::query_scalar("select coalesce(string_agg(payload::text || message, ''), '') from command_attempt")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
+    for g in [&geheimnis, &ein_geheimnis, &"falsch-geheim".to_string()] {
+        assert!(
+            !alles.contains(g.as_str()) && !versuche.contains(g.as_str()) && !log.contains(g.as_str()),
+            "secret leaked"
+        );
+    }
+    assert!(versuche.contains("falsches Geheimnis"));
+    i.ende().await;
+}
+
+// ---------- inbound webhook and e-mail ----------
+
+/// A wrong secret is `not_authenticated` and recorded; the same key twice yields one
+/// Einlieferung; the same key with another body is `idempotency_conflict`; a Beleg with its
+/// fields arrives as structured data.
+#[tokio::test]
+async fn the_inbound_webhook_takes_each_request_once() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ein@example.com").await;
+    let ein = i.ok(&t, &m, "eingang_webhook.anlegen", json!({})).await;
+    let g = ein["geheimnis"].as_str().unwrap();
+    let senden = |key: &str, body: Vec<u8>, typ: &str, geheim: &str| {
+        i.http
+            .post(format!("{}/v1/eingang/{m}", i.url))
+            .bearer_auth(geheim)
+            .header("idempotency-key", key)
+            .header("content-type", typ)
+            .body(body)
+            .send()
+    };
+    let r = senden("a", pdf("W-1"), "application/pdf", "falsch").await.unwrap();
+    assert_eq!(r.status().as_u16(), 401);
+    let info = i.q(&t, &m, "eingang_webhook.lesen", json!({})).await;
+    assert_eq!(info["fehlversuche"].as_array().unwrap().len(), 1);
+    let r1: Value = senden("a", pdf("W-1"), "application/pdf", g)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let r2: Value = senden("a", pdf("W-1"), "application/pdf", g)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r1, r2);
+    let r3 = senden("a", pdf("W-2"), "application/pdf", g).await.unwrap();
+    assert_eq!(r3.status().as_u16(), 409);
+    let j = serde_json::to_vec(
+        &json!({ "beleg": { "aussteller": "Lieferant Muster", "belegdatum": "2026-04-01", "brutto": "50.00" } }),
+    )
+    .unwrap();
+    let r4: Value = senden("b", j, "application/json", g)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r4["beleg_ids"].as_array().unwrap().len(), 1, "{r4}");
+    let mut db = i.admin().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from einlieferung where kanal = 'webhook'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+    i.ende().await;
+}
+
+fn mail(id: &str, anhaenge: &[(&str, &[u8])], text: &str) -> Vec<u8> {
+    let mut s = format!(
+        "Message-ID: <{id}>\r\nFrom: Lieferant <rechnung@example.org>\r\nSubject: Rechnung\r\nContent-Type: multipart/mixed; boundary=\"g\"\r\n\r\n--g\r\nContent-Type: text/html\r\n\r\n{text}\r\n"
+    );
+    for (name, b) in anhaenge {
+        s.push_str(&format!(
+            "--g\r\nContent-Type: application/pdf; name=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n",
+            base64::engine::general_purpose::STANDARD.encode(b)
+        ));
+    }
+    s.push_str("--g--\r\n");
+    s.into_bytes()
+}
+
+/// A message with two attachments delivered twice is one Einlieferung with two Belege; an
+/// unknown address, a sender not on the allow-list, a message without attachment and one over
+/// the limit are refused and, where an address matched, listed with the reason; mail for another
+/// Mandant never reaches this one; a script or a link triggers no request (the link becomes a
+/// Rückfrage). The SMTP dialogue refuses at RCPT.
+#[tokio::test]
+async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed() {
+    let i = start().await;
+    let (t, m) = i.gmbh("mail@example.com").await;
+    let (t2, m2) = i.gmbh("mail2@example.com").await;
+    let a = i.ok(&t, &m, "email_empfang.adresse_anlegen", json!({})).await["adresse"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let a2 = i.ok(&t2, &m2, "email_empfang.adresse_anlegen", json!({})).await["adresse"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let exec = &i.app.exec;
+    let von = "rechnung@example.org";
+    let zwei = mail(
+        "m1@example.org",
+        &[("a.pdf", &pdf("A")), ("b.pdf", &pdf("B"))],
+        "<script>fetch('http://127.0.0.1:1/')</script>",
+    );
+    let r1 = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&zwei), false)
+        .await
+        .unwrap();
+    let r2 = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&zwei), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        (r1["ergebnis"].as_str(), r1["beleg_ids"].as_array().unwrap().len()),
+        (Some("angenommen"), 2),
+        "{r1}"
+    );
+    assert_eq!(
+        (r2["ergebnis"].as_str(), r2["einlieferung_id"].clone()),
+        (Some("bekannt"), r1["einlieferung_id"].clone())
+    );
+    let unbekannt =
+        decuma_arbeit::eingang::zustellen(exec, "niemand-123@example.net", von, Some(&zwei), false).await;
+    assert_eq!(unbekannt.unwrap_err().code, decuma_commands::Code::NotFound);
+    let ohne = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m2@example.org", &[], "Hallo")), false)
+        .await
+        .unwrap();
+    assert_eq!(ohne["grund"], "ohne_anhang");
+    let gross = decuma_arbeit::eingang::zustellen(exec, &a, von, None, true)
+        .await
+        .unwrap();
+    assert_eq!(gross["grund"], "zu_gross");
+    let link = decuma_arbeit::eingang::zustellen(
+        exec,
+        &a,
+        von,
+        Some(&mail("m3@example.org", &[], "Rechnung unter https://127.0.0.1:1/r.pdf")),
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(link["ergebnis"], "angenommen");
+    i.ok(
+        &t,
+        &m,
+        "email_empfang.absender_setzen",
+        json!({ "absender": ["@erlaubt.example"] }),
+    )
+    .await;
+    let fremd =
+        decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m4@example.org", &[("c.pdf", &pdf("C"))], "")), false)
+            .await
+            .unwrap();
+    assert_eq!(fremd["grund"], "absender_nicht_erlaubt");
+    let liste = i.q(&t, &m, "email_empfang.lesen", json!({})).await;
+    let gruende: Vec<_> = liste["nachrichten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|n| n["grund"].as_str())
+        .collect();
+    for g in ["ohne_anhang", "zu_gross", "absender_nicht_erlaubt"] {
+        assert!(gruende.contains(&g), "{liste}");
+    }
+    let rueck = i.q(&t, &m, "eingang.zaehler", json!({})).await;
+    assert_eq!(rueck["rueckfragen"], 1, "the link is a Rückfrage, never fetched");
+    // The other Mandant got nothing.
+    assert!(
+        i.q(&t2, &m2, "email_empfang.lesen", json!({})).await["nachrichten"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // The SMTP dialogue: unknown address and refused sender at RCPT, delivery for the other Mandant.
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(decuma_arbeit::smtp::dienen(l, exec.clone()));
+    let s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (r, mut w) = s.into_split();
+    let mut r = tokio::io::BufReader::new(r);
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut zeile = String::new();
+    let mut sag = async |x: &str| -> String {
+        if !x.is_empty() {
+            w.write_all(format!("{x}\r\n").as_bytes()).await.unwrap();
+        }
+        loop {
+            zeile.clear();
+            r.read_line(&mut zeile).await.unwrap();
+            if zeile.as_bytes().get(3) != Some(&b'-') {
+                return zeile.clone();
+            }
+        }
+    };
+    assert!(sag("").await.starts_with("220"));
+    assert!(sag("EHLO muster.example").await.starts_with("250"));
+    assert!(sag(&format!("MAIL FROM:<{von}>")).await.starts_with("250"));
+    assert!(sag("RCPT TO:<niemand@example.net>").await.starts_with("550"));
+    assert!(
+        sag(&format!("RCPT TO:<{a}>")).await.starts_with("550"),
+        "sender not on the allow-list"
+    );
+    assert!(sag(&format!("RCPT TO:<{a2}>")).await.starts_with("250"));
+    assert!(sag("DATA").await.starts_with("354"));
+    let raw = String::from_utf8(mail("m5@example.org", &[("d.pdf", &pdf("D"))], "")).unwrap();
+    assert!(sag(&format!("{raw}.")).await.starts_with("250"));
+    assert!(sag("QUIT").await.starts_with("221"));
+    assert_eq!(
+        i.q(&t2, &m2, "email_empfang.lesen", json!({})).await["nachrichten"][0]["ergebnis"],
+        "angenommen"
+    );
+    i.ende().await;
+}
+
+// ---------- notifications ----------
+
+/// Each occasion sends exactly one e-mail and one push, also when the Event is delivered twice;
+/// with an occasion switched off none is sent; a Frist 7 days ahead notifies when the clock
+/// reaches the day.
+#[tokio::test]
+async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
+    let i = start().await;
+    let (t, m) = i.gmbh("note@example.com").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/push.abonnieren",
+            &t,
+            None,
+            json!({ "payload": { "endpoint": "https://push.example/abc", "p256dh": "x", "auth": "y" } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "2181508150", "finanzamt": "Finanzamt Muster" }),
+    )
+    .await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let (s, _) = i
+        .post(
+            "/v1/commands/benachrichtigung.einstellungen_setzen",
+            &t,
+            None,
+            json!({ "payload": { "anlaesse": [{ "anlass": "freigabe_bereit", "email": false, "push": false }] } }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    // 2026-05-03: the April Frist (2026-05-11 per the Fristen rule data) is 8 days ahead.
+    i.clock.set("2026-05-03T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    i.zustellen().await;
+    let frist = |i: &I| {
+        i.post_an("note@example.com")
+            .into_iter()
+            .filter(|n| n.betreff.contains("Frist"))
+            .count()
+    };
+    assert_eq!(frist(&i), 0);
+    assert!(
+        i.post_an("note@example.com")
+            .iter()
+            .all(|n| !n.betreff.contains("bereit")),
+        "freigabe_bereit is off"
+    );
+    i.clock.set("2026-05-04T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    i.zustellen().await;
+    assert_eq!(frist(&i), 1);
+    // Redelivery of the Event: still one e-mail, one push.
+    let mut db = i.admin().await;
+    let ev: (i64, Uuid, String, Value, chrono::DateTime<chrono::Utc>) =
+        sqlx::query_as("select seq, id, type, payload, at from event where type = 'frist.erinnerung'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    let event = decuma_commands::outbox::Event {
+        target: Target::Mandant(MandantId(m.parse().unwrap())),
+        seq: ev.0,
+        id: ev.1,
+        event_type: ev.2,
+        payload: ev.3,
+        at: ev.4,
+    };
+    let b = decuma_arbeit::benachrichtigung::Benachrichtiger {
+        exec: i.app.exec.clone(),
+    };
+    decuma_commands::outbox::Consumer::deliver(&b, &event).await.unwrap();
+    assert_eq!(frist(&i), 1);
+    let pushes = i
+        .push
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, b)| String::from_utf8_lossy(b).contains("Frist"))
+        .count();
+    assert_eq!(pushes, 1);
+    let t = i.anmelden("note@example.com").await;
+    let z = i.q(&t, &m, "benachrichtigung.zaehler", json!({})).await;
+    assert!(z["ungelesen"].as_i64().unwrap() >= 1, "{z}");
+    i.ok(&t, &m, "benachrichtigung.gelesen", json!({})).await;
+    assert_eq!(i.q(&t, &m, "benachrichtigung.zaehler", json!({})).await["ungelesen"], 0);
+    i.ende().await;
+}
