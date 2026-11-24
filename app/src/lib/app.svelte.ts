@@ -27,8 +27,9 @@ export const app = $state({
 export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
 export const inhaber = () => !app.meiner || app.meiner.art === 'inhaber'
 
-/** A Mandant "Privat" (no Betrieb) collects Belege and has no Journal. */
-export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person' && !app.info.betriebe.length
+/** A Mandant "Privat" (a household, natürliche Person) collects Belege, prepares its
+ * Einkommensteuererklärung and has no Journal; the books of its Betriebe are the year-end ticket. */
+export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person'
 
 export function setProfi(on: boolean) {
   app.profi = on

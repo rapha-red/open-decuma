@@ -1,0 +1,249 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-r.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Sonstige Einkünfte aus Renten, Anlage R 2025: Besteuerungsanteil, fester steuerfreier Teil, Ertragsanteil, Pauschbetrag, Erklärungspflicht.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+
+[[fall]]
+id = "est-r-001"
+klasse = "Jahr des Rentenbeginns 2025: steuerpflichtig ist der Jahresbetrag mal 83,5 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 2 und 3 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24 (9000, Rentenbeginn 2025: 7.515)"
+[fall.gegeben]
+jahr = 2025
+rentenbeginn = "2025-07-01"
+jahresbetrag = "9000.00"
+[fall.erwartet]
+besteuerungsanteil_prozent = "83.5"
+steuerpflichtiger_teil = "7515.00"
+
+[[fall]]
+id = "est-r-002"
+klasse = "Jahr nach dem Rentenbeginn: der steuerfreie Teil wird aus dem Jahresbetrag dieses Jahres berechnet und festgeschrieben (Beginn 2023, 17,5 Prozent von 23.000)."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Rechenregel Schritt 3)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 4 und 5 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24 (der Rechner leitet aus 23000 im Folgejahr den steuerfreien Teil 4.025 ab)"
+[fall.gegeben]
+jahr = 2024
+rentenbeginn = "2023-03-01"
+jahresbetrag = "23000.00"
+[fall.erwartet]
+besteuerungsanteil_prozent = "82.5"
+steuerfreier_teil = "4025.00"
+steuerpflichtiger_teil = "18975.00"
+
+[[fall]]
+id = "est-r-003"
+klasse = "Späteres Jahr: Jahresbetrag minus fester steuerfreier Teil; die Rentenanpassung ist voll steuerpflichtig."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Rechenregel Schritt 4)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 5 und 7 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+rentenbeginn = "2023-03-01"
+jahresbetrag = "24000.00"
+steuerfreier_teil_festgeschrieben = "4025.00"
+[fall.erwartet]
+steuerpflichtiger_teil = "19975.00"
+
+[[fall]]
+id = "est-r-004"
+klasse = "Besteuerungsanteil bei Rentenbeginn bis 2005: 50 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Tabelle des Gesetzes)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 3 EStG"
+[fall.gegeben]
+jahr_des_rentenbeginns = 2004
+[fall.erwartet]
+besteuerungsanteil_prozent = "50.0"
+
+[[fall]]
+id = "est-r-005"
+klasse = "Besteuerungsanteil in der Phase mit 2 Punkten je Jahr (2006 bis 2020): Beginn 2020, 80 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Tabelle des Gesetzes)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 3 EStG"
+[fall.gegeben]
+jahr_des_rentenbeginns = 2020
+[fall.erwartet]
+besteuerungsanteil_prozent = "80.0"
+
+[[fall]]
+id = "est-r-006"
+klasse = "Besteuerungsanteil in der Phase mit 1 Punkt je Jahr (2021, 2022): Beginn 2022, 82 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Tabelle des Gesetzes)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 3 EStG"
+[fall.gegeben]
+jahr_des_rentenbeginns = 2022
+[fall.erwartet]
+besteuerungsanteil_prozent = "82.0"
+
+[[fall]]
+id = "est-r-007"
+klasse = "Besteuerungsanteil in der Phase mit 0,5 Punkten je Jahr (ab 2023): Beginn 2040, 91 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Tabelle des Gesetzes)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 3 EStG"
+[fall.gegeben]
+jahr_des_rentenbeginns = 2040
+[fall.erwartet]
+besteuerungsanteil_prozent = "91.0"
+
+[[fall]]
+id = "est-r-008"
+klasse = "Besteuerungsanteil ab Rentenbeginn 2058: 100 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Tabelle des Gesetzes)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 3 EStG"
+[fall.gegeben]
+jahr_des_rentenbeginns = 2058
+[fall.erwartet]
+besteuerungsanteil_prozent = "100.0"
+
+[[fall]]
+id = "est-r-009"
+klasse = "Private Leibrente, Beginn mit vollendetem 65. Lebensjahr: Ertragsanteil 18 Prozent, in jedem Jahr gleich."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Private Renten, Doppelbuchst. bb: Ertragsanteil“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. bb Satz 4 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+geburtsdatum = "1957-03-15"
+rentenbeginn = "2022-04-01"
+jahresbetrag = "3000.00"
+[fall.erwartet]
+vollendetes_lebensjahr_bei_beginn = 65
+ertragsanteil_prozent = "18"
+steuerpflichtiger_teil = "540.00"
+
+[[fall]]
+id = "est-r-010"
+klasse = "Ertragsanteil hängt am vollendeten Lebensjahr bei Beginn: einen Tag vor dem 65. Geburtstag gilt noch 64 Jahre, 19 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Private Renten, Doppelbuchst. bb: Ertragsanteil“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. bb Satz 4 EStG"
+[fall.gegeben]
+jahr = 2025
+geburtsdatum = "1957-04-02"
+rentenbeginn = "2022-04-01"
+jahresbetrag = "3000.00"
+[fall.erwartet]
+vollendetes_lebensjahr_bei_beginn = 64
+ertragsanteil_prozent = "19"
+steuerpflichtiger_teil = "570.00"
+
+[[fall]]
+id = "est-r-011"
+klasse = "Ertragsanteil am oberen Ende der Tabelle: ab 97 Jahren 1 Prozent."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Private Renten, Doppelbuchst. bb: Ertragsanteil“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. bb Satz 4 EStG"
+[fall.gegeben]
+vollendetes_lebensjahr_bei_beginn = 97
+jahresbetrag = "3000.00"
+[fall.erwartet]
+ertragsanteil_prozent = "1"
+steuerpflichtiger_teil = "30.00"
+
+[[fall]]
+id = "est-r-012"
+klasse = "Werbungskosten-Pauschbetrag 102 Euro einmal je Person für alle Renten zusammen."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Werbungskosten“"
+norm = "§ 9a Satz 1 Nr. 3 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+steuerpflichtige_teile = ["19975.00", "540.00"]
+[fall.erwartet]
+werbungskosten_pauschbetrag = "102.00"
+sonstige_einkuenfte = "20413.00"
+
+[[fall]]
+id = "est-r-013"
+klasse = "Werbungskosten-Pauschbetrag nur bis zur Höhe der Einnahmen."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Werbungskosten“"
+norm = "§ 9a Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+steuerpflichtige_teile = ["80.00"]
+[fall.erwartet]
+werbungskosten_pauschbetrag = "80.00"
+sonstige_einkuenfte = "0.00"
+
+[[fall]]
+id = "est-r-014"
+klasse = "Kranken- und Pflegeversicherung der Rentnerin: eigener Anteil ohne Kürzung um 4 Prozent; über 1.900 Euro voll abziehbar, weitere Versicherungen ohne Wirkung."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Kranken- und Pflegeversicherung der Rentner“"
+norm = "§ 10 Abs. 1 Nr. 3, Abs. 4 Satz 2 und 4 EStG"
+[fall.gegeben]
+jahr = 2025
+krankenversicherung_eigener_anteil = "2040.00"
+krankengeldanspruch = false
+pflegeversicherung = "864.00"
+haftpflicht = "96.00"
+[fall.erwartet]
+abzug = "2904.00"
+wirkung_sonstige_vorsorge = "0.00"
+
+[[fall]]
+id = "est-r-015"
+klasse = "Erklärungspflicht ohne Arbeitslohn: Gesamtbetrag der Einkünfte unter dem Grundfreibetrag 2025, keine Pflicht."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Wann Rentner eine Erklärung abgeben müssen“; kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Abwandlungen an der Grenze“ (A)"
+norm = "§ 56 Satz 1 Nr. 2 Buchst. a EStDV"
+[fall.gegeben]
+jahr = 2025
+jahresbetrag = "14000.00"
+steuerfreier_teil_festgeschrieben = "2300.00"
+[fall.erwartet]
+gesamtbetrag_der_einkuenfte = "11598.00"
+grundfreibetrag = "12096"
+erklaerungspflicht = false
+
+[[fall]]
+id = "est-r-016"
+klasse = "Erklärungspflicht mit Steuer null: Gesamtbetrag der Einkünfte über dem Grundfreibetrag, Sonderausgaben drücken das zu versteuernde Einkommen darunter."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Wann Rentner eine Erklärung abgeben müssen“; kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Abwandlungen an der Grenze“ (B)"
+norm = "§ 56 Satz 1 Nr. 2 Buchst. a EStDV; § 32a Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (10.562, alleinstehend: 0)"
+[fall.gegeben]
+jahr = 2025
+jahresbetrag = "15000.00"
+steuerfreier_teil_festgeschrieben = "2500.00"
+kranken_und_pflegeversicherung = "1800.00"
+[fall.erwartet]
+gesamtbetrag_der_einkuenfte = "12398.00"
+erklaerungspflicht = true
+zu_versteuerndes_einkommen = "10562"
+tarifliche_einkommensteuer = "0"
+
+[[fall]]
+id = "est-r-017"
+klasse = "Altersentlastungsbetrag: Einkünfte aus Leibrenten bleiben außer Betracht, also 0, auch wenn das 64. Lebensjahr vor dem Jahr vollendet ist."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Wann Rentner eine Erklärung abgeben müssen“"
+norm = "§ 24a Satz 2 Nr. 2 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+geburtsdatum = "1957-03-15"
+einkuenfte = [{ art = "Leibrenten nach § 22 Nr. 1 Satz 3 Buchst. a EStG", betrag = "20413.00" }]
+[fall.erwartet]
+altersentlastungsbetrag = "0.00"
+
+[[fall]]
+id = "est-r-018"
+klasse = "Folgerente aus derselben Versicherung (Altersrente nach Erwerbsminderungsrente)."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“ (Weitere Regeln)"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 8 EStG"
+erwartet_ablehnung = "Die Wissensbasis führt Folgerenten als StB-Frage (Prozentsatz nach einem verschobenen Jahr). Das Programm rechnet keinen Besteuerungsanteil aus dem Beginn 2025, sondern markiert den Fall."
+[fall.gegeben]
+jahr = 2025
+rente = "Altersrente ab 2025-01-01"
+vorhergehende_rente = "Erwerbsminderungsrente 2019-01-01 bis 2024-12-31"
+jahresbetrag = "18000.00"
+
+[[fall]]
+id = "est-r-019"
+klasse = "Jahresbetrag ändert sich aus anderem Grund als einer regelmäßigen Anpassung (Teilrente)."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung, § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 6 EStG"
+erwartet_ablehnung = "Neuberechnung des steuerfreien Teils im Verhältnis: in der Wissensbasis StB-Frage, kein Rechenweg. Das Programm führt den alten steuerfreien Teil nicht einfach fort."
+[fall.gegeben]
+jahr = 2025
+rentenbeginn = "2021-01-01"
+steuerfreier_teil_festgeschrieben = "3000.00"
+ereignis = "Wechsel in eine Teilrente von 50 Prozent ab 2025-07-01"

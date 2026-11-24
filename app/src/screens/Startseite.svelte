@@ -1,7 +1,7 @@
 <script lang="ts">
   // Startseite with its tabs: Startseite (greeting and "Nächster Schritt"), Scannen (the one way
   // in for documents) and Zu erledigen (the queue with one-tap answers). No chat area and no
-  // placeholder for it. A Mandant "Privat" sees the Einkommensteuererklärung as "kommt bald".
+  // placeholder for it. A household (Mandant "Privat") sees its Einkommensteuererklärung (PrivatStart).
   import { query } from '../lib/api'
   import { app, privat, zaehler } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -9,7 +9,7 @@
   import { bereitschaft, gruppe, heute, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
-  import Bald from '../lib/Bald.svelte'
+  import PrivatStart from './PrivatStart.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
@@ -70,7 +70,9 @@
   {:else}
     <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1>{#if app.mandant && !privat()}<a class="btn" href="#/verlauf">{t('start.verlauf')}</a>{/if}</div>
     <Refusal {error} />
-    {#if !app.mandant}
+    {#if app.mandant && privat()}
+      <PrivatStart />
+    {:else if !app.mandant}
       <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
     {:else if info && erste?.naechster_schritt}
       {#if erste.fehlend.length}
@@ -100,7 +102,6 @@
         </ul>
       </section>
     {/if}
-    {#if info && gruppe(info) === 'privat'}<Bald id="einkommensteuer" />{/if}
   {/if}
 </section>
 

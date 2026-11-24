@@ -115,7 +115,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             )
             .map_err(|e| e.message)?;
             pruefe(&mut diff, "abgabe_bis", fr.abgabe_bis, e.abgabe_bis);
-            pruefe(&mut diff, "zahlung_bis", fr.zahlung_bis, e.zahlung_bis);
+            pruefe(&mut diff, "zahlung_bis", fr.zahlung_bis, e.zahlung_bis.map(Some));
             pruefe(
                 &mut diff,
                 "feiertagspruefung",

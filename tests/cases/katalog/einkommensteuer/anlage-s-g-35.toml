@@ -1,0 +1,331 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-s-g-35.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Gewinneinkünfte in der Einkommensteuer 2025 (Anlage S, Anlage G) und Steuerermäßigung nach § 35 EStG.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Für diese Gruppe gibt es keinen amtlichen Rechner; die Werte folgen aus der kb, § 35 EStG, § 11 GewStG und BMF vom 03.11.2016.
+
+[[fall]]
+id = "est-sg-001"
+klasse = "Freiberuflicher Nebenbetrieb: Gewinn laut Anlage EÜR 2025 Zeile 97 geht unverändert in Anlage S Zeile 6; keine Gewerbesteuer, kein § 35 EStG."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitte „Woher der Gewinn kommt“ und „Anwendung“"
+norm = "§ 2 Abs. 2 Satz 1 Nr. 1, § 4 Abs. 3, § 18 EStG"
+[fall.gegeben]
+jahr = 2025
+betrieb = { einkunftsart = "selbständige Arbeit", inhaber = "Person A", betriebseinnahmen = "9000.00", betriebsausgaben = "3000.00" }
+[fall.erwartet]
+gewinn_euer_zeile_97 = "6000.00"
+anlage_s_zeile_6 = "6000"
+ermaessigung_35 = "0.00"
+
+[[fall]]
+id = "est-sg-002"
+klasse = "Verlust aus dem Betrieb: mindert die Summe der Einkünfte des Jahres."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Verlust aus dem Betrieb“"
+norm = "§ 2 Abs. 3 EStG"
+[fall.gegeben]
+jahr = 2025
+einkuenfte = [{ art = "nichtselbständige Arbeit", betrag = "30000.00" }, { art = "selbständige Arbeit", betrag = "-4000.00" }]
+[fall.erwartet]
+summe_der_einkuenfte = "26000.00"
+
+[[fall]]
+id = "est-sg-003"
+klasse = "Erklärungspflicht des Arbeitnehmers: Einkünfte ohne Lohnsteuerabzug über 410 Euro."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Pflichten, die mit Gewinneinkünften entstehen“"
+norm = "§ 46 Abs. 2 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+arbeitslohn_mit_lohnsteuerabzug = true
+einkuenfte_ohne_lohnsteuerabzug = "7700.00"
+[fall.erwartet]
+pflichtveranlagung = true
+elektronische_abgabe_pflicht = true
+abgabefrist = "2026-07-31"
+
+[[fall]]
+id = "est-sg-004"
+klasse = "Arbeitnehmer mit Nebeneinkünften genau 410 Euro: nicht „mehr als 410 Euro“, keine Pflicht nach Nr. 1."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Pflichten, die mit Gewinneinkünften entstehen“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Veranlagung und Erklärungspflicht“"
+norm = "§ 46 Abs. 2 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+arbeitslohn_mit_lohnsteuerabzug = true
+einkuenfte_ohne_lohnsteuerabzug = "410.00"
+[fall.erwartet]
+pflichtveranlagung_nach_nr_1 = false
+
+[[fall]]
+id = "est-sg-005"
+klasse = "Gewerbesteuer-Messbetrag: (Gewerbeertrag minus 24.500) mal 3,5 Prozent, auf volle Euro abgerundet (542,50 wird 542)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Messbetrag; Rechenregel Schritte 1 und 2)"
+norm = "§ 11 Abs. 1 und 2, § 16 Abs. 1 GewStG; R 14.1 Satz 3 GewStR"
+anmerkung = "Vorläufige Rechnung vor dem Bescheid der Gemeinde; Gewerbeertrag gleich Gewinn ist Annahme (keine Hinzurechnungen und Kürzungen)."
+[fall.gegeben]
+jahr = 2025
+gewerbeertrag_vor_rundung = "40000.00"
+hebesatz_prozent = 450
+[fall.erwartet]
+gewerbeertrag_abgerundet = "40000"
+freibetrag = "24500"
+messbetrag = "542"
+gewerbesteuer = "2439.00"
+
+[[fall]]
+id = "est-sg-006"
+klasse = "Gewerbeertrag wird vor dem Freibetrag auf volle 100 Euro abgerundet (40.099 wie 40.000)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Messbetrag; Rechenregel Schritte 1 und 2)"
+norm = "§ 11 Abs. 1 und 2, § 16 Abs. 1 GewStG; R 14.1 Satz 3 GewStR"
+anmerkung = "Vorläufige Rechnung vor dem Bescheid der Gemeinde; Gewerbeertrag gleich Gewinn ist Annahme (keine Hinzurechnungen und Kürzungen)."
+[fall.gegeben]
+jahr = 2025
+gewerbeertrag_vor_rundung = "40099.00"
+hebesatz_prozent = 450
+[fall.erwartet]
+gewerbeertrag_abgerundet = "40000"
+freibetrag = "24500"
+messbetrag = "542"
+gewerbesteuer = "2439.00"
+
+[[fall]]
+id = "est-sg-007"
+klasse = "Gewerbeertrag unter dem Freibetrag: Messbetrag und Gewerbesteuer 0."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Messbetrag; Rechenregel Schritte 1 und 2)"
+norm = "§ 11 Abs. 1 und 2, § 16 Abs. 1 GewStG; R 14.1 Satz 3 GewStR"
+anmerkung = "Vorläufige Rechnung vor dem Bescheid der Gemeinde; Gewerbeertrag gleich Gewinn ist Annahme (keine Hinzurechnungen und Kürzungen)."
+[fall.gegeben]
+jahr = 2025
+gewerbeertrag_vor_rundung = "20000.00"
+hebesatz_prozent = 400
+[fall.erwartet]
+gewerbeertrag_abgerundet = "20000"
+freibetrag = "24500"
+messbetrag = "0"
+gewerbesteuer = "0.00"
+
+[[fall]]
+id = "est-sg-008"
+klasse = "§ 35 EStG bei Hebesatz über 400 Prozent: das Vierfache des Messbetrags begrenzt, ein Teil der Gewerbesteuer bleibt Belastung."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 Satz 1, 2 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "1242", gewerbesteuer = "5589.00" }]
+geminderte_tarifliche_einkommensteuer = "14415.00"
+summe_positive_gewerbliche_einkuenfte = "60000.00"
+summe_aller_positiven_einkuenfte = "60000.00"
+[fall.erwartet]
+anrechnungsvolumen = "4968.00"
+ermaessigung_35 = "4968.00"
+ermaessigungshoechstbetrag = "14415.00"
+
+[[fall]]
+id = "est-sg-009"
+klasse = "§ 35 EStG bei Hebesatz genau 400 Prozent: Vierfaches des Messbetrags gleich Gewerbesteuer."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 Satz 1, 2 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "1242", gewerbesteuer = "4968.00" }]
+geminderte_tarifliche_einkommensteuer = "14415.00"
+summe_positive_gewerbliche_einkuenfte = "60000.00"
+summe_aller_positiven_einkuenfte = "60000.00"
+[fall.erwartet]
+anrechnungsvolumen = "4968.00"
+ermaessigung_35 = "4968.00"
+ermaessigungshoechstbetrag = "14415.00"
+
+[[fall]]
+id = "est-sg-010"
+klasse = "§ 35 EStG bei Hebesatz unter 400 Prozent: die tatsächlich zu zahlende Gewerbesteuer begrenzt."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 Satz 1, 2 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "1242", gewerbesteuer = "3726.00" }]
+geminderte_tarifliche_einkommensteuer = "14415.00"
+summe_positive_gewerbliche_einkuenfte = "60000.00"
+summe_aller_positiven_einkuenfte = "60000.00"
+[fall.erwartet]
+anrechnungsvolumen = "3726.00"
+ermaessigung_35 = "3726.00"
+ermaessigungshoechstbetrag = "14415.00"
+
+[[fall]]
+id = "est-sg-011"
+klasse = "§ 35 EStG, der Ermäßigungshöchstbetrag begrenzt: Anteil der gewerblichen an allen positiven Einkünften mal geminderte tarifliche Steuer."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 Satz 1, 2 und 5 EStG"
+anmerkung = "Der nicht genutzte Teil des Anrechnungsvolumens (3.068,00) verfällt; kein Vortrag (BMF vom 03.11.2016 Rn. 12)."
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "2642", gewerbesteuer = "10568.00" }]
+geminderte_tarifliche_einkommensteuer = "15000.00"
+summe_positive_gewerbliche_einkuenfte = "100000.00"
+summe_aller_positiven_einkuenfte = "200000.00"
+[fall.erwartet]
+anrechnungsvolumen = "10568.00"
+ermaessigung_35 = "7500.00"
+ermaessigungshoechstbetrag = "7500.00"
+
+[[fall]]
+id = "est-sg-012"
+klasse = "§ 35 EStG, zwei Betriebe: je Betrieb getrennt vervielfältigen und auf die Gewerbesteuer begrenzen, erst dann zusammenfassen."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 EStG; BMF vom 03.11.2016 Rn. 9"
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "542", gewerbesteuer = "2439.00" }, { messbetrag = "1242", gewerbesteuer = "3726.00" }]
+geminderte_tarifliche_einkommensteuer = "30000.00"
+summe_positive_gewerbliche_einkuenfte = "100000.00"
+summe_aller_positiven_einkuenfte = "100000.00"
+[fall.erwartet]
+anrechnungsvolumen = "5894.00"
+ermaessigung_35 = "5894.00"
+ermaessigungshoechstbetrag = "30000.00"
+
+[[fall]]
+id = "est-sg-013"
+klasse = "§ 35 EStG, negative Einkünfte einer anderen Einkunftsart: sie werden für den Höchstbetrag nicht mit den positiven verrechnet (gewerblich 40.000, Arbeitslohn 50.000, Vermietung minus 10.000: Nenner 90.000)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel)"
+norm = "§ 35 Abs. 1 Satz 2 EStG; BMF vom 03.11.2016 Rn. 16"
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "542", gewerbesteuer = "2439.00" }]
+geminderte_tarifliche_einkommensteuer = "18000.00"
+summe_positive_gewerbliche_einkuenfte = "40000.00"
+summe_aller_positiven_einkuenfte = "90000.00"
+einkuenfte = [{ art = "Gewerbebetrieb", betrag = "40000.00" }, { art = "nichtselbständige Arbeit", betrag = "50000.00" }, { art = "Vermietung und Verpachtung", betrag = "-10000.00" }]
+[fall.erwartet]
+anrechnungsvolumen = "2168.00"
+ermaessigung_35 = "2168.00"
+ermaessigungshoechstbetrag = "8000.00"
+
+[[fall]]
+id = "est-sg-014"
+klasse = "§ 35 EStG bei Ehegatten: der Messbetrag eines Ehegatten ohne positive gewerbliche Einkünfte zählt nicht zum Anrechnungsvolumen."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Verwaltungsregeln, Ehegatten)"
+norm = "BMF vom 03.11.2016 Rn. 10"
+anmerkung = "Der Messbetrag von Person B ist erfunden, um die Regel zu zeigen (festgesetzter Messbetrag trotz einkommensteuerlichem Verlust, etwa wegen Hinzurechnungen)."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+person_a = { gewerbliche_einkuenfte = "40000.00", messbetrag = "542", gewerbesteuer = "2439.00" }
+person_b = { gewerbliche_einkuenfte = "-5000.00", messbetrag = "300", gewerbesteuer = "1350.00" }
+[fall.erwartet]
+anrechnungsvolumen = "2168.00"
+
+[[fall]]
+id = "est-sg-015"
+klasse = "Reihenfolge der Steuerermäßigungen: erst § 35 EStG, dann § 35a EStG, zuletzt die Hinzurechnung des Kindergelds."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Reihenfolge); kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Rechenschema nach R 2 EStR“"
+norm = "R 2 Abs. 2 EStR; BMF vom 03.11.2016 Rn. 4"
+[fall.gegeben]
+jahr = 2025
+tarifliche_einkommensteuer = "22560.00"
+ermaessigung_35 = "2168.00"
+ermaessigung_35a = "300.00"
+kindergeld_hinzurechnung = "3060.00"
+[fall.erwartet]
+festzusetzende_einkommensteuer = "23152.00"
+
+[[fall]]
+id = "est-sg-016"
+klasse = "Einordnung einer Tätigkeit als freier Beruf oder Gewerbe."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Welche Anlage: freier Beruf oder Gewerbe“"
+norm = "§ 15 Abs. 2, § 18 Abs. 1 Nr. 1 EStG"
+erwartet_ablehnung = "Die Abgrenzung ist in der Wissensbasis StB-Frage. Das Programm fragt die Einkunftsart einmal je Betrieb ab und entscheidet sie nicht selbst; ohne Angabe wird weder Anlage S noch Anlage G gefüllt."
+[fall.gegeben]
+jahr = 2025
+taetigkeit = "Softwareentwicklung und Verkauf eigener Vorlagen im Internet, keine Angabe zur Einkunftsart"
+
+[[fall]]
+id = "est-sg-017"
+klasse = "Veräußerung oder Aufgabe des Betriebs mit Freibetrag nach § 16 Abs. 4 EStG."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Veräußerung und Aufgabe des Betriebs (nur genannt)“"
+norm = "§ 16 Abs. 4, § 34 Abs. 3 EStG"
+erwartet_ablehnung = "Freibetrag und ermäßigter Steuersatz sind in der Wissensbasis StB-Frage; das Programm erfasst nur die Zeilen und rechnet die Begünstigung nicht."
+[fall.gegeben]
+jahr = 2025
+veraeusserungsgewinn = "120000.00"
+alter = 58
+antrag_freibetrag = true
+
+[[fall]]
+id = "est-sg-018"
+klasse = "§ 35 EStG nach den Bescheiden: festgesetzter Messbetrag und festgesetzte Gewerbesteuer ersetzen die eigene Schätzung, auch wenn sie von (Gewinn minus Freibetrag) mal 3,5 Prozent abweichen (Hinzurechnungen)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Verwaltungsregeln, tatsächlich zu zahlende Gewerbesteuer) und Abschnitt „Vor und nach den Bescheiden“"
+norm = "§ 35 Abs. 1 Satz 1 und 5, Abs. 3 Satz 2 EStG; BMF vom 03.11.2016 Rn. 6"
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+bescheide = { gewerbesteuermessbescheid_messbetrag = "600", gewerbesteuerbescheid_gewerbesteuer = "2700.00" }
+geminderte_tarifliche_einkommensteuer = "22560.00"
+summe_positive_gewerbliche_einkuenfte = "40000.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+grundlage = "Bescheide"
+anrechnungsvolumen = "2400.00"
+ermaessigung_35 = "2400.00"
+kennzeichnung_schaetzung = false
+
+[[fall]]
+id = "est-sg-019"
+klasse = "§ 35 EStG ohne Bescheide, Gewerbeertrag gleich Gewinn vom Nutzer bestätigt: die Ermäßigung wird aus dem selbst gerechneten Messbetrag geschätzt und als Schätzung gekennzeichnet; die Erklärung ist damit nicht gesperrt."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Vor und nach den Bescheiden“"
+norm = "§ 35 Abs. 1 EStG; § 11 GewStG; BMF vom 03.11.2016 Rn. 6"
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+hebesatz_prozent = 450
+bescheide = "keine"
+hinzurechnungen_und_kuerzungen = "keine (vom Nutzer bestätigt)"
+geminderte_tarifliche_einkommensteuer = "22560.00"
+summe_positive_gewerbliche_einkuenfte = "40000.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+grundlage = "Schätzung"
+messbetrag = "542"
+gewerbesteuer = "2439.00"
+ermaessigung_35 = "2168.00"
+kennzeichnung_schaetzung = true
+erklaerung_gesperrt = false
+
+[[fall]]
+id = "est-sg-020"
+klasse = "§ 35 EStG ohne Bescheide und mit Hinzurechnungen oder Kürzungen, deren Höhe nicht erfasst ist: der Gewerbeertrag ist nicht der Gewinn."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Vor und nach den Bescheiden“"
+norm = "§§ 7, 8, 9, 11 GewStG; § 35 Abs. 1 EStG"
+erwartet_ablehnung = "Rückfrage statt Rechnung: Das Programm fragt nach dem Gewerbeertrag laut Gewerbesteuererklärung oder nach Messbetrag und Gewerbesteuer laut Bescheid. Ohne Antwort zeigt es keine Ermäßigung aus dem Gewinn; die übrige Erklärung bleibt möglich."
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+hebesatz_prozent = 450
+bescheide = "keine"
+hinzurechnungen_und_kuerzungen = "vorhanden, Höhe nicht erfasst"
+
+[[fall]]
+id = "est-sg-021"
+klasse = "§ 35 EStG mit bindendem Höchstbetrag, wenn die Freibeträge für Kinder abgezogen sind: tarifliche Steuer im Sinne des Höchstbetrags ist die Steuer nach Abzug der Freibeträge (Steuer B); das Kindergeld wird erst nach den Steuerermäßigungen hinzugerechnet und erhöht den Höchstbetrag nicht."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Tarifliche Steuer bei Freibeträgen für Kinder)"
+norm = "§ 35 Abs. 1 Satz 1 und 2, § 2 Abs. 6 Satz 3, § 31 Satz 4 EStG; R 2 Abs. 2 EStR mit Fußnote zu Zeile 18 (BFH vom 14.04.2021, III R 34/19); BMF vom 03.11.2016 Rn. 4"
+anmerkung = "Das Ergebnis der Günstigerprüfung ist hier in beiden Lesarten gleich (Entlastung 3.542 vor und 3.099,25 nach der Ermäßigung, jeweils über 3.060); der Fall, in dem die Lesarten auseinanderfallen, bleibt offen (est-offen-004)."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+einkommen = "112894.00"
+steuer_ohne_freibetraege = "26102"
+steuer_mit_freibetraegen = "22560"
+ergebnis_guenstigerpruefung = "Freibeträge"
+betriebe = [{ messbetrag = "900", gewerbesteuer = "3600.00" }]
+summe_positive_gewerbliche_einkuenfte = "16733.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+tarifliche_einkommensteuer = "22560"
+anrechnungsvolumen = "3600.00"
+ermaessigungshoechstbetrag = "2820.00"
+ermaessigung_35 = "2820.00"
+hinzurechnung_kindergeld = "3060.00"
+festzusetzende_einkommensteuer = "22800.00"
+bemessungsgrundlage_solidaritaetszuschlag = "19740"

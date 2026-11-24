@@ -135,7 +135,11 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 land(s(g, "land").ok_or("land")?)?,
                 dfv,
             )?;
-            let ist = if zahlung { fr.zahlung_bis } else { fr.abgabe_bis };
+            let ist = if zahlung {
+                fr.zahlung_bis.unwrap_or(fr.abgabe_bis)
+            } else {
+                fr.abgabe_bis
+            };
             if offen {
                 return Err(format!("open in the source; the engine shows {ist}"));
             }

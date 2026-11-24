@@ -16,7 +16,7 @@
   import Freigaberichtlinie from './Freigaberichtlinie.svelte'
   import Schnittstellen from './Schnittstellen.svelte'
 
-  type R = Schemas['Regel2']
+  type R = Schemas['Automatisierungsregel']
   const s = $derived(seg())
   const basis = '#/konto/automatisierung'
   const cols: Col<R>[] = [

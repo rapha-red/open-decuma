@@ -26,7 +26,7 @@
   }
   const VORSCHLAEGE: Record<string, string> = { kontierungsregel: 'buchung.erfassen', automatisierung: 'bankumsaetze.passende_zuordnen', webhook_aktion: 'webhook.senden' }
 
-  let regel = $state<Schemas['Regel2'] | null>(null)
+  let regel = $state<Schemas['Automatisierungsregel'] | null>(null)
   let typen = $state<Schemas['TypInfo'][]>([])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])

@@ -195,6 +195,20 @@ pub enum Belegart {
     Eigenbeleg,
     /// A bank statement file or an API delivery of Bankumsätze (Books 2).
     Kontoauszug,
+    // The kinds of a household's Belege (Privat 1); `sonstiges` holds the further ones.
+    Lohnsteuerbescheinigung,
+    /// Bescheinigungen der Versicherungen.
+    Versicherungsbescheinigung,
+    /// Zuwendungsbestätigung.
+    Spendenquittung,
+    /// Handwerkerrechnungen and haushaltsnahe Dienstleistungen.
+    Handwerkerrechnung,
+    /// The documents of a Mietobjekt.
+    Mietunterlage,
+    /// Rentenbezugsmitteilung and the other documents of a Rente.
+    Rentenbescheinigung,
+    /// The Gewinnermittlung and the Bescheide of a Betrieb.
+    Betriebsunterlage,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

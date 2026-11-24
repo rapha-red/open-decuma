@@ -24,7 +24,7 @@ Everything committed here is world-readable forever, including git history. A le
 - API first: every capability is a command before it gets a screen. Agents act only through the same command layer as the UI; every write is logged with its rationale (GoBD evidence).
 - Nothing is shown that does not exist: a capability that depends on an outside grant sits behind a feature flag of the installation (ADR 0015).
 - The Mandant is always the declarant. A filing is transmitted only after a human of the Mandant released exactly the values shown (release bound to their hash, one release per transmission). Ways in this repository: by hand in the official portal, and ERiC with the user's own certificate. ERiC is never in the repository or an image.
-- Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed from Buchungen.
+- Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed by a versioned Formulardefinition from recorded facts: Buchungen, or typed records changed only by Commands (ADR 0037); nobody types a Kennzahl.
 - Wording: never "Steuerberater", "KI-Steuerberater" or "Steuer-Coach" for the software or any part of it; "Hinweis", never "Beratung"; address the user with "du". General information only; judgment topics (vGA, Rückstellungen, Organschaft, Betriebsaufspaltung) are flagged to the user, never decided.
 
 ## Knowledge and sources

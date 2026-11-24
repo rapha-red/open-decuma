@@ -1,0 +1,24 @@
+# ADR 0037: A Meldung whose values come from records other than Buchungen
+
+Status: accepted (2026-11-24). Amends the invariant of ADR 0006 ("every figure of a filing is computed from Buchungen") and extends ADR 0025 (Meldung engine) without changing its Freigabe, hash or Übermittlung. First user: the Einkommensteuererklärung (Privat 1, #130). Meant to be reused by the Lohnsteuer-Anmeldung (Lohn 1) and by the typed Angaben of the yearly returns (Year-end 2).
+
+## Context
+
+ADR 0006 and the product rules say that every filing figure is computed from Buchungen. A household has no Journal: wages, insurance contributions, children, a rented flat and Renten are facts a person states. The Lohnsteuer-Anmeldung is computed from payroll records, and a yearly return needs facts no Buchung carries (the Hebesatz, the number of employees, a Rückfrage answered). Typing Kennzahlen into a form would lose what ADR 0006 protects: every value traceable, nobody types a Kennzahl, the Freigabe bound to exactly what is transmitted.
+
+## Decision
+
+1. **Invariant, new wording.** Every filing figure is computed by a versioned Formulardefinition from recorded facts of the Mandant: Buchungen of the Journal, or typed records ("Angaben") that change only through Commands. Nobody types a Kennzahl. A record is typed (a kind with a schema), belongs to one Person, one Betrieb or the Mandant, carries its origin (typed, read from a Beleg and taken over, delivered through the API, computed from a Betrieb) and may cite Belege. Old and new value of every change are in the Command-Log.
+2. **Two kinds of source, one Meldung.** A Formulardefinition names its source: `buchungszeilen` (ADR 0025, unchanged) or `angaben`. For `angaben` a pure engine of the domain (no clock, no database, decimal arithmetic) turns the records and the rule data of the period into the values of the form; the Formulardefinition selects, per line, a value the engine returns, with its line, Kennzahl where the form has one, and source. A line the knowledge base does not cover is absent and appears in the generated list of unsupported cases, as for the Voranmeldung.
+3. **Meldungsstand, hash, Freigabe, Übermittlung unchanged.** The Meldungsstand is what would be transmitted: the values of the form, canonical and hashed as `docs/meldungsstand-format.md` says (RFC 8785, SHA-256), with the Person or Persons it is for in place of the period's Steuernummer when the form is per Person. A computed result that the authority computes itself (the Einkommensteuer, a refund) is not part of the Meldungsstand; it stands beside it and is called an estimate. The Freigabe binds a human of the Mandant to that hash (ADR 0025); a change of a record that changes a form value makes the Freigabe `verfallen`, a change that leaves every value equal does not. The Entwurf is not stored: computed on every read.
+4. **After the Übermittlung records stay changeable.** Unlike Buchungen, a record is not festgeschrieben by an Übermittlung: the person may correct a fact. A change after the Übermittlung returns a warning and shows transmitted and newly computed value side by side; whether and how a corrected filing follows is the ticket of that filing.
+5. **One Meldung per declarant and form.** The engine decides which Meldungen exist from the records: for the Einkommensteuer one Meldung `est-<jahr>` for one Person or a Zusammenveranlagung (one Freigabe, the confirmation names both Personen and the joint liability), and with Einzelveranlagung of spouses one Meldung per Person (`est-<jahr>-a`, `est-<jahr>-b`, in the order of the form), each with its own hash, Freigabe and input sheet.
+6. **Gate rule (ADR 0039) applies per record.** A record whose treatment the knowledge base does not settle is a Rückfrage or a refusal with a next step, never a silent default; an estimate built on a versioned parameter reads as an estimate and says nothing about verification.
+7. **Storage.** Records are rows of Mandant tables with a kind and a JSON value checked by the Rust type of that kind (one table per lifecycle, not per kind): yearly Angaben, master records that live across years (Kinder, Mietobjekte, Renten), the Erklärung per year. They are part of the export and of the isolation suite like every Mandant table.
+
+## Consequences
+
+- `CLAUDE.md` (product rules) carries the new wording of the invariant; ADR 0006 stays as written for the Journal.
+- Lohn 1 adds payroll records as a source of the same kind; Year-end 2 adds typed Angaben next to the Journal source of a yearly return (one Formulardefinition may read both).
+
+Considered: typing the values of the form (no traceability, a Kennzahl typed by hand); storing the Entwurf of the form (a second truth beside the records); Buchungen in a private Journal of the household (double entry has no meaning for a Lohnsteuerbescheinigung or a child).

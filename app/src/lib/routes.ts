@@ -39,6 +39,11 @@ export const ROUTES = [
   '/einnahmen/produkte',
   '/einnahmen/produkte/:id',
   '/eingang/:id',
+  '/belege',
+  '/belege/:id',
+  '/privat/est',
+  '/privat/est/:schritt',
+  '/privat/est/anlagen/:anlage',
   '/belege/alle',
   '/belege/alle/:id',
   '/belege/ohne-buchung',
@@ -98,7 +103,7 @@ export const REDIRECTS: Record<string, string> = {
 /** Routes without the shell: sign-in, registration and the onboarding. */
 export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start', 'einladung']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
-export const vollbild = (s: string[]) => s[0] === 'steuern' && s[2] === 'freigabe'
+export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freigabe') || (s[0] === 'privat' && s[1] === 'est' && !['ergebnis', 'anlagen'].includes(s[2] ?? ''))
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 

@@ -1,0 +1,97 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/erklaerung.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkommensteuererklärung 2025: Reihenfolge der Personen bei Zusammenveranlagung und Pflichtveranlagung bei mehreren Arbeitgebern.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+
+[[fall]]
+id = "est-erkl-001"
+klasse = "Person A bei Ehemann und Ehefrau: der Ehemann, unabhängig von Namen, Alter und der Reihenfolge der Erfassung."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Gemeinsame Erklärung, Schuld und Vollstreckung“ (Reihenfolge im Vordruck)"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Persönliche Angaben - Person A (Zeilen 8 bis 17)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+erfasst_als_erste = { vorname = "Erika", nachname = "Albrecht", geschlecht = "weiblich", geburtsdatum = "1985-02-01" }
+erfasst_als_zweite = { vorname = "Max", nachname = "Zimmer", geschlecht = "männlich", geburtsdatum = "1990-05-01" }
+[fall.erwartet]
+person_a = "Max Zimmer"
+person_b = "Erika Albrecht"
+
+[[fall]]
+id = "est-erkl-002"
+klasse = "Person A bei gleichgeschlechtlicher Ehe: die Person, deren Nachname alphabetisch zuerst kommt."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Gemeinsame Erklärung, Schuld und Vollstreckung“ (Reihenfolge im Vordruck)"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Persönliche Angaben - Person A (Zeilen 8 bis 17)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+erfasst_als_erste = { vorname = "Anna", nachname = "Zimmer", geschlecht = "weiblich", geburtsdatum = "1980-01-01" }
+erfasst_als_zweite = { vorname = "Berta", nachname = "Albrecht", geschlecht = "weiblich", geburtsdatum = "1990-01-01" }
+[fall.erwartet]
+person_a = "Berta Albrecht"
+person_b = "Anna Zimmer"
+
+[[fall]]
+id = "est-erkl-003"
+klasse = "Gleichgeschlechtliche Ehe mit gleichem Nachnamen: die Person, deren Vorname alphabetisch zuerst kommt."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Gemeinsame Erklärung, Schuld und Vollstreckung“ (Reihenfolge im Vordruck)"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Persönliche Angaben - Person A (Zeilen 8 bis 17)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+erfasst_als_erste = { vorname = "Paul", nachname = "Muster", geschlecht = "männlich", geburtsdatum = "1975-01-01" }
+erfasst_als_zweite = { vorname = "Emil", nachname = "Muster", geschlecht = "männlich", geburtsdatum = "1985-01-01" }
+[fall.erwartet]
+person_a = "Emil Muster"
+person_b = "Paul Muster"
+
+[[fall]]
+id = "est-erkl-004"
+klasse = "Gleichgeschlechtliche Ehe mit gleichem Nachnamen und gleichem Vornamen: die ältere Person."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Gemeinsame Erklärung, Schuld und Vollstreckung“ (Reihenfolge im Vordruck)"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Persönliche Angaben - Person A (Zeilen 8 bis 17)"
+anmerkung = "Die Regeln gelten nach der Anleitung auch, wenn eine oder beide Personen den Geschlechtseintrag divers haben."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+erfasst_als_erste = { vorname = "Kim", nachname = "Muster", geschlecht = "divers", geburtsdatum = "1990-06-01" }
+erfasst_als_zweite = { vorname = "Kim", nachname = "Muster", geschlecht = "weiblich", geburtsdatum = "1984-03-01" }
+[fall.erwartet]
+person_a = "Kim Muster, geboren 1984-03-01"
+person_b = "Kim Muster, geboren 1990-06-01"
+
+[[fall]]
+id = "est-erkl-005"
+klasse = "Zwei Arbeitgeber mit sich überschneidenden Zeiträumen: Arbeitslohn nebeneinander von mehreren Arbeitgebern, Pflichtveranlagung."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Veranlagung und Erklärungspflicht“ (Mehrere Arbeitgeber, § 46 Abs. 2 Nr. 2 EStG)"
+norm = "§ 46 Abs. 2 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+lohnsteuerbescheinigungen = [{ arbeitgeber = "Muster GmbH", zeitraum_von = "2025-01-01", zeitraum_bis = "2025-12-31", steuerklasse = "1" }, { arbeitgeber = "Beispiel AG", zeitraum_von = "2025-04-01", zeitraum_bis = "2025-09-30", steuerklasse = "6" }]
+lohn_nach_paragraf_38_abs_3a_satz_7_zusammengerechnet = false
+[fall.erwartet]
+pflichtveranlagung = true
+grund = "§ 46 Abs. 2 Nr. 2 EStG"
+abgabefrist = "2026-07-31"
+
+[[fall]]
+id = "est-erkl-006"
+klasse = "Wechsel des Arbeitgebers im Jahr ohne Überschneidung: nacheinander, nicht nebeneinander; keine Pflicht nach Nr. 2."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Veranlagung und Erklärungspflicht“ (Mehrere Arbeitgeber, § 46 Abs. 2 Nr. 2 EStG)"
+norm = "§ 46 Abs. 2 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+lohnsteuerbescheinigungen = [{ arbeitgeber = "Muster GmbH", zeitraum_von = "2025-01-01", zeitraum_bis = "2025-06-30", steuerklasse = "1" }, { arbeitgeber = "Beispiel AG", zeitraum_von = "2025-07-01", zeitraum_bis = "2025-12-31", steuerklasse = "1" }]
+[fall.erwartet]
+pflichtveranlagung_nach_nr_2 = false
+
+[[fall]]
+id = "est-erkl-007"
+klasse = "Zwei Lohnsteuerbescheinigungen ohne erfasste Zeiträume, eine mit Steuerklasse VI."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Veranlagung und Erklärungspflicht“ (Mehrere Arbeitgeber, § 46 Abs. 2 Nr. 2 EStG)"
+norm = "§ 46 Abs. 2 Nr. 2, § 38b Abs. 1 Satz 2 Nr. 6 EStG"
+erwartet_ablehnung = "Rückfrage statt Entscheidung: Das Programm fragt je Lohnsteuerbescheinigung den Bescheinigungszeitraum (Nummer 1) ab oder direkt, ob im Jahr zeitgleich von mehr als einem Arbeitgeber Arbeitslohn bezogen wurde. Steuerklasse VI ist ein Anzeichen für ein zweites Dienstverhältnis, entscheidend ist das Nebeneinander. Bis zur Antwort nennt es weder „Pflicht“ noch „Antrag“ und keine Frist."
+[fall.gegeben]
+jahr = 2025
+lohnsteuerbescheinigungen = [{ arbeitgeber = "Muster GmbH", steuerklasse = "1" }, { arbeitgeber = "Beispiel AG", steuerklasse = "6" }]

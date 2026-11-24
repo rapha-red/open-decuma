@@ -1,0 +1,91 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/rundung.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkommensteuer: Fälle, bei denen die kb nur eine Rundungsfrage offen lässt (Wirkung höchstens ein Euro je Betrag).
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Jede Lesart steht als benannte Variante; das Programm muss eine Variante vollständig treffen und sie als seine eingestellte Regel nennen (../README.md, „Open points: refusal or variants“).
+
+[[fall]]
+id = "est-rund-001"
+klasse = "Verteilung nach § 82b EStDV, die keine vollen Eurobeträge ergibt (10.000 Euro auf drei Jahre): die Summe der Anteile ist in jeder Lesart genau 10.000."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitte „Erhaltungsaufwand, Zeilen 55 bis 72“ und „Offene Punkte“"
+norm = "§ 82b Abs. 1 EStDV („gleichmäßig verteilen“)"
+anmerkung = "Ersetzt est-offen-006. Die Verordnung nennt keine Rundung; die Felder der Anlage V nehmen volle Euro auf."
+[fall.gegeben]
+jahr = 2025
+erhaltungsaufwand = "10000.00"
+verteilung_jahre = 3
+[fall.erwartet.variante_centgenau]
+abzug_2025 = "3333.33"
+abzug_2026 = "3333.33"
+abzug_2027 = "3333.34"
+[fall.erwartet.variante_volle_euro_rest_im_letzten_jahr]
+abzug_2025 = "3333"
+abzug_2026 = "3333"
+abzug_2027 = "3334"
+[fall.erwartet.variante_volle_euro_rest_im_ersten_jahr]
+abzug_2025 = "3334"
+abzug_2026 = "3333"
+abzug_2027 = "3333"
+
+[[fall]]
+id = "est-rund-002"
+klasse = "Steuerpflichtiger Teil der Rente mit Cent (Jahr nach dem Rentenbeginn, 18.360 Euro, 83,5 Prozent)."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung“ (Abgleich) und „Offene Punkte“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 2 bis 5 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2026, Abruf 2026-11-24 (nur die Variante volle Euro: 15.330)"
+anmerkung = "Ersetzt est-offen-008. Das Gesetz nennt den steuerfreien Teil als Unterschiedsbetrag ohne Rundung (Variante centgenau); der amtliche Rechner arbeitet nur in vollen Euro."
+[fall.gegeben]
+jahr = 2026
+rentenbeginn = "2025-07-01"
+jahresbetrag = "18360.00"
+[fall.erwartet.variante_centgenau]
+steuerfreier_teil = "3029.40"
+steuerpflichtiger_teil = "15330.60"
+[fall.erwartet.variante_volle_euro_abgeschnitten]
+steuerpflichtiger_teil = "15330"
+
+[[fall]]
+id = "est-rund-003"
+klasse = "Ermäßigungshöchstbetrag des § 35 EStG, der bindet und keinen vollen Cent ergibt (10.000 * 100.000 / 300.000)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitte „Gewerbesteueranrechnung, § 35 EStG“ (Rechenregel) und „Offene Punkte“"
+norm = "§ 35 Abs. 1 Satz 2 EStG"
+anmerkung = "Ersetzt est-offen-003. § 35 EStG nennt keine Rundung des Höchstbetrags."
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "2642", gewerbesteuer = "10568.00" }]
+geminderte_tarifliche_einkommensteuer = "10000.00"
+summe_positive_gewerbliche_einkuenfte = "100000.00"
+summe_aller_positiven_einkuenfte = "300000.00"
+[fall.erwartet.variante_cent]
+anrechnungsvolumen = "10568.00"
+ermaessigungshoechstbetrag = "3333.33"
+ermaessigung_35 = "3333.33"
+[fall.erwartet.variante_volle_euro_abgerundet]
+anrechnungsvolumen = "10568.00"
+ermaessigungshoechstbetrag = "3333"
+ermaessigung_35 = "3333.00"
+[fall.erwartet.variante_volle_euro_aufgerundet]
+anrechnungsvolumen = "10568.00"
+ermaessigungshoechstbetrag = "3334"
+ermaessigung_35 = "3334.00"
+
+[[fall]]
+id = "est-rund-004"
+klasse = "Vorauszahlungen für die Folgejahre aus einer Steuer, die nicht durch vier teilbar ist (1.022 Euro): festgesetzt wird in jeder Lesart, weil 400 Euro im Jahr und 100 Euro je Termin erreicht sind."
+quelle_kb = "kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Schritt 7“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Rechenschema nach R 2 EStR“"
+norm = "§ 37 Abs. 1, 3 und 5 EStG"
+anmerkung = "Ersetzt est-offen-013. § 37 EStG nennt keine Rundung; die Vorauszahlungen setzt das Finanzamt fest, das Programm zeigt nur eine Erwartung."
+[fall.gegeben]
+jahr = 2025
+festzusetzende_einkommensteuer = "1022.00"
+anrechnungsbetraege = "0.00"
+[fall.erwartet.variante_centgenau]
+vorauszahlung_je_termin = "255.50"
+termine = ["03-10", "06-10", "09-10", "12-10"]
+[fall.erwartet.variante_volle_euro_abgerundet]
+vorauszahlung_je_termin = "255"
+termine = ["03-10", "06-10", "09-10", "12-10"]
+[fall.erwartet.variante_volle_euro_aufgerundet]
+vorauszahlung_je_termin = "256"
+termine = ["03-10", "06-10", "09-10", "12-10"]

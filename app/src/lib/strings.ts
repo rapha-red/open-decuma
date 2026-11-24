@@ -4,6 +4,7 @@
 // German domain terms stay German in English text.
 
 import { EINNAHMEN } from './strings-einnahmen.ts'
+import { EST } from './strings/est.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1690,6 +1691,7 @@ export const S = {
   'email.grund.ohne_anhang': { de: 'abgelehnt: kein Anhang', en: 'refused: no attachment' },
   'email.grund.zu_gross': { de: 'abgelehnt: zu groß', en: 'refused: too large' },
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
+  ...EST,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

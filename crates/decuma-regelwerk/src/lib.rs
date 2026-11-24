@@ -34,6 +34,7 @@ pub enum Art {
     ERechnung,
     /// Formats of the USt-IdNr. per member state (Books 3).
     Ustid,
+    Einkommensteuer,
 }
 
 impl Art {
@@ -50,6 +51,7 @@ impl Art {
             Art::Zins => "zins",
             Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",
+            Art::Einkommensteuer => "einkommensteuer",
         }
     }
 }

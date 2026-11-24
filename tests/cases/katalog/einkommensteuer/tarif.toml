@@ -1,0 +1,331 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/tarif.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkommensteuer, Tarif nach § 32a EStG 2025 und 2026: Zonen des Grundtarifs, Splitting-Verfahren, Rundung.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Jeder Wert ist am Rechner des BMF bestätigt (Feld amtlich) und mit der Gesetzesformel nachgerechnet.
+
+[[fall]]
+id = "est-tarif-001"
+klasse = "Zone 1, 2025: zu versteuerndes Einkommen gleich dem Grundfreibetrag, Steuer 0."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "12096"
+[fall.erwartet]
+tarifliche_einkommensteuer = "0"
+
+[[fall]]
+id = "est-tarif-002"
+klasse = "Zone 2, 2025, erster Euro über dem Grundfreibetrag: die Formel ergibt weniger als 1 Euro, abgerundet 0."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 2, Satz 6 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "12097"
+[fall.erwartet]
+tarifliche_einkommensteuer = "0"
+
+[[fall]]
+id = "est-tarif-003"
+klasse = "Zone 2, 2025, im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 2 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "15000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "485"
+
+[[fall]]
+id = "est-tarif-004"
+klasse = "Zone 2, 2025, obere Grenze 17.443 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 2 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "17443"
+[fall.erwartet]
+tarifliche_einkommensteuer = "1015"
+
+[[fall]]
+id = "est-tarif-005"
+klasse = "Zone 3, 2025, erster Euro (17.444): derselbe abgerundete Betrag wie an der Obergrenze der Zone 2, kein Sprung."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 3 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "17444"
+[fall.erwartet]
+tarifliche_einkommensteuer = "1015"
+
+[[fall]]
+id = "est-tarif-006"
+klasse = "Zone 3, 2025, im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 3 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "40000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "7320"
+
+[[fall]]
+id = "est-tarif-007"
+klasse = "Zone 3, 2025, obere Grenze 68.480 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 3 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "68480"
+[fall.erwartet]
+tarifliche_einkommensteuer = "17849"
+
+[[fall]]
+id = "est-tarif-008"
+klasse = "Zone 4, 2025, erster Euro (68.481), Satz 42 Prozent."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 4 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "68481"
+[fall.erwartet]
+tarifliche_einkommensteuer = "17850"
+
+[[fall]]
+id = "est-tarif-009"
+klasse = "Zone 4, 2025, im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 4 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "150000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "52088"
+
+[[fall]]
+id = "est-tarif-010"
+klasse = "Zone 4, 2025, obere Grenze 277.825 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 4 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "277825"
+[fall.erwartet]
+tarifliche_einkommensteuer = "105774"
+
+[[fall]]
+id = "est-tarif-011"
+klasse = "Zone 5, 2025, erster Euro (277.826), Satz 45 Prozent."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "277826"
+[fall.erwartet]
+tarifliche_einkommensteuer = "105775"
+
+[[fall]]
+id = "est-tarif-012"
+klasse = "Zone 5, 2025, im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "300000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "115753"
+
+[[fall]]
+id = "est-tarif-013"
+klasse = "Zu versteuerndes Einkommen mit Cent wird vor der Rechnung auf volle Euro abgerundet (17.473,99 wie 17.473)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "17473.99"
+[fall.erwartet]
+tarifliche_einkommensteuer = "1022"
+
+[[fall]]
+id = "est-tarif-014"
+klasse = "Splitting-Verfahren 2025: gemeinsames Einkommen gleich dem doppelten Grundfreibetrag, Steuer 0."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Splitting-Verfahren"
+zu_versteuerndes_einkommen = "24192"
+[fall.erwartet]
+tarifliche_einkommensteuer = "0"
+
+[[fall]]
+id = "est-tarif-015"
+klasse = "Splitting-Verfahren 2025, Hälfte in Zone 2: das Zweifache von 485."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Splitting-Verfahren"
+zu_versteuerndes_einkommen = "30000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "970"
+
+[[fall]]
+id = "est-tarif-016"
+klasse = "Splitting-Verfahren 2025, Hälfte in Zone 3: das Zweifache von 7.320."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Splitting-Verfahren"
+zu_versteuerndes_einkommen = "80000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "14640"
+
+[[fall]]
+id = "est-tarif-017"
+klasse = "Splitting-Verfahren 2025, ungerades Einkommen: die Hälfte 75.002,50 wird auf 75.002 abgerundet (2 * 20.588 = 41.176; ohne Abrundung der Hälfte 41.178)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 5, Abs. 1 Satz 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Splitting-Verfahren"
+zu_versteuerndes_einkommen = "150005"
+[fall.erwartet]
+tarifliche_einkommensteuer = "41176"
+
+[[fall]]
+id = "est-tarif-018"
+klasse = "Splitting-Verfahren 2025, Hälfte am ersten Euro der Zone 5."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 5 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Splitting-Verfahren"
+zu_versteuerndes_einkommen = "555652"
+[fall.erwartet]
+tarifliche_einkommensteuer = "211550"
+
+[[fall]]
+id = "est-tarif-019"
+klasse = "Tarif 2026, Grundfreibetrag 12.348 Euro: derselbe Betrag ergibt 2026 Steuer 0 (2025: 35 Euro, siehe nächster Fall)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 1 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "12348"
+[fall.erwartet]
+tarifliche_einkommensteuer = "0"
+
+[[fall]]
+id = "est-tarif-020"
+klasse = "Jahresabhängigkeit: 12.348 Euro im Tarif 2025 ergeben 35 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 2 EStG in der Fassung 2025"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "12348"
+[fall.erwartet]
+tarifliche_einkommensteuer = "35"
+
+[[fall]]
+id = "est-tarif-021"
+klasse = "Tarif 2026, Zone 2 im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 2 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "15000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "435"
+
+[[fall]]
+id = "est-tarif-022"
+klasse = "Tarif 2026, Grenze der Zonen 2 und 3: 17.800 Euro ist der erste Euro der Zone 3 (17.799 Euro ergeben 1.034)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 3 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "17800"
+[fall.erwartet]
+tarifliche_einkommensteuer = "1035"
+
+[[fall]]
+id = "est-tarif-023"
+klasse = "Tarif 2026, Zone 3 im Inneren."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 3 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "40000"
+[fall.erwartet]
+tarifliche_einkommensteuer = "7209"
+
+[[fall]]
+id = "est-tarif-024"
+klasse = "Tarif 2026, Zone 4 beginnt bei 69.879 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 4 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "69879"
+[fall.erwartet]
+tarifliche_einkommensteuer = "18213"
+
+[[fall]]
+id = "est-tarif-025"
+klasse = "Tarif 2026, erster Euro der Zone 5."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“"
+norm = "§ 32a Abs. 1 Satz 2 Nr. 5 EStG in der Fassung 2026"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2026
+tarif = "Grundtarif"
+zu_versteuerndes_einkommen = "277826"
+[fall.erwartet]
+tarifliche_einkommensteuer = "105551"

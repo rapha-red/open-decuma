@@ -15,6 +15,22 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "report: rows of a management report (no filing value) by the ranges documented for 2021 (SKR04, SKR03); the last row equals the GuV result",
     ),
     (
+        "einkommensteuer-veranlagung-2025-01-01/kirchensteuer",
+        "gated: only the plain rate; different membership of spouses is an open point of the estimate, not a form value",
+    ),
+    (
+        "einkommensteuer-veranlagung-2025-01-01/rundung",
+        "rounding: configured variants of the case catalog (centgenau), at most one euro per amount",
+    ),
+    (
+        "einkommensteuer-veranlagung-2026-01-01/rundung",
+        "rounding: configured variants of the case catalog (centgenau), at most one euro per amount",
+    ),
+    (
+        "einkommensteuer-veranlagung-2025-01-01/zumutbare_belastung_rundung",
+        "rounding: down to full euro (owner decision 2026-11-24, official calculator)",
+    ),
+    (
         "formulardefinition-ustva-2026-01-01",
         "rounding: version quelle = false (rounding direction and base of computed tax)",
     ),

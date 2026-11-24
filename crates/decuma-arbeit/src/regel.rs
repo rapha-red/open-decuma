@@ -168,6 +168,7 @@ impl RegelDaten {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Automatisierungsregel")]
 pub struct Regel {
     pub regel_id: Uuid,
     #[serde(flatten)]

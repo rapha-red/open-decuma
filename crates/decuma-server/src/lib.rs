@@ -48,6 +48,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_buchhaltung::commands());
     entries.extend(decuma_meldung::commands());
     entries.extend(decuma_auswertung::commands());
+    entries.extend(decuma_privat::commands());
     entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
@@ -344,7 +345,8 @@ impl App {
         }
         let services = services
             .with(Postausgang(post))
-            .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
+            .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
+            .with(decuma_mandant::fristen::WeitereFristen(decuma_privat::weitere_fristen));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -760,7 +762,8 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     let mut vars: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
     let text = match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
-        other => bail!("unknown seed {other}; known: muster-gmbh"),
+        "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
+        other => bail!("unknown seed {other}; known: muster-gmbh, muster-haushalt"),
     };
     let seed: Seed = serde_json::from_str(text)?;
     // The seed books against the rule data of this build; loading is idempotent.

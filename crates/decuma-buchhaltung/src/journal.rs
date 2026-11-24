@@ -840,7 +840,8 @@ async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(Strin
         "select distinct on (u.meldung) u.meldung, e.transferticket
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
          join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
-         where exists (select 1 from unnest($1::date[]) d where d between u.von and u.bis)
+         where u.meldungsart = 'umsatzsteuer_voranmeldung'
+           and exists (select 1 from unnest($1::date[]) d where d between u.von and u.bis)
          order by u.meldung, u.version desc",
     )
     .bind(tage)

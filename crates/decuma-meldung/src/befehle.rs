@@ -414,10 +414,11 @@ fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     let e = eur(betrag, sp);
     let (bis_en, bis_de) = frist
         .as_ref()
-        .map(|f| {
+        .and_then(|f| f.zahlung_bis)
+        .map(|z| {
             (
-                format!(" by {}", f.zahlung_bis.format("%Y-%m-%d")),
-                format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")),
+                format!(" by {}", z.format("%Y-%m-%d")),
+                format!(" bis zum {}", z.format("%d.%m.%Y")),
             )
         })
         .unwrap_or_default();
@@ -829,9 +830,9 @@ pub async fn steuerzahlungen(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> R
         .zeilen
         .into_iter()
         .filter_map(|m| {
-            let f = m.frist.as_ref()?;
-            (m.betrag > Betrag::ZERO && f.zahlung_bis >= von && f.zahlung_bis <= bis).then(|| Steuerzahlung {
-                faellig_am: f.zahlung_bis,
+            let z = m.frist.as_ref()?.zahlung_bis?;
+            (m.betrag > Betrag::ZERO && z >= von && z <= bis).then(|| Steuerzahlung {
+                faellig_am: z,
                 betrag: m.betrag,
                 bezeichnung: m.bezeichnung.clone(),
                 meldung: m.meldung.clone(),
@@ -1192,7 +1193,7 @@ impl Command for Einstellungen {
         .fetch_all(ctx.db())
         .await?;
         let rows: Vec<(String, i32, Value, NaiveDate)> = sqlx::query_as(
-            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id order by u.von, u.version",
+            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where u.meldungsart = 'umsatzsteuer_voranmeldung' order by u.von, u.version",
         )
         .fetch_all(ctx.db())
         .await?;
