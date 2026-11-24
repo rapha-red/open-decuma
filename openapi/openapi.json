@@ -1907,6 +1907,11 @@
             "const": "kurs",
             "description": "BMF monthly exchange rates for the Umsatzsteuer (Books 4).",
             "type": "string"
+          },
+          {
+            "const": "storno",
+            "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods. No version ships yet.",
+            "type": "string"
           }
         ]
       },
@@ -2165,6 +2170,62 @@
         "required": [
           "rechnung_id"
         ],
+        "type": "object"
+      },
+      "Auswahl": {
+        "additionalProperties": false,
+        "properties": {
+          "bis": {
+            "default": null,
+            "description": "Only what the Regel did up to this time.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "festgeschrieben": {
+            "default": [],
+            "description": "Meldungen already transmitted whose Buchungen are reversed too (a human with the Freigabe\ncapability and the second factor only); each then needs a Berichtigung.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mit_folgeregeln": {
+            "default": false,
+            "description": "Also what other Regeln did in reaction to this one; each must be paused.",
+            "type": "boolean"
+          },
+          "teil": {
+            "default": null,
+            "description": "The part, when the selection holds more than GRENZE Buchungen (1 is the newest).",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versionen": {
+            "default": [],
+            "description": "Only what these versions of the Regel did (1 is the version as created).",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "von": {
+            "default": null,
+            "description": "Only what the Regel did from this time on (the time of its Command, not the Buchungsdatum).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Automatisierungsregel": {
@@ -7034,6 +7095,58 @@
         ],
         "type": "object"
       },
+      "Erneut": {
+        "properties": {
+          "gebucht": {
+            "description": "Booked by the Regel now.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "im_eingang": {
+            "description": "The condition no longer matches, or the Command was refused: they stay in the Eingang.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vorgemerkt": {
+            "description": "Waiting for a person's confirmation (Freigaberichtlinie).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gebucht",
+          "vorgemerkt",
+          "im_eingang"
+        ],
+        "type": "object"
+      },
+      "ErneutPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ruecknahme_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "regel_id",
+          "ruecknahme_id"
+        ],
+        "type": "object"
+      },
       "Ersatz": {
         "oneOf": [
           {
@@ -8116,6 +8229,79 @@
       },
       "Fall": {
         "properties": {
+          "am": {
+            "description": "When the Command ran.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bezug": {
+            "description": "What it depends on: the payment, the later Buchung, the Folgeregel, the Storno or the Meldung.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "ergebnis": {
+            "description": "stornieren, loesen (a payment the Regel matched: Storno, the Offener Posten reopens, the\nBankumsatz is open again) or ueberspringen.",
+            "type": "string"
+          },
+          "grund": {
+            "description": "The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,\nposten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "naechster_schritt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "regel_id": {
+            "description": "The Regel that posted it (this one or a Folgeregel).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of that Regel when its Command ran.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "nummer",
+          "datum",
+          "regel_id",
+          "version",
+          "am",
+          "brutto",
+          "ergebnis"
+        ],
+        "type": "object"
+      },
+      "Fall2": {
+        "properties": {
           "aktion": {
             "$ref": "#/components/schemas/Aktion"
           },
@@ -8529,6 +8715,32 @@
         ],
         "type": "object"
       },
+      "Folgeregel": {
+        "properties": {
+          "aktiv": {
+            "type": "boolean"
+          },
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "regel_id",
+          "name",
+          "aktiv",
+          "buchungen"
+        ],
+        "type": "object"
+      },
       "Form": {
         "oneOf": [
           {
@@ -8849,13 +9061,22 @@
       },
       "Freigabeklasse": {
         "description": "How much consent a Command needs.",
-        "enum": [
-          "ledger_write",
-          "filing",
-          "money",
-          "external_communication"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "ledger_write",
+              "filing",
+              "money",
+              "external_communication"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "sammelkorrektur",
+            "description": "The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the\nFreigaberichtlinie; an API-Schlüssel needs ledger_write for it.",
+            "type": "string"
+          }
+        ]
       },
       "FreigebenPayload": {
         "additionalProperties": false,
@@ -15505,6 +15726,35 @@
         ],
         "type": "object"
       },
+      "NichtRuecknehmbar": {
+        "properties": {
+          "am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "art": {
+            "description": "rechnung_ausgestellt, extern_gesendet or stammdaten.",
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "objekt": {
+            "description": "The ids and values of the Command as logged (recipient, Rechnung, new value)."
+          }
+        },
+        "required": [
+          "art",
+          "command",
+          "am",
+          "objekt",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
       "NichtUnterstuetzt": {
         "properties": {
           "grund": {
@@ -18320,6 +18570,107 @@
         ],
         "type": "object"
       },
+      "Rueckgekehrt": {
+        "properties": {
+          "offen": {
+            "description": "Still unbooked.",
+            "type": "boolean"
+          },
+          "passt": {
+            "description": "The Regel as it now stands matches it.",
+            "type": "boolean"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorgang_id",
+          "offen",
+          "passt"
+        ],
+        "type": "object"
+      },
+      "Ruecknahme": {
+        "properties": {
+          "actor": true,
+          "am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "anzahl": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "begruendung": {
+            "type": "string"
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ruecknahme_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "uebersprungen": {
+            "description": "The skipped items not settled since (a Buchung reversed or corrected since is settled).",
+            "items": true,
+            "type": "array"
+          },
+          "vorgaenge": {
+            "items": {
+              "$ref": "#/components/schemas/Rueckgekehrt"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ruecknahme_id",
+          "am",
+          "actor",
+          "begruendung",
+          "anzahl",
+          "brutto",
+          "uebersprungen",
+          "vorgaenge"
+        ],
+        "type": "object"
+      },
+      "RuecknahmeGruppe": {
+        "properties": {
+          "anzahl": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "grund": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "grund",
+          "anzahl",
+          "brutto",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
       "Rundungsparameter": {
         "properties": {
           "name": {
@@ -19507,6 +19858,23 @@
         ],
         "type": "object"
       },
+      "StornoPaar": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "storno_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "storno_id"
+        ],
+        "type": "object"
+      },
       "StornoPayload": {
         "additionalProperties": false,
         "properties": {
@@ -20181,7 +20549,7 @@
           "faelle": {
             "description": "At most 20.",
             "items": {
-              "$ref": "#/components/schemas/Fall"
+              "$ref": "#/components/schemas/Fall2"
             },
             "type": "array"
           },
@@ -21345,6 +21713,24 @@
         ],
         "type": "object"
       },
+      "Version3": {
+        "properties": {
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "buchungen"
+        ],
+        "type": "object"
+      },
       "VersionInfo": {
         "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
         "properties": {
@@ -21638,6 +22024,18 @@
         ],
         "type": "object"
       },
+      "Vorgemerkt": {
+        "properties": {
+          "bestaetigung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bestaetigung_id"
+        ],
+        "type": "object"
+      },
       "Vorjahr": {
         "properties": {
           "betrag": {
@@ -21708,6 +22106,165 @@
         ],
         "type": "object"
       },
+      "VormerkenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": true,
+          "payload": {
+            "$ref": "#/components/schemas/ZuruecknehmenPayload"
+          }
+        },
+        "required": [
+          "actor",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "Vorschau": {
+        "properties": {
+          "abgleiche": {
+            "description": "Abgleiche released; each reopens its Offene Posten.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "aktiv": {
+            "type": "boolean"
+          },
+          "anzahl": {
+            "description": "Buchungen reversed by this part.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "entwuerfe": {
+            "description": "Entwürfe of Rechnungen and Mahnungen the Regel created, discarded.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "faelle": {
+            "description": "The items of this part, one page: reversed and skipped.",
+            "items": {
+              "$ref": "#/components/schemas/Fall"
+            },
+            "type": "array"
+          },
+          "faelle_gesamt": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "folgeregeln": {
+            "items": {
+              "$ref": "#/components/schemas/Folgeregel"
+            },
+            "type": "array"
+          },
+          "nicht_ruecknehmbar": {
+            "items": {
+              "$ref": "#/components/schemas/NichtRuecknehmbar"
+            },
+            "type": "array"
+          },
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "satz": {
+            "type": "string"
+          },
+          "teil": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "teile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uebersprungen": {
+            "items": {
+              "$ref": "#/components/schemas/RuecknahmeGruppe"
+            },
+            "type": "array"
+          },
+          "umsatzsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "versionen": {
+            "items": {
+              "$ref": "#/components/schemas/Version3"
+            },
+            "type": "array"
+          },
+          "vorschau_hash": {
+            "description": "Over the selection and every item with its outcome; the Command carries it.",
+            "type": "string"
+          },
+          "vorschlaege": {
+            "description": "Open confirmations of the Regel, withdrawn.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vorsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "warnungen": {
+            "items": {
+              "$ref": "#/components/schemas/Warnung"
+            },
+            "type": "array"
+          },
+          "zeitraeume": {
+            "items": {
+              "$ref": "#/components/schemas/Zeitraum2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "regel_id",
+          "satz",
+          "aktiv",
+          "versionen",
+          "anzahl",
+          "brutto",
+          "umsatzsteuer",
+          "vorsteuer",
+          "abgleiche",
+          "vorschlaege",
+          "entwuerfe",
+          "zeitraeume",
+          "uebersprungen",
+          "nicht_ruecknehmbar",
+          "folgeregeln",
+          "teil",
+          "teile",
+          "faelle",
+          "faelle_gesamt",
+          "vorschau_hash",
+          "warnungen"
+        ],
+        "type": "object"
+      },
       "VorschauAusgabe": {
         "properties": {
           "ergebnis": {
@@ -21756,6 +22313,40 @@
           "personen",
           "ergebnis",
           "konten"
+        ],
+        "type": "object"
+      },
+      "VorschauPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "auswahl": {
+            "$ref": "#/components/schemas/Auswahl",
+            "default": {
+              "bis": null,
+              "festgeschrieben": [],
+              "mit_folgeregeln": false,
+              "teil": null,
+              "versionen": [],
+              "von": null
+            }
+          },
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seite": {
+            "default": null,
+            "description": "The page of `faelle` (1 is the first).",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "regel_id"
         ],
         "type": "object"
       },
@@ -22827,6 +23418,55 @@
         ],
         "type": "object"
       },
+      "Zeitraum2": {
+        "properties": {
+          "anzahl": {
+            "description": "Buchungen of the selection in it (reversed or, for a transmitted period, skipped).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "uebersprungen": {
+            "description": "Its Buchungen are skipped (transmitted, not included).",
+            "type": "boolean"
+          },
+          "umsatzsteuer": {
+            "description": "The Umsatzsteuer and the Vorsteuer of their lines in this period.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vorsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zustand": {
+            "description": "entwurf, freigegeben, uebermittelt, berichtigung_noetig.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "bezeichnung",
+          "zustand",
+          "anzahl",
+          "umsatzsteuer",
+          "vorsteuer",
+          "uebersprungen"
+        ],
+        "type": "object"
+      },
       "ZeitraumAusgabe": {
         "properties": {
           "art": {
@@ -23317,6 +23957,109 @@
         ],
         "type": "object"
       },
+      "Zurueckgenommen": {
+        "properties": {
+          "abgleiche": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "anzahl": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "begruendung": {
+            "type": "string"
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "entwuerfe": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nicht_ruecknehmbar": {
+            "items": {
+              "$ref": "#/components/schemas/NichtRuecknehmbar"
+            },
+            "type": "array"
+          },
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ruecknahme_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "stornos": {
+            "items": {
+              "$ref": "#/components/schemas/StornoPaar"
+            },
+            "type": "array"
+          },
+          "teil": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "teile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uebersprungen": {
+            "description": "What was left alone, each with its reason and next step.",
+            "items": {
+              "$ref": "#/components/schemas/Fall"
+            },
+            "type": "array"
+          },
+          "vorgaenge": {
+            "description": "The Vorgänge back in the Eingang, as one group.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vorschlaege": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeitraeume": {
+            "items": {
+              "$ref": "#/components/schemas/Zeitraum2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ruecknahme_id",
+          "regel_id",
+          "begruendung",
+          "anzahl",
+          "brutto",
+          "stornos",
+          "vorgaenge",
+          "abgleiche",
+          "vorschlaege",
+          "entwuerfe",
+          "uebersprungen",
+          "nicht_ruecknehmbar",
+          "zeitraeume",
+          "teil",
+          "teile"
+        ],
+        "type": "object"
+      },
       "Zurueckgezogen": {
         "properties": {
           "einladung_id": {
@@ -23351,6 +24094,46 @@
           "rueckfrage_id",
           "vorgang_id",
           "zustand"
+        ],
+        "type": "object"
+      },
+      "ZuruecknehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "auswahl": {
+            "$ref": "#/components/schemas/Auswahl",
+            "default": {
+              "bis": null,
+              "festgeschrieben": [],
+              "mit_folgeregeln": false,
+              "teil": null,
+              "versionen": [],
+              "von": null
+            }
+          },
+          "begruendung": {
+            "default": null,
+            "description": "Why; it becomes the Begründung of every Storno.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "regel_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "vorschau_hash": {
+            "default": null,
+            "description": "The `vorschau_hash` of regel.ruecknahme_vorschau for exactly this selection.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "regel_id"
         ],
         "type": "object"
       },
@@ -34283,6 +35066,86 @@
         }
       }
     },
+    "/v1/commands/regel.erneut_anwenden": {
+      "post": {
+        "operationId": "regel.erneut_anwenden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErneutPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erneut"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen. Vorgänge the condition no longer matches stay in the Eingang.",
+        "tags": [
+          "regel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/regel.pausieren": {
       "post": {
         "operationId": "regel.pausieren",
@@ -34357,6 +35220,175 @@
           "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/regel.ruecknahme_vormerken": {
+      "post": {
+        "operationId": "regel.ruecknahme_vormerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VormerkenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorgemerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).",
+        "tags": [
+          "regel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/regel.zuruecknehmen": {
+      "post": {
+        "operationId": "regel.zuruecknehmen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuruecknehmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zurueckgenommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden.",
+        "tags": [
+          "regel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "sammelkorrektur",
+          "humanInhaberOnly": false,
+          "idempotent": true,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -40239,7 +41271,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.",
+        "summary": "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.",
         "tags": [
           "freigaberichtlinie"
         ],
@@ -43554,6 +44586,169 @@
           }
         ],
         "summary": "The Regeln of the Mandant.",
+        "tags": [
+          "regel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/regel.ruecknahme_vorschau": {
+      "post": {
+        "operationId": "regel.ruecknahme_vorschau",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorschauPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorschau"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries. This is the dry run; it changes nothing.",
+        "tags": [
+          "regel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/regel.ruecknahmen": {
+      "post": {
+        "operationId": "regel.ruecknahmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RegelId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Ruecknahme"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden).",
         "tags": [
           "regel"
         ],

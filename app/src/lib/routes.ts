@@ -80,6 +80,7 @@ export const ROUTES = [
   '/konto/team/:id',
   '/konto/automatisierung',
   '/konto/automatisierung/regeln/:id',
+  '/konto/automatisierung/regeln/:id/ruecknahme',
   '/konto/automatisierung/freigaberichtlinie',
   '/konto/automatisierung/schnittstellen/:tab',
   '/konto/automatisierung/schnittstellen/schluessel/neu',

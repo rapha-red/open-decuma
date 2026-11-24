@@ -668,6 +668,38 @@ pub(crate) async fn zeitraum_der_meldung(ctx: &mut Ctx, v: &Verlauf, meldung: &s
     alt.map(|(von, bis)| Zeitraum { von, bis }).ok_or(e)
 }
 
+/// The Voranmeldung whose period holds `tag`, as other parts of the product name it (the
+/// Rücknahme of a Regel): name, Bezeichnung, state and Kennzahl 83. None when none is due for it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Kurz {
+    pub meldung: String,
+    pub bezeichnung: String,
+    /// entwurf, freigegeben, uebermittelt, berichtigung_noetig or entfaellt.
+    pub zustand: String,
+    pub zahllast: Betrag,
+}
+
+pub async fn zum_tag(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Kurz>, Error> {
+    let v = Verlauf::laden(ctx).await?;
+    let Some(z) = zeitraeume(&v, tag.year())
+        .into_iter()
+        .find(|z| z.von <= tag && tag <= z.bis)
+    else {
+        return Ok(None);
+    };
+    let meldung = name(&z);
+    match stand(ctx, &meldung).await {
+        Ok(s) => Ok(Some(Kurz {
+            bezeichnung: bezeichnung(&z, ctx.sprache),
+            zustand: s.zustand().into(),
+            zahllast: s.zahllast(),
+            meldung,
+        })),
+        Err(e) if e.code == Code::Internal => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     let v = Verlauf::laden(ctx).await?;
     let z = zeitraum_der_meldung(ctx, &v, meldung).await?;

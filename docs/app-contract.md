@@ -822,6 +822,26 @@ The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a read
 
 The export contains the new tables (`zugriff`, `einladung`, `regel`, `bestaetigung`, `webhook`, `webhook_zustellung`, `eingang_webhook`, `email_adresse`, `email_nachricht`, `benachrichtigung`); the Account-scoped `account_mandant` (now with `art`), `benachrichtigung_einstellung` and `push_abo` are covered by the isolation suite as Account tables.
 
+## Work 1b
+
+The Rücknahme of a Regel (issue #137, ADR 0041, processes 6a). Mandant-scoped.
+
+### Change to the command layer
+
+- `Freigabeklasse::Sammelkorrektur` (`sammelkorrektur`): a row of the Freigaberichtlinie (`freigaberichtlinie.tabelle` lists it between external communication and filing); the cell `regel` is `fest` with text "nie". An API-Schlüssel needs `ledger_write` in its classes.
+- `Command::BEI_NACHFRAGE: Option<&str>`: a System Command run when the policy answers `needs_human` to a non-human Actor; it records a pending confirmation and the refusal's `next_step` names it.
+- `bestaetigung.zustand` may be `zurueckgezogen` (withdrawn by a Rücknahme).
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `regel.ruecknahme_vorschau` (query) | `{regel_id, auswahl?: {von?, bis?, versionen?, mit_folgeregeln?, festgeschrieben?: [meldung], teil?}, seite?}` | `Vorschau`: `anzahl`, `brutto`, `umsatzsteuer`, `vorsteuer`, `abgleiche`, `vorschlaege`, `entwuerfe`, `versionen` [{version, buchungen}], `zeitraeume` [{meldung, bezeichnung, zustand, anzahl, umsatzsteuer, vorsteuer, uebersprungen}], `uebersprungen` [{grund, anzahl, brutto, naechster_schritt}], `nicht_ruecknehmbar` [{art, command, am, objekt, naechster_schritt}], `folgeregeln`, `teil`, `teile`, `faelle` (200 per page; each `ergebnis` stornieren, loesen or ueberspringen with `grund`, `bezug`, `naechster_schritt`), `faelle_gesamt`, `vorschau_hash`, `warnungen` (`regel_aktiv`, `uebersprungen`, `festgeschrieben_unberuehrt`, `freigabe_verfaellt`, `berichtigung_noetig`, `posten_wieder_offen`, `nicht_ruecknehmbar`, `weitere_teile`). `not_found` for an unknown Regel or one of another Mandant (same body) |
+| `regel.zuruecknehmen` | `{regel_id, auswahl?, vorschau_hash, begruendung}`, idempotency key | `{ruecknahme_id, regel_id, begruendung, anzahl, brutto, stornos: [{buchung_id, storno_id}], vorgaenge, abgleiche, vorschlaege, entwuerfe, uebersprungen, nicht_ruecknehmbar, zeitraeume, teil, teile}` and the warnings of the preview. Refusals: active Regel `conflict` "Regel pausieren"; active included Folgeregel `conflict` naming it; hash missing `validation` "Vorschau abrufen"; Begründung missing `validation` "Begründung angeben"; above 2,000 Buchungen without `teil` `validation`; hash stale `conflict` "Vorschau erneut ansehen"; nothing to take back `conflict` with the skip list; API-Schlüssel or Agent where the row asks `needs_human` (one pending confirmation); transmitted periods by anyone but a human with Freigabe `needs_human`, without second factor `second_factor_required`; same key, other preview `idempotency_conflict`. Event `regel.zurueckgenommen` {ruecknahme_id, regel_id, anzahl, begruendung} |
+| `regel.ruecknahmen` (query) | `{regel_id}` | newest first: `{ruecknahme_id, am, actor, begruendung, anzahl, brutto, uebersprungen (as it stands), vorgaenge: [{vorgang_id, offen, passt}]}`; `passt` is the preview of `regel.erneut_anwenden` |
+| `regel.erneut_anwenden` | `{regel_id, ruecknahme_id}` | `{gebucht, vorgemerkt, im_eingang}` (Vorgang ids). `conflict` "Regel fortsetzen" while paused |
+| `regel.aktivieren` | as Work 1 | warning `regel_unveraendert_nach_ruecknahme` when the Regel was not changed since its last Rücknahme |
+
+Screens: Konto > Automatisierung > Regeln (`#/konto/automatisierung/regeln`, `/regeln/:id`, `/regeln/:id/ruecknahme`) and Freigaberichtlinie (`#/konto/automatisierung/freigaberichtlinie`).
+
 ## Self-hosting and first access
 
 ADR 0036. Every refusal carries `code`, `detail` and `next_step` in German and English.

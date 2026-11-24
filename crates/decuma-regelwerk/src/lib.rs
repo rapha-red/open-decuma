@@ -39,6 +39,9 @@ pub enum Art {
     Einkommensteuer,
     /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
     Kurs,
+    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
+    /// presence lets a Rücknahme include transmitted periods. No version ships yet.
+    Storno,
 }
 
 impl Art {
@@ -58,6 +61,7 @@ impl Art {
             Art::Ustid => "ustid",
             Art::Einkommensteuer => "einkommensteuer",
             Art::Kurs => "kurs",
+            Art::Storno => "storno",
         }
     }
 }

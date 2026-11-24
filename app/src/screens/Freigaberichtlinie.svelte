@@ -50,10 +50,14 @@
                 {@const c = z.zellen[sp]}
                 {@const label = `${t(`fp.zeile.${z.freigabeklasse}` as Key)}, ${t(`fp.spalte.${sp}` as Key)}`}
                 <td>
+                  {#if c?.fest && c.text}
+                  <span class="quiet">{c.text}</span>
+                  {:else}
                   <select aria-label={label} value={c?.entscheidung ?? 'fragt_nach'} disabled={c?.fest} onchange={(e) => setzen(z.freigabeklasse, sp, e.currentTarget.value as Schemas['Entscheidung'], zeige(c?.bis_betrag))}>
                     <option value="darf_allein">{t('fp.darf_allein')}</option>
                     <option value="fragt_nach">{t('fp.fragt_nach')}</option>
                   </select>
+                  {/if}
                   {#if c?.entscheidung === 'darf_allein' && (z.freigabeklasse === 'ledger_write' || z.freigabeklasse === 'money')}
                     <label class="field inline small"><span>{t('fp.bis')}</span><input inputmode="decimal" aria-label={`${label}: ${t('fp.bis')}`} value={zeige(c.bis_betrag)} placeholder={t('fp.ohne_grenze')} onchange={(e) => setzen(z.freigabeklasse, sp, 'darf_allein', e.currentTarget.value)} /></label>
                   {/if}

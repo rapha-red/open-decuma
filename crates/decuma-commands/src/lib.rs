@@ -33,6 +33,9 @@ pub enum Freigabeklasse {
     Filing,
     Money,
     ExternalCommunication,
+    /// The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the
+    /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
+    Sammelkorrektur,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -373,6 +376,9 @@ pub trait Command: Send + Sync + 'static {
     /// The screen where a person confirms when the Freigaberichtlinie asks (`needs_human`);
     /// `{field}` is replaced by that payload field.
     const FREIGABE_ORT: Option<&'static str> = None;
+    /// A System Command that records a pending confirmation when the Freigaberichtlinie asks for
+    /// this one (`needs_human`): it gets `{ "actor", "payload" }` and returns `bestaetigung_id`.
+    const BEI_NACHFRAGE: Option<&'static str> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -406,6 +412,7 @@ pub struct Entry {
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
     pub freigabe_ort: Option<&'static str>,
+    pub bei_nachfrage: Option<&'static str>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -456,6 +463,7 @@ pub fn entry<C: Command>() -> Entry {
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
         freigabe_ort: C::FREIGABE_ORT,
+        bei_nachfrage: C::BEI_NACHFRAGE,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -923,7 +931,39 @@ impl Executor {
     pub async fn execute(&self, call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         let now = truncate(self.clock.now());
-        let result = self.try_execute(entry, &call, now).await;
+        let mut result = self.try_execute(entry, &call, now).await;
+        if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
+            && e.code == Code::NeedsHuman
+            && !matches!(
+                call.actor,
+                Actor::Human { .. } | Actor::System { .. } | Actor::Anonymous
+            )
+        {
+            result = Box::pin(self.execute(Call {
+                actor: Actor::System {
+                    name: "richtlinie".into(),
+                },
+                name: vormerken.into(),
+                payload: serde_json::json!({ "actor": call.actor, "payload": call.payload }),
+                idempotency_key: None,
+                ..call.clone()
+            }))
+            .await
+            .and_then(|v| {
+                let id = v["bestaetigung_id"].as_str().unwrap_or_default().to_string();
+                Err(Error::new(
+                    Code::NeedsHuman,
+                    format!("{} needs the confirmation of a human", entry.name),
+                )
+                .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name))
+                .next(format!(
+                    "A person confirms the pending confirmation {id} (bestaetigung.annehmen)."
+                ))
+                .next_de(format!(
+                    "Ein Mensch bestätigt die offene Bestätigung {id} unter Zu erledigen."
+                )))
+            });
+        }
         let outcome = match &result {
             Ok(_) => "ok",
             Err(e) => e.code.as_str(),
@@ -1251,7 +1291,7 @@ fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
 /// Whether the Account has its second factor on. Reads the Account table of the open layer
 /// (decuma-mandant) in a transaction of its own, as the Account.
-async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
+pub async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
     let mut tx = begin(pool, Target::Account(account)).await?;
     let an: Option<bool> = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
         .bind(account.0)

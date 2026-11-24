@@ -2,9 +2,11 @@
   // A Regel as a sheet: the building blocks (Wenn, Bedingung, Dann) and the same Regel as JSON, the
   // test run against the Events of the last 90 days, the switch to pause it, and every Command it
   // issued. A Buchung in that list is corrected one at a time with the normal Korrektur or Storno.
-  import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
-  import { go } from '../lib/router.svelte'
+  import { go, seg } from '../lib/router.svelte'
+  import { geld } from '../lib/buch'
+  import Ruecknahme from './Ruecknahme.svelte'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -154,8 +156,35 @@
     if (regel) query('regel.verlauf', { regel_id: regel.regel_id }).then((x) => (taten = x), () => {})
   })
   const titel = $derived(regel ? regel.name : t('regel.neu'))
+
+  // Work 1b (processes 6a): what a paused Regel booked can be taken back after its preview; the
+  // Vorgänge returned by the last Rücknahme can be booked again once the Regel is on.
+  const s = $derived(seg())
+  let vorschau = $state<QueryResult<'regel.ruecknahme_vorschau'> | null>(null)
+  let rn = $state<QueryResult<'regel.ruecknahmen'>>([])
+  let rnNeu = $state(0)
+  $effect(() => {
+    void rnNeu
+    if (!regel) return
+    const rid = regel.regel_id
+    void regel.aktiv
+    query('regel.ruecknahme_vorschau', { regel_id: rid }).then((x) => (vorschau = x), () => {})
+    query('regel.ruecknahmen', { regel_id: rid }).then((x) => (rn = x), () => {})
+  })
+  const letzte = $derived(rn[0])
+  const zurueck = $derived(letzte ? letzte.vorgaenge.filter((v) => v.offen).length : 0)
+  const erneut = () =>
+    tun(async () => {
+      if (!regel || !letzte) return
+      const r = await command('regel.erneut_anwenden', { regel_id: regel.regel_id, ruecknahme_id: letzte.ruecknahme_id })
+      toast(t('rn.erneut.done', { n: r.gebucht.length }))
+      rnNeu++
+    })
 </script>
 
+{#if regel && vorschau && s[4] === 'ruecknahme'}
+  <Ruecknahme {regel} {vorschau} close={`${basis}/regeln/${regel.regel_id}`} fertig={() => (rnNeu++, laden(), geaendert())} />
+{:else}
 <Sheet title={titel} sub={regel ? t(`regel.art.${regel.art}` as Key) : undefined} close={basis} {trail} wide>
   {#if regel}
     <p class="satzzeile" data-testid="satz">{regel.satz}</p>
@@ -163,6 +192,22 @@
       <label class="switch"><input type="checkbox" role="switch" checked={regel.aktiv} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.aktiv ? 'regel.an' : 'regel.pausiert')}</span></label>
       <span class="quiet">{regel.aktiv ? t('regel.an.zeile') : regel.pausiert_grund === 'schleife' ? t('regel.schleife.zeile') : t('regel.pausiert.zeile')}</span>
     </div>
+    {#if letzte}
+      <p class="note">{t('rn.stand', { datum: datum(letzte.am), n: letzte.anzahl, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>
+      {#if zurueck}
+        <p class="actions left">
+          <button type="button" class="btn" disabled={!regel.aktiv || busy} onclick={erneut}>{t('rn.erneut')}</button>
+          <span class="quiet">{t(regel.aktiv ? 'rn.erneut.l' : 'rn.erneut.pause', { n: zurueck })}</span>
+        </p>
+      {/if}
+    {/if}
+    {#if regel.aktiv}
+      <p class="quiet">{t('rn.pausieren.l')}</p>
+    {:else if vorschau?.anzahl}
+      <p class="actions left"><a class="btn" href={`${basis}/regeln/${regel.regel_id}/ruecknahme`}>{t('rn.do')}</a><span class="quiet">{t('rn.do.l')}</span></p>
+    {:else if vorschau}
+      <p class="quiet">{t('rn.nichts')}</p>
+    {/if}
   {/if}
   <Refusal {error} />
   <Warnungen {warnungen} />
@@ -252,3 +297,4 @@
     <button class="btn primary" form="regel-form" disabled={busy || !entwurf.daten || (!!regel && !geaendertImEditor)}>{regel ? t('aktion.speichern') : t('regel.anlegen')}</button>
   {/snippet}
 </Sheet>
+{/if}

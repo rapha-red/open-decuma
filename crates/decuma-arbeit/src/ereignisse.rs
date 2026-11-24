@@ -79,6 +79,16 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("regel_id", Id), ("name", Text), ("grund", Text)],
     },
     Typ {
+        typ: "regel.zurueckgenommen",
+        beschreibung: "eine Regel wurde zurückgenommen",
+        felder: &[
+            ("ruecknahme_id", Id),
+            ("regel_id", Id),
+            ("anzahl", Text),
+            ("begruendung", Text),
+        ],
+    },
+    Typ {
         typ: "webhook.nachricht",
         beschreibung: "eine Webhook-Aktion hat gesendet",
         felder: &[("webhook_id", Id)],
