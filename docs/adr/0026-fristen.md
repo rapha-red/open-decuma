@@ -12,3 +12,8 @@ Status: accepted (2026-11-23). Settles the Fristen part of Filing 1 (#114) on to
 - **The Schonfrist** of § 240 Abs. 3 AO is not shown (kb).
 
 Considered: storing computed Fristen with reminder Events (out of scope, #33, and a second truth beside the rule data); a holiday library (no source per entry, includes municipal holidays); one Frist date for filing and payment (later Meldungsarten differ).
+
+## Amended 2026-11-24: Dauerfristverlängerung with a shifted 10th
+
+Whether the month of the Dauerfristverlängerung runs from the unshifted 10th or from the day § 108 Abs. 3 AO shifts it to is unsettled (kb `umsatzsteuer/dauerfristverlaengerung.md`, open points; 2026: April, Q3, December; 2027: March, June, September). The rule data keep both candidates (`beginn = ["unverschoben", "verschoben"]` on the entry `dauerfristverlaengerung`). `abgabe_bis`, `zahlung_bis` and everything that tells the user when to act use the earlier; `lage`, `folge`, the warning `frist_abgelaufen` and `tage` once the earlier day has passed use the later, so a period is never called late before both readings agree. No text mentions it. A settled rule leaves one candidate in the data.
+

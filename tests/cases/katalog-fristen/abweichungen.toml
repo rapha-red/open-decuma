@@ -299,7 +299,7 @@ herleitung = "Not expressible: the product has no rule \"Anmeldung zur Sozialver
 
 [[abweichung]]
 id = "fristen-ustva-008"
-herleitung = "Open in the catalog (from which day the month of the Dauerfristverlängerung runs when the unextended 10th falls on a weekend). The engine shows 10.11.2026, the earlier of the two candidates: the product's decision (owner) is to show the earlier date where it tells the user when to act, and to judge lateness by the later one; the lateness part is not built yet (case fristen.dfv.verspaetung_spaeterer_kandidat)."
+herleitung = "Open in the catalog (from which day the month of the Dauerfristverlängerung runs when the unextended 10th falls on a weekend). The engine shows 10.11.2026, the earlier of the two candidates: the product's decision (owner) is to show the earlier date where it tells the user when to act, and to judge lateness by the later one; lateness (lage, folge, frist_abgelaufen) uses the later candidate (case fristen.dfv.verspaetung_spaeterer_kandidat). The catalog leaves the day open, so the case stays a disagreement until the source settles it."
 
 [[abweichung]]
 id = "fristen-ustva-012"

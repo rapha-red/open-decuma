@@ -2,8 +2,8 @@
 # - abgabe, zahlung: the end of the Frist for filing and for payment, `tage_nach_ablauf` days after
 #   the last day of the Meldezeitraum.
 # - dauerfristverlaengerung: with the master datum of the same name set for the period, both ends
-#   move by `monate` (same day of the month, counted from the unshifted end; kb
-#   umsatzsteuer/dauerfristverlaengerung.md, open point on § 190 BGB [nicht verifiziert]).
+#   move by `monate` (same day of the month), counted from each day in `beginn` (unverschoben:
+#   the end before the shift; verschoben: after it).
 # - verschiebung: an end on a Saturday, Sunday or public holiday moves to the next working day.
 #   Holidays: `frist-feiertage-*.toml`, those of the Land of the Finanzamt.
 # - folge_heute, folge_abgelaufen: the consequence when the Frist is today or passed (de, en).
@@ -35,6 +35,11 @@ norm = "§ 18 Abs. 1 Satz 4 UStG"
 [[eintrag]]
 schluessel = "dauerfristverlaengerung"
 monate = 1
+# internal (ADR 0039): whether the month runs from the unshifted 10th or from the day § 108 Abs. 3
+# AO shifts it to is unsettled (kb dauerfristverlaengerung.md, open points); both candidates are
+# kept. The earlier is shown as the day to act, the later judges lateness. A settled rule leaves
+# one candidate here.
+beginn = ["unverschoben", "verschoben"]
 norm = "§ 46 Satz 1 UStDV"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
