@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server). */
+        post: operations["account.zugang_zuruecksetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.zweiter_faktor.ausschalten": {
         parameters: {
             query?: never;
@@ -661,6 +678,23 @@ export interface paths {
         put?: never;
         /** Replace the Freigaberichtlinie of the Mandant (Inhaber only). */
         post: operations["freigaberichtlinie.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server). */
+        post: operations["installation.einrichtungscode_erzeugen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1373,7 +1407,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The links to terms, privacy notice and legal notice of this installation; null where unset. */
+        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists. */
         post: operations["installation.links"];
         delete?: never;
         options?: never;
@@ -2463,6 +2497,14 @@ export interface components {
             /** @description The SHA-256 of the stored files (`datei.ablegen`), in page order. */
             seiten: string[];
         };
+        Einmallink: {
+            /** @description The code inside the link, in groups of four (Einrichtungscode only). */
+            code?: string | null;
+            /** Format: date-time */
+            gueltig_bis: string;
+            /** @description The link; shown once, never logged. */
+            link: string;
+        };
         EinstellungenAusgabe: {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
@@ -2475,6 +2517,9 @@ export interface components {
             weg: string;
         };
         EmailPayload: {
+            email: string;
+        };
+        EmailPayload2: {
             email: string;
         };
         Erfasst: {
@@ -2885,6 +2930,16 @@ export interface components {
             /** Format: date-time */
             widerrufen_am?: string | null;
         };
+        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
+        Installation: {
+            agb?: string | null;
+            datenschutz?: string | null;
+            /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
+            eingerichtet: boolean;
+            impressum?: string | null;
+            registrierung: components["schemas"]["Registrierung"];
+            zustellung: components["schemas"]["Zustellung"];
+        };
         JahrPayload: {
             /**
              * Format: int32
@@ -3157,6 +3212,7 @@ export interface components {
         Leer6: Record<string, never>;
         Leer7: Record<string, never>;
         Leer8: Record<string, never>;
+        Leer9: Record<string, never>;
         Lieferung: {
             anfangssaldo: components["schemas"]["Saldo"];
             /** Format: uuid */
@@ -3164,13 +3220,6 @@ export interface components {
             endsaldo: components["schemas"]["Saldo"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
-        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
-        Links: {
-            agb?: string | null;
-            datenschutz?: string | null;
-            impressum?: string | null;
-        };
-        LinksPayload: Record<string, never>;
         /** @description One page of a list. */
         Liste: {
             /**
@@ -3691,10 +3740,22 @@ export interface components {
         RegistrierenPayload: {
             /** @default null */
             anzeigename?: string | null;
+            /**
+             * @description The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+             *     registration is closed, with the address counted as confirmed.
+             * @default null
+             */
+            einrichtungscode?: string | null;
             email: string;
-            /** @description At least 10 characters. */
+            /** @description At least 12 characters with one that is neither letter nor digit. */
             passwort: string;
         };
+        /**
+         * @description Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+         *     Einrichtungscode work under both.
+         * @enum {string}
+         */
+        Registrierung: "offen" | "geschlossen";
         /**
          * @description What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
          *     that is owed but not deductible and therefore a cost.
@@ -4455,6 +4516,8 @@ export interface components {
         };
         /** @enum {string} */
         Zustand: "gelesen" | "bitte_pruefen";
+        /** @description How mail leaves this installation. */
+        Zustellung: "smtp" | "dev_post" | "protokoll";
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
             geheimnis: string;
@@ -4826,6 +4889,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Codes"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmailPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
                 };
             };
             /** @description Problem */
@@ -6001,6 +6101,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gesetzt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer7"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
                 };
             };
             /** @description Problem */
@@ -7638,7 +7775,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["LinksPayload"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -7649,7 +7786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Links"];
+                    "application/json": components["schemas"]["Installation"];
                 };
             };
             /** @description Problem */
@@ -7875,7 +8012,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer8"];
                 };
             };
         };
@@ -7915,7 +8052,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer8"];
                 };
             };
         };
@@ -8343,7 +8480,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer8"];
                 };
             };
         };
@@ -8383,7 +8520,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };

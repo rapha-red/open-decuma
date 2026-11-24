@@ -2162,6 +2162,30 @@
         ],
         "type": "object"
       },
+      "Einmallink": {
+        "properties": {
+          "code": {
+            "description": "The code inside the link, in groups of four (Einrichtungscode only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "The link; shown once, never logged.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "gueltig_bis"
+        ],
+        "type": "object"
+      },
       "EinstellungenAusgabe": {
         "properties": {
           "besteuerungsart": {
@@ -2226,6 +2250,18 @@
         "type": "object"
       },
       "EmailPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "EmailPayload2": {
         "additionalProperties": false,
         "properties": {
           "email": {
@@ -3580,6 +3616,45 @@
         ],
         "type": "object"
       },
+      "Installation": {
+        "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
+        "properties": {
+          "agb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datenschutz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eingerichtet": {
+            "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
+            "type": "boolean"
+          },
+          "impressum": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registrierung": {
+            "$ref": "#/components/schemas/Registrierung"
+          },
+          "zustellung": {
+            "$ref": "#/components/schemas/Zustellung"
+          }
+        },
+        "required": [
+          "zustellung",
+          "registrierung",
+          "eingerichtet"
+        ],
+        "type": "object"
+      },
       "JahrPayload": {
         "additionalProperties": false,
         "properties": {
@@ -4512,6 +4587,10 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Leer9": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Lieferung": {
         "additionalProperties": false,
         "properties": {
@@ -4538,34 +4617,6 @@
           "endsaldo",
           "umsaetze"
         ],
-        "type": "object"
-      },
-      "Links": {
-        "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
-        "properties": {
-          "agb": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "datenschutz": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "impressum": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "LinksPayload": {
-        "additionalProperties": false,
         "type": "object"
       },
       "Liste": {
@@ -6129,11 +6180,19 @@
               "null"
             ]
           },
+          "einrichtungscode": {
+            "default": null,
+            "description": "The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while\nregistration is closed, with the address counted as confirmed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": "string"
           },
           "passwort": {
-            "description": "At least 10 characters.",
+            "description": "At least 12 characters with one that is neither letter nor digit.",
             "type": "string"
           }
         },
@@ -6142,6 +6201,14 @@
           "passwort"
         ],
         "type": "object"
+      },
+      "Registrierung": {
+        "description": "Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an\nEinrichtungscode work under both.",
+        "enum": [
+          "offen",
+          "geschlossen"
+        ],
+        "type": "string"
       },
       "Rolle": {
         "description": "What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax\nthat is owed but not deductible and therefore a cost.",
@@ -8531,6 +8598,26 @@
         ],
         "type": "string"
       },
+      "Zustellung": {
+        "description": "How mail leaves this installation.",
+        "oneOf": [
+          {
+            "const": "smtp",
+            "description": "An SMTP server delivers.",
+            "type": "string"
+          },
+          {
+            "const": "dev_post",
+            "description": "`decuma dev`: mail is collected at /dev/post.",
+            "type": "string"
+          },
+          {
+            "const": "protokoll",
+            "description": "No SMTP server: links go to the server log; the operator makes them with a server command.",
+            "type": "string"
+          }
+        ]
+      },
       "ZweiterFaktor": {
         "properties": {
           "geheimnis": {
@@ -9252,6 +9339,74 @@
           "flag": null,
           "freigabeklasse": null,
           "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.zugang_zuruecksetzen": {
+      "post": {
+        "operationId": "account.zugang_zuruecksetzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EmailPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einmallink"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
           "scope": "account"
@@ -11621,6 +11776,74 @@
           "idempotent": false,
           "kind": "command",
           "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/installation.einrichtungscode_erzeugen": {
+      "post": {
+        "operationId": "installation.einrichtungscode_erzeugen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer7"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einmallink"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).",
+        "tags": [
+          "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
         }
       }
     },
@@ -14794,7 +15017,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/LinksPayload"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -14808,7 +15031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Links"
+                  "$ref": "#/components/schemas/Installation"
                 }
               }
             },
@@ -14834,7 +15057,7 @@
             "cookie": []
           }
         ],
-        "summary": "The links to terms, privacy notice and legal notice of this installation; null where unset.",
+        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.",
         "tags": [
           "installation"
         ],
@@ -15259,7 +15482,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -15341,7 +15564,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -16171,7 +16394,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -16253,7 +16476,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"

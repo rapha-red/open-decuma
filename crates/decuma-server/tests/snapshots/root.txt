@@ -15,6 +15,10 @@ Commands:
           End the stored session and remove it
   mcp
           MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  einrichtungslink
+          Print a one-time link that creates an Account while registration is closed (the first Inhaber). Only to a terminal: a log must not hold it
+  zugang-zuruecksetzen
+          Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
   account.daten_setzen
@@ -41,6 +45,8 @@ Commands:
           Verify the hash chain of the Account's Command-Log and report the first broken link.
   account.wiederherstellungscodes_erzeugen
           Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.
+  account.zugang_zuruecksetzen
+          Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).
   account.zweiter_faktor.ausschalten
           Switch the second factor off and remove the recovery codes. Needs your password.
   account.zweiter_faktor.bestaetigen
@@ -137,10 +143,12 @@ Commands:
           Replace the Freigaberichtlinie of the Mandant (Inhaber only).
   fristen.liste
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
+  installation.einrichtungscode_erzeugen
+          Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
-          The links to terms, privacy notice and legal notice of this installation; null where unset.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kategorie.liste
