@@ -83,6 +83,10 @@ docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(
 
 Restore into a new installation whose roles and empty database exist: `pg_restore -U postgres -d decuma decuma-....dump` (keep the owners: the deletion function must stay owned by `decuma_deletion`), unpack the archive into the Ablage (`tar -xzf - -C /var/lib/decuma/ablage`), then `migrate` and `serve`. Belege are never changed after they arrive, so the Ablage can also be copied incrementally (`rsync`). Test a restore before you rely on it.
 
+## Filing without ERiC
+
+The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); CI proves it for every image (`scripts/image-ohne-eric.sh`). Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`meldung.uebermitteln` with `weg: "von_hand"`, then `meldung.als_uebermittelt_vermerken`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
+
 ## TLS
 
 Any reverse proxy works. For example Caddy, which obtains certificates itself:
