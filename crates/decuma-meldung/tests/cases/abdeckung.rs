@@ -41,6 +41,10 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             ));
         }
     }
+    out.push((
+        "format.ustva-werte".into(),
+        "record of the Voranmeldung: field formats and element order (level-1 check)".into(),
+    ));
     for p in &r.def.parameter {
         out.push((format!("parameter.{}", p.schluessel), p.wert.clone()));
     }

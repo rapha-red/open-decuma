@@ -358,10 +358,78 @@ fn feiertag_weg_nie_spaeter(r: &Regeln, _: &mut Zufall) -> Result<(), String> {
     Ok(())
 }
 
+/// The ratio check of the interface (a hint, not an error): the tax of a pair lies within the band
+/// lower x base - 10.00 to upper x base + 10.00 (mirrored for a negative base, which the engine
+/// cannot produce: a Storno cancels in the original period), for both rounding
+/// directions of the base the Formulardefinition can be set to.
+fn verhaeltnis_im_band(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
+    let paare = [
+        ("46", "47", "0.05", "0.19"),
+        ("73", "74", "0.05", "0.19"),
+        ("84", "85", "0", "0.19"),
+    ];
+    let keys = [
+        "RC_EU_19",
+        "RC_EU_7",
+        "RC_GRESTG",
+        "RC_AUSLAND_19",
+        "RC_AUSLAND_7",
+        "RC_INLAND_SONST",
+    ];
+    let mut abgeschnitten = r.def.clone();
+    for p in abgeschnitten
+        .parameter
+        .iter_mut()
+        .filter(|p| p.schluessel == "bemessungsgrundlage")
+    {
+        p.wert = "abschneiden".into();
+    }
+    let zr = ustva::zeitraum("2026-03")?;
+    let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+    for _ in 0..RUNDEN {
+        let bs: Vec<Buchung> = (0..z.n(5) + 1)
+            .map(|_| buchung(z, &keys, d("2026-03-01"), 31))
+            .collect();
+        let g = gegeben("2026-03", bs);
+        let b = ustva::buchen(r, &g).map_err(|e| e.message)?;
+        let zeilen = ustva::lesen(r, &g, &zr, &b);
+        for def in [&r.def, &abgeschnitten] {
+            let e = formular::berechnen(
+                def,
+                &formular::Eingabe {
+                    von: zr.von,
+                    bis: zr.bis,
+                    zeilen: &zeilen,
+                    datum_wechsel: None,
+                    berichtigt: false,
+                    sondervorauszahlung: None,
+                    sprache: decuma_commands::Sprache::De,
+                },
+            );
+            for (bmg, steuer, unten, oben) in paare {
+                let w = |k: &str| e.wert(k).map_or(Betrag::ZERO, |w| w.gemeldet);
+                let (b, t) = (w(bmg), w(steuer));
+                let (u, o): (Betrag, Betrag) = (unten.parse().unwrap(), oben.parse().unwrap());
+                let zehn = Betrag::from(10);
+                let (min, max) = if b >= Betrag::ZERO {
+                    (u * b - zehn, o * b + zehn)
+                } else {
+                    (o * b - zehn, u * b + zehn)
+                };
+                if t < min || t > max {
+                    return Err(format!("Kz {bmg} {b}, Kz {steuer} {t} outside [{min}, {max}]: {g:?}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 type Invariante = fn(&Regeln, &mut Zufall) -> Result<(), String>;
 
 pub fn alle(r: &Regeln) -> (usize, Vec<String>) {
-    let liste: [(&str, Invariante); 6] = [
+    let liste: [(&str, Invariante); 7] = [
+        ("verhaeltnis_im_band", verhaeltnis_im_band),
         ("journal_ausgeglichen", journal_ausgeglichen),
         ("storno_netto_null", storno_netto_null),
         ("hash_deterministisch", hash_deterministisch),

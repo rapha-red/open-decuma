@@ -378,6 +378,12 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     if (status == "nicht_berechenbar") == offen.is_empty() {
         diff.push(format!("status {status}, failed checks {offen:?}"));
     }
+    // A blocked Meldung is never transmitted; every other one must pass the record check.
+    if offen.is_empty()
+        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &werte)
+    {
+        diff.push(x);
+    }
     if !diff.is_empty() {
         return Err(diff.join("\n"));
     }

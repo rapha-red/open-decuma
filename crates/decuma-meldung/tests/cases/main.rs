@@ -12,6 +12,7 @@ mod grenze;
 mod invarianten;
 mod katalog;
 mod regeln;
+mod struktur;
 mod ustva;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,6 +138,52 @@ pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FormatGegeben {
+    format: String,
+    /// The record as an ordered list of (field, value).
+    werte: Vec<(String, String)>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FormatErwartet {
+    /// Accepted; or rejected with this rule (`<rule>:<field>`).
+    #[serde(default)]
+    gueltig: bool,
+    #[serde(default)]
+    regel: Option<String>,
+}
+
+/// A validator of a format: Ok, or the violated rule.
+type Pruefer = fn(&[(String, String)]) -> Result<(), String>;
+
+/// A format case against its validator; None when no validator for the format is configured.
+fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
+    let g: FormatGegeben = match gegeben(f) {
+        Ok(g) => g,
+        Err(e) => return Some(Err(e)),
+    };
+    let pruefer: Pruefer = match g.format.as_str() {
+        "ustva-werte" => struktur::pruefen,
+        _ => return None,
+    };
+    let e: FormatErwartet = match erwartet(f) {
+        Ok(e) => e,
+        Err(x) => return Some(Err(x)),
+    };
+    let ist = pruefer(&g.werte);
+    Some(match (ist, e.gueltig, e.regel) {
+        (Ok(()), true, None) => Ok(Gedeckt::from([format!("format.{}", g.format)])),
+        (Err(r), false, Some(s)) if r == s => Ok(Gedeckt::new()),
+        (ist, _, regel) => Err(format!(
+            "validator: {ist:?}, expected {}",
+            regel.unwrap_or("accepted".into())
+        )),
+    })
+}
+
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
 const DOMAENEN: [(&str, Runner); 3] = [
@@ -153,6 +200,7 @@ fn main() {
     let mut gedeckt: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let (mut bestanden, mut durchgefallen, mut formate) = (0usize, 0usize, Vec::<String>::new());
     let mut ids = BTreeSet::new();
+    let mut format_geprueft = 0usize;
     for (domaene, lauf) in DOMAENEN {
         let dir = wurzel().join("tests/cases").join(domaene);
         let mut dateien: Vec<PathBuf> = std::fs::read_dir(&dir)
@@ -193,13 +241,21 @@ fn main() {
                         return Err(format!("same given as {andere}"));
                     }
                     if f.art.as_deref() == Some("format") {
-                        formate.push(f.id.clone());
-                        return Ok(Gedeckt::new());
+                        return match format_fall(&f) {
+                            Some(r) => {
+                                format_geprueft += 1;
+                                r
+                            }
+                            None => {
+                                formate.push(f.id.clone());
+                                Ok(Gedeckt::new())
+                            }
+                        };
                     }
                     lauf(&f, &r)
                 };
                 let ergebnis = pruefung();
-                if f.art.as_deref() == Some("format") && ergebnis.is_ok() {
+                if formate.last() == Some(&f.id) {
                     continue;
                 }
                 match (ergebnis, &f.bekannt_abweichend) {
@@ -245,7 +301,8 @@ fn main() {
         println!("known deviations: {} ({})", abweichend.len(), abweichend.join("; "));
     }
     println!(
-        "format cases: {} skipped (validator not configured){}",
+        "format cases: {} checked (validators: ustva-werte, level 1), {} skipped (validator not configured){}",
+        format_geprueft,
         formate.len(),
         if formate.is_empty() {
             String::new()

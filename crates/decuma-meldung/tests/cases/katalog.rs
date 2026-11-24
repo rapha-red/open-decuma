@@ -555,6 +555,11 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
             }
         }
     }
+    if offen_ist.is_empty()
+        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &lauf.werte)
+    {
+        diff.push(x);
+    }
     let alle: BTreeSet<&String> = ist_kz.keys().chain(soll_kz.keys()).collect();
     for k in alle {
         let (a, b) = (ist_kz.get(k), soll_kz.get(k));

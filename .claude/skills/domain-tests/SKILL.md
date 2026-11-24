@@ -66,11 +66,26 @@ exakt = { "81" = "1000.40" }           # optional
 
 `werte` is the whole Meldungsstand: every field with a value plus Kennzahl 83. Domains `fristen` (zeitraum or fristende, land or `alle`, dauerfristverlaengerung, heute) and `kleinunternehmer` (gesamtumsatz, gesamtumsatz_vorjahr, gruendungsjahr) follow the same pattern; see their files. Ported catalogs live in `tests/cases/katalog/` in the catalog's own format; keep their ids, rewrite prose, map treatments to keys only in `crates/decuma-meldung/tests/cases/katalog.rs`. Format cases (`art = "format"`) state a validator's verdict; without a configured validator they are counted and skipped.
 
+## Definition of done: every available oracle
+
+A format writer or a calculation is done only when every oracle that exists for it has run locally (nothing of it is committed or sent):
+
+- [ ] Case files for every equivalence class, from the kb and the norm; the ported case catalog of the kb for that domain, disagreements recorded.
+- [ ] Official schemas and rule lists (fetched at test time in a private or local run, never committed); in this repository the level-1 structure check written from the documented field formats (`ustva-werte`).
+- [ ] ELSTER: the official library on a local machine, validation without sending (never in the repository or an image, no credentials logged).
+- [ ] BMF calculators: through recorded case catalogs or a run started by hand, never a live dependency.
+- [ ] E-Rechnung: KoSIT validator (XRechnung), Mustang and veraPDF (ZUGFeRD), through the validator script the knowledge base provides (`scripts/orakel/` of the plugin) once it is wired into the gate; no JDK on shared hosts.
+- [ ] E-Bilanz: Arelle with the taxonomy fetched at test time, plus own checks (Mussfelder, Aktiva = Passiva).
+- [ ] BZSt or VIES: only with synthetic or own numbers.
+- [ ] A golden file per writer (`golden()` in the runner).
+
+Name every oracle that could not run and why in the proof.
+
 ## Reading the output
 
 - `domain cases: N passed, M failed, K known deviations (ustva: a, ...)`; each failure prints `FAILED <id> [<source>]` and the diff.
 - `oracle cases: N ported, P pass, F disagree (ids)`.
-- `format cases: N skipped (validator not configured)`.
+- `format cases: N checked (validators: ...), M skipped (validator not configured)`; the level-1 record check also runs on the Meldungsstand of every computed case.
 - `invariants: N passed, M failed`.
 - `coverage: X/Y items, allowlist Z, no rule yet W`; the table is `docs/testing/coverage.md`.
 
@@ -81,8 +96,10 @@ Put this block into every report or PR that touches domain logic or rule data:
 ```
 domain cases: N passed, 0 failed, K known deviations
 oracle cases: N ported, P pass, F disagree
+format cases: N checked, M skipped
 invariants: N passed, 0 failed
 coverage: X/Y items, allowlist Z, no rule yet W
+oracles: <name> accepted N / rejected-as-expected M; not available: <name> (reason)
 new cases: <ids>
 audit findings turned into cases: <ids or none>
 known deviations added: <ids with one-line reason, or none>
