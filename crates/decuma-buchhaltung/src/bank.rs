@@ -736,8 +736,8 @@ pub fn einordnen(
         // Without balances nothing tells a repeated line from a second equal payment: a line equal
         // to a held one that the bank's reference does not identify is held back for the person.
         let mut e = Einordnung::default();
-        for i in 0..ids.len() {
-            if referenz[i] {
+        for (i, &per_ref) in referenz.iter().enumerate() {
+            if per_ref {
             } else if kennung(i) {
                 e.vorgelegt.push(i);
             } else {
@@ -1051,7 +1051,7 @@ async fn einspielen(
                 &[],
                 serde_json::json!({
                     "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg, "zeilen": zeilen,
-                    "zeile": format!("{vorgelegt} Umsätze ohne Saldenprobe, {}", k.name),
+                    "zeile": format!("{vorgelegt} Umsätze zur Entscheidung, {}", k.name),
                     "frage_de": format!("{vorgelegt} Umsätze dieser Datei gleichen schon eingelesenen Umsätzen von {}. Sind es neue Zahlungen? Entscheide je Umsatz; bis dahin werden sie weder gebucht noch gezählt.", k.name),
                     "frage_en": format!("{vorgelegt} lines of this file equal lines of {} read already. Are they new payments? Decide per line; until then they are neither booked nor counted.", k.name),
                 }),
