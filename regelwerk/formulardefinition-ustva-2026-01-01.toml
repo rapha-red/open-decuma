@@ -69,6 +69,21 @@ hinweis = "Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersat
 url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
 abgerufen_am = 2026-11-23
 
+[[eintrag]]
+schluessel = "kz70_folgemeldungen"
+typ = "parameter"
+# Values: nicht_wiederholen (Kennzahl 70 only in the Meldung of the period with the change) or
+# wiederholen (also in every later Meldung of that calendar year). A named setting, never a block
+# (owner decision 2026-11-24; kb kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 6).
+wert = "nicht_wiederholen"
+verifiziert = false
+fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12"
+# internal (ADR 0039, not shown): Ob spätere Voranmeldungen desselben Kalenderjahres das Datum wiederholen, sagen Vordruck, Anleitung und UStAE nicht [nicht verifiziert]; das kb verlangt dafür eine Einstellung.
+hinweis = "Kennzahl 70 steht in der Voranmeldung des Zeitraums, in dem der Wechsel liegt."
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-11-24
+
 # ---------- Fields, in the order of the form ----------
 
 [[eintrag]]
@@ -95,7 +110,7 @@ label = "ustva.kz70"
 bezeichnung = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung"
 quelle_wert = "datum_wechsel"
 fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12 (das Datum des Umsatzes, mit dem die Grenze überschritten wurde; bei Verzicht der 1. Januar; kein Datum, wenn schon der Vorjahresumsatz die Grenze überschritt)"
-# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; ob auch spätere Meldungen des Jahres ihn tragen, sagt das kb nicht [nicht verifiziert].
+# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; spätere Meldungen des Jahres nach dem Parameter kz70_folgemeldungen.
 hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält."
 [eintrag.quelle]
 url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
@@ -437,6 +452,27 @@ minus = ["66", "61", "67"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 45"
 
 [[eintrag]]
+schluessel = "69"
+typ = "feld"
+kennzahl = "69"
+zeile = 47
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz69"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG)"
+# The excess over the tax owed (§ 14c Abs. 1: shown minus owed, the tax owed stays in the line of
+# the turnover) or the whole amount shown (Abs. 2), in the period the invoice is issued (§ 13
+# Abs. 1 Nr. 3 UStG), also under Istversteuerung (kb umsatzsteuer/storno-und-14c.md, Entscheidungstabelle
+# b1 and c, "Voranmeldung 2026"; catalog ustva-kor-14c-001, 002, 005). A reduction after the
+# correction is a Soll line in the period it is due: the sum of the period, negative with a minus
+# (kb "Minderung der Kennzahl 69", inference; catalog ustva-kor-14c-004, 006 to 008).
+auswahl = [{ schluessel = ["UST_14C"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 47; Anleitung USt 1 E 2026 zu Zeile 47; § 14c Abs. 1 und 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "z48"
 typ = "feld"
 zeile = 48
@@ -444,7 +480,7 @@ art = "summe"
 einheit = "cent"
 label = "ustva.z48"
 bezeichnung = "Umsatzsteuer-Vorauszahlung/Überschuss (Summe der Zeilen 45 bis 47)"
-plus = ["z45"]
+plus = ["z45", "69"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 48"
 
 [[eintrag]]
@@ -576,7 +612,7 @@ kennzahlen = [
 # internal (ADR 0039, not shown): { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
   { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt" },
   { kennzahl = "65", zeilen = "46", grund = "Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt" },
-  { kennzahl = "69", zeilen = "47", grund = "Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt" },
+  { kennzahl = "69", zeilen = "47" },
   { kennzahl = "39", zeilen = "49" },
   { kennzahl = "83", zeilen = "50" },
 # internal (ADR 0039, not shown): { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },

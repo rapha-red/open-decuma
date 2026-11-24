@@ -237,6 +237,8 @@ test('Organkreis: Ja lässt die Meldung ohne Freigabe und "entfällt" in Liste u
   await steuerMandant(page)
   await page.goto(`/#/steuern/${M}`)
   await page.getByRole('button', { name: 'Ja', exact: true }).click()
+  await page.getByLabel('Gehört zum Organkreis seit').fill('2020-01-01')
+  await page.getByRole('button', { name: 'Ja, speichern' }).click()
   await expect(page.getByText('Als Organgesellschaft gibt dieses Unternehmen keine Voranmeldung ab')).toBeVisible()
   await expect(page.getByTestId('ergebnis')).toHaveText('152,00 €')
   await expect(page.getByRole('link', { name: 'Prüfen und freigeben' })).toHaveCount(0)

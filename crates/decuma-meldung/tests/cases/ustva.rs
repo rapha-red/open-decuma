@@ -170,7 +170,8 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
         let wechsel = g.regelbesteuerung_ab.filter(|_| g.wechsel.as_deref() == Some("grenze"));
         let erhalten = wechsel.and_then(|w| erste.zahlung.iter().map(|z| z.datum).filter(|d| *d >= w).min());
         let status = st.status(belegdatum);
-        let status_einnahme = kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten);
+        let status_einnahme =
+            kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten, g.zeitraum.contains('Q'));
         let mut teile = vec![];
         let mut einnahme = false;
         for b in &zeilen_des_belegs {
@@ -183,8 +184,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             };
             let abziehbar = journal::zulassen(regel, status, &plan.schluessel)?;
             let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+            // A negative line is the reversal of a positive one deciding on its own day: the
+            // reduction of a § 14c amount, a lowered base (journal::storno of derived lines).
+            let negativ = b.netto.is_some_and(|n| n < Betrag::ZERO);
             let (betrag, ist_brutto) = match (b.netto, b.brutto) {
-                (Some(n), _) => (n, false),
+                (Some(n), _) => (n.abs(), false),
                 (None, Some(x)) => (x, !empfaenger),
                 _ => {
                     return Err(Error::new(decuma_commands::Code::Validation, "give netto or brutto")
@@ -207,13 +211,22 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                     },
                     betrag,
                     ist_brutto,
-                    steuer: b.steuer,
+                    steuer: b.steuer.map(|x| x.abs()),
                     schluessel: b.schluessel.clone(),
                     vorsteuer_abziehbar: b.vorsteuer_abziehbar.unwrap_or(abziehbar),
                     kostenstelle_id: None,
                 },
                 &tage(b),
             )?;
+            let a = if negativ {
+                journal::Abgeleitet {
+                    zeilen: journal::storno(a.zeilen),
+                    netto: -a.netto,
+                    steuer: -a.steuer,
+                }
+            } else {
+                a
+            };
             teile.push(Teil {
                 schluessel: b.schluessel.clone(),
                 ist_brutto,
@@ -253,6 +266,8 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             for l in zeilen.iter().filter(|l| l.rolle == Some(Rolle::Basis)) {
                 if let Some(regel) = l.steuerschluessel.as_deref().and_then(|k| r.regel(k)) {
                     zahlung::vor_leistung_pruefen(regel, l.meldedatum, z.datum, betrag)?;
+                    let ist_r = l.meldedatum.is_some_and(|d| st.ist(d));
+                    zahlung::zahlung_pruefen(regel, ist_r, st.ist(z.datum), vorher, betrag, brutto)?;
                 }
             }
             let rechnung: Vec<(JZeile, zahlung::Zaehlt)> = zeilen
@@ -321,10 +336,13 @@ pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec
 }
 
 pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergebnis {
-    let datum_wechsel = g
-        .regelbesteuerung_ab
-        .filter(|d| *d >= z.von && *d <= z.bis)
-        .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht")));
+    let datum_wechsel = formular::kz70(
+        &r.def,
+        z.von,
+        z.bis,
+        g.regelbesteuerung_ab
+            .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht"))),
+    );
     // The crossing turnover: a Buchung with a payment on the day of the change by the limit.
     let kreuzend = datum_wechsel
         .filter(|_| g.wechsel.as_deref() == Some("grenze"))

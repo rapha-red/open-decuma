@@ -157,6 +157,59 @@ bezahlt = "sofort"
 werte = { "70" = "2026-09-14", "81" = "6723", "z13.steuer" = "1277.31", "z37" = "1277.31", "z45" = "1277.31", "z48" = "1277.31", "83" = "1277.31" }
 
 [[fall]]
+id = "ustva.kleinunternehmer.grenze_quartal_leistung_vor_wechsel"
+titel = "Quartalszahler: im August als Kleinunternehmer geleistet, nach dem Wechsel im September vereinnahmt, steuerpflichtig im 3. Quartal"
+klasse = "a turnover performed before the change by the limit and received after it, both in one Voranmeldungszeitraum of a quarterly filer: computed, not refused"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Ergebnis (nach dem Wechsel vereinnahmte Entgelte steuerpflichtig); Datum des Wechsels, Kennzahl 70"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 4, Abschnitt 19.7 Abs. 1 UStAE; § 18 Abs. 2 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Both days lie in the Voranmeldungszeitraum 2026-Q3 the master data set, so supply and receipt name the same period. Crossing turnover 1,000.00 net performed and received on 14.09.; the August turnover of 500.00 net received on 20.09. is taxable too: 1,500.00 x 19 % = 285.00."
+[fall.gegeben]
+zeitraum = "2026-Q3"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-09-14"
+wechsel = "grenze"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-09-14"
+bezahlt = "sofort"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "500.00"
+tag = "2026-08-20"
+zahlung = [{ datum = "2026-09-20" }]
+[fall.erwartet]
+werte = { "70" = "2026-09-14", "81" = "1500", "z13.steuer" = "285.00", "z37" = "285.00", "z45" = "285.00", "z48" = "285.00", "83" = "285.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.grenze_monat_leistung_vor_wechsel_abgelehnt"
+titel = "Monatszahler: im August als Kleinunternehmer geleistet, nach dem Wechsel im September vereinnahmt: abgelehnt"
+klasse = "a turnover performed before the change by the limit and received after it, in two Voranmeldungszeiträume of a monthly filer: refused (audit of the comparison by Voranmeldungszeitraum)"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Datum des Wechsels, Kennzahl 70 (Ausführung und Vereinnahmung fallen auseinander, Offene Punkte)"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 4 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Without the master data of a quarter the calendar month is the Voranmeldungszeitraum: August and September differ, so whether the tax of the August supply belongs to August or September is open in the kb; the capture refuses it."
+[fall.gegeben]
+zeitraum = "2026-09"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-09-14"
+wechsel = "grenze"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-09-14"
+bezahlt = "sofort"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "500.00"
+tag = "2026-08-20"
+zahlung = [{ datum = "2026-09-20" }]
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "Voranmeldungszeitraum"
+
+[[fall]]
 id = "ustva.kleinunternehmer.verzicht_ab_jahresbeginn"
 titel = "Verzicht ab Beginn des Jahres: Kennzahl 70 mit dem 1. Januar"
 klasse = "Kennzahl 70 on a Verzicht"
@@ -175,6 +228,27 @@ netto = "1000.00"
 tag = "2026-01-20"
 [fall.erwartet]
 werte = { "70" = "2026-01-01", "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.verzicht_folgemeldung"
+titel = "Spätere Voranmeldung im Jahr des Verzichts: berechnet, Kennzahl 70 nach der Einstellung (nicht wiederholt)"
+klasse = "a later Meldung of the year of a change: computed, Kennzahl 70 by the named setting kz70_folgemeldungen, never a block"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Folgen für die Software (Nr. 6: ob spätere Voranmeldungen desselben Jahres die Kennzahl wiederholen, als Einstellung führen)"
+norm = "Anleitung USt 1 E 2026 zu Zeile 12"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Revenue of 1,000.00 chosen; 190.00 tax. The setting of the 2026 rule data is nicht_wiederholen, so April carries no date (catalog ustva-ku-008 leaves the field open)."
+deckt = ["parameter.kz70_folgemeldungen"]
+[fall.gegeben]
+zeitraum = "2026-04"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "verzicht"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-04-20"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
 
 [[fall]]
 id = "ustva.kleinunternehmer.vorjahr_ohne_datum"

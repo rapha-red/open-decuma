@@ -47,15 +47,28 @@ tag = 2026-05-04
 [[fall]]
 id = "einnahmen.storno.steuer_zu_hoch"
 titel = "Steuer zu hoch ausgewiesen"
-klasse = "b1: the excess stays owed until the corrected Rechnung reached the recipient (§ 14c Abs. 1); the product does not book it: refused with the next step."
-quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+klasse = "b1 as a Korrektur: the original and its correction count in the original period, the excess shown in Kz 69 from the issue; its reduction counts in the period the corrected Rechnung reaches the recipient (rechnung::minderung_14c_tag)."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software (Auswahl „Der Steuerbetrag oder Steuersatz war von Anfang an falsch“)"
 norm = "§ 14c Abs. 1 Satz 2 UStG; Abschnitt 14c.1 Abs. 5 UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
 [fall.gegeben]
 grund = "steuer_zu_hoch"
 korrektur = true
 [fall.erwartet]
-abgelehnt = "conflict"
+wirkung = "ursprung"
+
+[[fall]]
+id = "einnahmen.storno.steuer_zu_hoch_storno"
+titel = "Steuer zu hoch ausgewiesen, als Storno"
+klasse = "b1 is corrected (Korrekturrechnung with the tax owed), not reversed"
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software"
+norm = "§ 14c Abs. 1 Satz 2 UStG; Abschnitt 14c.1 Abs. 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "steuer_zu_hoch"
+korrektur = false
+[fall.erwartet]
+abgelehnt = "validation"
 
 [[fall]]
 id = "einnahmen.storno.steuer_zu_niedrig"
@@ -86,15 +99,28 @@ abgelehnt = "validation"
 [[fall]]
 id = "einnahmen.storno.unberechtigt"
 titel = "Unberechtigter Steuerausweis"
-klasse = "c: Kz 69 stays in full until the Finanzamt agrees; a Storno does not lower it: refused with the next step."
-quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+klasse = "c as a Storno: the turnover leaves the original period, the whole tax shown stays in Kz 69 from the issue until the Finanzamt agrees (rechnung.zustimmung_14c_erfassen)."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software (Auswahl „Die Rechnung hätte es so nicht geben dürfen“)"
 norm = "§ 14c Abs. 2 Satz 3 bis 5 UStG; Abschnitt 14c.2 Abs. 5 UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
 [fall.gegeben]
 grund = "unberechtigter_steuerausweis"
 korrektur = false
 [fall.erwartet]
-abgelehnt = "conflict"
+wirkung = "ursprung"
+
+[[fall]]
+id = "einnahmen.storno.unberechtigt_korrektur"
+titel = "Unberechtigter Steuerausweis als Korrektur"
+klasse = "c is reversed, never corrected: a Korrekturrechnung would keep a turnover the Rechnung never had (audit)"
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software (Auswahl „Die Rechnung hätte es so nicht geben dürfen“)"
+norm = "§ 14c Abs. 2 Satz 1 bis 5 UStG; Abschnitt 14c.2 Abs. 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "unberechtigter_steuerausweis"
+korrektur = true
+[fall.erwartet]
+abgelehnt = "validation"
 
 [[fall]]
 id = "einnahmen.storno.angaben_falsch"

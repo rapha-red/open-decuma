@@ -766,20 +766,47 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         (l["freigabe_fehlt"]["code"].as_str(), l["ohne_buchungen"].as_bool()),
         (Some("steuernummer_fehlt"), Some(true))
     );
+    // The Organkreis is a Stammdatum with dates (#141): from 15 February on, March is filed by the
+    // Organträger, January by the business itself, February straddles the start (filed by hand).
     let (t3, m3) = i.gmbh("organ@example.com").await;
-    i.ok(&t3, &m3, "organkreis.beantworten", json!({ "antwort": "ja" }))
+    let (st, _) = i
+        .cmd(&t3, &m3, "organkreis.beantworten", json!({ "antwort": "ja" }))
         .await;
+    assert_eq!(st, 422, "ja needs the day it holds from");
+    i.ok(
+        &t3,
+        &m3,
+        "organkreis.beantworten",
+        json!({ "antwort": "ja", "ab": "2026-02-15" }),
+    )
+    .await;
     let (st, r) = i.freigeben(&t3, &m3, "ustva-2026-03").await;
     assert_eq!(st, 409, "{r}");
-    let liste = i.q(&t3, &m3, "meldung.liste", json!({})).await;
+    let (st, r) = i.freigeben(&t3, &m3, "ustva-2026-02").await;
+    assert_eq!(st, 409, "{r}");
     assert!(
-        liste["zeilen"]
+        r["detail"].as_str().unwrap().contains("innerhalb dieses Zeitraums"),
+        "{r}"
+    );
+    let zustand = |l: &Value, m: &str| {
+        l["zeilen"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|z| z["zustand"] == "entfaellt"),
+            .find(|z| z["meldung"] == m)
+            .unwrap()["zustand"]
+            .clone()
+    };
+    let liste = i.q(&t3, &m3, "meldung.liste", json!({})).await;
+    assert_eq!(
+        (zustand(&liste, "ustva-2026-01"), zustand(&liste, "ustva-2026-03")),
+        (json!("entwurf"), json!("entfaellt")),
         "{liste}"
     );
+    let feb = i
+        .q(&t3, &m3, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
+        .await;
+    assert_eq!(feb["freigabe_fehlt"]["code"], "organkreis_wechsel", "{feb}");
     i.ende().await;
 }
 
@@ -1306,8 +1333,13 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     assert!(zeile["frist"]["folge"].is_null(), "{zeile}");
 
     let (t2, m2) = i.gmbh("organ-en@example.com").await;
-    i.ok(&t2, &m2, "organkreis.beantworten", json!({ "antwort": "ja" }))
-        .await;
+    i.ok(
+        &t2,
+        &m2,
+        "organkreis.beantworten",
+        json!({ "antwort": "ja", "ab": "2026-01-01" }),
+    )
+    .await;
     let l = i.q_en(&t2, &m2, "meldung.lesen", mel).await;
     let text = l["naechster_schritt"]["text"].as_str().unwrap();
     assert!(

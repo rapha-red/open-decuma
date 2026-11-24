@@ -1,7 +1,8 @@
 <script lang="ts">
   // The Rückfrage before the first Voranmeldung: does the company belong to an Organkreis? It stands
-  // above everything else and blocks the Freigabe until answered. "Nein" is recorded once; "Ja" gets
-  // one calm sentence, the figures stay visible, "Antwort ändern" reopens the question.
+  // above everything else and blocks the Freigabe until answered. "Nein" is recorded once; "Ja" asks
+  // from which day (and until which, if it ended), then gets one calm sentence; a period that
+  // straddles the dates says so. "Antwort ändern" reopens the question.
   import { t } from './i18n.svelte'
   import { tip } from './tip'
   import { toast } from './toast.svelte'
@@ -13,12 +14,17 @@
   let error = $state<unknown>(null)
   /** "Antwort ändern" reopens the question here; the answer chosen then is recorded. */
   let nochmal = $state(false)
+  /** "Ja" opens the dates of the Organkreis. */
+  let ja = $state(false)
+  let ab = $state('')
+  let bis = $state('')
   async function antworten(antwort: 'ja' | 'nein') {
     error = null
     try {
-      await ausfuehren('organkreis.beantworten', { antwort })
+      await ausfuehren('organkreis.beantworten', antwort === 'ja' ? { antwort, ab, ...(bis ? { bis } : {}) } : { antwort })
       if (antwort === 'nein') toast(t('organ.nein.toast'))
       nochmal = false
+      ja = false
       neu()
     } catch (e) {
       error = e
@@ -33,11 +39,24 @@
     <p class="status attn"><span class="term" use:tip={t('organ.tip')}>{t('organ.rueckfrage')}</span></p>
     <p id="organ-frage"><strong>{t('organ.frage')}</strong></p>
     <p class="quiet">{t('organ.zeile')} {t('organ.bestaetigen', { vz, art })}</p>
-    <div class="actions left">
-      <button type="button" class="btn" onclick={() => antworten('nein')}>{t('organ.nein')}</button>
-      <button type="button" class="btn" onclick={() => antworten('ja')}>{t('organ.ja')}</button>
-    </div>
+    {#if ja}
+      <form class="organ-daten" onsubmit={(e) => { e.preventDefault(); antworten('ja') }}>
+        <label class="field"><span>{t('organ.ab')}</span><input type="date" bind:value={ab} required /></label>
+        <label class="field"><span>{t('organ.bis')}</span><input type="date" bind:value={bis} min={ab || undefined} /></label>
+        <div class="actions left"><button type="submit" class="btn">{t('organ.ja.speichern')}</button></div>
+      </form>
+    {:else}
+      <div class="actions left">
+        <button type="button" class="btn" onclick={() => antworten('nein')}>{t('organ.nein')}</button>
+        <button type="button" class="btn" onclick={() => (ja = true)}>{t('organ.ja')}</button>
+      </div>
+    {/if}
     <Refusal {error} />
+  </section>
+{:else if m.organkreis === 'wechsel'}
+  <section class="note attn organ" aria-labelledby="organ-wechsel">
+    <p id="organ-wechsel" class="status attn">{t('organ.rueckfrage')}</p>
+    <p>{m.freigabe_fehlt?.text} <button type="button" class="link-btn" onclick={() => (nochmal = true)}>{t('organ.aendern')}</button></p>
   </section>
 {:else if m.organkreis === 'ja'}
   <section class="note organ" aria-labelledby="organ-ja">
@@ -55,5 +74,9 @@
   }
   .organ p {
     margin: 0;
+  }
+  .organ-daten {
+    display: grid;
+    gap: var(--s2);
   }
 </style>

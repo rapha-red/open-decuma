@@ -1784,6 +1784,24 @@ impl Command for RueckfrageBeantworten {
                 ),
             ));
         }
+        // An overpayment of a Rechnung with a line without own tax and with a Kennzahl (41, 21, 43,
+        // 48, 45, 60): the kb names no period of the excess, so no answer settles it here; the
+        // open Rückfrage keeps the period blocked (ADR 0039, audit 2026-11-24).
+        if art == "ueberzahlung" {
+            let sperrt: Option<bool> =
+                sqlx::query_scalar("select coalesce((bezug->>'sperrt')::boolean, true) from rueckfrage where id = $1")
+                    .bind(p.rueckfrage_id)
+                    .fetch_one(ctx.db())
+                    .await?;
+            if sperrt != Some(false) {
+                return Err(validation(
+                    "the excess lies on a turnover without own tax (for example Kennzahl 41 or 43); in which period it is declared Decuma does not determine, so this answer is not taken",
+                    "Der Mehrbetrag liegt auf einem Umsatz ohne eigene Steuer (zum Beispiel Kennzahl 41 oder 43); in welchem Zeitraum er anzumelden ist, bestimmt Decuma nicht, deshalb wird diese Antwort nicht übernommen.",
+                )
+                .next("Undo the link (bankumsatz.loesen) and link the open amount only, or file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+                .next_de("Löse die Zuordnung (bankumsatz.loesen) und ordne nur den offenen Betrag zu, oder gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+            }
+        }
         sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
             .bind(p.rueckfrage_id)
             .bind(&p.antwort)

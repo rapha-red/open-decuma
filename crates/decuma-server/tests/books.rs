@@ -962,7 +962,8 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         .await;
     for s in alle["eintraege"].as_array().unwrap() {
         // A GmbH that is no Kleinunternehmer cannot use KLEINUNTERNEHMER (Books 2 tests it).
-        if s["schluessel"] == "KLEINUNTERNEHMER" {
+        // UST_14C is booked only by the § 14c Commands of Books 3 (books3.rs tests them).
+        if s["schluessel"] == "KLEINUNTERNEHMER" || s["schluessel"] == "UST_14C" {
             continue;
         }
         assert!(

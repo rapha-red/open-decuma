@@ -101,26 +101,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not expressible: a Skonto received as change of the base (§ 17 UStG) is no event of the product."
 
 [[abweichung]]
-id = "ustva-kor-14c-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: tax shown without right (§ 14c Abs. 2 UStG) is no event of the product; Kz 69 is a line without rule."
-
-[[abweichung]]
-id = "ustva-kor-14c-002"
-urteil = "nicht_gebaut"
-herleitung = "As ustva-kor-14c-001."
-
-[[abweichung]]
-id = "ustva-kor-14c-003"
-urteil = "nicht_gebaut"
-herleitung = "As ustva-kor-14c-001; there is no Kz 69 to change."
-
-[[abweichung]]
-id = "ustva-kor-14c-004"
-urteil = "rueckfrage"
-herleitung = "As ustva-kor-14c-001: the Finanzamt's consent to a correction under § 14c Abs. 2 is no input of the product."
-
-[[abweichung]]
 id = "ustva-vst-007"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: a prepayment invoice (Vorsteuer at payment, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG) is no event of the product."
@@ -139,8 +119,3 @@ herleitung = "Not expressible: the product has no input for a share of business 
 id = "ustva-vst-010"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer."
-
-[[abweichung]]
-id = "ustva-kor-14c-005"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: tax shown above the tax owed (§ 14c Abs. 1 UStG, Kz 69) is no event of the product; the capture refuses a typed tax above the computed one for own turnover."

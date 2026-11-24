@@ -129,9 +129,10 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
             assert!(nummern.contains(konto.as_str()), "{}: {konto}", s.schluessel);
         }
         let steuer = s.konto_steuer.is_some() || s.konto_vorsteuer.is_some();
+        // § 14c UStG: the line is the tax itself, posted without a rate in the period of the invoice.
         assert_eq!(
             steuer,
-            s.satz.is_some(),
+            s.satz.is_some() || s.meldezeitraum == "rechnung",
             "{}: a rate exactly where tax is posted",
             s.schluessel
         );
@@ -144,6 +145,7 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
             [
                 "leistung",
                 "leistung_und_rechnung",
+                "rechnung",
                 "rechnung_spaetestens_folgemonat",
                 "keine",
                 "offen"
@@ -160,6 +162,10 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
     }
     for k in &kategorien {
         assert!(nummern.contains(k.konto.as_str()), "{}: {}", k.schluessel, k.konto);
+        for (satz, konto) in &k.konto_je_satz {
+            assert!(k.steuerschluessel.contains_key(satz), "{}: rate {satz}", k.schluessel);
+            assert!(nummern.contains(konto.as_str()), "{}: {konto}", k.schluessel);
+        }
         assert!(!k.kb.is_empty(), "{} names its knowledge", k.schluessel);
         for (satz, key) in &k.steuerschluessel {
             let s = schluessel.iter().find(|s| &s.schluessel == key).expect(key);

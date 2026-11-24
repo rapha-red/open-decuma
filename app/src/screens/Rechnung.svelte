@@ -72,15 +72,19 @@
   type Grund = (typeof GRUENDE)[number]
   let folgeArt = $state<'storno' | 'korrektur' | null>(null)
   let fragen = $state(false)
-  const g = $state({ grund: 'entgelt_geaendert' as Grund, datum: heute() })
-  const gruende = $derived(GRUENDE.filter((x) => folgeArt === 'korrektur' || !['angaben_falsch', 'steuer_zu_niedrig'].includes(x)))
+  const g = $state({ grund: 'entgelt_geaendert' as Grund, datum: heute(), unternehmer: true, aufwand: '7650' })
+  // § 14c UStG: a tax shown too high is corrected, a tax shown without right is reversed.
+  const gruende = $derived(
+    GRUENDE.filter((x) => (folgeArt === 'korrektur' ? x !== 'unberechtigter_steuerausweis' : !['angaben_falsch', 'steuer_zu_niedrig', 'steuer_zu_hoch'].includes(x))),
+  )
   function folge(art: 'storno' | 'korrektur') {
     folgeArt = art
     g.grund = 'entgelt_geaendert'
     fragen = true
   }
   async function folgeJetzt() {
-    const p = { rechnung_id: id, grund: g.grund, datum: g.grund === 'entgelt_geaendert' ? g.datum : undefined }
+    const mitDatum = g.grund === 'entgelt_geaendert' || g.grund === 'steuer_zu_hoch'
+    const p = { rechnung_id: id, grund: g.grund, datum: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
     const n = folgeArt === 'storno' ? await command('rechnung.stornieren', p) : await command('rechnung.korrigieren', p)
     toast(t(folgeArt === 'storno' ? 're.storno.angelegt' : 're.korrektur.angelegt'))
     go(`/einnahmen/rechnungen/${n.rechnung_id}`)
@@ -158,6 +162,13 @@
       {#each gruende as x (x)}<label class="check"><input type="radio" name="grund" value={x} bind:group={g.grund} /><span>{t(`re.grund.${x}` as Key)}</span></label>{/each}
     </fieldset>
     {#if g.grund === 'entgelt_geaendert'}<label class="field"><span>{t('re.grund.datum')}</span><input type="date" bind:value={g.datum} required /></label>{/if}
+    {#if g.grund === 'unberechtigter_steuerausweis'}
+      <label class="field"><span>{t('re.grund.aufwand')}</span><select bind:value={g.aufwand}>{#each ['7650', '6300'] as k (k)}<option value={k}>{t(`re.grund.aufwand.${k}` as Key)}</option>{/each}</select></label>
+    {/if}
+    {#if g.grund === 'steuer_zu_hoch'}
+      <label class="field"><span>{t('re.grund.zugang')}</span><input type="date" bind:value={g.datum} required /></label>
+      <label class="check"><input type="checkbox" bind:checked={g.unternehmer} /><span>{t('re.grund.unternehmer')}</span></label>
+    {/if}
   </Confirm>
   <Confirm bind:open={markieren} title={t('re.markieren')} action={t('re.markieren')} onconfirm={markierenJetzt}>
     <label class="field"><span>{t('re.markieren.datum')}</span><input type="date" bind:value={m.datum} max={heute()} required /></label>

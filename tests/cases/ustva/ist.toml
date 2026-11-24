@@ -195,3 +195,44 @@ tag = "2026-03-02"
 zahlung = [{ datum = "2026-03-05", betrag = "1190.00" }, { datum = "2026-04-10", betrag = "-1190.00" }]
 [fall.erwartet]
 werte = { "81" = "-1000", "z13.steuer" = "-190.00", "z37" = "-190.00", "z45" = "-190.00", "z48" = "-190.00", "83" = "-190.00" }
+
+[[fall]]
+id = "ustva.ist.rueckzahlung_igl_abgelehnt"
+titel = "Ist: eine zurücküberwiesene Zahlung auf eine innergemeinschaftliche Lieferung wird abgelehnt"
+klasse = "gate: under Ist a returned payment on a line counted by § 18b UStG (FREI_IGL, NSTB_EU_B2B)"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Umsätze ohne Steuer, Überzahlung und Rückzahlung (§ 18b UStG unterscheidet nicht nach der Besteuerungsart; Rückzahlung als Änderung der Bemessungsgrundlage nach § 17)"
+norm = "§ 18b Satz 4 UStG; § 17 Abs. 1 Satz 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+herleitung = "The line counts in the period of § 18b Satz 2, not by payment; a returned payment would be a change of the base reported in the period it happens (§ 18b Satz 4 with § 17), which the product has no event for. Refused, never left out silently."
+[fall.gegeben]
+zeitraum = "2026-04"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_IGL"
+netto = "1000.00"
+leistung = "2026-03-02"
+rechnung = "2026-03-02"
+zahlung = [{ datum = "2026-03-05", betrag = "1000.00" }, { datum = "2026-04-10", betrag = "-1000.00" }]
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "§ 18b Satz 4"
+
+[[fall]]
+id = "ustva.ist.ueberzahlung_nach_wechsel_soll_ist_abgelehnt"
+titel = "Rechnung unter Soll, Überzahlung nach dem Wechsel zur Istversteuerung: abgelehnt"
+klasse = "gate: an overpayment received under Ist of a Rechnung whose deciding day lies under Soll"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Umsätze ohne Steuer, Überzahlung und Rückzahlung (Überzahlung bei Sollversteuerung geklärt; der Wechsel der Besteuerungsart dazwischen nicht)"
+norm = "§ 20 UStG; Abschnitt 10.1 Abs. 3 Satz 6, Abschnitt 17.1 Abs. 2 Satz 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__20.html"
+herleitung = "The kb settles the excess under Soll (period of the payment) and the whole receipt under Ist; for a Rechnung taxed under Soll and overpaid after a change to Ist it names neither, so the payment is refused."
+[fall.gegeben]
+zeitraum = "2026-07"
+ist_ab = "2026-07-01"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-06-10"
+zahlung = [{ datum = "2026-07-06", betrag = "1200.00" }]
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "Istversteuerung"

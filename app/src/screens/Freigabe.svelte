@@ -40,13 +40,17 @@
   let ohne = $state(false)
   let busy = $state(false)
   const offen = $derived(m?.offene_vorgaenge ?? [])
+  /** Unresolved Bankumsätze of the period (#141): a warning under Soll; under Ist each incoming one needs a reason. */
+  const bank = $derived(m?.offene_bankumsaetze ?? [])
+  let gruende = $state<Record<string, string>>({})
   const entfaellt = $derived(m?.zustand === 'entfaellt' || m?.organkreis === 'ja')
   /** What keeps the button disabled: a reason of the instance first, then the two checkboxes. */
   const fehlt = $derived.by((): { text: string; href?: string } | null => {
     if (!m) return null
     const f = m.freigabe_fehlt
-    if (f && f.code !== 'vorgaenge_bestaetigen' && f.code !== 'geprueft') return { text: f.text, href: f.href ? (f.href.startsWith('#') ? f.href : '#' + f.href) : undefined }
+    if (f && !['vorgaenge_bestaetigen', 'bankumsaetze_bestaetigen', 'geprueft'].includes(f.code)) return { text: f.text, href: f.href ? (f.href.startsWith('#') ? f.href : '#' + f.href) : undefined }
     if (offen.length && !ohne) return { text: t('fr.fehlt.offen') }
+    if (bank.some((b) => b.bestaetigen && !gruende[b.umsatz_id]?.trim())) return { text: t('fr.fehlt.bank') }
     if (!geprueft) return { text: t('fr.fehlt.geprueft') }
     return null
   })
@@ -62,7 +66,7 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}) })
+      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.some((b) => b.bestaetigen) ? { ohne_bankumsaetze: bank.filter((b) => b.bestaetigen).map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
       warnungen = r.warnungen ?? []
       await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
       geprueft = false
@@ -213,6 +217,19 @@
             {/each}
           </ul>
           <label class="check"><input type="checkbox" bind:checked={ohne} /> <span>{t('fr.offen.ohne')}</span></label>
+        </section>
+      {/if}
+
+      {#if bank.length && !entfaellt}
+        <section class="note attn" data-testid="bankumsaetze">
+          <p><strong>{t('fr.bank', { n: bank.length })}</strong></p>
+          <ul class="plain">
+            {#each bank as b (b.umsatz_id)}
+              <li>{b.zeile} <a href="#/ausgaben/zahlungen">{t('fr.offen.klaeren')}</a>
+                {#if b.bestaetigen}<label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.umsatz_id]} /></label>{/if}
+              </li>
+            {/each}
+          </ul>
         </section>
       {/if}
 

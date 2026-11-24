@@ -347,7 +347,7 @@ pub(crate) async fn erfassen(
         let a = journal::ableiten(
             &plan,
             &Basis {
-                konto: plan.konto_der_regel(&k.konto)?,
+                konto: plan.konto_der_regel(k.konto_fuer(&key))?,
                 seite,
                 betrag,
                 ist_brutto,

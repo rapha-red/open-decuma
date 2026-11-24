@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 use crate::formular::{Definition, Pruefung, Wert};
 use crate::{
-    MELDUNGSART, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur, internal, kennzahlwerte,
-    name, offene_vorgaenge, stand, tx, validation, zeitraeume, zeitraum,
+    MELDUNGSART, OffenerBankumsatz, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur,
+    internal, kennzahlwerte, name, offene_bankumsaetze, offene_vorgaenge, stand, tx, validation, zeitraeume, zeitraum,
 };
 
 // ---------- shapes ----------
@@ -194,6 +194,9 @@ pub struct Meldung {
     pub formular: Formular,
     pub regeln: Vec<RegelVersion>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
+    /// Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
+    /// a confirmation at the Freigabe (`bestaetigen`).
+    pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     pub freigabe: Option<Freigabe>,
     pub versionen: Vec<Version>,
     pub abweichungen: Vec<Abweichung>,
@@ -321,7 +324,7 @@ fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
 
 /// The one thing that keeps the Freigabe button disabled; `vorgaenge` and `geprueft` are settled
 /// on the screen by the two checkboxes.
-fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
+fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz]) -> Option<Schritt> {
     let r = route(&s.meldung);
     let sp = s.sp;
     if s.organkreis == "offen" {
@@ -345,6 +348,9 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
             ),
             Some(r),
         ));
+    }
+    if s.organkreis == "wechsel" {
+        return Some(schritt("organkreis_wechsel", organkreis_wechsel_text(sp), Some(r)));
     }
     if s.steuernummer.is_none() {
         return Some(schritt(
@@ -383,6 +389,22 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
             Some(r),
         ));
     }
+    let n = bank.iter().filter(|b| b.bestaetigen).count();
+    if n > 0 {
+        return Some(schritt(
+            "bankumsaetze_bestaetigen",
+            tx(
+                sp,
+                format!(
+                    "{n} incoming payments without a link: link them first or confirm without them, each with a reason"
+                ),
+                format!(
+                    "{n} eingegangene Zahlungen ohne Zuordnung: erst zuordnen oder ohne sie bestätigen, jeweils mit Grund"
+                ),
+            ),
+            Some(r),
+        ));
+    }
     Some(schritt(
         "geprueft",
         tx(
@@ -392,6 +414,16 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang]) -> Option<Schritt> {
         ),
         Some(r),
     ))
+}
+
+/// A period that straddles the start or the end of the Organkreis (#141): which turnover of it the
+/// Mandant files itself Decuma does not split; a Rückfrage with the way out.
+fn organkreis_wechsel_text(sp: Sprache) -> String {
+    tx(
+        sp,
+        "The Organkreis begins or ends within this period: for the days outside it the business files itself, for the days inside it the Organträger files. Decuma does not split one period. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere, or correct the dates of the Organkreis.",
+        "Der Organkreis beginnt oder endet innerhalb dieses Zeitraums: für die Tage außerhalb meldet das Unternehmen selbst, für die Tage darin der Organträger. Einen Zeitraum teilt Decuma nicht auf. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben, oder korrigiere die Daten des Organkreises.",
+    )
 }
 
 fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
@@ -433,10 +465,10 @@ fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     )
 }
 
-fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
+fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz]) -> Schritt {
     let r = route(&s.meldung);
     let sp = s.sp;
-    let fehlt = freigabe_fehlt(s, offen);
+    let fehlt = freigabe_fehlt(s, offen, bank);
     if s.organkreis == "ja" && s.gesendet.is_empty() {
         return schritt(
             "keiner",
@@ -448,7 +480,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
             None,
         );
     }
-    if s.organkreis == "offen" {
+    if s.organkreis == "offen" || (s.organkreis == "wechsel" && s.gesendet.is_empty()) {
         return fehlt.unwrap();
     }
     if s.bereits_uebermittelt() {
@@ -499,6 +531,22 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang]) -> Schritt {
                 ),
             ),
             Some("#/eingang".into()),
+        );
+    }
+    if !bank.is_empty() {
+        let n = bank.len();
+        return schritt(
+            "bankumsaetze_klaeren",
+            tx(
+                sp,
+                format!(
+                    "{n} Bankumsätze in this period are not resolved; their effect on the Meldung is unknown (they can hold Vorsteuer, tax you owe as recipient or, under Istversteuerung, received turnover). Resolve them first or release without them."
+                ),
+                format!(
+                    "{n} Bankumsätze in diesem Zeitraum sind nicht geklärt; ihre Wirkung auf die Meldung ist unbekannt (sie können Vorsteuer, Steuer als Leistungsempfänger oder bei Istversteuerung vereinnahmte Umsätze enthalten). Erst klären oder ohne sie freigeben."
+                ),
+            ),
+            Some("#/ausgaben/zahlungen".into()),
         );
     }
     if let Some(f) = &fehlt
@@ -602,9 +650,23 @@ fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
     out
 }
 
+/// The warning about unresolved Bankumsätze of the period, on the Meldung and at the Freigabe.
+fn bank_text(n: usize, sp: Sprache) -> String {
+    tx(
+        sp,
+        format!(
+            "{n} Bankumsätze of this period are not resolved (no Beleg, no link); what they change in this Meldung is unknown."
+        ),
+        format!(
+            "{n} Bankumsätze dieses Zeitraums sind nicht geklärt (kein Beleg, keine Zuordnung); was sie an dieser Meldung ändern, ist unbekannt."
+        ),
+    )
+}
+
 async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     let betriebe = betriebe(ctx).await?;
     let offen = offene_vorgaenge(ctx, &s.z).await?;
+    let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
     let def = &s.b.def;
     let kennzahlen: Vec<Kennzahlwert> =
         s.b.ergebnis
@@ -689,6 +751,9 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    if !bank.is_empty() && !s.bereits_uebermittelt() {
+        hinweise.push(hinweis("bankumsaetze_offen", bank_text(bank.len(), sp)));
+    }
     // The rounding parameters that are not verified are on the reservation list of ADR 0039,
     // silent to users (their worst case is a rounding difference).
     hinweise.extend(rundung_vorsteuer(s));
@@ -728,9 +793,10 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         stand_hash: hex::encode(&s.b.hash),
         formular: formular(&s.b.version, def),
         regeln: regeln_used,
-        freigabe_fehlt: freigabe_fehlt(s, &offen),
-        naechster_schritt: naechster_schritt(s, &offen),
+        freigabe_fehlt: freigabe_fehlt(s, &offen, &bank),
+        naechster_schritt: naechster_schritt(s, &offen, &bank),
         offene_vorgaenge: offen,
+        offene_bankumsaetze: bank,
         freigabe,
         versionen,
         abweichungen: abw,
@@ -881,6 +947,7 @@ impl Command for Liste {
                 Err(e) => return Err(e),
             };
             let offen = offene_vorgaenge(ctx, &s.z).await?;
+            let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
             let g = s.gesendet.last();
             let betrag = match (s.bereits_uebermittelt(), g) {
                 (true, Some(g)) => g.werte.get("83").and_then(|x| x.parse().ok()).unwrap_or_default(),
@@ -897,7 +964,7 @@ impl Command for Liste {
                 frist: s.frist.clone(),
                 transferticket: g.map(|g| g.transferticket.clone()),
                 uebermittelt_am: g.map(|g| g.uebermittelt_am),
-                aktion: naechster_schritt(&s, &offen),
+                aktion: naechster_schritt(&s, &offen, &bank),
                 meldung: m,
             });
         }
@@ -1162,7 +1229,11 @@ pub struct EinstellungenAusgabe {
     pub finanzamt: Option<String>,
     pub steuernummer: Option<String>,
     pub weg: String,
+    /// offen, ja or nein.
     pub organkreis: String,
+    /// "ja" from this day (null: from the beginning) to `organkreis_bis` (null: open-ended).
+    pub organkreis_ab: Option<NaiveDate>,
+    pub organkreis_bis: Option<NaiveDate>,
     pub sondervorauszahlungen: Vec<SvzZeile>,
     pub unter_altem_wert: Vec<AlterWert>,
 }
@@ -1212,6 +1283,7 @@ impl Command for Einstellungen {
                 }
             }
         }
+        let o = crate::organkreis(ctx).await?;
         Ok(EinstellungenAusgabe {
             voranmeldungszeitraum: v.vaz(heute),
             besteuerungsart: v.am("besteuerungsart", heute),
@@ -1219,7 +1291,9 @@ impl Command for Einstellungen {
             finanzamt,
             steuernummer,
             weg: "von_hand".into(),
-            organkreis: crate::organkreis(ctx).await?,
+            organkreis: o.antwort,
+            organkreis_ab: o.ab,
+            organkreis_bis: o.bis,
             sondervorauszahlungen: svz
                 .into_iter()
                 .map(|r| SvzZeile {
@@ -1263,6 +1337,18 @@ pub struct FreigebenPayload {
     /// Every open Vorgang of the period the person releases without.
     #[serde(default)]
     pub ohne_vorgaenge: Vec<Uuid>,
+    /// Under Istversteuerung: every incoming Bankumsatz of the period without a link
+    /// (`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.
+    #[serde(default)]
+    pub ohne_bankumsaetze: Vec<OhneBankumsatz>,
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OhneBankumsatz {
+    pub umsatz_id: Uuid,
+    /// Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).
+    pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1294,6 +1380,14 @@ impl Command for Freigeben {
                     "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
                     "Answer the question above the Meldung (organkreis.beantworten).",
                     "Rückfrage über der Meldung beantworten",
+                ));
+            }
+            "wechsel" => {
+                return Err(conflict(
+                    organkreis_wechsel_text(Sprache::En),
+                    organkreis_wechsel_text(Sprache::De),
+                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (meldung.extern_erfassen), or correct the dates (organkreis.beantworten).",
+                    "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
                 ));
             }
             "ja" => {
@@ -1363,6 +1457,30 @@ impl Command for Freigeben {
                 "erst klären oder ohne diese Vorgänge bestätigen",
             ));
         }
+        let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
+        let fehlen: Vec<&OffenerBankumsatz> = bank
+            .iter()
+            .filter(|b| {
+                b.bestaetigen
+                    && !p
+                        .ohne_bankumsaetze
+                        .iter()
+                        .any(|o| o.umsatz_id == b.umsatz_id && !o.grund.trim().is_empty())
+            })
+            .collect();
+        if !fehlen.is_empty() {
+            let namen = fehlen.iter().map(|b| b.zeile.clone()).collect::<Vec<_>>().join("; ");
+            return Err(conflict(
+                format!(
+                    "under Istversteuerung every incoming payment of the period counts: these are not linked and not confirmed with a reason: {namen}"
+                ),
+                format!(
+                    "Bei Istversteuerung zählt jede eingegangene Zahlung des Zeitraums: diese sind weder zugeordnet noch mit Grund bestätigt: {namen}."
+                ),
+                "Link them (bankumsatz.zuordnen) or release without them, each in ohne_bankumsaetze with umsatz_id and grund.",
+                "erst zuordnen oder ohne sie bestätigen, jeweils mit Grund",
+            ));
+        }
         if !p.geprueft {
             return Err(validation(
                 "confirm that you checked the values (geprueft: true)",
@@ -1389,7 +1507,8 @@ impl Command for Freigeben {
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
             "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab,
-               stammdaten, ohne_vorgaenge, actor, erstellt_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+               stammdaten, ohne_vorgaenge, ohne_bankumsaetze, actor, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -1402,10 +1521,19 @@ impl Command for Freigeben {
         .bind(s.b.def.gueltig_ab)
         .bind(stammdaten(&s))
         .bind(&p.ohne_vorgaenge)
+        .bind(sqlx::types::Json(&p.ohne_bankumsaetze))
         .bind(actor)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        let ungeklaert = bank.iter().filter(|b| !b.bestaetigen).count();
+        if ungeklaert > 0 {
+            ctx.warn(
+                "bankumsaetze_offen",
+                &bank_text(ungeklaert, Sprache::En),
+                &bank_text(ungeklaert, Sprache::De),
+            );
+        }
         // A Berichtigung has no Frist of its own: the period was filed, and a correction is due
         // without delay (§ 153 Abs. 1 AO), not late (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md).
         if let Some(f) = &s.frist
@@ -1862,11 +1990,19 @@ impl Command for ExternErfassen {
 pub struct OrgankreisPayload {
     /// ja or nein.
     pub antwort: String,
+    /// ja: the first day the business belongs to the Organkreis (required).
+    #[serde(default)]
+    pub ab: Option<NaiveDate>,
+    /// ja: the last day, when it has left or will leave the Organkreis.
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct OrgankreisAntwort {
     pub antwort: String,
+    pub ab: Option<NaiveDate>,
+    pub bis: Option<NaiveDate>,
     pub beantwortet_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -1875,26 +2011,49 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.beantworten";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {
         if !["ja", "nein"].contains(&p.antwort.as_str()) {
             return Err(validation("antwort is ja or nein", "Die Antwort ist ja oder nein."));
         }
+        match (p.antwort.as_str(), p.ab, p.bis) {
+            ("ja", None, _) => {
+                return Err(validation(
+                    "give ab, the first day the business belongs to the Organkreis",
+                    "Gib ab an: den ersten Tag, an dem das Unternehmen zum Organkreis gehört.",
+                ));
+            }
+            ("ja", Some(ab), Some(bis)) if bis < ab => {
+                return Err(validation("bis lies before ab", "bis liegt vor ab."));
+            }
+            ("nein", Some(_), _) | ("nein", _, Some(_)) => {
+                return Err(validation(
+                    "nein takes no dates; for an Organkreis that ended, answer ja with ab and bis",
+                    "Nein hat keine Daten; für einen beendeten Organkreis antworte ja mit ab und bis.",
+                ));
+            }
+            _ => {}
+        }
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
-            "insert into organkreis_antwort (mandant_id, antwort, beantwortet_am, actor) values ($1, $2, $3, $4)
-             on conflict (mandant_id) do update set antwort = excluded.antwort, beantwortet_am = excluded.beantwortet_am, actor = excluded.actor",
+            "insert into organkreis_antwort (mandant_id, antwort, ab, bis, beantwortet_am, actor) values ($1, $2, $3, $4, $5, $6)
+             on conflict (mandant_id) do update set antwort = excluded.antwort, ab = excluded.ab, bis = excluded.bis,
+               beantwortet_am = excluded.beantwortet_am, actor = excluded.actor",
         )
         .bind(ctx.target.id())
         .bind(&p.antwort)
+        .bind(p.ab)
+        .bind(p.bis)
         .bind(ctx.now)
         .bind(actor)
         .execute(ctx.db())
         .await?;
         Ok(OrgankreisAntwort {
             antwort: p.antwort,
+            ab: p.ab,
+            bis: p.bis,
             beantwortet_am: ctx.now,
         })
     }

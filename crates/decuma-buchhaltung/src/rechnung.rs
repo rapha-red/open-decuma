@@ -5,6 +5,8 @@
 //! Storno- and Korrekturrechnung are new Rechnungen that name it. Own and delivered Rechnungen keep
 //! their numbers, judged per source (ADR 0029).
 
+use std::collections::BTreeSet;
+
 use chrono::{Datelike, Duration, NaiveDate};
 use decuma_belege::Ablage;
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
@@ -219,6 +221,8 @@ pub struct Rechnung {
     /// Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day.
     pub grund: Option<String>,
     pub wirksam_am: Option<NaiveDate>,
+    /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
+    pub empfaenger_unternehmer: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -627,6 +631,7 @@ pub(crate) struct Roh {
     pub zahlungstermin_vereinbart: bool,
     pub grund: Option<String>,
     pub wirksam_am: Option<NaiveDate>,
+    pub empfaenger_unternehmer: Option<bool>,
     pub format: EFormat,
     pub xml: Option<Vec<u8>>,
 }
@@ -644,7 +649,7 @@ const ROH_SQL: &str =
     "select id, betrieb_id, art, quelle, nummer, rechnungsdatum, faellig_am, leistungsdatum, leistung_von,
   leistung_bis, kunde_id, kunde, absender, positionen, text, zahlungsziel_tage, hinweise, storno_von, korrektur_von,
   angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von, teilleistungen,
-  zahlungstermin_vereinbart, grund, wirksam_am, format, xml from rechnung";
+  zahlungstermin_vereinbart, grund, wirksam_am, empfaenger_unternehmer, format, xml from rechnung";
 
 fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
     use sqlx::Row;
@@ -683,6 +688,7 @@ fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
         zahlungstermin_vereinbart: r.try_get("zahlungstermin_vereinbart")?,
         grund: r.try_get("grund")?,
         wirksam_am: r.try_get("wirksam_am")?,
+        empfaenger_unternehmer: r.try_get("empfaenger_unternehmer")?,
         format: partner::aus_text(&r.try_get::<String, _>("format")?)?,
         xml: r.try_get("xml")?,
     })
@@ -996,6 +1002,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         zahlungstermin_vereinbart: r.zahlungstermin_vereinbart,
         grund: r.grund.clone(),
         wirksam_am: r.wirksam_am,
+        empfaenger_unternehmer: r.empfaenger_unternehmer,
         offen: s.offen,
         gezahlt: s.gezahlt,
         dateien,
@@ -2192,12 +2199,24 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
+            if r.grund.as_deref() == Some("unberechtigter_steuerausweis") {
+                let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
+                let steuer = summe(&keyed(ctx, alt).await?, "steuer");
+                let aufwand = aufwandskonto_14c(ctx)
+                    .await?
+                    .ok_or_else(|| internal("no expense Konto for § 14c"))?;
+                ausweis_14c_buchen(ctx, o, steuer, &aufwand, beleg, datum, &nummer).await?;
+            }
             Some(s.storno_id)
         }
         ("korrektur", Some(o)) => {
             let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
             crate::journal::stornieren_am(ctx, alt, am).await?;
-            Some(buchen(ctx, &r, &kunde, &nummer, datum, &seiten, Some(alt), am).await?)
+            let neu = buchen(ctx, &r, &kunde, &nummer, datum, &seiten, Some(alt), am).await?;
+            if r.grund.as_deref() == Some("steuer_zu_hoch") {
+                steuer_zu_hoch_buchen(ctx, o, &r, alt, neu, datum, &nummer).await?;
+            }
+            Some(neu)
         }
         // § 31 Abs. 5 UStDV: a document that corrects the details only; no Buchung.
         ("berichtigung", Some(_)) => None,
@@ -2225,6 +2244,501 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     .execute(ctx.db())
     .await?;
     lesen(ctx, r.id).await
+}
+
+/// The keyed base and tax lines of a Buchung: (konto, seite, betrag, key, key version, rolle, meldedatum).
+type Keyed = (
+    String,
+    String,
+    Betrag,
+    String,
+    Option<NaiveDate>,
+    String,
+    Option<NaiveDate>,
+);
+
+async fn keyed(ctx: &mut Ctx, buchung: Uuid) -> Result<Vec<Keyed>, Error> {
+    Ok(sqlx::query_as(
+        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
+         where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer') order by pos",
+    )
+    .bind(buchung)
+    .fetch_all(ctx.db())
+    .await?)
+}
+
+/// Haben minus Soll of the lines with `rolle`.
+fn summe(z: &[Keyed], rolle: &str) -> Betrag {
+    z.iter()
+        .filter(|x| x.5 == rolle)
+        .map(|x| if x.1 == "haben" { x.2 } else { -x.2 })
+        .sum()
+}
+
+/// An amount that counts on `von` and is taken back on `nach`: two lines on the same Konto, the
+/// Journal unchanged, the Meldung moved (kb storno-und-14c.md, "Minderung der Kennzahl 69").
+fn hin_und_zurueck(
+    konto: &str,
+    betrag: Betrag,
+    key: &str,
+    ab: Option<NaiveDate>,
+    rolle: crate::journal::Rolle,
+    von: Option<NaiveDate>,
+    nach: NaiveDate,
+) -> [crate::journal::Zeile; 2] {
+    use crate::journal::{Seite, Zeile};
+    let (hin, zurueck) = if betrag > Betrag::ZERO {
+        (Seite::Haben, Seite::Soll)
+    } else {
+        (Seite::Soll, Seite::Haben)
+    };
+    let z = |seite, meldedatum| Zeile {
+        konto: konto.into(),
+        seite,
+        betrag: betrag.abs(),
+        steuerschluessel: Some(key.into()),
+        steuerschluessel_ab: ab,
+        rolle: Some(rolle),
+        meldedatum,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
+        kostenstelle_id: None,
+    };
+    [z(hin, von), z(zurueck, Some(nach))]
+}
+
+async fn neu_buchen(
+    ctx: &mut Ctx,
+    plan: &crate::journal::Plan,
+    o: &Roh,
+    datum: NaiveDate,
+    text: String,
+    zeilen: Vec<crate::journal::Zeile>,
+    beleg: Uuid,
+) -> Result<(), Error> {
+    crate::journal::buchen(
+        ctx,
+        plan,
+        crate::journal::Neu {
+            betrieb: o.betrieb_id,
+            datum,
+            text,
+            zeilen,
+            belege: vec![beleg],
+            vorgang: None,
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// The Konto of § 14c UStG (kb accounting/konten-je-funktion-skr03-skr04.md: SKR04 3851).
+fn konto_14c(plan: &crate::journal::Plan) -> Result<String, Error> {
+    plan.regel("UST_14C")?
+        .konto_steuer
+        .clone()
+        .ok_or_else(|| internal("UST_14C without Konto"))
+}
+
+/// Fall c at the Storno: the whole tax shown is owed from the issue of the Rechnung `o` (§ 14c Abs. 2
+/// Satz 1, § 13 Abs. 1 Nr. 3 UStG). No turnover stands behind it, so it is an expense on the Konto
+/// the person chose, never a revenue Konto (kb storno-und-14c.md, "Buchung der Steuer nach § 14c UStG").
+async fn ausweis_14c_buchen(
+    ctx: &mut Ctx,
+    o: &Roh,
+    betrag: Betrag,
+    aufwand: &str,
+    beleg: Uuid,
+    datum: NaiveDate,
+    nummer: &str,
+) -> Result<(), Error> {
+    if betrag <= Betrag::ZERO {
+        return Ok(());
+    }
+    let plan = crate::journal::plan(ctx, o.betrieb_id, datum, true).await?;
+    let [haben, _] = hin_und_zurueck(
+        &konto_14c(&plan)?,
+        betrag,
+        "UST_14C",
+        Some(plan.schluessel_ab),
+        crate::journal::Rolle::Steuer,
+        o.rechnungsdatum,
+        datum,
+    );
+    let soll = crate::journal::Zeile {
+        konto: aufwand.into(),
+        seite: crate::journal::Seite::Soll,
+        betrag,
+        steuerschluessel: None,
+        steuerschluessel_ab: None,
+        rolle: None,
+        meldedatum: None,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
+        kostenstelle_id: None,
+    };
+    let text = format!(
+        "§ 14c Abs. 2 UStG: ausgewiesene Steuer aus {}, Beleg {nummer}",
+        o.nummer.clone().unwrap_or_default()
+    );
+    neu_buchen(ctx, &plan, o, datum, text, vec![haben, soll], beleg).await
+}
+
+/// Fall b1: the original `o` showed more tax than owed; the Korrekturrechnung `r` (Buchung `neu`)
+/// states the tax owed. In the period of the original the base is its gross less the tax owed and
+/// the excess counts in Kennzahl 69 (§ 10 Abs. 1 Satz 2, § 14c Abs. 1 Satz 1, § 13 Abs. 1 Nr. 3
+/// UStG); in the period the reduction is due (minderung_14c_tag) the excess and, for a lowered
+/// amount, the change of the base and its tax are taken back. Towards a final consumer no excess
+/// is owed (Abschnitt 14c.1 Abs. 1a UStAE). kb storno-und-14c.md, "Minderung der Kennzahl 69" and
+/// "Buchung der Steuer nach § 14c UStG" (Beispiel 1).
+async fn steuer_zu_hoch_buchen(
+    ctx: &mut Ctx,
+    o: &Roh,
+    r: &Roh,
+    alt: Uuid,
+    neu: Uuid,
+    datum: NaiveDate,
+    nummer: &str,
+) -> Result<(), Error> {
+    let vorher = keyed(ctx, alt).await?;
+    let jetzt = keyed(ctx, neu).await?;
+    let gezeigt = summe(&vorher, "steuer");
+    let brutto_alt = summe(&vorher, "basis") + gezeigt;
+    let (basis_neu, steuer_neu) = (summe(&jetzt, "basis"), summe(&jetzt, "steuer"));
+    let keys: BTreeSet<&str> = jetzt.iter().filter(|x| x.5 == "basis").map(|x| x.3.as_str()).collect();
+    let [key] = keys.into_iter().collect::<Vec<_>>()[..] else {
+        return Err(validation(
+            "a Korrekturrechnung for a tax shown too high carries one rate; correct each rate with its own Rechnung",
+            "Eine Korrekturrechnung wegen zu hoch ausgewiesener Steuer hat einen Steuersatz; korrigiere jeden Satz mit einer eigenen Rechnung.",
+        ));
+    };
+    if basis_neu + steuer_neu > brutto_alt {
+        return Err(validation(
+            "the Korrekturrechnung asks for more than the original; a higher amount is a change of the Entgelt (entgelt_geaendert), a tax shown too low is steuer_zu_niedrig",
+            "Die Korrekturrechnung verlangt mehr als das Original; ein höherer Betrag ist eine Änderung des Entgelts (entgelt_geaendert), eine zu niedrige Steuer steuer_zu_niedrig.",
+        ));
+    }
+    let plan = crate::journal::plan(ctx, o.betrieb_id, datum, true).await?;
+    let regel = plan.regel(key)?.clone();
+    // The tax owed on the original: taken out of its gross at the rate owed (§ 10 Abs. 1 Satz 2 UStG).
+    let steuer_alt = regel
+        .satz
+        .map_or(Betrag::ZERO, |s| regeln::steuer_aus_brutto(brutto_alt, s));
+    let mehr = gezeigt - steuer_alt;
+    if mehr <= Betrag::ZERO {
+        return Err(validation(
+            "the original does not show more tax than owed at the rate of the Korrekturrechnung; for a tax shown too low use steuer_zu_niedrig",
+            "Das Original weist nicht mehr Steuer aus, als zum Satz der Korrekturrechnung geschuldet ist; für einen zu niedrigen Steuerausweis gilt steuer_zu_niedrig.",
+        ));
+    }
+    let zugang = r.wirksam_am.ok_or_else(|| internal("steuer_zu_hoch without datum"))?;
+    if zugang < datum {
+        return Err(validation(
+            "the corrected Rechnung cannot reach the recipient before it is issued (datum)",
+            "Die berichtigte Rechnung kann den Empfänger nicht vor ihrer Ausstellung erreichen (datum).",
+        ));
+    }
+    let (d_basis, d_steuer) = (brutto_alt - steuer_alt - basis_neu, steuer_alt - steuer_neu);
+    let gesenkt = basis_neu + steuer_neu != brutto_alt;
+    // A lowered amount moves the base: under Ist it counts at payment, and for a rate without tax
+    // (Kleinunternehmer, exempt) the base of the unchanged invoice is open in the kb.
+    if gesenkt && (regel.satz.is_none() || regeln::status(ctx, datum).await?.ist) {
+        return Err(Error::new(
+            Code::Conflict,
+            "a Korrekturrechnung that lowers the amount for this turnover is not booked by Decuma (Istversteuerung or a turnover without tax)",
+        )
+        .de("Eine Korrekturrechnung, die den Betrag dieses Umsatzes senkt, bucht Decuma nicht (Istversteuerung oder ein Umsatz ohne Steuer).")
+        .next("Keep the amount of the Rechnung and correct only the tax, or book the correction with your Steuerberater.")
+        .next_de("Den Rechnungsbetrag beibehalten und nur die Steuer berichtigen, oder die Berichtigung mit der Steuerberatung buchen"));
+    }
+    // Korrekturen are refused while payments are linked (ohne_zahlungen): nothing was collected, so
+    // nothing is to be repaid and the reduction counts on the day of receipt.
+    let tag = minderung_14c_tag(Some(zugang), Rueckzahlung::Keine)?;
+    let mut zeilen = vec![];
+    use crate::journal::Rolle;
+    for (rolle, betrag, r_name) in [(Rolle::Basis, d_basis, "basis"), (Rolle::Steuer, d_steuer, "steuer")] {
+        if let Some(l) = jetzt.iter().find(|x| x.5 == r_name).filter(|_| !betrag.is_zero()) {
+            zeilen.extend(hin_und_zurueck(&l.0, betrag, key, l.4, rolle, l.6, tag));
+        }
+    }
+    if r.empfaenger_unternehmer != Some(false) {
+        zeilen.extend(hin_und_zurueck(
+            &konto_14c(&plan)?,
+            mehr,
+            "UST_14C",
+            Some(plan.schluessel_ab),
+            Rolle::Steuer,
+            o.rechnungsdatum,
+            tag,
+        ));
+    }
+    if zeilen.is_empty() {
+        return Ok(());
+    }
+    let beleg: Uuid = sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1 limit 1")
+        .bind(neu)
+        .fetch_one(ctx.db())
+        .await?;
+    let text = format!(
+        "§ 14c Abs. 1 UStG: {} berichtigt durch {nummer}, Zugang am {zugang}",
+        o.nummer.clone().unwrap_or_default()
+    );
+    neu_buchen(ctx, &plan, o, datum, text, zeilen, beleg).await
+}
+
+/// The expense Konto for tax shown without right, asked once and kept (stammdaten_verlauf).
+async fn aufwandskonto_14c(ctx: &mut Ctx) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "select wert #>> '{}' from stammdaten_verlauf where feld = 'aufwandskonto_14c' order by gueltig_ab desc, erfasst_am desc limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// Tax shown without right is an expense, never a revenue (kb storno-und-14c.md, "Buchung der Steuer
+/// nach § 14c UStG"); which expense Konto is the person's choice, asked once and kept.
+async fn aufwandskonto_festlegen(ctx: &mut Ctx, gewaehlt: Option<&str>) -> Result<(), Error> {
+    let gespeichert = aufwandskonto_14c(ctx).await?;
+    let Some(k) = gewaehlt else {
+        return match gespeichert {
+            Some(_) => Ok(()),
+            None => Err(validation(
+                "tax shown without right is an expense until the Finanzamt agrees to its correction: which expense Konto carries it (aufwandskonto, for example 7650 or 6300)",
+                "Unberechtigt ausgewiesene Steuer ist Aufwand, bis das Finanzamt der Berichtigung zustimmt: Auf welchem Aufwandskonto soll sie stehen (aufwandskonto, zum Beispiel 7650 oder 6300)?",
+            )
+            .next("Give aufwandskonto; it is kept for later cases.")
+            .next_de("aufwandskonto angeben; es gilt dann auch für spätere Fälle")),
+        };
+    };
+    if gespeichert.as_deref() == Some(k) {
+        return Ok(());
+    }
+    let b = crate::betrieb(ctx, None).await?;
+    let heute = ctx.heute();
+    let plan = crate::journal::plan(ctx, b, heute, true).await?;
+    if !plan
+        .konten
+        .get(k)
+        .is_some_and(|x| x.art == "aufwand" && x.steuerschluessel.is_none())
+    {
+        return Err(validation(
+            format!("{k} is no expense Konto without a tax function"),
+            format!("{k} ist kein Aufwandskonto ohne Steuerfunktion."),
+        ));
+    }
+    sqlx::query(
+        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, 'aufwandskonto_14c', $2, $3, $4)
+         on conflict (mandant_id, feld, gueltig_ab) do nothing",
+    )
+    .bind(ctx.target.id())
+    .bind(ctx.heute())
+    .bind(serde_json::Value::from(k))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    if aufwandskonto_14c(ctx).await?.as_deref() != Some(k) {
+        return Err(validation(
+            "the expense Konto was chosen today already; a change takes effect from tomorrow",
+            "Das Aufwandskonto wurde heute schon gewählt; eine Änderung gilt ab morgen.",
+        ));
+    }
+    Ok(())
+}
+
+async fn berichtigung_vormerken(
+    ctx: &mut Ctx,
+    rechnung: Uuid,
+    tag: NaiveDate,
+    betrag: Betrag,
+    mitgeteilt_am: NaiveDate,
+) -> Result<(), Error> {
+    sqlx::query(
+        "insert into steuerausweis_berichtigung (mandant_id, id, rechnung_id, absatz, tag, betrag, mitgeteilt_am, actor, erfasst_am)
+         values ($1, $2, $3, 2, $4, $5, $6, $7, $8)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(rechnung)
+    .bind(tag)
+    .bind(betrag)
+    .bind(mitgeteilt_am)
+    .bind(actor_json(ctx)?)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// Fall b1: whether a collected excess must be repaid before the reduction counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rueckzahlung {
+    /// Nothing collected, or the amount of the Rechnung is unchanged (Abschnitt 14c.1 Abs. 5 Satz 4
+    /// and Beispiel UStAE).
+    Keine,
+    /// The difference was repaid on this day.
+    Am(NaiveDate),
+    /// To be repaid, the day is not known yet.
+    Offen,
+}
+
+/// Fall b1: the day whose Voranmeldungszeitraum carries the reduction of the excess (§ 14c Abs. 1
+/// Satz 2 with § 17 Abs. 1 Satz 8 UStG, Abschnitt 14c.1 Abs. 5 Satz 3 and 4, 17.1 Abs. 10 Satz 2
+/// UStAE; kb storno-und-14c.md, "Minderung der Kennzahl 69", Regel Nr. 1): the later of the receipt
+/// of the corrected Rechnung and the repayment; never retroactive. Without either answer nothing is
+/// reduced: a Rückfrage.
+pub fn minderung_14c_tag(zugang: Option<NaiveDate>, rueckzahlung: Rueckzahlung) -> Result<NaiveDate, Error> {
+    let frage = |en: &str, de: &str| Error::new(Code::Conflict, en.to_string()).de(de.to_string());
+    let zugang = zugang.ok_or_else(|| {
+        frage(
+            "the excess shown is reduced only once the corrected Rechnung has reached the recipient: on which day did it",
+            "Der zu viel ausgewiesene Betrag wird erst gemindert, wenn die berichtigte Rechnung beim Empfänger ist: an welchem Tag war das?",
+        )
+        .next("Give datum, the day the corrected Rechnung reached the recipient.")
+        .next_de("Tag des Zugangs der berichtigten Rechnung angeben")
+    })?;
+    match rueckzahlung {
+        Rueckzahlung::Keine => Ok(zugang),
+        Rueckzahlung::Am(d) => Ok(d.max(zugang)),
+        Rueckzahlung::Offen => Err(frage(
+            "the excess was collected: it is reduced only in the period the difference is repaid; on which day was it repaid",
+            "Der zu viel ausgewiesene Betrag wurde vereinnahmt: Er wird erst im Zeitraum der Rückzahlung des Unterschieds gemindert; an welchem Tag wurde zurückgezahlt?",
+        )
+        .next("Give the day of the repayment.")
+        .next_de("Tag der Rückzahlung angeben")),
+    }
+}
+
+/// Fall c: the reduction of Kennzahl 69 needs the Finanzamt's consent with its period and amount
+/// (§ 14c Abs. 2 Satz 5 UStG, Abschnitt 14c.2 Abs. 5 Satz 4 UStAE); without it none is possible.
+pub fn zustimmung_pruefen(zustimmung: Option<(NaiveDate, Betrag)>) -> Result<(NaiveDate, Betrag), Error> {
+    zustimmung.filter(|(_, b)| *b > Betrag::ZERO).ok_or_else(|| {
+        Error::new(
+            Code::Conflict,
+            "tax shown without right stays owed in full until the Finanzamt agrees to the correction (§ 14c Abs. 2 Satz 3 bis 5 UStG); without its consent with period and amount nothing is reduced",
+        )
+        .de("Unberechtigt ausgewiesene Steuer bleibt in voller Höhe geschuldet, bis das Finanzamt der Berichtigung zustimmt (§ 14c Abs. 2 Satz 3 bis 5 UStG); ohne seine Zustimmung mit Zeitraum und Betrag wird nichts gemindert.")
+        .next("Apply to the Finanzamt in writing; record its consent with the period and amount it names.")
+        .next_de("Schriftlich beim Finanzamt beantragen; seine Zustimmung mit dem genannten Zeitraum und Betrag erfassen")
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZustimmungPayload {
+    /// The Rechnung reversed for tax shown without right (grund unberechtigter_steuerausweis).
+    pub rechnung_id: Uuid,
+    /// The day of the Finanzamt's notice.
+    pub mitgeteilt_am: NaiveDate,
+    /// A day of the Besteuerungszeitraum the Finanzamt names for the correction.
+    pub zeitraum_tag: NaiveDate,
+    /// The amount the Finanzamt names.
+    pub betrag: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ZustimmungErfasst {
+    pub rechnung_id: Uuid,
+    pub zeitraum_tag: NaiveDate,
+    pub betrag: Betrag,
+}
+
+/// Records the Finanzamt's consent to the correction of tax shown without right (kb
+/// storno-und-14c.md, Fall c) and books the reduction in the period it names.
+pub struct ZustimmungErfassen;
+
+impl Command for ZustimmungErfassen {
+    const NAME: &'static str = "rechnung.zustimmung_14c_erfassen";
+    const DESCRIPTION: &'static str = "Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZustimmungPayload;
+    type Output = ZustimmungErfasst;
+    async fn handle(p: ZustimmungPayload, ctx: &mut Ctx) -> Result<ZustimmungErfasst, Error> {
+        let (tag, betrag) = zustimmung_pruefen(Some((p.zeitraum_tag, p.betrag)))?;
+        let storno: Option<Uuid> = sqlx::query_scalar(
+            "select buchung_id from rechnung where storno_von = $1 and grund = 'unberechtigter_steuerausweis' and ausgestellt_am is not null",
+        )
+        .bind(p.rechnung_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        if storno.is_none() {
+            return Err(Error::new(
+                Code::Conflict,
+                "this Rechnung is not reversed for tax shown without right",
+            )
+            .de("Diese Rechnung ist nicht wegen unberechtigten Steuerausweises storniert.")
+            .next("Reverse it first with rechnung.stornieren, grund unberechtigter_steuerausweis.")
+            .next_de("Erst mit dem Grund unberechtigter Steuerausweis stornieren"));
+        }
+        let o = roh(ctx, p.rechnung_id).await?;
+        let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
+        let gezeigt = summe(&keyed(ctx, alt).await?, "steuer");
+        let frueher: Option<Betrag> = sqlx::query_scalar(
+            "select sum(betrag) from steuerausweis_berichtigung where rechnung_id = $1 and absatz = 2",
+        )
+        .bind(p.rechnung_id)
+        .fetch_one(ctx.db())
+        .await?;
+        let frueher = frueher.unwrap_or_default();
+        if frueher + betrag > gezeigt {
+            return Err(validation(
+                format!(
+                    "the Rechnung showed {gezeigt} tax, {frueher} of it corrected already; the consent cannot correct {betrag} more"
+                ),
+                format!(
+                    "Die Rechnung wies {gezeigt} Steuer aus, davon sind {frueher} schon berichtigt; die Zustimmung kann nicht weitere {betrag} berichtigen."
+                ),
+            ));
+        }
+        let aufwand = aufwandskonto_14c(ctx)
+            .await?
+            .ok_or_else(|| internal("no expense Konto for § 14c"))?;
+        let datum = ctx.heute();
+        let plan = crate::journal::plan(ctx, o.betrieb_id, datum, true).await?;
+        // The reduction counts in the period the Finanzamt names, also one filed already (then a
+        // Berichtigung of that period); minus in Kennzahl 69 (kb storno-und-14c.md, "Minderung der
+        // Kennzahl 69", Regel Nr. 2 to 4). ponytail: back to the expense Konto; to an income Konto
+        // once the year of the Rechnung is closed, when the Jahresabschluss exists.
+        let [_, soll] = hin_und_zurueck(
+            &konto_14c(&plan)?,
+            betrag,
+            "UST_14C",
+            Some(plan.schluessel_ab),
+            crate::journal::Rolle::Steuer,
+            None,
+            tag,
+        );
+        let haben = crate::journal::Zeile {
+            konto: aufwand,
+            seite: crate::journal::Seite::Haben,
+            betrag,
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+            kostenstelle_id: None,
+        };
+        let beleg: Uuid = sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1 limit 1")
+            .bind(storno)
+            .fetch_one(ctx.db())
+            .await?;
+        let text = format!(
+            "§ 14c Abs. 2 UStG: Zustimmung des Finanzamts vom {} zu {}",
+            p.mitgeteilt_am,
+            o.nummer.clone().unwrap_or_default()
+        );
+        neu_buchen(ctx, &plan, &o, datum, text, vec![soll, haben], beleg).await?;
+        berichtigung_vormerken(ctx, p.rechnung_id, tag, betrag, p.mitgeteilt_am).await?;
+        Ok(ZustimmungErfasst {
+            rechnung_id: p.rechnung_id,
+            zeitraum_tag: tag,
+            betrag,
+        })
+    }
 }
 
 pub struct Ausstellen;
@@ -2291,20 +2805,20 @@ pub fn storno_wirkung(g: &Grund, korrektur: bool, datum: Option<NaiveDate>) -> R
             .next("Give datum, the day of the change.")
             .next_de("Datum der Änderung angeben")
         }),
-        (Grund::SteuerZuHoch, _) => Err(Error::new(
-            Code::Conflict,
-            "a tax shown too high stays owed until the corrected Rechnung has reached the recipient and any excess is repaid (§ 14c Abs. 1 Satz 2 UStG); Decuma does not book this correction itself",
+        // b1: corrected by a Korrekturrechnung with the tax owed; the excess shown is owed from the
+        // issue of the original (Kz 69) and its reduction falls in the period the corrected
+        // invoice reaches the recipient (§ 14c Abs. 1 Satz 2 UStG; kb Fall b1).
+        (Grund::SteuerZuHoch, false) => Err(nur_korrektur("Tax too high")),
+        (Grund::SteuerZuHoch, true) => Ok(StornoWirkung::Ursprung),
+        // c: reversed; the turnover leaves its period, the whole tax shown stays owed in Kz 69
+        // until the Finanzamt agrees (§ 14c Abs. 2 Satz 3 bis 5 UStG; kb Fall c).
+        (Grund::UnberechtigterSteuerausweis, false) => Ok(StornoWirkung::Ursprung),
+        (Grund::UnberechtigterSteuerausweis, true) => Err(validation(
+            "tax shown without right: the Rechnung is reversed, not corrected",
+            "Unberechtigter Steuerausweis: Die Rechnung wird storniert, nicht korrigiert.",
         )
-        .de("Eine zu hoch ausgewiesene Steuer bleibt geschuldet, bis die berichtigte Rechnung beim Empfänger ist und ein zu viel gezahlter Betrag zurückgezahlt ist (§ 14c Abs. 1 Satz 2 UStG); diese Berichtigung bucht Decuma nicht selbst.")
-        .next("Agree the correction with your Steuerberater and book it as a Buchung.")
-        .next_de("Berichtigung mit der Steuerberatung abstimmen und als Buchung erfassen")),
-        (Grund::UnberechtigterSteuerausweis, _) => Err(Error::new(
-            Code::Conflict,
-            "tax shown without right stays owed in full until the Finanzamt agrees to the correction (§ 14c Abs. 2 Satz 3 bis 5 UStG); a Storno does not lower it",
-        )
-        .de("Unberechtigt ausgewiesene Steuer bleibt in voller Höhe geschuldet, bis das Finanzamt der Berichtigung zustimmt (§ 14c Abs. 2 Satz 3 bis 5 UStG); ein Storno mindert sie nicht.")
-        .next("Apply to the Finanzamt in writing; book the correction for the period and amount it names.")
-        .next_de("Schriftlich beim Finanzamt beantragen; die Berichtigung für den genannten Zeitraum und Betrag buchen")),
+        .next("Use rechnung.stornieren with the same reason.")
+        .next_de("Rechnung stornieren statt korrigieren")),
         (Grund::SteuerZuNiedrig, false) => Err(nur_korrektur("Tax too low")),
         (Grund::AngabenFalsch, false) => Err(nur_korrektur("Wrong details")),
         (Grund::SteuerZuNiedrig, true) | (Grund::NeuAusstellen, _) => Ok(StornoWirkung::Ursprung),
@@ -2338,14 +2852,34 @@ pub struct StornoPayload {
     pub rechnung_id: Uuid,
     /// Warum wird die Rechnung storniert? Required.
     pub grund: Grund,
-    /// entgelt_geaendert: the day of the change (or of the repayment).
+    /// entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day
+    /// the corrected Rechnung reaches the recipient.
     #[serde(default)]
     pub datum: Option<NaiveDate>,
+    /// steuer_zu_hoch: whether the recipient is an Unternehmer for its business; towards a final
+    /// consumer no tax under § 14c Abs. 1 UStG arises (Abschnitt 14c.1 Abs. 1a UStAE). Required.
+    #[serde(default)]
+    pub empfaenger_unternehmer: Option<bool>,
+    /// unberechtigter_steuerausweis: the expense Konto that carries the tax owed (for example 7650
+    /// Sonstige Betriebssteuern or 6300 Sonstige betriebliche Aufwendungen). Asked once, then kept.
+    #[serde(default)]
+    pub aufwandskonto: Option<String>,
 }
 
 async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rechnung, Error> {
     let id = p.rechnung_id;
     let wirkung = storno_wirkung(&p.grund, art != "storno", p.datum)?;
+    if p.grund == Grund::SteuerZuHoch && (p.empfaenger_unternehmer.is_none() || p.datum.is_none()) {
+        return Err(validation(
+            "a tax shown too high needs two answers: is the recipient an Unternehmer for its business (empfaenger_unternehmer), and on which day does the corrected Rechnung reach it (datum)",
+            "Eine zu hoch ausgewiesene Steuer braucht zwei Antworten: Ist der Empfänger Unternehmer für sein Unternehmen (empfaenger_unternehmer), und an welchem Tag erhält er die berichtigte Rechnung (datum)?",
+        )
+        .next("Give empfaenger_unternehmer and datum.")
+        .next_de("empfaenger_unternehmer und datum angeben"));
+    }
+    if p.grund == Grund::UnberechtigterSteuerausweis {
+        aufwandskonto_festlegen(ctx, p.aufwandskonto.as_deref()).await?;
+    }
     let art = if wirkung == StornoWirkung::KeineBuchung {
         "berichtigung"
     } else {
@@ -2408,10 +2942,11 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
         (None, Some(id), None)
     };
     let neu = entwurf_schreiben(ctx, e, art, bezug).await?;
-    sqlx::query("update rechnung set grund = $2, wirksam_am = $3 where id = $1")
+    sqlx::query("update rechnung set grund = $2, wirksam_am = $3, empfaenger_unternehmer = $4 where id = $1")
         .bind(neu)
         .bind(partner::text_von(&p.grund))
         .bind(p.datum)
+        .bind(p.empfaenger_unternehmer)
         .execute(ctx.db())
         .await?;
     lesen(ctx, neu).await

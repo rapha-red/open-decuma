@@ -37,12 +37,16 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ("formulardefinition-ustva-2026-01-01/bemessungsgrundlage", "rounding"),
     ("formulardefinition-ustva-2026-01-01/steuer_basis", "rounding"),
     (
+        "formulardefinition-ustva-2026-01-01/kz70_folgemeldungen",
+        "setting: Kennzahl 70 not repeated in later Meldungen of the year; carries no amount, never a block (owner decision 2026-11-24)",
+    ),
+    (
         "kategorie-dienstleistung-2026-01-01",
         "suggestion: the list awaits the owner's approval",
     ),
     (
         "steuerschluessel-standard-2026-01-01",
-        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039)",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; orchestrator 2026-11-24)",
     ),
 ];
 

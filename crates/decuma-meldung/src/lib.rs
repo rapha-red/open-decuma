@@ -343,16 +343,18 @@ pub(crate) async fn berechnen(
 ) -> Result<Berechnet, Error> {
     let (version, def) = definition(ctx, z.von).await?;
     let zeilen = zeilen(ctx, z, ist_fest).await?;
-    // Kennzahl 70: a change from the Kleinunternehmer status by the limit or the Verzicht in this
-    // period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous year decided).
-    let datum_wechsel: Option<NaiveDate> = sqlx::query_scalar(
+    // Kennzahl 70: the first change from the Kleinunternehmer status by the limit or the Verzicht
+    // of the year up to this period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous
+    // year decided); a later period of the year by the setting kz70_folgemeldungen.
+    let wechsel: Option<NaiveDate> = sqlx::query_scalar(
         "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
            and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab between $1 and $2",
     )
-    .bind(z.von)
+    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
     .bind(z.bis)
     .fetch_one(ctx.db())
     .await?;
+    let datum_wechsel = formular::kz70(&def, z.von, z.bis, wechsel);
     let ergebnis = formular::berechnen(
         &def,
         &formular::Eingabe {
@@ -394,33 +396,6 @@ pub(crate) async fn berechnen(
         if let Some(l) = leistung.and_then(|v| v.parse::<NaiveDate>().ok()).filter(|l| *l != w) {
             ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
         }
-    }
-    // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
-    // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
-    // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.
-    let wechsel_frueher: Option<NaiveDate> = sqlx::query_scalar(
-        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
-           and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab >= $1 and gueltig_ab < $2",
-    )
-    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
-    .bind(z.von)
-    .fetch_one(ctx.db())
-    .await?;
-    if let Some(d) = wechsel_frueher {
-        ergebnis.pruefungen.push(formular::Pruefung {
-            code: "kz70_folgemeldung".into(),
-            kennzahl: Some("70".into()),
-            ok: false,
-            text: match ctx.sprache {
-                Sprache::De => format!(
-                    "Am {} hast du von der Kleinunternehmer-Regelung zur Regelbesteuerung gewechselt (Kennzahl 70). Ob eine spätere Voranmeldung desselben Jahres das Datum erneut trägt, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.",
-                    d.format("%d.%m.%Y")
-                ),
-                Sprache::En => format!(
-                    "On {d} you changed from the Kleinunternehmer scheme to regular taxation (Kennzahl 70). Whether a later Voranmeldung of the same year carries the date again, Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
-                ),
-            },
-        });
     }
     let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
     let stand = stand_json(&def, steuernummer, z, nummer, &werte);
@@ -567,11 +542,51 @@ async fn abzug(ctx: &mut Ctx, meldung: &str) -> Result<Option<Betrag>, Error> {
     .await?)
 }
 
-pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<String, Error> {
-    Ok(sqlx::query_scalar("select antwort from organkreis_antwort")
-        .fetch_optional(ctx.db())
-        .await?
-        .unwrap_or_else(|| "offen".into()))
+/// The Stammdatum Organkreis: the answer, and for "ja" the days it holds from and to (#141).
+#[derive(Clone, Default, Serialize, schemars::JsonSchema)]
+pub struct OrgankreisStand {
+    /// offen (not answered), ja or nein.
+    pub antwort: String,
+    /// "ja" from this day; null: from the beginning.
+    pub ab: Option<NaiveDate>,
+    /// "ja" up to this day; null: open-ended.
+    pub bis: Option<NaiveDate>,
+}
+
+impl OrgankreisStand {
+    /// What it means for one Voranmeldungszeitraum: offen, ja (the whole period inside: the
+    /// Mandant files no Voranmeldung of its own), nein (no day of the period inside: it files) or
+    /// wechsel (the period straddles the start or the end: a Rückfrage, filed by hand).
+    pub fn im_zeitraum(&self, z: &Zeitraum) -> &'static str {
+        match self.antwort.as_str() {
+            "offen" => "offen",
+            "nein" => "nein",
+            _ => {
+                let (ab, bis) = (self.ab.unwrap_or(NaiveDate::MIN), self.bis.unwrap_or(NaiveDate::MAX));
+                if ab <= z.von && bis >= z.bis {
+                    "ja"
+                } else if bis < z.von || ab > z.bis {
+                    "nein"
+                } else {
+                    "wechsel"
+                }
+            }
+        }
+    }
+}
+
+pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<OrgankreisStand, Error> {
+    let r: Option<(String, Option<NaiveDate>, Option<NaiveDate>)> =
+        sqlx::query_as("select antwort, ab, bis from organkreis_antwort")
+            .fetch_optional(ctx.db())
+            .await?;
+    Ok(r.map_or(
+        OrgankreisStand {
+            antwort: "offen".into(),
+            ..Default::default()
+        },
+        |(antwort, ab, bis)| OrgankreisStand { antwort, ab, bis },
+    ))
 }
 
 /// The Frist of the period from the Fristen part; none where no Fristen rule data cover it.
@@ -597,6 +612,7 @@ pub(crate) struct Stand {
     pub abweichend: bool,
     pub freigabe: Option<FreigabeRow>,
     pub freigabe_zustand: Option<&'static str>,
+    /// offen, ja, nein or wechsel for this period ([`OrgankreisStand::im_zeitraum`]).
     pub organkreis: String,
     pub frist: Option<Frist>,
     /// The caller's language, for the texts of the result.
@@ -703,7 +719,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
             "verfallen"
         }
     });
-    let organkreis = organkreis(ctx).await?;
+    let organkreis = organkreis(ctx).await?.im_zeitraum(&z).to_string();
     let mut frist = frist(ctx, &z).await?;
     // A period with a transmitted version met its Frist (or was filed late once); a Berichtigung
     // is due without delay (§ 153 Abs. 1 AO), not late, so the late consequence is not shown
@@ -776,7 +792,11 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
         "select v.id, v.zustand, v.erstellt_am,
                 (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
                   where b.vorgang_id = v.id order by d.erfasst_am desc limit 1)
-         from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung') order by v.erstellt_am",
+         from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+           -- a Bankumsatz without Beleg counts by its Buchungstag (offene_bankumsaetze)
+           and not exists (select 1 from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+                            and r.art = 'bankumsatz_ohne_beleg' where bv.vorgang_id = v.id)
+         order by v.erstellt_am",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -808,6 +828,59 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
         });
     }
     Ok(out)
+}
+
+/// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
+/// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
+/// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
+/// under Istversteuerung every incoming one not linked in full.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct OffenerBankumsatz {
+    pub umsatz_id: Uuid,
+    pub buchungstag: NaiveDate,
+    pub betrag: Betrag,
+    pub zeile: String,
+    /// Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
+    /// the person with a reason (`ohne_bankumsaetze`).
+    pub bestaetigen: bool,
+}
+
+pub(crate) async fn offene_bankumsaetze(
+    ctx: &mut Ctx,
+    z: &Zeitraum,
+    ist: bool,
+) -> Result<Vec<OffenerBankumsatz>, Error> {
+    let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(
+        "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
+                exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
+                         join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg'
+                        where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')),
+                u.betrag <> coalesce((select sum(o.betrag) from zuordnung o where o.umsatz_id = u.id
+                  and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id)), 0)
+         from bankumsatz u where u.buchungstag between $1 and $2 order by u.buchungstag, u.position, u.id",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let sp = ctx.sprache;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, tag, betrag, wer, rueckfrage, offen)| {
+            let bestaetigen = ist && offen && betrag > Betrag::ZERO;
+            (rueckfrage || bestaetigen).then(|| OffenerBankumsatz {
+                umsatz_id: id,
+                buchungstag: tag,
+                betrag,
+                zeile: tx(
+                    sp,
+                    format!("{wer}, {} of {}", eur(betrag, sp), tag.format("%Y-%m-%d")),
+                    format!("{wer}, {} vom {}", eur(betrag, sp), tag.format("%d.%m.%Y")),
+                ),
+                bestaetigen,
+            })
+        })
+        .collect())
 }
 
 async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirkung>, Error> {
@@ -853,4 +926,37 @@ async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirk
         }
     }
     Ok(Some(Wirkung { zahllast: summe }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn organkreis_dates_decide_the_period() {
+        let q = |von: &str, bis: &str| Zeitraum {
+            von: von.parse().unwrap(),
+            bis: bis.parse().unwrap(),
+        };
+        let ja = |ab: Option<&str>, bis: Option<&str>| OrgankreisStand {
+            antwort: "ja".into(),
+            ab: ab.map(|d| d.parse().unwrap()),
+            bis: bis.map(|d| d.parse().unwrap()),
+        };
+        let q2 = q("2026-04-01", "2026-06-30");
+        assert_eq!(ja(None, None).im_zeitraum(&q2), "ja");
+        assert_eq!(ja(Some("2026-04-01"), None).im_zeitraum(&q2), "ja");
+        assert_eq!(ja(Some("2026-07-01"), None).im_zeitraum(&q2), "nein");
+        assert_eq!(ja(None, Some("2026-03-31")).im_zeitraum(&q2), "nein");
+        assert_eq!(ja(Some("2026-05-15"), None).im_zeitraum(&q2), "wechsel");
+        assert_eq!(ja(Some("2026-01-01"), Some("2026-06-29")).im_zeitraum(&q2), "wechsel");
+        assert_eq!(
+            OrgankreisStand {
+                antwort: "nein".into(),
+                ..Default::default()
+            }
+            .im_zeitraum(&q2),
+            "nein"
+        );
+    }
 }

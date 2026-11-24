@@ -1,7 +1,6 @@
-# Ported from the independent category catalog `testfaelle/kategorien/einnahmen.toml` of the knowledge
-# base (decuma-plugin 75337b3, account fields re-ported; 28 cases with the other file): ids, given facts and expected values
-# unchanged; help texts, questions, conditions and remarks left out (prose of the catalog). Runner:
-# crates/decuma-meldung/tests/cases/kategorien.rs, which maps a catalog label to the Kategorie key.
+# Ported by scripts/katalog-port.py from the category catalog `testfaelle/kategorien/einnahmen.toml` of the
+# knowledge base (commit in tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged;
+# help texts, questions, conditions and remarks left out. Runner: crates/decuma-meldung/tests/cases/kategorien.rs.
 
 [[fall]]
 id = "kat-ein-001"
@@ -9,17 +8,8 @@ klasse = "Steuerpflichtiger Inlandsumsatz zum allgemeinen Satz: Kennzahl 81, Ste
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`UST_19`); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 4400); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Ausgangsseite“ (A1, A2)"
 norm = "§ 1 Abs. 1 Nr. 1, § 12 Abs. 1, § 13 Abs. 1 Nr. 1 UStG; § 275 Abs. 2 Nr. 1 HGB"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Leistung an Kunden in Deutschland, 19 Prozent"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "steuerpflichtige Inlandsleistung"
-steuersatz = "19"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "81", zeile = 13 }, { rolle = "Steuer", feld = "Steuer Zeile 13", zeile = 13 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4400"
+gegeben = { richtung = "Einnahme", kategorie = "Leistung an Kunden in Deutschland, 19 Prozent", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "81", zeile = 13 }, { rolle = "Steuer", feld = "Steuer Zeile 13", zeile = 13 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4400" }
 
 [[fall]]
 id = "kat-ein-002"
@@ -27,34 +17,17 @@ klasse = "Umsatz eines Kleinunternehmers: steuerfrei ohne Vorsteuerabzug, Konto 
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`KLEINUNTERNEHMER`); kb/accounting/kontenrahmen-skr04.md, Abschnitt „Konten für Kleinunternehmer (§ 19 UStG)“; kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis“ und „Erklärungspflichten des Kleinunternehmers“"
 norm = "§ 19 Abs. 1 Satz 1 und 2, § 18a Abs. 4 UStG; § 34a UStDV"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)"
-mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }
-[fall.erwartet]
-behandlung = "steuerfrei als Kleinunternehmer"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23, bedingung = "ja" }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4184"
+gegeben = { richtung = "Einnahme", kategorie = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)", mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" } }
+erwartet = { behandlung = "steuerfrei als Kleinunternehmer", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23, bedingung = "ja" }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4184" }
 
 [[fall]]
 id = "kat-ein-003"
 klasse = "Steuerpflichtiger Inlandsumsatz zum ermäßigten Satz: Kennzahl 86, Steuer in Zeile 14; welche Umsätze ermäßigt sind, führt die kb nicht auf."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`UST_7`)"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`UST_7`); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 12 Abs. 2 UStG; § 13 Abs. 1 Nr. 1 UStG"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Leistung an Kunden in Deutschland, 7 Prozent"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "steuerpflichtige Inlandsleistung"
-steuersatz = "7"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "86", zeile = 14 }, { rolle = "Steuer", feld = "Steuer Zeile 14", zeile = 14 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4300"
+gegeben = { richtung = "Einnahme", kategorie = "Leistung an Kunden in Deutschland, 7 Prozent", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "86", zeile = 14 }, { rolle = "Steuer", feld = "Steuer Zeile 14", zeile = 14 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4300" }
 
 [[fall]]
 id = "kat-ein-004"
@@ -62,98 +35,50 @@ klasse = "Sonstige Leistung an einen Unternehmer im übrigen Gemeinschaftsgebiet
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`NSTB_EU_B2B`); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Ergebnis“; kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 4336); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Ausgangsseite“ (A3, A4)"
 norm = "§ 3a Abs. 2, § 18a Abs. 2, § 18b Satz 1 Nr. 2 und Satz 3, § 14a Abs. 1 UStG"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "21", zeile = 35 }]
-zusammenfassende_meldung = true
-guv_posten = "1"
-konto_skr04 = "4336"
+gegeben = { richtung = "Einnahme", kategorie = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "21", zeile = 35 }], zusammenfassende_meldung = true, guv_posten = "1", konto_skr04 = "4336" }
 
 [[fall]]
 id = "kat-ein-005"
 klasse = "Sonstige Leistung an einen Unternehmer im Drittland: im Inland nicht steuerbar, Kennzahl 45, keine Zusammenfassende Meldung."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`NSTB_AUSLAND`); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Ausgangsseite“ (A7); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`NSTB_AUSLAND`); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Ausgangsseite“ (A7); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“; kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 3a Abs. 2 UStG; Anleitung USt 1 E 2026 zu Zeile 36"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Dienstleistung an ein Unternehmen außerhalb der EU für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "nicht steuerbar, Leistungsort im Ausland"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "45", zeile = 36 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4338"
+gegeben = { richtung = "Einnahme", kategorie = "Dienstleistung an ein Unternehmen außerhalb der EU für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "nicht steuerbar, Leistungsort im Ausland", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "45", zeile = 36 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4338" }
 
 [[fall]]
 id = "kat-ein-006"
 klasse = "Innergemeinschaftliche Lieferung: steuerfrei mit Vorsteuerabzug, Kennzahl 41, Zusammenfassende Meldung als Lieferung; Zeitraum nach der Rechnung mit Folgemonatsgrenze."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_IGL`) und „Rechtsgrundlagen“ (§ 4 Nr. 1 UStG); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Ergebnis“"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_IGL`) und „Rechtsgrundlagen“ (§ 4 Nr. 1 UStG); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Ergebnis“; kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 4 Nr. 1 Buchst. b, § 6a Abs. 1, § 18a Abs. 6 Nr. 1, § 18b Satz 1 Nr. 1 und Satz 2, § 14a Abs. 3 UStG"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Lieferung an ein Unternehmen mit USt-IdNr. in einem anderen EU-Staat (steuerfrei, mit Zusammenfassender Meldung)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "innergemeinschaftliche Lieferung"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "41", zeile = 19 }]
-zusammenfassende_meldung = true
-guv_posten = "1"
-konto_skr04 = "4125"
+gegeben = { richtung = "Einnahme", kategorie = "Lieferung an ein Unternehmen mit USt-IdNr. in einem anderen EU-Staat (steuerfrei, mit Zusammenfassender Meldung)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "innergemeinschaftliche Lieferung", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "41", zeile = 19 }], zusammenfassende_meldung = true, guv_posten = "1", konto_skr04 = "4125" }
 
 [[fall]]
 id = "kat-ein-007"
 klasse = "Ausfuhrlieferung: steuerfrei mit Vorsteuerabzug, Kennzahl 43, keine Zusammenfassende Meldung."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_MIT_VST`); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Ausfuhr)"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_MIT_VST`); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Ausfuhr); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 4 Nr. 1 Buchst. a, § 6 Abs. 1, § 15 Abs. 3 Nr. 1 Buchst. a UStG"
 bezeichnung = { urteil = "ändern", vorschlag = "„Lieferung von Waren in ein Land außerhalb der EU (Ausfuhr, steuerfrei)“" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Ausfuhr in ein Land außerhalb der EU (steuerfrei)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "steuerfrei mit Vorsteuerabzug"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "43", zeile = 22 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4120"
+gegeben = { richtung = "Einnahme", kategorie = "Ausfuhr in ein Land außerhalb der EU (steuerfrei)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "steuerfrei mit Vorsteuerabzug", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "43", zeile = 22 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4120" }
 
 [[fall]]
 id = "kat-ein-008"
 klasse = "Steuerfreier Umsatz nach § 4 Nr. 8 bis 29 UStG: Kennzahl 48, keine Steuer; die Vorsteuer aus zugehörigen Eingangsleistungen ist ausgeschlossen."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_OHNE_VST`) und „Rechtsgrundlagen“ (§ 15 Abs. 2 UStG); kb/umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md (Wohnungsvermietung)"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`FREI_OHNE_VST`) und „Rechtsgrundlagen“ (§ 15 Abs. 2 UStG); kb/umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md (Wohnungsvermietung); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 4 Nr. 8 bis 29, insbesondere Nr. 12 Buchst. a, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Steuerfreie Leistung ohne Vorsteuerabzug (z. B. Vermietung einer Wohnung)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "steuerfrei ohne Vorsteuerabzug"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt zwei Konten für steuerfreie Umsätze ohne Vorsteuerabzug: 4100 für § 4 Nr. 8 ff. UStG allgemein und 4105 für Vermietung und Verpachtung nach § 4 Nr. 12 UStG; welches gilt, folgt aus der Art des Umsatzes, die die Kategorie nicht festlegt.", kandidaten = ["4100", "4105"] }
+gegeben = { richtung = "Einnahme", kategorie = "Steuerfreie Leistung ohne Vorsteuerabzug (z. B. Vermietung einer Wohnung)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "steuerfrei ohne Vorsteuerabzug", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt zwei Konten für steuerfreie Umsätze ohne Vorsteuerabzug: 4100 für § 4 Nr. 8 ff. UStG allgemein und 4105 für Vermietung und Verpachtung nach § 4 Nr. 12 UStG; welches gilt, folgt aus der Art des Umsatzes, die die Kategorie nicht festlegt." } }
 
 [[fall]]
 id = "kat-ein-009"
 klasse = "Eigener steuerpflichtiger Inlandsumsatz mit Steuerschuld des Leistungsempfängers: Kennzahl 60, keine Steuer, Rechnung ohne Steuerausweis mit der Angabe „Steuerschuldnerschaft des Leistungsempfängers“."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`UST_13B_AUSGANG`) und „Meldezeitraum je Kennzahl“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (§ 13b im Inland)"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (`UST_13B_AUSGANG`) und „Meldezeitraum je Kennzahl“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (§ 13b im Inland); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
 norm = "§ 13b Abs. 2 Nr. 4 und Abs. 5 Satz 2, § 14a Abs. 5 UStG; Anleitung USt 1 E 2026 zu Zeile 34"
 bezeichnung = { urteil = "zutreffend" }
-[fall.gegeben]
-richtung = "Einnahme"
-kategorie = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an einen Unternehmer, der selbst Bauleistungen erbringt)"
-mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
-[fall.erwartet]
-behandlung = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "60", zeile = 34 }]
-zusammenfassende_meldung = false
-guv_posten = "1"
-konto_skr04 = "4337"
+gegeben = { richtung = "Einnahme", kategorie = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an einen Unternehmer, der selbst Bauleistungen erbringt)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { behandlung = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "60", zeile = 34 }], zusammenfassende_meldung = false, guv_posten = "1", konto_skr04 = "4337" }

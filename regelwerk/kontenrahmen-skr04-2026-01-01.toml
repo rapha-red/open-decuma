@@ -264,6 +264,22 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "3851"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG, Kennzahl 69)"
+klasse = 3
+art = "steuer"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 14c UStG; § 22 Abs. 2 Nr. 4 UStG"
+steuerschluessel = "UST_14C"
+seitenwechsel = "saldiert_finanzamt"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "3801"
 bezeichnung = "Umsatzsteuer, 7 Prozent"
 klasse = 3

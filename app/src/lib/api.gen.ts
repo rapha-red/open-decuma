@@ -1781,7 +1781,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product. */
+        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
         post: operations["organkreis.beantworten"];
         delete?: never;
         options?: never;
@@ -2072,6 +2072,23 @@ export interface paths {
         put?: never;
         /** Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten. */
         post: operations["rechnung.stornieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.zustimmung_14c_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed). */
+        post: operations["rechnung.zustimmung_14c_erfassen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6212,7 +6229,15 @@ export interface components {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
             kleinunternehmer?: boolean | null;
+            /** @description offen, ja or nein. */
             organkreis: string;
+            /**
+             * Format: date
+             * @description "ja" from this day (null: from the beginning) to `organkreis_bis` (null: open-ended).
+             */
+            organkreis_ab?: string | null;
+            /** Format: date */
+            organkreis_bis?: string | null;
             sondervorauszahlungen: components["schemas"]["SvzZeile"][];
             steuernummer?: string | null;
             unter_altem_wert: components["schemas"]["AlterWert"][];
@@ -6898,6 +6923,12 @@ export interface components {
             hash: string;
             meldung: string;
             /**
+             * @description Under Istversteuerung: every incoming Bankumsatz of the period without a link
+             *     (`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.
+             * @default []
+             */
+            ohne_bankumsaetze?: components["schemas"]["OhneBankumsatz"][];
+            /**
              * @description Every open Vorgang of the period the person releases without.
              * @default []
              */
@@ -7457,6 +7488,14 @@ export interface components {
             /** Format: date */
             abgerufen_am: string;
             konto: string;
+            /**
+             * @description Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b
+             *     Konto, an exempt payment service on 6855); other rates book on `konto`.
+             * @default {}
+             */
+            konto_je_satz?: {
+                [key: string]: string;
+            };
             /**
              * @description The question a capture must answer before it books (whether and what tax the Beleg
              *     shows): no rate is taken by default, not even the only one.
@@ -8571,6 +8610,11 @@ export interface components {
             meldung: string;
             meldungsart: string;
             naechster_schritt: components["schemas"]["Schritt2"];
+            /**
+             * @description Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
+             *     a confirmation at the Freigabe (`bestaetigen`).
+             */
+            offene_bankumsaetze: components["schemas"]["OffenerBankumsatz"][];
             offene_vorgaenge: components["schemas"]["OffenerVorgang"][];
             ohne_buchungen: boolean;
             organkreis: string;
@@ -8870,6 +8914,25 @@ export interface components {
             summe_forderungen: string | number;
             summe_verbindlichkeiten: string | number;
         };
+        /**
+         * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
+         *     it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
+         *     turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
+         *     under Istversteuerung every incoming one not linked in full.
+         */
+        OffenerBankumsatz: {
+            /**
+             * @description Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
+             *     the person with a reason (`ohne_bankumsaetze`).
+             */
+            bestaetigen: boolean;
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            /** Format: uuid */
+            umsatz_id: string;
+            zeile: string;
+        };
         OffenerPosten: {
             /** Format: int64 */
             alter_tage: number;
@@ -8914,6 +8977,12 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        OhneBankumsatz: {
+            /** @description Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts). */
+            grund: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         Ok_: {
             ok: boolean;
         };
@@ -8923,13 +8992,29 @@ export interface components {
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
         OrgankreisAntwort: {
+            /** Format: date */
+            ab?: string | null;
             antwort: string;
             /** Format: date-time */
             beantwortet_am: string;
+            /** Format: date */
+            bis?: string | null;
         };
         OrgankreisPayload: {
+            /**
+             * Format: date
+             * @description ja: the first day the business belongs to the Organkreis (required).
+             * @default null
+             */
+            ab?: string | null;
             /** @description ja or nein. */
             antwort: string;
+            /**
+             * Format: date
+             * @description ja: the last day, when it has left or will leave the Organkreis.
+             * @default null
+             */
+            bis?: string | null;
         };
         PartnerAkte: {
             /** Format: date-time */
@@ -9281,6 +9366,8 @@ export interface components {
             buchung_id?: string | null;
             dateien: components["schemas"]["RechnungDatei"][];
             eigene_nummer: boolean;
+            /** @description steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE). */
+            empfaenger_unternehmer?: boolean | null;
             /** Format: date-time */
             erstellt_am: string;
             /** Format: date */
@@ -9997,7 +10084,8 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
+             * @description leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3
+             *     UStG), rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
@@ -10037,11 +10125,24 @@ export interface components {
         };
         StornoPayload: {
             /**
+             * @description unberechtigter_steuerausweis: the expense Konto that carries the tax owed (for example 7650
+             *     Sonstige Betriebssteuern or 6300 Sonstige betriebliche Aufwendungen). Asked once, then kept.
+             * @default null
+             */
+            aufwandskonto?: string | null;
+            /**
              * Format: date
-             * @description entgelt_geaendert: the day of the change (or of the repayment).
+             * @description entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day
+             *     the corrected Rechnung reaches the recipient.
              * @default null
              */
             datum?: string | null;
+            /**
+             * @description steuer_zu_hoch: whether the recipient is an Unternehmer for its business; towards a final
+             *     consumer no tax under § 14c Abs. 1 UStG arises (Abschnitt 14c.1 Abs. 1a UStAE). Required.
+             * @default null
+             */
+            empfaenger_unternehmer?: boolean | null;
             /** @description Warum wird die Rechnung storniert? Required. */
             grund: components["schemas"]["Grund2"];
             /** Format: uuid */
@@ -11210,6 +11311,32 @@ export interface components {
         };
         /** @description How mail leaves this installation. */
         Zustellung2: "smtp" | "dev_post" | "protokoll";
+        ZustimmungErfasst: {
+            betrag: string | number;
+            /** Format: uuid */
+            rechnung_id: string;
+            /** Format: date */
+            zeitraum_tag: string;
+        };
+        ZustimmungPayload: {
+            /** @description The amount the Finanzamt names. */
+            betrag: string | number;
+            /**
+             * Format: date
+             * @description The day of the Finanzamt's notice.
+             */
+            mitgeteilt_am: string;
+            /**
+             * Format: uuid
+             * @description The Rechnung reversed for tax shown without right (grund unberechtigter_steuerausweis).
+             */
+            rechnung_id: string;
+            /**
+             * Format: date
+             * @description A day of the Besteuerungszeitraum the Finanzamt names for the correction.
+             */
+            zeitraum_tag: string;
+        };
         /** @enum {string} */
         Zweig: "Krankenversicherung" | "Zusatzbeitrag" | "Rentenversicherung" | "Arbeitslosenversicherung" | "Pflegeversicherung" | "ZuschlagKinderlose" | "UmlageU1" | "UmlageU2" | "Insolvenzgeldumlage";
         ZweiterFaktor: {
@@ -16068,6 +16195,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.zustimmung_14c_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZustimmungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZustimmungErfasst"];
                 };
             };
             /** @description Problem */

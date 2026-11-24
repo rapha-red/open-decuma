@@ -368,6 +368,35 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
         .next_de("Für Geld zurück vom Aussteller markiere die Erfassung als Erstattung."));
     }
     let meldedatum = regeln::meldedatum(regel, tage).map_err(|feld| fehlender_tag(regel, feld, tage))?;
+    if regel.nur_steuer() {
+        // § 14c UStG: the amount is the tax shown beyond what is owed; no base line.
+        if b.steuer.is_some_and(|s| s != b.betrag) {
+            return Err(validation(
+                format!("{}: the amount is the tax itself; leave steuer out", regel.schluessel),
+                format!(
+                    "{}: Der Betrag ist die Steuer selbst; lass den Steuerbetrag weg.",
+                    regel.schluessel
+                ),
+            ));
+        }
+        let k = regel.konto_steuer.clone().unwrap_or_default();
+        return Ok(Abgeleitet {
+            zeilen: vec![Zeile {
+                konto: k,
+                seite: b.seite,
+                betrag: b.betrag,
+                steuerschluessel: Some(regel.schluessel.clone()),
+                steuerschluessel_ab: Some(plan.schluessel_ab),
+                rolle: Some(Rolle::Steuer),
+                meldedatum,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            }],
+            netto: Betrag::ZERO,
+            steuer: b.betrag,
+        });
+    }
     let (netto, steuer) = match regel.satz {
         None => {
             if b.steuer.is_some_and(|s| !s.is_zero()) {

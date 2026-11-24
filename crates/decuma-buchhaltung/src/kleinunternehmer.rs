@@ -147,12 +147,15 @@ fn warnung_prozent(ctx: &Ctx) -> Betrag {
 /// on `wechsel`, a turnover whose Entgelt is received on or after that day is taxable, the
 /// crossing one included (Abschnitt 19.1 Abs. 2 Satz 4 and 19.7 Abs. 1 UStAE, kb
 /// kleinunternehmer-19-ustg.md). Under Soll the period of such a turnover performed in an earlier
-/// month than its receipt is open (supply or receipt): refused (ADR 0039).
+/// Voranmeldungszeitraum than its receipt is open (supply or receipt): refused (ADR 0039).
+/// `quartal`: both days lie in quarters by the Voranmeldungszeitraum of the master data; without
+/// it the calendar month is the period.
 pub fn status_nach_grenze(
     st: regeln::Status,
     leistung: NaiveDate,
     wechsel: Option<NaiveDate>,
     erhalten: Option<NaiveDate>,
+    quartal: bool,
 ) -> Result<regeln::Status, Error> {
     let (Some(w), Some(e)) = (wechsel, erhalten) else {
         return Ok(st);
@@ -160,9 +163,8 @@ pub fn status_nach_grenze(
     if !st.kleinunternehmer || e < w || leistung >= w {
         return Ok(st);
     }
-    // ponytail: same calendar month as the conservative test for "same Voranmeldungszeitraum";
-    // a quarterly filer with supply and receipt in different months of one quarter is refused too.
-    if !st.ist && (leistung.year(), leistung.month()) != (e.year(), e.month()) {
+    let periode = |d: NaiveDate| (d.year(), if quartal { d.month0() / 3 } else { d.month0() });
+    if !st.ist && periode(leistung) != periode(e) {
         return Err(validation(
             format!("this turnover was performed on {leistung}, before the change to regular taxation, and its Entgelt was received on {e}; in which Voranmeldungszeitraum its tax is declared Decuma does not determine"),
             format!("Dieser Umsatz wurde am {leistung} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
@@ -211,7 +213,20 @@ pub(crate) async fn status_umsatz(
         }
         _ => None,
     };
-    status_nach_grenze(st, leistung, Some(w), erhalten)
+    let quartal = quartal_am(ctx, leistung).await? && quartal_am(ctx, erhalten.unwrap_or(leistung)).await?;
+    status_nach_grenze(st, leistung, Some(w), erhalten, quartal)
+}
+
+/// The Voranmeldungszeitraum of the master data on a day is the quarter.
+async fn quartal_am(ctx: &mut Ctx, d: NaiveDate) -> Result<bool, Error> {
+    let v: Option<String> = sqlx::query_scalar(
+        "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+         order by gueltig_ab desc limit 1",
+    )
+    .bind(d)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(v.as_deref() == Some("quartal"))
 }
 
 /// The open Rückfrage of the threshold watch, if any: (rueckfrage_id, vorgang_id).
