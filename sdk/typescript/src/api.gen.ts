@@ -1382,6 +1382,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/inhaberschaft.uebertragen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber. */
+        post: operations["inhaberschaft.uebertragen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/installation.einrichtungscode_erzeugen": {
         parameters: {
             query?: never;
@@ -7453,7 +7470,7 @@ export interface components {
             ergebnis: string;
             /**
              * @description The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-             *     posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+             *     jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
              */
             grund?: string | null;
             naechster_schritt?: string | null;
@@ -7522,6 +7539,8 @@ export interface components {
             zustand: components["schemas"]["Zustand"];
         };
         Feld6: {
+            /** @description The field in words, in the language of the request. */
+            label: string;
             name: string;
             typ: components["schemas"]["Feldtyp"];
         };
@@ -10785,8 +10804,14 @@ export interface components {
             antworten: components["schemas"]["Schritt"][];
             art: string;
             frage: string;
+            monat?: string | null;
             /** Format: uuid */
             rueckfrage_id: string;
+            /**
+             * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+             *     kurs.erfassen and this rueckfrage_id.
+             */
+            waehrung?: string | null;
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
@@ -11393,6 +11418,8 @@ export interface components {
             summen: components["schemas"]["Summe"][];
         };
         Tat: {
+            /** @description The Command in words, in the language of the request. */
+            aktion: string;
             /** Format: date-time */
             at: string;
             command: string;
@@ -11511,6 +11538,18 @@ export interface components {
             umsatzsteuer: components["schemas"]["UmsatzsteuerZeitraum"][];
             vergleich?: components["schemas"]["Zeitraum"] | null;
             zeitraum: components["schemas"]["Zeitraum"];
+        };
+        Uebertragen: {
+            /**
+             * Format: uuid
+             * @description The new Inhaber.
+             */
+            account_id: string;
+            /**
+             * Format: uuid
+             * @description The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.
+             */
+            zugriff_id: string;
         };
         Umsatz: {
             betrag: string | number;
@@ -15854,6 +15893,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Uebernommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "inhaberschaft.uebertragen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZugriffId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uebertragen"];
                 };
             };
             /** @description Problem */

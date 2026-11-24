@@ -1767,6 +1767,7 @@ class Feld5(TypedDict):
 
 
 class Feld6(TypedDict):
+    label: str
     name: str
     typ: Feldtyp
 
@@ -3972,7 +3973,9 @@ class Rueckfrage(TypedDict):
     antworten: list[Schritt]
     art: str
     frage: str
+    monat: NotRequired[str | None]
     rueckfrage_id: str
+    waehrung: NotRequired[str | None]
     zustand: str
 
 
@@ -4361,6 +4364,7 @@ class Tagesabschluss(TypedDict):
 
 
 class Tat(TypedDict):
+    aktion: str
     at: str
     command: str
     detail: NotRequired[str | None]
@@ -4461,6 +4465,11 @@ class UebersichtAusgabe(TypedDict):
     umsatzsteuer: list[UmsatzsteuerZeitraum]
     vergleich: NotRequired[Zeitraum | None]
     zeitraum: Zeitraum
+
+
+class Uebertragen(TypedDict):
+    account_id: str
+    zugriff_id: str
 
 
 class Umsatz(TypedDict):
@@ -5611,6 +5620,10 @@ class Methods:
     def hinweis_uebernehmen(self, payload: EstIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebernommen:
         "Takes over a Hinweis: writes its proposed Angabe with the origin hinweis."
         return self.command("hinweis.uebernehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def inhaberschaft_uebertragen(self, payload: ZugriffId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebertragen:
+        "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber."
+        return self.command("inhaberschaft.uebertragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def installation_einrichtungscode_erzeugen(self, payload: Leer10 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
         "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."

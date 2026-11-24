@@ -2764,7 +2764,7 @@ pub struct Fall {
     /// Bankumsatz is open again) or ueberspringen.
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-    /// posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    /// jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2860,6 +2860,8 @@ pub struct Feld5 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Feld6 {
+    /// The field in words, in the language of the request.
+    pub label: String,
     pub name: String,
     pub typ: Feldtyp,
 }
@@ -6362,7 +6364,13 @@ pub struct Rueckfrage {
     pub antworten: Vec<Schritt>,
     pub art: String,
     pub frage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monat: Option<String>,
     pub rueckfrage_id: uuid::Uuid,
+    /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+    /// kurs.erfassen and this rueckfrage_id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<String>,
     /// offen, beantwortet or zurueckgezogen.
     pub zustand: String,
 }
@@ -6974,6 +6982,8 @@ pub struct Tagesabschluss {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tat {
+    /// The Command in words, in the language of the request.
+    pub aktion: String,
     pub at: chrono::DateTime<chrono::Utc>,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7112,6 +7122,14 @@ pub struct UebersichtAusgabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vergleich: Option<Zeitraum>,
     pub zeitraum: Zeitraum,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Uebertragen {
+    /// The new Inhaber.
+    pub account_id: uuid::Uuid,
+    /// The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.
+    pub zugriff_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8919,6 +8937,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Uebernommen>, crate::Error> {
         self.command("hinweis.uebernehmen", payload, opts).await
+    }
+    /// Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.
+    pub async fn inhaberschaft_uebertragen(
+        &self,
+        payload: &ZugriffId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Uebertragen>, crate::Error> {
+        self.command("inhaberschaft.uebertragen", payload, opts).await
     }
     /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
     pub async fn installation_einrichtungscode_erzeugen(
