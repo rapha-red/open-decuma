@@ -470,3 +470,99 @@ Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kle
 ### Export and isolation
 
 The export of the Mandant contains the new tables (`zahlung`, `zuordnung`, `zuordnung_loesung`, `bankumsatz_vorgang`, `umsatz_ausnahme`) with Bankkonten, Bankumsätze and mapping profiles; the isolation suite covers them.
+
+## Reports 1
+
+Auswertungen, Kostenstellen, exports, Verlauf and search (issue #129, ADR 0032). Every figure is computed from the Journal on every read; nothing is stored or typed. Mandant-scoped; every report refuses a Mandant without a Betrieb with `not_allowed`. Amounts are decimal strings, dates `YYYY-MM-DD`. Routes the app uses (prototype): `#/auswertungen/uebersicht`, `/susa`, `/guv`, `/guv/:konto`, `…/bu-:nr`, `…/beleg`, `/bilanz`, `/bwa`, `/kostenstellen`, `/liquiditaet`, `/offene-posten`, `#/verlauf`, `#/suche/:text`. The period is part of the URL (`?von=…&bis=…`, `&vvon=…&vbis=…` for the comparison) and kept while moving between reports; the app maps its presets (Voranmeldungszeitraum, running Wirtschaftsjahr, previous year, a month, an own range) to `von` and `bis`.
+
+**Rule data first.** The rule-data commit of this ticket (Gliederung, the completed SKR04, the BWA scheme) is pushed before the code on branch `f12-reports1`, so Books 3 and Books 4 can rebase their Kategorien onto it; they keep their Kategorien in files of their own.
+
+### Kontenrahmen and Gliederung (rule data)
+
+- New rule set `gliederung hgb` (`regelwerk/gliederung-hgb-2026-01-01.toml`): the positions of § 266 Abs. 2 and 3 HGB and § 275 Abs. 2 HGB (Gesamtkostenverfahren) as a tree, each with the statutory wording, its norm and source, its level (`buchstabe`, `roemisch`, `arabisch`, `buchstabe_klein`), the position of the short GuV of § 275 Abs. 5 HGB it falls into, and per Kontenrahmen the number ranges anchored to it (kb `jahresabschluss/gliederung-bilanz-und-guv.md`). Computed lines (Rohergebnis, 15, 17) are entries with `summe`.
+- Every Konto of `kontenrahmen skr04` gains `position` (a key of the Gliederung) and, where the Konto changes side with its balance, `position_gegenseite` (bank with a credit balance: Passiva C. 2.; tax and clearing Konten: Aktiva B. II. 4. or Passiva C. 8.). Positions per Konto, never from the first digit. `decuma regelwerk-pruefen` fails for a Konto without a position, a position that does not exist, or a number outside every range of its position. Own Konten (`konto.anlegen`) take the position of the range their number lies in; a number in no range is refused (`validation`). Klasse 9 (Saldenvorträge, `9000`) is no position (`position = "vortrag"`): an Eröffnungsbuchung is a Buchung with a line on such a Konto.
+- The SKR04 is completed with the Konten of the worked example of the kb and the common groups of a small company (fixed assets, Rückstellungen, payroll, Abschreibungen, interest, income taxes), each number checked against the publisher's list 2026 (Art.-Nr. 11175). The publisher's list is not reproduced as a whole (kb `accounting/kontenrahmen-skr04.md`, open legal question O-06); every other number of the standard chart has its position through the ranges.
+- SKR03 is left out of this pull request: the kb has no mapping of SKR03 Konten to the positions of §§ 266, 275 HGB yet (`accounting/kontenrahmen-skr03.md`, open points). The choice exists in the API already:
+  - `mandant.anlegen` and `betrieb.anlegen` take `kontenrahmen?` (a `kennung` of a loaded `kontenrahmen` rule set; default `skr04`; today only `skr04`, others are `validation` with the list). It is recorded with the Betrieb at once.
+  - `kontenrahmen.waehlen` `{betrieb_id?, kontenrahmen}` → `{betrieb_id, kontenrahmen}`: `conflict` when the Betrieb has Buchungen (`next_step` "Kontenrahmen wechseln heißt Daten migrieren: Export, neuer Betrieb, Import (Migration 1)"); `validation` for an unknown `kennung`.
+  - `kontenplan.lesen` gains `kontenrahmen.kennung` (already there) and each `Konto` gains `position`, `position_gegenseite`, `position_bezeichnung`.
+
+### Master data: Gewinnermittlung
+
+`stammdaten.ab_setzen` gains `gewinnermittlung`: `bilanz` or `einnahmenueberschuss` (with `gueltig_ab`, the first day of a Wirtschaftsjahr), and `stammdaten.gueltig` returns it. A `juristische_person` keeps books by law (kb `jahresabschluss/euer-und-anlage-aveuer.md`: GmbH, UG, § 238 HGB, § 140 AO): its value is always `bilanz`, `einnahmenueberschuss` is `validation`. For a `natuerliche_person` and a `personengesellschaft` whether books must be kept depends on facts the product does not know (StB-Frage): unset, Bilanz and GuV are refused like `einnahmenueberschuss`, with `next_step` naming the setting.
+
+### One query shape: `Berichtsabfrage`
+
+Every `bericht.*` query takes `{betrieb_id?, von?, bis?, vergleich_von?, vergleich_bis?, ohne_vergleich?, form?, kostenstelle_id?, format?}`:
+
+- `von`, `bis`: the period. Default: the Voranmeldungszeitraum that contains today (by the master data; `befreit` or unset: the running Wirtschaftsjahr up to today). `bis` is also the Stichtag of balance-sheet figures. `von` after `bis` is `validation`.
+- `vergleich_von`, `vergleich_bis` (both or neither): the comparison. Default: the same range one year earlier; for the Bilanz the comparison Stichtag is `vergleich_bis` (default: the day before the start of the Wirtschaftsjahr of `bis`). `ohne_vergleich: true` leaves it out (`vergleich` is null and every `vergleich` value 0).
+- `form` (Bilanz and GuV): `gross` (default; every level), `klein` (Bilanz: letters and Roman numerals, § 266 Abs. 1 Satz 3 HGB; GuV: Nr. 1 to 5 as "Rohergebnis", § 276 HGB), `kleinst` (Bilanz: letters, § 266 Abs. 1 Satz 4; GuV: the eight positions of § 275 Abs. 5 HGB). Konten always hang below the deepest level shown.
+- `kostenstelle_id`: only lines with this Kostenstelle (GuV, BWA, SuSa); `not_found` for an unknown one.
+- `format`: `json` (default), `csv`, `xlsx`, `pdf` (section "Exports").
+
+Every report result carries `{betrieb_id, zeitraum: {von, bis}, vergleich: {von, bis} | null, kontenrahmen: {kennung, gueltig_ab}, hinweise: [Hinweis], letzte_buchung: date | null, datei: Datei | null}`. `Hinweis` = `{code, text, anzahl?, betrag?}`; queries carry no warnings, the app shows `hinweise` as one line above the report. Codes: `offene_vorgaenge` (Vorgänge neither gebucht nor erledigt whose Belegdatum, else arrival day, lies in the period; `anzahl`, `betrag` = their gross by the Belegdaten where read), `letzte_bankdaten` (Liquidität: the day of the last Bankumsatz or payment by hand), `vorlaeufig` (BWA, GuV, Bilanz: the books before closing entries; "kein Jahresabschluss"), `fehlbetrag` (Bilanz: equity negative; in a Jahresabschluss a "nicht durch Eigenkapital gedeckter Fehlbetrag", § 268 Abs. 3 HGB), `ohne_position` (a booked Konto without a position: listed, counted in `nicht_zugeordnet`, never left out).
+
+Refusals: `validation` for a period that starts after it ends; `not_found` for a Konto or Kostenstelle that does not exist; `not_allowed` for `bericht.bilanz` and `bericht.guv` without a balance sheet (see Gewinnermittlung; `next_step` names the setting or the reports that remain).
+
+### Reports
+
+| Name | Result besides the common fields |
+|---|---|
+| `bericht.susa` | `{zeilen: [{konto, bezeichnung, position, anfangswert, soll, haben, saldo}], summe: {anfangswert, soll, haben, saldo}}`. `anfangswert` (Soll minus Haben) is the balance before `von` (GuV Konten: since the start of the Wirtschaftsjahr of `von`) plus the lines of Eröffnungsbuchungen inside the period; `soll`, `haben` are the other lines of the period; `saldo` = `anfangswert + soll - haben`. Only Konten with a value. Every amount links to `konto.blatt {konto, von, bis}` |
+| `bericht.guv` | `{form, knoten: [Knoten], ergebnis, ergebnis_vergleich, nicht_zugeordnet}`; values signed as they enter the result (Erträge positive, Aufwendungen negative); the last node is Nr. 17 ("Ergebnis laut Buchführung"; a `summe`) |
+| `bericht.bilanz` | `{form, stichtag, vergleich_stichtag, aktiva: [Knoten], passiva: [Knoten], summe_aktiva, summe_passiva, summe_aktiva_vergleich, summe_passiva_vergleich, geprueft: bool, differenz, ergebnis: {wert, vergleich, guv: {von, bis}}}`; values positive on their side. Passiva A. V. is the result of the Wirtschaftsjahr up to the Stichtag (`ergebnis.guv` is the link to the GuV of that range); the result of earlier Wirtschaftsjahre that no Buchung carried forward sits in A. IV. as a line `{konto: null, virtuell: "vortrag"}`. `geprueft` is true when Aktiva equal Passiva to the cent (the sum of all balances is zero); the app shows "Aktiva = Passiva: geprüft", else `differenz` |
+| `bericht.bwa` | `{zeilen: [{zeile, bezeichnung, art: "konten" \| "summe", wert, kumuliert, vergleich, anteil, positionen, konten: [KontoWert]}], ergebnis}`: the product's own scheme (`regelwerk/bwa-gesetz-2026-01-01.toml`) in the order of § 275 Abs. 2 HGB with own interim sums, the "sicherer Rückfall" of kb `accounting/bwa-betriebswirtschaftliche-auswertung.md`: the arrangement of the industry's short-term result statement is documented there, but whether it may be adopted is an open legal question, so its rows are not used. `kumuliert` from the start of the Wirtschaftsjahr to `bis`; `anteil` percent of Umsatzerlöse (null when zero). Last row "Ergebnis laut Buchführung bis zum Stichtag", never "Jahresüberschuss"; `hinweise` always has `vorlaeufig` |
+| `bericht.kostenstellen` | `{kostenstellen: [{kostenstelle_id (null: ohne Kostenstelle), nummer, bezeichnung, archiviert, ertrag, aufwand, ergebnis, ergebnis_vergleich, konten: [KontoWert]}]}`: revenue and cost (GuV Konten only) per Kostenstelle; the row without Kostenstelle last |
+| `bericht.liquiditaet` | `{heute, letzte_bankdaten, bestand: {betrag, konten: [{konto, bezeichnung, bankkonto_id, saldo}]}, wochen: [{von, bis, eingaenge, ausgaenge, steuern, bestand}], posten: [{art: "forderung" \| "verbindlichkeit" \| "meldung", datum, betrag, text, posten_id, meldung}]}`: the balance of the Bankkonten and Kasse (Konten of `bankkonto` and `1600`) today and eight weeks ahead (weeks Monday to Sunday from the week of today). `posten`: Offene Posten with their remainder, dated by their due day where one is recorded, else their Buchung date (a Posten without a due day is due at once, § 271 Abs. 1 BGB, kb `buchfuehrung/mahnung-und-verzug.md`; an overdue one counts in the first week); Meldungen not yet übermittelt with Kennzahl 83 above zero at `frist.zahlung_bis`. Recurring Rechnungen (Books 3) and Fixkosten (Books 4) join `posten` when they exist. `hinweise` has `letzte_bankdaten` |
+| `bericht.uebersicht` | `{kennzahlen: {umsatz, ergebnis, liquiditaet, offene_forderungen}` each `{wert, vergleich, veraenderung}`, `monate: [{monat: "YYYY-MM", ertrag, aufwand, ergebnis, liquiditaet}]` (each month of the period, at least the last twelve; `liquiditaet` at month end), `groesste_ertraege`, `groesste_aufwendungen: [{konto, bezeichnung, kategorie, wert}]` (top 5 Konten of the period; `kategorie` the sentence of the Kategorie booking to it, or null), `offene_posten: {summe_forderungen, summe_verbindlichkeiten, altersklassen}` (as `offene_posten.liste` on `bis`), `umsatzsteuer: [{meldung, von, bis, zahllast, zustand, stand_heute: bool}]` (the Voranmeldungszeiträume of the period, from the engine of Filing 1; `stand_heute` for the running one: "Stand heute")}`. Also the overviews Einnahmen and Ausgaben (first tab of each section): they read `kennzahlen.umsatz`, `groesste_ertraege` or `groesste_aufwendungen` and `umsatzsteuer`. No estimate of income taxes |
+
+Shapes:
+
+- `Knoten` = `{position, bezeichnung, norm, ebene, wert, vergleich, summe: bool, kinder: [Knoten], konten: [KontoWert]}`; `summe` marks a computed line; `wert` of a node is the sum of its children and Konten. A position without a value in both columns is left out (§ 265 Abs. 8 HGB).
+- `KontoWert` = `{konto, bezeichnung, wert, vergleich, virtuell: null | "vortrag" | "ergebnis"}`; a Konto opens `konto.blatt` for the period.
+- `Datei` = `{dateiname, medientyp, inhalt}` (`inhalt` base64).
+
+### Drill-down
+
+Report position → `konto.blatt {konto, von, bis, kostenstelle_id?}` (opening balance, every line with the running balance, closing balance; each line has `buchung_id`, `nummer`, `beleg_ids`, `kostenstelle_id`) → `buchung.lesen` (lines, Actor and Begründung, Storno and Korrektur, `belege`) → `beleg.lesen` (with `buchungen`) → the Vorgang. A Kennzahl of a Meldung opens its `buchungen` (`Beitrag`, with `konto`), grouped by Konto in the app. Offene Posten (`offene_posten.liste`, `offener_posten.lesen`) join the same chain. Geschäftspartner come with Books 3.
+
+### Kostenstellen
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `kostenstelle.anlegen` | `{nummer, bezeichnung}` | `Kostenstelle`. `conflict`: the number exists; `validation`: empty number or label |
+| `kostenstelle.archivieren` | `{kostenstelle_id}` | `Kostenstelle` with `archiviert_am`; an archived one is refused on new lines (`validation`) and stays in reports |
+| `kostenstelle.loeschen` | `{kostenstelle_id}` | `{kostenstelle_id}`. `conflict` when a Buchungszeile names it (`next_step` "archivieren") |
+| `kostenstelle.liste` (query) | `Listenabfrage` | `Liste` of `Kostenstelle`; text `nummer`, `bezeichnung`; categorical `zustand` (`aktiv`, `archiviert`); CSV yes |
+
+`Kostenstelle` = `{kostenstelle_id, nummer, bezeichnung, angelegt_am, archiviert_am}`. A Buchungszeile gains `kostenstelle_id` (optional): `ManuelleBuchung.zeilen[]` and `Erfassung.belegdaten.zeilen[]` take `kostenstelle_id?`; it goes on the base line (the tax lines carry none). `journal.liste` filters by `kostenstelle_id` (categorical). A Storno copies it.
+
+### Exports
+
+`Listenabfrage.format` and `Berichtsabfrage.format` take `csv`, `xlsx` and `pdf`: the same query, produced by the server, so CLI and MCP get the same file. `xlsx` and `pdf` answer `datei` (`{dateiname, medientyp, inhalt}`); a list keeps `csv` as text for `csv` and also gives `datei`; a report gives `datei` for all three. Content: exactly the filtered rows in the sorted order (lists: every page), with the columns of the CSV. Excel: one sheet, a header (Mandant, report, period, time of export), amounts as numbers with two decimals, dates as dates. PDF: A4 landscape, the same header on every page, the same rows, black text only. Trees export expanded, the level as indentation of the label. More rows than `DECUMA_EXPORT_MAX_ZEILEN` (default 20000) is `conflict` (`next_step` "Zeitraum verkleinern oder den vollständigen Export verwenden"). The CLI writes `datei` to the file named by `--ausgabe <pfad>`.
+
+### Verlauf
+
+| Name | Payload | Result |
+|---|---|---|
+| `verlauf.liste` (query) | `Listenabfrage` | `Liste` of `Verlaufseintrag`, newest first; text `satz`, `begruendung`; date `zeit`; categorical `actor_art` (`human`, `api_schluessel`, `regel`, `agent`, `system`), `actor_id`, `objekt_art`, `objekt_id` (any object the entry names: "Verlauf dieses Belegs" is `filter: {objekt_id: [beleg_id]}`); sortable `zeit`; CSV yes |
+| `verlauf.lesen` (query) | `{seq}` | `Verlaufseintrag` with `payload`, `result`, `warnungen`, `aenderung: {feld, alt, neu}[] \| null` (`belegdaten.korrigieren`: the fields of the record it replaced and of the new one; `stammdaten.setzen` and `stammdaten.ab_setzen`: the earlier value of each field set). `not_found` for an unknown `seq` |
+| `verlauf.pruefen` (query, exists) | `{}` | `{entries, fault}`: "Kette prüfen"; `fault: null` is an intact chain |
+
+`Verlaufseintrag` = `{seq, zeit, actor: {art, id, name}, command, satz, objekt: {art, id} | null, objekt_ids, begruendung, warnungen: [Warnung]}`. `actor.name`: "du" is the app's word for the signed-in person (`id` equals the Account), else the Account's `anzeigename`, the API-Schlüssel's `bezeichnung`, or the Regel's or Agent's id. `satz`: what was done in one sentence in the caller's language. `objekt.art`: `buchung`, `beleg`, `vorgang`, `posten`, `bankumsatz`, `bankkonto`, `meldung`, `kostenstelle`, `stammdaten`, `api_schluessel`, `mandant`.
+
+### Search
+
+| Name | Payload | Result |
+|---|---|---|
+| `suche` (query) | `{text, je_art?}` | `{text, gruppen: [{art, treffer: [Treffer], mehr: bool}]}`; `art`: `vorgang`, `beleg`, `buchung`, `rechnung`, `geschaeftspartner` (groups without hits are left out; `rechnung` and `geschaeftspartner` arrive with Books 3) |
+
+- One query per submitted search, PostgreSQL only (trigram indexes on the searched columns, no search server, no model). `text` at least 3 characters (`validation`), at most 200. `je_art` hits per kind, default 10, at most 50; `mehr` when there are more.
+- Matched: Belegdaten (Aussteller, Rechnungsnummer), Beleg number, file name; Buchung text and number; Vorgang by its Belege; an amount in either notation (`1.190,00`, `1190,00`, `1190.00`, `1190`) against gross amounts and Buchung sums; a date (`24.11.2026`, `2026-11-24`) against Belegdatum and Buchung date; Rechnungen by number.
+- `Treffer` = `{art, id, zeile, datum, betrag, href}`; `href` the app route (`#/eingang/<vorgang_id>`, `#/belege/<beleg_id>`, `#/journal/bu-<nummer>`).
+- Only the Mandant's own rows (row-level security); the shell's search field sends one query per submit.
+
+### Profi-Ansicht and navigation
+
+Konto numbers and Steuerschlüssel are in every result; the app shows them beside the plain labels only while the Profi-Ansicht is on. Auswertungen tabs: Übersicht, SuSa, BWA, GuV, Bilanz, Offene Posten, Liquidität, Kostenstellen (Bilanz and GuV absent without a balance sheet; `bericht.*` refuses them, and `mandant.lesen` gains `bilanz: bool`).
