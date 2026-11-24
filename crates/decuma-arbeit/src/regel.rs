@@ -409,8 +409,23 @@ impl Command for Lesen {
     type Payload = RegelId;
     type Output = Regel;
     async fn handle(p: RegelId, ctx: &mut Ctx) -> Result<Regel, Error> {
-        lesen(ctx, p.regel_id).await
+        let mut r = vec![lesen(ctx, p.regel_id).await?];
+        ohne_lohnvorlagen(ctx, &mut r).await?;
+        Ok(r.remove(0))
     }
+}
+
+/// The payload template of a payroll Regel is payroll ("Sieht Lohn", as verlauf.lesen).
+async fn ohne_lohnvorlagen(ctx: &mut Ctx, r: &mut [Regel]) -> Result<(), Error> {
+    if !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+        for x in r
+            .iter_mut()
+            .filter(|x| decuma_mandant::richtlinie::ist_lohn(&x.regel.aktion.command))
+        {
+            x.regel.aktion.payload = Value::Null;
+        }
+    }
+    Ok(())
 }
 
 const LISTE: Spalten = Spalten {
@@ -435,7 +450,8 @@ impl Command for RegelListe {
         )))
         .fetch_all(ctx.db())
         .await?;
-        let r = rows.into_iter().map(aus_zeile).collect::<Result<Vec<_>, _>>()?;
+        let mut r = rows.into_iter().map(aus_zeile).collect::<Result<Vec<_>, _>>()?;
+        ohne_lohnvorlagen(ctx, &mut r).await?;
         q.anwenden(r, &LISTE)
     }
 }
@@ -929,7 +945,15 @@ impl Command for BestaetigungListe {
     type Payload = Listenabfrage;
     type Output = Liste<Bestaetigung>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Bestaetigung>, Error> {
-        let b = bestaetigungen(ctx, None).await?;
+        let mut b = bestaetigungen(ctx, None).await?;
+        if !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+            for x in b
+                .iter_mut()
+                .filter(|x| decuma_mandant::richtlinie::ist_lohn(&x.command))
+            {
+                x.payload = Value::Null;
+            }
+        }
         q.anwenden(b, &B_SPALTEN)
     }
 }

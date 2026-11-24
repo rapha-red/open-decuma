@@ -801,6 +801,16 @@ impl Command for ZahlBestaetigen {
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
+        // A change would let a valid Freigabe lapse: only a person who may give one makes it.
+        if s.f.gueltige(&s.hash).is_some() && !decuma_mandant::richtlinie::darf_freigeben(ctx).await? {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                "the Anmeldung is released; only a person who may give the Freigabe changes the number of Arbeitnehmer",
+            )
+            .de("Die Anmeldung ist freigegeben; die Zahl der Arbeitnehmer ändert nur, wer freigeben darf.")
+            .next("Ask the person who released it.")
+            .next_de("Die Person fragen, die freigegeben hat"));
+        }
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
             "insert into lsta_zahl_arbeitnehmer (mandant_id, id, meldung, vorschlag, anzahl, actor, erfasst_am)

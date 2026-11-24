@@ -195,6 +195,18 @@ pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
     Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
 }
 
+/// Whether the Actor of the context may give a Freigabe: a human of the Mandant who is the
+/// Inhaber or holds "Darf Meldungen freigeben".
+pub async fn darf_freigeben(ctx: &mut Ctx) -> Result<bool, Error> {
+    if !matches!(ctx.actor, Actor::Human { .. }) {
+        return Ok(false);
+    }
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    Ok(grenze(ctx.db(), &actor, target)
+        .await?
+        .is_none_or(|r| r.hat("freigabe")))
+}
+
 /// Whether the Actor of the context could run the entry itself (`not_allowed` naming the
 /// capability): what a team member sets up to run later (a Regel) stays within their rights.
 pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry) -> Result<(), Error> {
@@ -425,10 +437,14 @@ impl Policy for Richtlinie {
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
-        _: Target,
+        target: Target,
         entry: &'a Entry,
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
+            // Payroll is no tool of an Actor without "Sieht Lohn" (zugang.befehle, MCP).
+            if ist_lohn(entry.name) && grenze(db, actor, target).await.ok().flatten().is_some_and(|r| !r.lohn) {
+                return false;
+            }
             // FUER_TEAM Commands are for persons (their handlers refuse programs).
             if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                 return false;

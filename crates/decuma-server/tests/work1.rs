@@ -1938,3 +1938,63 @@ async fn sieht_lohn_holds_on_every_other_way() {
     assert_eq!(lesen(mit.clone()).await.0, 200);
     i.ende().await;
 }
+
+/// A member without "Sieht Lohn" sees a payroll Regel and its waiting confirmation without their
+/// payload template, and no payroll Command or query among the tools of zugang.befehle (MCP).
+#[tokio::test]
+async fn payroll_regeln_and_tools_stay_hidden_without_lohn() {
+    let i = start().await;
+    let (t, m) = i.gmbh("regelchef@example.com").await;
+    let (ohne, _) = i.mitglied(&t, &m, "ohnelohn@example.com", Value::Null).await;
+    let (mit, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "mitlohn@example.com",
+            json!({ "verwalten": true, "lohn": true }),
+        )
+        .await;
+    let vorlage = json!({ "monat": "{{beleg_id}}" });
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.anlegen",
+            json!({ "regel": { "name": "Lauf", "art": "automatisierung", "ausloeser": "vorgang.bereit",
+            "aktion": { "command": "lohnlauf.korrigieren", "payload": vorlage } } }),
+        )
+        .await;
+    let regel_id: Uuid = r["regel_id"].as_str().unwrap().parse().unwrap();
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         values ($1, $2, $3, 'lohnlauf.korrigieren', $4, 'lohn-test', 'offen', now())",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(Uuid::new_v4())
+    .bind(regel_id)
+    .bind(json!({ "monat": "2026-01" }))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    for (tm, sichtbar) in [(&ohne, false), (&mit, true)] {
+        let l = i.q(tm, &m, "regel.lesen", json!({ "regel_id": regel_id })).await;
+        assert_eq!(l["aktion"]["payload"] == vorlage, sichtbar, "{l}");
+        let l = i.q(tm, &m, "regel.liste", json!({})).await;
+        assert_eq!(l["zeilen"][0]["aktion"]["payload"] == vorlage, sichtbar, "{l}");
+        let b = i.q(tm, &m, "bestaetigung.liste", json!({})).await;
+        assert_eq!(
+            b["zeilen"][0]["payload"] == json!({ "monat": "2026-01" }),
+            sichtbar,
+            "{b}"
+        );
+        let befehle = i.q(tm, &m, "zugang.befehle", json!({})).await;
+        let lohn = befehle
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| decuma_mandant::richtlinie::ist_lohn(n.as_str().unwrap()));
+        assert_eq!(lohn, sichtbar, "{befehle}");
+    }
+    i.ende().await;
+}

@@ -850,6 +850,37 @@ async fn anmeldung_als_meldung() {
         json!({ "zeitraum": "2026-Q3", "hash": r["stand_hash"], "geprueft": true }),
     )
     .await;
+    // While the Freigabe is valid, only a person who may give one changes the number.
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Buchhaltung", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+            k["token"].as_str(),
+            Some(&m),
+            json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert_eq!(
+        i.q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q3" }))
+            .await
+            .1["zustand"],
+        "freigegeben"
+    );
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+        json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
+    )
+    .await;
     i.ende().await;
 }
 
