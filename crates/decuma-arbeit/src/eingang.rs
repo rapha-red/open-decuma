@@ -280,8 +280,10 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
     let Some(hash) = gespeichert else {
         return decuma_api::problem(&falsches_geheimnis(), sprache);
     };
-    // Digests of a random secret: comparing them leaks nothing about the secret.
-    if hash != sha256(bearer.as_bytes()) {
+    // Digests of a random secret, compared in constant time all the same.
+    let probe = sha256(bearer.as_bytes());
+    let gleich = hash.len() == probe.len() && hash.iter().zip(&probe).fold(0u8, |d, (a, b)| d | (a ^ b)) == 0;
+    if !gleich {
         let _ = async {
             let mut tx = decuma_commands::begin(&exec.pool, target).await?;
             sqlx::query(
