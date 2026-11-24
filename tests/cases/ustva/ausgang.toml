@@ -183,7 +183,7 @@ netto = "3000.00"
 tag = "2026-03-06"
 [fall.erwartet]
 werte = { "83" = "0.00" }
-pruefungen = ["zeitraum_nicht_belegt:60"]
+pruefungen = ["zeitraum_offen:60"]
 
 [[fall]]
 id = "ustva.ausgang.nstb_ausland.zeitraum_offen"
@@ -203,7 +203,7 @@ netto = "1500.00"
 tag = "2026-03-10"
 [fall.erwartet]
 werte = { "83" = "0.00" }
-pruefungen = ["zeitraum_nicht_belegt:45"]
+pruefungen = ["zeitraum_offen:45"]
 
 [[fall]]
 id = "ustva.ausgang.leer"

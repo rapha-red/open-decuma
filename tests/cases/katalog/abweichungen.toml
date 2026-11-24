@@ -36,15 +36,15 @@ herleitung = "Einfuhrumsatzsteuer: the rule data have no key EUST (Kz 62 is a li
 
 [[abweichung]]
 id = "ustva-soll-drittland-001"
-herleitung = "NSTB_AUSLAND has meldezeitraum nicht_belegt (the kb calls the Leistung for Kz 45 a Folgerung); the engine blocks the period with zeitraum_nicht_belegt instead of reporting Kz 45. Decide whether the Folgerung is enough to set meldezeitraum = leistung."
+herleitung = "NSTB_AUSLAND has meldezeitraum offen (the kb calls the Leistung for Kz 45 a Folgerung); the engine blocks the period with zeitraum_offen instead of reporting Kz 45. Decide whether the Folgerung is enough to set meldezeitraum = leistung."
 
 [[abweichung]]
 id = "ustva-soll-eu-b2c-002"
-herleitung = "As ustva-soll-drittland-001 (Kz 45, NSTB_AUSLAND nicht_belegt)."
+herleitung = "As ustva-soll-drittland-001 (Kz 45, NSTB_AUSLAND offen)."
 
 [[abweichung]]
 id = "ustva-soll-13b-ausgang-001"
-herleitung = "UST_13B_AUSGANG has meldezeitraum nicht_belegt (Kz 60, Folgerung in the kb); the engine blocks the period instead of reporting Kz 60."
+herleitung = "UST_13B_AUSGANG has meldezeitraum offen (Kz 60, Folgerung in the kb); the engine blocks the period instead of reporting Kz 60."
 
 # Open in the source, the engine computes without blocking or asking.
 

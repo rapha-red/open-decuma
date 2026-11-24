@@ -32,6 +32,9 @@ pub struct Version {
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Value,
     #[serde(skip)]
     pub inhalt: Vec<Value>,
@@ -122,7 +125,7 @@ pub struct SchluesselRegel {
     /// The Konto of the Vorsteuer.
     #[serde(default)]
     pub konto_vorsteuer: Option<String>,
-    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
     /// A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
@@ -164,7 +167,9 @@ pub struct KategorieRegel {
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
     pub steuerschluessel: BTreeMap<String, String>,
-    /// The knowledge base document the tax treatment rests on.
+    /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -243,10 +248,10 @@ fn monat(t: NaiveDate) -> (i32, u32) {
 ///   UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Possession lies between the invoice date
 ///   and the Eingang in Decuma; without the stated day of receipt the rule decides only when both
 ///   bounds give the same calendar month (the shortest Voranmeldungszeitraum, § 18 Abs. 2 UStG).
-/// - `keine`, `nicht_belegt`: no day.
+/// - `keine`, `offen`: no day.
 pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>, &'static str> {
     match regel.meldezeitraum.as_str() {
-        "keine" | "nicht_belegt" => Ok(None),
+        "keine" | "offen" => Ok(None),
         "leistung" => t.leistung.map(Some).ok_or("leistungsdatum"),
         "leistung_und_rechnung" => {
             let l = t.leistung.ok_or("leistungsdatum")?;
@@ -450,7 +455,7 @@ mod tests {
         assert_eq!(t(Some("2026-12-05"), Some("2027-03-01")), Ok(Some(d("2027-01-31"))));
         assert_eq!(t(Some("2026-01-20"), Some("2026-01-25")), Ok(Some(d("2026-01-25"))));
         assert_eq!(meldedatum(&regel("keine"), &Tage::default()), Ok(None));
-        assert_eq!(meldedatum(&regel("nicht_belegt"), &Tage::default()), Ok(None));
+        assert_eq!(meldedatum(&regel("offen"), &Tage::default()), Ok(None));
         let b = |s: &str| s.parse::<Betrag>().unwrap();
         assert_eq!(steuer_aus_netto(b("10.05"), b("19")), b("1.91"), "1.9095 rounds up");
         assert_eq!(

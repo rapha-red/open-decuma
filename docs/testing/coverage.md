@@ -76,25 +76,25 @@ coverage: 93/120 items, allowlist 1, no rule yet 26
 | `vordruck.87` | Zeile 15: Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.35` | Zeile 16: Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.36` | Zeile 16: Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.77` | Zeile 17: Land- und Forstwirte: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.76` | Zeile 18: Land- und Forstwirte: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.80` | Zeile 18: Land- und Forstwirte: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.44` | Zeile 20: Neue Fahrzeuge: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.49` | Zeile 21: Neue Fahrzeuge: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.77` | Zeile 17: Land- und Forstwirte: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.76` | Zeile 18: Land- und Forstwirte: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.80` | Zeile 18: Land- und Forstwirte: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.44` | Zeile 20: Neue Fahrzeuge: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.49` | Zeile 21: Neue Fahrzeuge: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.90` | Zeile 27: Erwerb zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.95` | Zeile 28: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.98` | Zeile 28: Steuer zu Kennzahl 95: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.94` | Zeile 29: Neue Fahrzeuge: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.96` | Zeile 29: Neue Fahrzeuge: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.42` | Zeile 33: Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.95` | Zeile 28: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.98` | Zeile 28: Steuer zu Kennzahl 95: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.94` | Zeile 29: Neue Fahrzeuge: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.96` | Zeile 29: Neue Fahrzeuge: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.42` | Zeile 33: Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.62` | Zeile 40: Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg) | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.63` | Zeile 42: Durchschnittssätze: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.59` | Zeile 43: Neue Fahrzeuge: im kb ohne Steuerschlüssel | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.64` | Zeile 44: Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.63` | Zeile 42: Durchschnittssätze: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.59` | Zeile 43: Neue Fahrzeuge: nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.64` | Zeile 44: Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.65` | Zeile 46: Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.69` | Zeile 47: Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.50` | Zeile 51: Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
-| `vordruck.37` | Zeile 52: Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.50` | Zeile 51: Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
+| `vordruck.37` | Zeile 52: Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.29` | Zeile 53: Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.26` | Zeile 54: Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |
 | `vordruck.500` | Zeile 55: Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten | allowlist: no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md) |

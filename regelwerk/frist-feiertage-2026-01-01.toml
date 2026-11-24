@@ -436,7 +436,8 @@ tage = [
   { datum = 2027-12-25, name = "1. Weihnachtstag" },
   { datum = 2027-12-26, name = "2. Weihnachtstag" },
 ]
-nicht_geprueft = ["Fronleichnam (nur in den Gemeinden der Fronleichnamsverordnung)", "Buß- und Bettag (Datumsregel nicht im Gesetzestext, nicht verifiziert)"]
+# internal (ADR 0039, not shown): Buß- und Bettag, date rule not in the statute text, not verified
+nicht_geprueft = ["Fronleichnam (nur in den Gemeinden der Fronleichnamsverordnung)", "Buß- und Bettag"]
 [eintrag.quelle]
 url = "https://www.revosax.sachsen.de/vorschrift/3997-SaechsSFG"
 abgerufen_am = 2026-11-23

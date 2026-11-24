@@ -421,7 +421,7 @@ pub struct Status;
 
 impl Command for Status {
     const NAME: &'static str = "kleinunternehmer.status";
-    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.";
+    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
     type Output = KleinunternehmerStatus;

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Freigabe, full screen without the shell, in this order: the values with the hash of the
-  // Meldungsstand, the checks of the Formulardefinition, the Verifikationsstatus of the rules, the
+  // Meldungsstand, the checks of the Formulardefinition, the rules with their sources, the
   // open Vorgänge with their checkbox, the Übermittlungsweg, "Ich habe die Werte geprüft", the
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
@@ -52,7 +52,6 @@
   /** What goes out: every field with a value; the sums of the form stay on the Meldung. */
   const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.art !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
   const zeigen = (k: Meldung['ergebnis']) => (k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
-  const verifiziert = (v: unknown) => (v && typeof v === 'object' ? Object.values(v).every(Boolean) : v === true || v === 'verifiziert')
   const fehlgeschlagen = $derived(m?.pruefungen.filter((p) => !p.ok) ?? [])
   const zurMeldung = `#/steuern/${id}`
 
@@ -177,14 +176,13 @@
       </section>
 
       <section>
-        <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('fr.regeln')}</span></h2>
+        <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></h2>
         <ul class="plain regeln">
-          <li><span>{t('meldung.regel.formulardefinition')} {m.formular.kennung}, {datum(m.formular.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(m.formular.verifikation)}>{t(verifiziert(m.formular.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
-          {#each m.regeln.filter((r) => r.art !== 'formulardefinition') as r}
-            <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(r.verifikation)}>{t(verifiziert(r.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+          {#each m.regeln as r}
+            <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
           {#each m.formular.rundung as r}
-            <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+            <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
         </ul>
         {#each m.hinweise.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}

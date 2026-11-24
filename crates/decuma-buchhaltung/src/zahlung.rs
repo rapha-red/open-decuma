@@ -356,16 +356,16 @@ pub fn ist_anteile_aus(
         }
         if betrag < Betrag::ZERO {
             return Err(validation(
-                "under Istversteuerung a returned payment of a Forderung changes the tax that became due; the knowledge base does not settle in which period, so it is not booked",
-                "Bei Istversteuerung ändert eine zurückgegebene Zahlung einer Forderung die schon entstandene Steuer; in welchem Zeitraum, legt die Wissensbasis nicht fest, deshalb wird sie nicht gebucht.",
+                "under Istversteuerung a returned payment of a Forderung changes the tax that became due; Decuma does not book it",
+                "Bei Istversteuerung ändert eine zurückgegebene Zahlung einer Forderung die schon entstandene Steuer; Decuma bucht sie nicht.",
             )
             .next("Clear it with your Steuerberater; the Bankumsatz stays open.")
             .next_de("Kläre das mit deinem Steuerberater; der Bankumsatz bleibt offen."));
         }
         if vorher + betrag > brutto {
             return Err(validation(
-                format!("under Istversteuerung the excess over {brutto} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), but how its tax is shown is a StB-Frage in the knowledge base; not booked"),
-                format!("Bei Istversteuerung ist auch der Mehrbetrag über {brutto} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), wie seine Steuer auszuweisen ist, ist laut Wissensbasis eine StB-Frage; nicht gebucht."),
+                format!("under Istversteuerung the excess over {brutto} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); Decuma does not book an overpayment"),
+                format!("Bei Istversteuerung ist auch der Mehrbetrag über {brutto} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); eine Überzahlung bucht Decuma nicht."),
             )
             .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
             .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));

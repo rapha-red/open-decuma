@@ -963,6 +963,23 @@ async fn kleinunternehmer_threshold() {
     );
     let kz70 = i.kz(&t, &m, "ustva-2026-05", "70").await;
     assert_eq!(kz70["datum"], "2026-05-11");
+    // A later Meldung of the year: whether Kennzahl 70 is entered again is not settled, so its
+    // Freigabe is blocked with a next step (ADR 0039); the Meldung of the change is not.
+    let gate = |l: &Value| {
+        l["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "kz70_folgemeldung" && p["ok"] == false)
+    };
+    assert!(!gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+            .await
+    ));
+    assert!(gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+            .await
+    ));
     i.ende().await;
 
     // A test version with a limit of 50,000: the first payment exceeds it already.

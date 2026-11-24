@@ -20,7 +20,7 @@
     { key: 'datum', label: t('op.datum'), sort: true, value: (p) => datum(p.datum) },
     { key: 'art', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.art === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit') },
     { key: 'altersklasse', label: t('op.alter'), options: ALTERSKLASSEN.map((k) => [k, t(`op.alter.${k}` as Key)]), value: (p) => t(`op.alter.${p.altersklasse}` as Key) },
-    { key: 'rest', label: t('op.rest'), sort: true, value: (p) => geld(p.art === 'verbindlichkeit' ? `-${p.rest}` : p.rest) },
+    { key: 'rest', label: t('op.rest'), sort: true, num: true, value: (p) => geld(p.art === 'verbindlichkeit' ? `-${p.rest}` : p.rest) },
   ]
   let summen = $state<Postensummen | null>(null)
   let reload = $state(0)
