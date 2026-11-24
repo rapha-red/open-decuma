@@ -8888,6 +8888,10 @@
       },
       "Feld6": {
         "properties": {
+          "label": {
+            "description": "The field in words, in the language of the request.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -8897,6 +8901,7 @@
         },
         "required": [
           "name",
+          "label",
           "typ"
         ],
         "type": "object"
@@ -19611,9 +19616,22 @@
           "frage": {
             "type": "string"
           },
+          "monat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rueckfrage_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "waehrung": {
+            "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nkurs.erfassen and this rueckfrage_id.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "zeilen": {
             "description": "The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).",
@@ -21624,6 +21642,10 @@
       },
       "Tat": {
         "properties": {
+          "aktion": {
+            "description": "The Command in words, in the language of the request.",
+            "type": "string"
+          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -21656,6 +21678,7 @@
         "required": [
           "at",
           "command",
+          "aktion",
           "ergebnis",
           "objekt"
         ],
@@ -22062,6 +22085,25 @@
           "groesste_aufwendungen",
           "offene_posten",
           "umsatzsteuer"
+        ],
+        "type": "object"
+      },
+      "Uebertragen": {
+        "properties": {
+          "account_id": {
+            "description": "The new Inhaber.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "zugriff_id": {
+            "description": "The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "zugriff_id"
         ],
         "type": "object"
       },
@@ -32872,6 +32914,86 @@
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/inhaberschaft.uebertragen": {
+      "post": {
+        "operationId": "inhaberschaft.uebertragen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZugriffId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uebertragen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.",
+        "tags": [
+          "inhaberschaft"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
         }
       }
     },
