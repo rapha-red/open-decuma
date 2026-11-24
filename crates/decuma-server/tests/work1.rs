@@ -1770,3 +1770,332 @@ async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
     assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen).await.0, 200);
     i.ende().await;
 }
+
+// ---------- Work 1b: Rücknahme of a Regel (#137, processes 6a, cases rn-xx) ----------
+
+/// A Kontierungsregel drafted from a first Vorgang a person booked, switched on.
+async fn kontierungsregel(i: &I, t: &str, m: &str) -> String {
+    let b = i.beleg(t, m, "K-0", "119.00").await;
+    i.ok(t, m, "buchung.erfassen", erfassung(&b, "K-0", "119.00")).await;
+    i.zustellen().await;
+    let e = i
+        .q(
+            t,
+            m,
+            "regel.entwurf_aus_vorgang",
+            json!({ "vorgang_id": b["vorgang_id"] }),
+        )
+        .await;
+    let r = i.ok(t, m, "regel.anlegen", json!({ "regel": e["regel"] })).await;
+    let id = r["regel_id"].as_str().unwrap().to_string();
+    i.ok(t, m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    id
+}
+
+impl I {
+    async fn mit_schluessel(&self, t: &str, m: &str, name: &str, p: Value, key: &str) -> (u16, Value) {
+        let r = self
+            .http
+            .post(format!("{}/v1/commands/{name}", self.url))
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .header("idempotency-key", key)
+            .header("accept-language", "de")
+            .json(&json!({ "payload": p }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn vorschau(&self, t: &str, m: &str, id: &str, a: Value) -> Value {
+        self.q(
+            t,
+            m,
+            "regel.ruecknahme_vorschau",
+            json!({ "regel_id": id, "auswahl": a }),
+        )
+        .await
+    }
+}
+
+/// What a Regel left: confirmations and attempts.
+async fn regel_spuren(db: &mut PgConnection, regel: &str) -> i64 {
+    sqlx::query_scalar(
+        "select (select count(*) from bestaetigung b where b.regel_id::text = $1)
+              + (select count(*) from command_attempt a where a.actor->>'id' = $1)",
+    )
+    .bind(regel)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn zeilen_zahl(db: &mut PgConnection) -> i64 {
+    sqlx::query_scalar(
+        "select (select count(*) from buchung) + (select count(*) from command_log) + (select count(*) from bestaetigung)
+              + (select count(*) from vorgang where zustand = 'gebucht')",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// rn-01 to rn-07, rn-34, rn-35, rn-37, rn-38, rn-41, rn-44 to rn-46: a paused Regel's Buchungen
+/// are reversed in one Command after its preview; the refusals carry their codes and next steps;
+/// no Regel reacts to the Stornos; the corrected Regel is applied again.
+#[tokio::test]
+async fn a_paused_regel_is_taken_back_in_one_command() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ruecknahme@example.com").await;
+    let id = kontierungsregel(&i, &t, &m).await;
+    let mut belege = vec![];
+    for (n, brutto) in [("R-1", "100.00"), ("R-2", "130.00"), ("R-3", "150.00")] {
+        belege.push(i.beleg(&t, &m, n, brutto).await);
+    }
+    i.zustellen().await;
+    // Another active Regel reacts to every Buchung (it asks, so it leaves a confirmation).
+    let folge = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": { "name": "Jede Buchung", "art": "automatisierung",
+            "ausloeser": "buchung.gebucht", "aktion": { "command": "regel.pausieren", "payload": { "regel_id": id } } } }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": folge["regel_id"] }))
+        .await;
+    // rn-02: active Regel: the preview warns, the Command is refused.
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(
+        (v["anzahl"].as_u64(), codes(&v).contains(&"regel_aktiv".into())),
+        (Some(3), true),
+        "{v}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsche Kategorie" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str(), r["next_step"].as_str()),
+        (409, Some("conflict"), Some("Regel pausieren")),
+        "{r}"
+    );
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    // rn-05: the preview twice: same hash, nothing changed.
+    let mut db = i.admin().await;
+    let vorher = zeilen_zahl(&mut db).await;
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(
+        i.vorschau(&t, &m, &id, json!({})).await["vorschau_hash"],
+        v["vorschau_hash"]
+    );
+    assert_eq!(zeilen_zahl(&mut db).await, vorher, "a preview changes nothing");
+    assert_eq!(v["versionen"], json!([{ "version": 1, "buchungen": 3 }]));
+    // rn-04: no hash, no Begründung.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "begruendung": "x" }),
+        )
+        .await;
+    assert_eq!((s, r["next_step"].as_str()), (422, Some("Vorschau abrufen")), "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"] }),
+        )
+        .await;
+    assert_eq!((s, r["next_step"].as_str()), (422, Some("Begründung angeben")), "{r}");
+    // rn-03, rn-06: a person corrects one Buchung after the preview: the old hash is stale; the
+    // new preview skips it (bereits_storniert).
+    let erste = v["faelle"].as_array().unwrap().last().unwrap()["buchung_id"].clone();
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": erste })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsche Kategorie" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Vorschau erneut ansehen")),
+        "{r}"
+    );
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(v["anzahl"], 2);
+    assert_eq!(v["uebersprungen"][0]["grund"], "bereits_storniert", "{v}");
+    assert_eq!(
+        zeilen_zahl(&mut db).await,
+        vorher + 1,
+        "only the person's Storno was posted (Buchung and entry in, Vorgang out)"
+    );
+    i.zustellen().await;
+    let fid = folge["regel_id"].as_str().unwrap().to_string();
+    let vor_rn = regel_spuren(&mut db, &fid).await;
+    assert!(vor_rn > 0, "the other Regel reacts to a person's Storno");
+    // rn-01, rn-34: one Command, idempotent by key.
+    let p = json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsche Kategorie" });
+    let (s, r) = i.mit_schluessel(&t, &m, "regel.zuruecknehmen", p.clone(), "rn-1").await;
+    assert_eq!(s, 200, "{r}");
+    let (_, r2) = i.mit_schluessel(&t, &m, "regel.zuruecknehmen", p.clone(), "rn-1").await;
+    assert_eq!(r2["ruecknahme_id"], r["ruecknahme_id"], "rn-34");
+    assert_eq!(
+        (r["anzahl"].as_u64(), r["stornos"].as_array().unwrap().len()),
+        (Some(2), 2)
+    );
+    assert_eq!(r["vorgaenge"].as_array().unwrap().len(), 2);
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'regel.zuruecknehmen'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "one entry in the Verlauf");
+    for s in r["stornos"].as_array().unwrap() {
+        let (von, begr): (Uuid, Option<String>) = sqlx::query_as(
+            "select b.storno_von, (select l.begruendung from command_log l where l.command = 'buchung.stornieren'
+               and l.result->>'storno_id' = b.id::text) from buchung b where b.id = $1",
+        )
+        .bind(s["storno_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(
+            von.to_string(),
+            s["buchung_id"].as_str().unwrap(),
+            "each Storno names its original"
+        );
+        assert!(begr.unwrap().ends_with("falsche Kategorie"));
+    }
+    for vg in r["vorgaenge"].as_array().unwrap() {
+        let v = i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": vg })).await;
+        assert_ne!(v["zustand"], "gebucht", "{v}");
+    }
+    let saldo: decuma_core::Betrag = sqlx::query_scalar(
+        "select coalesce(sum(case when seite = 'soll' then betrag else -betrag end), 0) from buchungszeile z join buchung b on b.id = z.buchung_id
+         where b.storno_von is not null or exists (select 1 from buchung s where s.storno_von = b.id)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert!(saldo.is_zero(), "trial balance of originals and Stornos is zero");
+    // rn-35: the same key with another preview.
+    let (s, r3) = i
+        .mit_schluessel(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": "anders", "begruendung": "falsche Kategorie" }),
+            "rn-1",
+        )
+        .await;
+    assert_eq!((s, r3["code"].as_str()), (409, Some("idempotency_conflict")), "{r3}");
+    // rn-37: the other Regel issued nothing for the Stornos; one notification.
+    i.zustellen().await;
+    let fs = regel_spuren(&mut db, &fid).await;
+    assert_eq!(fs, vor_rn, "no Regel reacts to the Stornos of a Rücknahme");
+    let b: i64 = sqlx::query_scalar("select count(*) from benachrichtigung where anlass = 'regel_zurueckgenommen'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(b, 1, "one notification for the whole Rücknahme");
+    // rn-07, rn-46: nothing left: refused, no second entry.
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(v["anzahl"], 0);
+    let (s, r4) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "noch mal" }),
+        )
+        .await;
+    assert_eq!((s, r4["code"].as_str()), (409, Some("conflict")), "{r4}");
+    assert!(r4["next_step"].as_str().unwrap().contains("bereits_storniert"), "{r4}");
+    // rn-45: applying again needs the Regel on; rn-44: resumed unchanged warns.
+    let rid = r["ruecknahme_id"].clone();
+    let (s, r5) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.erneut_anwenden",
+            json!({ "regel_id": id, "ruecknahme_id": rid }),
+        )
+        .await;
+    assert_eq!((s, r5["next_step"].as_str()), (409, Some("Regel fortsetzen")), "{r5}");
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": folge["regel_id"] }))
+        .await;
+    let a = i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    assert!(codes(&a).contains(&"regel_unveraendert_nach_ruecknahme".into()), "{a}");
+    // rn-45: the corrected Regel (up to 140.00) books the 130.00 Vorgang and leaves the 150.00 one.
+    let mut regel = i.q(&t, &m, "regel.lesen", json!({ "regel_id": id })).await;
+    regel["bedingung"]["alle"][2]["wert"] = json!("140.00");
+    let neu = json!({ "name": regel["name"], "art": regel["art"], "ausloeser": regel["ausloeser"], "bedingung": regel["bedingung"], "aktion": regel["aktion"] });
+    i.ok(&t, &m, "regel.aendern", json!({ "regel_id": id, "regel": neu }))
+        .await;
+    let rn = i.q(&t, &m, "regel.ruecknahmen", json!({ "regel_id": id })).await;
+    let passt: Vec<bool> = rn[0]["vorgaenge"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["passt"].as_bool().unwrap())
+        .collect();
+    assert_eq!(passt.iter().filter(|p| **p).count(), 1, "{rn}");
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "regel.erneut_anwenden",
+            json!({ "regel_id": id, "ruecknahme_id": rid }),
+        )
+        .await;
+    assert_eq!(
+        (
+            e["gebucht"].as_array().unwrap().len(),
+            e["im_eingang"].as_array().unwrap().len()
+        ),
+        (1, 1),
+        "{e}"
+    );
+    // rn-38: a Regel with the Rücknahme as action is not saved.
+    let (s, r6) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.anlegen",
+            json!({ "regel": { "name": "Schleife", "art": "automatisierung", "ausloeser": "regel.pausiert",
+            "aktion": { "command": "regel.zuruecknehmen", "payload": { "regel_id": "{{regel_id}}" } } } }),
+        )
+        .await;
+    assert_eq!(
+        (s, r6["next_step"].as_str()),
+        (422, Some("andere Aktion wählen")),
+        "{r6}"
+    );
+    // rn-41: unknown Regel and a Regel of another Mandant: the same answer.
+    let (t2, m2) = i.gmbh("andere@example.com").await;
+    let fremd = |rid: String| json!({ "payload": { "regel_id": rid } });
+    let (s1, a1) = i
+        .post(
+            "/v1/queries/regel.ruecknahme_vorschau",
+            &t2,
+            Some(&m2),
+            fremd(id.clone()),
+        )
+        .await;
+    let (s2, a2) = i
+        .post(
+            "/v1/queries/regel.ruecknahme_vorschau",
+            &t2,
+            Some(&m2),
+            fremd(Uuid::new_v4().to_string()),
+        )
+        .await;
+    assert_eq!((s1, &a1), (s2, &a2));
+    assert_eq!(a1["code"], "not_found");
+    i.ende().await;
+}
