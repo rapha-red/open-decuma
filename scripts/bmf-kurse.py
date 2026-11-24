@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Writes the rule data of the BMF monthly exchange rates (owner decision D-280, Books 4).
 
-Reads the BMF publication "Monatlich fortgeschriebene Übersicht <Jahr> Umsatzsteuer-
-Umrechnungskurse" (the PDF, a path or its URL) and writes regelwerk/kurs-bmf_<jahr>_<mm>-<jahr>-01-01.toml
+Reads the CSV file of the BMF data portal "Monatlich fortgeschriebene Übersicht der
+Umsatzsteuer-Umrechnungskurse <Jahr>" (a path or its URL; semicolon-separated, ISO-8859-1, each cell
+"1,1202 USD"; kb umsatzsteuer/waehrungsumrechnung.md, "Amtliche Kurse 2026") and writes regelwerk/kurs-bmf_<jahr>_<mm>-<jahr>-01-01.toml
 with every listed currency and month, the BMF-Schreiben of each month (the footnotes of the
 overview), the source URL and the retrieval date. Run by hand when a month is published; it
 prints the months that are new against the newest file of the same year. Rates of a month without
 a file stay the Rückfrage `kurs_fehlt`, answered with the official rate typed in (kurs.erfassen).
 
-    python3 scripts/bmf-kurse.py <file.pdf | URL> [--quelle URL] [--abgerufen YYYY-MM-DD]
+    python3 scripts/bmf-kurse.py <file.csv | URL> [--quelle URL] [--abgerufen YYYY-MM-DD]
 
-Needs the package pypdf. A URL of bundesfinanzministerium.de needs a complete CA bundle
-(for example the Mozilla bundle of curl.se, set with SSL_CERT_FILE).
+The rate of a month is published on the first working day of the following month; until then
+the month has no rate (the previous month's rate only with the Finanzamt's permission). A URL of
+bundesfinanzministerium.de needs a complete CA bundle (for example the Mozilla bundle of curl.se,
+set with SSL_CERT_FILE).
 """
 
 import datetime
@@ -23,28 +26,22 @@ import urllib.request
 MONATE = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 
-def text_der_datei(pfad: str) -> str:
-    import pypdf
-
-    return "\n".join(seite.extract_text() for seite in pypdf.PdfReader(pfad).pages)
-
-
 def lesen(text: str):
-    """(jahr, {code: [rate of month 1, 2, ...]}, {month: fundstelle})."""
-    m = re.search(r"Übersicht\s+(\d{4})", text)
+    """(jahr, {code: [rate of month 1, 2, ...]}, {month: fundstelle}) from the CSV text."""
+    zeilen = [z.split(";") for z in text.splitlines()]
+    m = re.search(r"Umrechnungskurse\s+(\d{4})", zeilen[0][0] if zeilen else "")
     if not m:
-        raise SystemExit("not the BMF overview of the Umsatzsteuer-Umrechnungskurse: no year found")
+        raise SystemExit("not the BMF data set of the Umsatzsteuer-Umrechnungskurse: no year in the first line")
     jahr = int(m.group(1))
-    tabelle, _, fuss = text.partition("Abruf als Datensatz")
     kurse: dict[str, list[str]] = {}
-    toks = tabelle.split()
-    for i, t in enumerate(toks[:-1]):
-        # German number format: thousands with ".", decimals with "," (IDR 19.757,02).
-        if re.fullmatch(r"\d{1,3}(\.\d{3})*,\d+", t) and re.fullmatch(r"[A-Z]{3}", toks[i + 1]):
-            kurse.setdefault(toks[i + 1], []).append(t.replace(".", "").replace(",", "."))
     stellen = {}
-    for z in fuss.splitlines():
-        f = re.match(r"\s*(\d{1,2})\s+entsprechend (BMF-Schreiben vom .+?) - (III [^()]+?)\s*\(", z)
+    for z in zeilen:
+        if len(z) > 2 and z[1].strip() == "1 Euro":
+            for zelle in z[2:]:
+                f = re.fullmatch(r"\s*(\d{1,3}(?:\.\d{3})*,\d+)\s+([A-Z]{3})\s*", zelle)
+                if f:
+                    kurse.setdefault(f.group(2), []).append(f.group(1).replace(".", "").replace(",", "."))
+        f = re.match(r"\s*\[(\d{1,2})\]\s*entsprechend (BMF-Schreiben vom .+?) - (III [^()]+?)\s*\(", z[0])
         if f:
             stellen[int(f.group(1))] = f"{f.group(2)}, {f.group(3).strip()}"
     if not kurse:
@@ -63,7 +60,7 @@ def schreiben(jahr, kurse, stellen, quelle, abgerufen, ziel: pathlib.Path) -> pa
     kennung = f"bmf_{jahr}_{n:02d}"
     zeilen = [
         f"# BMF monthly average exchange rates for the Umsatzsteuer (§ 16 Abs. 6 Satz 1 UStG), {jahr},",
-        f"# January to {MONATE[n - 1]}: written by scripts/bmf-kurse.py from the BMF overview (D-280,",
+        f"# January to {MONATE[n - 1]}: written by scripts/bmf-kurse.py from the BMF data portal (D-280,",
         "# kb umsatzsteuer/waehrungsumrechnung.md). Per entry: waehrung (ISO 4217), monat (YYYY-MM),",
         "# kurs (units per euro; euro = amount / kurs), fundstelle (the BMF-Schreiben of the month).",
         'art = "kurs"',
@@ -75,7 +72,7 @@ def schreiben(jahr, kurse, stellen, quelle, abgerufen, ziel: pathlib.Path) -> pa
         f"abgerufen_am = {abgerufen}",
         "",
         "[verifikation]",
-        "quelle = true # read from the BMF overview by scripts/bmf-kurse.py",
+        "quelle = true # read from the CSV of the BMF data portal by scripts/bmf-kurse.py",
         "zweite_ableitung = false",
         "golden_tests = true",
     ]
@@ -126,7 +123,7 @@ def main(argv):
     pfad = arg
     if arg.startswith("https://"):
         pfad, _ = urllib.request.urlretrieve(arg)
-    jahr, kurse, stellen = lesen(text_der_datei(pfad))
+    jahr, kurse, stellen = lesen(pathlib.Path(pfad).read_bytes().decode("iso-8859-1"))
     n = max(len(v) for v in kurse.values())
     neu = neue_monate(ziel, jahr, n)
     datei = schreiben(jahr, kurse, stellen, quelle, abgerufen, ziel)

@@ -4,6 +4,7 @@
 //! A link posts the payment Buchung, or links a payment recorded before without booking twice.
 //! "Zuordnung lösen" ends a link; a Buchung the link posted is reversed by a Storno.
 
+use chrono::Datelike;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
@@ -756,6 +757,23 @@ async fn an_posten(
                     p.nummer
                 ),
             ));
+        }
+        // A refund in a later year than the payment it returns: which year's Gesamtumsatz of a
+        // Kleinunternehmer it reduces is open (kb umsatzsteuer/kleinunternehmer-19-ustg.md,
+        // catalog ustva-ku-015); not booked on its own.
+        if art == Art::Forderung
+            && crate::regeln::status(ctx, u.buchungstag).await?.kleinunternehmer
+            && !p
+                .zahlungen
+                .iter()
+                .any(|z| !z.storniert && z.betrag > Betrag::ZERO && z.datum.year() == u.buchungstag.year())
+        {
+            return Err(validation(
+                "a refund in another year than the payment it returns is not booked by this product for a Kleinunternehmer",
+                "Eine Rückzahlung in einem anderen Jahr als die Zahlung, die sie zurückgibt, bucht dieses Produkt für einen Kleinunternehmer nicht.",
+            )
+            .next("Clarify with your Steuerberater which year's Gesamtumsatz the refund reduces, then book it by hand.")
+            .next_de("Kläre mit deinem Steuerberater, welches Jahr die Rückzahlung beim Gesamtumsatz mindert, und buche sie dann von Hand."));
         }
         vec![(p.clone(), -betrag)]
     } else {

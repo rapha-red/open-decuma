@@ -1,5 +1,5 @@
 # BMF monthly average exchange rates for the Umsatzsteuer (§ 16 Abs. 6 Satz 1 UStG), 2026,
-# January to October: written by scripts/bmf-kurse.py from the BMF overview (D-280,
+# January to October: written by scripts/bmf-kurse.py from the BMF data portal (D-280,
 # kb umsatzsteuer/waehrungsumrechnung.md). Per entry: waehrung (ISO 4217), monat (YYYY-MM),
 # kurs (units per euro; euro = amount / kurs), fundstelle (the BMF-Schreiben of the month).
 art = "kurs"
@@ -7,11 +7,11 @@ kennung = "bmf_2026_10"
 gueltig_ab = 2026-01-01
 
 [quelle]
-url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Umrechnungskurse/2026-11-02-umsatzsteuer-umrechnungskurse-2026.pdf?__blob=publicationFile&v=4"
+url = "https://www.bundesfinanzministerium.de/Datenportal/Daten/offene-daten/steuern-zoelle/umsatzsteuer-umrechnungskurse/datensaetze/uu-kurse-2026-csv.csv?__blob=publicationFile&v=13"
 abgerufen_am = 2026-11-24
 
 [verifikation]
-quelle = true # read from the BMF overview by scripts/bmf-kurse.py
+quelle = true # read from the CSV of the BMF data portal by scripts/bmf-kurse.py
 zweite_ableitung = false
 golden_tests = true
 
