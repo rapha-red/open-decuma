@@ -45,7 +45,7 @@ fn d(s: &str) -> NaiveDate {
 fn schluessel(r: &Regeln) -> Vec<String> {
     r.schluessel
         .iter()
-        .filter(|s| s.schluessel != "KLEINUNTERNEHMER" && !["nicht_belegt"].contains(&s.meldezeitraum.as_str()))
+        .filter(|s| s.schluessel != "KLEINUNTERNEHMER" && !["offen"].contains(&s.meldezeitraum.as_str()))
         .map(|s| s.schluessel.clone())
         .collect()
 }

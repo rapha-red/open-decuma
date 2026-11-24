@@ -963,6 +963,23 @@ async fn kleinunternehmer_threshold() {
     );
     let kz70 = i.kz(&t, &m, "ustva-2026-05", "70").await;
     assert_eq!(kz70["datum"], "2026-05-11");
+    // A later Meldung of the year: whether Kennzahl 70 is entered again is not settled, so its
+    // Freigabe is blocked with a next step (ADR 0039); the Meldung of the change is not.
+    let gate = |l: &Value| {
+        l["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "kz70_folgemeldung" && p["ok"] == false)
+    };
+    assert!(!gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+            .await
+    ));
+    assert!(gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+            .await
+    ));
     i.ende().await;
 
     // A test version with a limit of 50,000: the first payment exceeds it already.
@@ -1125,14 +1142,15 @@ async fn the_seed_reconciles() {
 
 /// Audit: a change of the Besteuerungsart at a year end with a partial payment across it counts
 /// each Rechnung once by the Besteuerungsart on its Leistungsdatum (§ 20 Satz 3 UStG, Abschnitt
-/// 13.6 Abs. 3 UStAE); a returned payment of a Forderung whose payment made tax due under Ist is
-/// refused and the Bankumsatz stays open.
+/// 13.6 Abs. 3 UStAE); a returned payment of a Forderung whose payment made tax due under Ist
+/// reduces the base in the period of the return (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2
+/// Satz 3 UStAE).
 #[tokio::test(flavor = "multi_thread")]
 async fn audit_year_end_partial_payment_and_return_under_ist() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
     for (mail, vorher, nachher, dez, jan) in [
         ("sollist@example.com", "soll", "ist", "1000.00", "0"),
-        ("istsoll@example.com", "ist", "soll", "500.00", "500.00"),
+        ("istsoll@example.com", "ist", "soll", "0", "500.00"),
     ] {
         let (t, m) = i.mandant(mail, "juristische_person", vorher, false).await;
         i.ok(
@@ -1183,7 +1201,7 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
             )
             .await;
         if vorher == "ist" {
-            assert_eq!(s, 422, "a returned payment with due tax is not guessed: {r}");
+            assert_eq!(s, 200, "a returned payment reduces the base in its period: {r}");
             // A key without an entry in the Voranmeldung has no period to decide under Ist either.
             let bel = i.beleg(&t, &m, "Innenumsatz").await;
             let (s, r) = i
@@ -1197,10 +1215,6 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
                 )
                 .await;
             assert_eq!(s, 200, "{r}");
-            assert_ne!(
-                i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await["zustand"],
-                "zugeordnet"
-            );
         } else {
             assert_eq!(s, 200, "{r}");
         }

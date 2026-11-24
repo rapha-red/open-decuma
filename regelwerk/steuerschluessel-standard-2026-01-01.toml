@@ -9,11 +9,12 @@
 # konto_vorsteuer (the Vorsteuer), meldezeitraum (leistung: day of the performance;
 # leistung_und_rechnung: the later of performance and possession of the invoice, Abschnitt 15.2
 # Abs. 2 Satz 6 UStAE; rechnung_spaetestens_folgemonat: the invoice, at the latest the last day of
-# the month after the performance; keine: no Meldezeitraum; nicht_belegt: the sources do not settle
+# the month after the performance; keine: no Meldezeitraum; offen: the sources do not settle
 # the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
 # before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
 # Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; the capture refuses such a payment),
-# zeitraum_auch_bei_ist (the period rule holds under Istversteuerung too; otherwise an own
+# anzahlung_offen (whether such a payment decides the period is open: a payment before the
+# performance is refused), zeitraum_auch_bei_ist (the period rule holds under Istversteuerung too; otherwise an own
 # tax-free or non-taxable turnover is refused under Ist), zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
 # §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
 #
@@ -30,7 +31,7 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
 abgerufen_am = 2026-11-23
 
 [verifikation]
-quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period not documented (nicht_belegt); IGE: period of the Vorsteuer not documented
+quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period of the Leistungsausführung by the kb's inference (reservation list); IGE: period of the Vorsteuer documented in the kb since 2026-11-24 (Abschnitt 15.10 Abs. 3 UStAE), flag left for the next audit
 zweite_ableitung = false
 golden_tests = false
 
@@ -151,12 +152,15 @@ schluessel = "NSTB_AUSLAND"
 bezeichnung = "Nicht steuerbarer Umsatz mit Leistungsort im Drittland"
 richtung = "ausgang"
 behandlung = "im Inland nicht steuerbar, Leistungsort nicht im Inland"
-meldezeitraum = "nicht_belegt"
+meldezeitraum = "leistung"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 3a Abs. 2 UStG"
-hinweis = "Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 36 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt"
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2026 zu Zeile 36 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
 abgerufen_am = 2026-11-23
@@ -167,12 +171,18 @@ bezeichnung = "Steuerpflichtiger Umsatz, für den der Leistungsempfänger die St
 richtung = "ausgang"
 behandlung = "steuerpflichtig im Inland, Steuerschuldner ist der Leistungsempfänger"
 steuer_schuldet = "empfaenger"
-meldezeitraum = "nicht_belegt"
+meldezeitraum = "leistung"
+# internal (ADR 0039): whether a payment received before the performance goes into Kz 60 in the
+# period of receipt is open in the kb (Meldezeitraum je Kennzahl): such a payment is refused.
+anzahlung_offen = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 13b Abs. 1, 2 und 5 UStG"
-hinweis = "Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 34 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt"
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2026 zu Zeile 34 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 abgerufen_am = 2026-11-23
@@ -206,7 +216,8 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
-hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
+# internal (ADR 0039, not shown): Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
@@ -224,7 +235,8 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
-hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
+# internal (ADR 0039, not shown): Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
@@ -257,7 +269,8 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = true
 norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
-hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]"
+# internal (ADR 0039, not shown): Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht und zählt in derselben Voranmeldung (Abschnitt 15.10 Abs. 3 UStAE)."
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
 abgerufen_am = 2026-11-23
@@ -276,7 +289,8 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = false
 erklaerung_auch_kleinunternehmer = true
 norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
-hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]"
+# internal (ADR 0039, not shown): Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht und zählt in derselben Voranmeldung (Abschnitt 15.10 Abs. 3 UStAE)."
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
 abgerufen_am = 2026-11-23

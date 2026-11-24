@@ -483,11 +483,11 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         && !regel.zeitraum_auch_bei_ist
     {
         return Err(validation(
-            format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
-            format!("Bei Istversteuerung legt die Wissensbasis keinen Zeitraum für {key} fest (steuerfreier oder nicht steuerbarer eigener Umsatz); geraten wird er nicht."),
+            format!("under Istversteuerung Decuma does not determine the period for {key} (tax-free or not taxable own turnover)"),
+            format!("Bei Istversteuerung bestimmt Decuma den Zeitraum für {key} nicht (steuerfreier oder nicht steuerbarer eigener Umsatz)."),
         )
-        .next("Clear the period of this turnover with your Steuerberater and enter it in Mein ELSTER directly.")
-        .next_de("Kläre den Zeitraum dieses Umsatzes mit deinem Steuerberater und gib ihn direkt in Mein ELSTER an."));
+        .next("Enter this turnover in Mein ELSTER directly and record that Meldung here as filed elsewhere.")
+        .next_de("Gib diesen Umsatz direkt in Mein ELSTER an und erfasse die Meldung hier als extern abgegeben."));
     }
     Ok(!st.kleinunternehmer)
 }
@@ -581,14 +581,14 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .zeilen
         .iter()
         .filter_map(|z| z.steuerschluessel.as_deref())
-        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "nicht_belegt"))
+        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "offen"))
         .collect();
     if neu.storno_von.is_none() && !offen.is_empty() {
         let keys = offen.into_iter().collect::<Vec<_>>().join(", ");
         ctx.warn(
-            "meldezeitraum_nicht_belegt",
-            &format!("For {keys} the sources do not settle in which Voranmeldungszeitraum the amount is reported; the line carries no deciding day. Clear it with your Steuerberater before you file."),
-            &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
+            "meldezeitraum_offen",
+            &format!("For {keys} Decuma does not determine the Voranmeldungszeitraum; the line carries no deciding day, and the Meldung of its period asks you to file that period by hand."),
+            &format!("Für {keys} bestimmt Decuma den Voranmeldungszeitraum nicht; die Zeile trägt keinen maßgeblichen Tag, und die Meldung ihres Zeitraums bittet dich, diesen Zeitraum von Hand abzugeben."),
         );
     }
     if neu.storno_von.is_none()

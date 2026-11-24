@@ -5,13 +5,7 @@
 # Engine findings: the source settles the value, the engine does otherwise.
 
 
-[[abweichung]]
-id = "ustva-ist-007"
-herleitung = "Under Ist, journal::zulassen refuses every tax-free or non-taxable own key, also NSTB_EU_B2B (Kz 21), although § 18b Satz 3 UStG fixes its period without regard to Soll or Ist (kb soll-und-istversteuerung.md, Ergebnis)."
 
-[[abweichung]]
-id = "ustva-ist-008"
-herleitung = "As ustva-ist-007 for FREI_IGL (Kz 41): refused under Ist although § 18b Satz 2 UStG fixes the period of the invoice for every Unternehmer."
 
 [[abweichung]]
 id = "ustva-ku-005"
@@ -31,17 +25,8 @@ herleitung = "Einfuhrumsatzsteuer: the rule data have no key EUST (Kz 62 is a li
 
 # Rule-data decisions: the catalog takes the kb's inference, the rule data do not guess.
 
-[[abweichung]]
-id = "ustva-soll-drittland-001"
-herleitung = "NSTB_AUSLAND has meldezeitraum nicht_belegt (the kb calls the Leistung for Kz 45 a Folgerung); the engine blocks the period with zeitraum_nicht_belegt instead of reporting Kz 45. Decide whether the Folgerung is enough to set meldezeitraum = leistung."
 
-[[abweichung]]
-id = "ustva-soll-eu-b2c-002"
-herleitung = "As ustva-soll-drittland-001 (Kz 45, NSTB_AUSLAND nicht_belegt)."
 
-[[abweichung]]
-id = "ustva-soll-13b-ausgang-001"
-herleitung = "UST_13B_AUSGANG has meldezeitraum nicht_belegt (Kz 60, Folgerung in the kb); the engine blocks the period instead of reporting Kz 60."
 
 # Open in the source, the engine computes without blocking or asking.
 
@@ -89,9 +74,6 @@ herleitung = "The product writes no invoices; the event (issuing a final invoice
 id = "ustva-ber-001"
 herleitung = "Arithmetic-only case: the other Buchungen of September are not in the given events; and the late invoice without its day of receipt (rechnung_erhalten) is refused because invoice date (28.09.) and Eingang (20.10.) lie in different months."
 
-[[abweichung]]
-id = "ustva-ist-003"
-herleitung = "Not expressible: a repayment as a change of the base (§ 17 UStG) is no event of the product; the double payment alone is refused under Ist (zahlung.rs, known deviation ustva.ist.doppelzahlung)."
 
 [[abweichung]]
 id = "ustva-rund-006"

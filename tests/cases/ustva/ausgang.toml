@@ -166,44 +166,43 @@ tag = "2026-03-19"
 werte = { "83" = "0.00" }
 
 [[fall]]
-id = "ustva.ausgang.ust_13b_ausgang.zeitraum_offen"
-titel = "Eigener Umsatz mit Steuerschuld des Empfängers: Zeitraum nicht belegt, keine Freigabe"
-klasse = "UST_13B_AUSGANG, period not settled"
-quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (60: Folgerung, nicht ausdrücklich geregelt)"
+id = "ustva.ausgang.ust_13b_ausgang.leistung"
+titel = "Eigener Umsatz mit Steuerschuld des Empfängers: Kennzahl 60 im Zeitraum der Leistung, nicht der Rechnung"
+klasse = "UST_13B_AUSGANG, Leistung and Rechnung in different months"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (60: Leistungsausführung, Folgerung aus der Anleitung zu Zeile 34)"
 norm = "§ 13b Abs. 1, 2 und 5 UStG; Anleitung USt 1 E 2026 zu Zeile 34"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
-herleitung = "The kb gives the Leistung only as an inference; the rule data do not guess the period, so the Meldung is blocked for Kennzahl 60."
-erwartet_status = "nicht_berechenbar"
-grund = "Meldezeitraum of Kennzahl 60 not settled by the sources"
+herleitung = "The kb infers the period of the Leistungsausführung; the Kennzahl carries no tax, so it is computed (ADR 0039). Performed in March, invoiced in April: March."
 [fall.gegeben]
 zeitraum = "2026-03"
 [[fall.gegeben.buchung]]
 schluessel = "UST_13B_AUSGANG"
-netto = "3000.00"
-tag = "2026-03-06"
+netto = "3000.40"
+leistung = "2026-03-31"
+rechnung = "2026-04-02"
+eingang = "2026-04-02"
 [fall.erwartet]
-werte = { "83" = "0.00" }
-pruefungen = ["zeitraum_nicht_belegt:60"]
+werte = { "60" = "3000", "83" = "0.00" }
+exakt = { "60" = "3000.40" }
 
 [[fall]]
-id = "ustva.ausgang.nstb_ausland.zeitraum_offen"
-titel = "Übriger nicht steuerbarer Umsatz (Drittland): Zeitraum nicht belegt, keine Freigabe"
-klasse = "NSTB_AUSLAND, period not settled"
-quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (45: Folgerung)"
+id = "ustva.ausgang.nstb_ausland.leistung"
+titel = "Übriger nicht steuerbarer Umsatz (Drittland): Kennzahl 45 im Zeitraum der Leistung, nicht der Rechnung"
+klasse = "NSTB_AUSLAND, Rechnung before the Leistung in another month"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (45: Leistungsausführung, Folgerung aus der Anleitung zu Zeile 36)"
 norm = "§ 3a Abs. 2 UStG; Anleitung USt 1 E 2026 zu Zeile 36"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
-herleitung = "As for Kennzahl 60: the period is an inference of the kb only, so the Meldung is blocked for Kennzahl 45."
-erwartet_status = "nicht_berechenbar"
-grund = "Meldezeitraum of Kennzahl 45 not settled by the sources"
+herleitung = "As for Kennzahl 60: invoiced in February, performed on 1 March: March."
 [fall.gegeben]
 zeitraum = "2026-03"
 [[fall.gegeben.buchung]]
 schluessel = "NSTB_AUSLAND"
-netto = "1500.00"
-tag = "2026-03-10"
+netto = "1500.50"
+leistung = "2026-03-01"
+rechnung = "2026-02-27"
+eingang = "2026-02-27"
 [fall.erwartet]
-werte = { "83" = "0.00" }
-pruefungen = ["zeitraum_nicht_belegt:45"]
+werte = { "45" = "1501", "83" = "0.00" }
 
 [[fall]]
 id = "ustva.ausgang.leer"

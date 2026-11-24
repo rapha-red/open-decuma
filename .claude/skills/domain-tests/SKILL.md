@@ -60,7 +60,7 @@ tag = "2026-03-02"                     # or leistung, rechnung, erhalten, eingan
 [fall.erwartet]
 werte = { "81" = "1000", "z13.steuer" = "190.08", "z37" = "190.08", "z45" = "190.08", "z48" = "190.08", "83" = "190.08" }
 exakt = { "81" = "1000.40" }           # optional
-# pruefungen = ["zeitraum_nicht_belegt:60"] with erwartet_status = "nicht_berechenbar"
+# pruefungen = ["zeitraum_offen:60"] with erwartet_status = "nicht_berechenbar"
 # or instead of erwartet: [fall.erwartet_ablehnung] code = "validation", enthaelt = "..."
 ```
 

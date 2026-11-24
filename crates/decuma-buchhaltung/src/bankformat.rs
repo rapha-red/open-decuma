@@ -577,8 +577,8 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
         // ponytail: the kb names RC "Storno Haben" and RD "Storno Soll" without settling the sign
         // of the amount; refused until a source does (open point of ADR 0027).
         return Err(validation(
-            "the statement holds a reversal marked RC or RD; its direction is not documented for MT940 here",
-            "Der Auszug enthält ein Storno mit der Kennung RC oder RD; seine Richtung ist für MT940 hier nicht belegt.",
+            "the statement holds a reversal marked RC or RD, which Decuma does not read from MT940",
+            "Der Auszug enthält ein Storno mit der Kennung RC oder RD; solche Stornos liest Decuma aus MT940 nicht.",
         )
         .next("Import this statement as camt.053.001.08.")
         .next_de("Importiere diesen Auszug als camt.053.001.08."));

@@ -255,8 +255,12 @@ pub(crate) async fn privat_konto(ctx: &mut Ctx) -> Result<&'static str, Error> {
 /// to the cent half away from zero; the payment that settles the Posten takes the rest
 /// (kb banking/zahlungsabgleich-und-offene-posten.md; no official rounding rule [nicht verifiziert]).
 fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
-    if bezahlt >= brutto {
+    if bezahlt == brutto {
         betrag
+    } else if bezahlt > brutto && brutto > Betrag::ZERO {
+        // An overpayment is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE): the line in full
+        // and the excess pro rata.
+        betrag + faellig(betrag, bezahlt - brutto, brutto)
     } else {
         (betrag * bezahlt / brutto).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
     }
@@ -308,6 +312,9 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
         let mut zaehlt = false;
         if let (Some(ab), Some(md)) = (ab, md) {
             let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
+            if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
+                vor_leistung_pruefen(r, Some(md), datum, betrag)?;
+            }
             zaehlt = regeln_ab.iter().any(|r| r.schluessel == key && r.eigene_steuer())
                 && regeln::status(ctx, md).await?.ist;
         }
@@ -333,6 +340,27 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum)
 }
 
+/// A payment of a Forderung before the performance of a line whose key leaves open whether the
+/// payment decides the period (`anzahlung_offen`, Kennzahl 60: kb steuerschluessel-und-kennzahlen.md,
+/// Meldezeitraum je Kennzahl) is refused: it could move the turnover to another period (ADR 0039).
+pub fn vor_leistung_pruefen(
+    regel: &regeln::SchluesselRegel,
+    leistung: Option<NaiveDate>,
+    datum: NaiveDate,
+    betrag: Betrag,
+) -> Result<(), Error> {
+    if regel.anzahlung_offen && betrag > Betrag::ZERO && leistung.is_some_and(|l| datum < l) {
+        let k = &regel.schluessel;
+        return Err(validation(
+            format!("this payment arrives before the performance of a turnover with {k}; Decuma does not determine whether it moves the turnover into the period of the payment, so it is not booked"),
+            format!("Diese Zahlung geht vor der Leistung eines Umsatzes mit {k} ein; ob sie den Umsatz in den Zeitraum der Zahlung zieht, bestimmt Decuma nicht, deshalb wird sie nicht gebucht."),
+        )
+        .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere; the Bankumsatz stays open.")
+        .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben; der Bankumsatz bleibt offen."));
+    }
+    Ok(())
+}
+
 /// The pure part of [`ist_anteile`]: `zeilen` are the base and tax lines of the Rechnung in order,
 /// each with whether it counts under Ist; `vorher` was paid before, `betrag` is this payment of
 /// the gross `brutto`.
@@ -354,33 +382,24 @@ pub fn ist_anteile_aus(
         if !zaehlt {
             continue;
         }
-        if betrag < Betrag::ZERO {
-            return Err(validation(
-                "under Istversteuerung a returned payment of a Forderung changes the tax that became due; the knowledge base does not settle in which period, so it is not booked",
-                "Bei Istversteuerung ändert eine zurückgegebene Zahlung einer Forderung die schon entstandene Steuer; in welchem Zeitraum, legt die Wissensbasis nicht fest, deshalb wird sie nicht gebucht.",
-            )
-            .next("Clear it with your Steuerberater; the Bankumsatz stays open.")
-            .next_de("Kläre das mit deinem Steuerberater; der Bankumsatz bleibt offen."));
-        }
-        if vorher + betrag > brutto {
-            return Err(validation(
-                format!("under Istversteuerung the excess over {brutto} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), but how its tax is shown is a StB-Frage in the knowledge base; not booked"),
-                format!("Bei Istversteuerung ist auch der Mehrbetrag über {brutto} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), wie seine Steuer auszuweisen ist, ist laut Wissensbasis eine StB-Frage; nicht gebucht."),
-            )
-            .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
-            .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));
-        }
         let anteil = match steuer_danach(i) {
             Some(t) => faellig_basis(z.betrag, t, vorher + betrag, brutto) - faellig_basis(z.betrag, t, vorher, brutto),
             None => faellig(z.betrag, vorher + betrag, brutto) - faellig(z.betrag, vorher, brutto),
         };
-        if anteil <= Betrag::ZERO {
+        if anteil.is_zero() {
             continue;
         }
+        // A returned payment reduces the base in the period of the return (§ 17 Abs. 1 Satz 8
+        // UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE): the same lines on the other side.
+        let (gegen, eigen) = if anteil > Betrag::ZERO {
+            (z.seite.gegen(), z.seite)
+        } else {
+            (z.seite, z.seite.gegen())
+        };
         out.push(Zeile {
             konto: z.konto.clone(),
-            seite: z.seite.gegen(),
-            betrag: anteil,
+            seite: gegen,
+            betrag: anteil.abs(),
             steuerschluessel: None,
             steuerschluessel_ab: None,
             rolle: None,
@@ -389,7 +408,8 @@ pub fn ist_anteile_aus(
             leistung_meldedatum: None,
         });
         out.push(Zeile {
-            betrag: anteil,
+            seite: eigen,
+            betrag: anteil.abs(),
             meldedatum: Some(datum),
             bei_zahlung: true,
             leistung_meldedatum: z.meldedatum,

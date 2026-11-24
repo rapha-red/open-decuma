@@ -363,6 +363,34 @@ pub(crate) async fn berechnen(
             sprache: ctx.sprache,
         },
     );
+    let mut ergebnis = ergebnis;
+    // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
+    // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
+    // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.
+    let wechsel_frueher: Option<NaiveDate> = sqlx::query_scalar(
+        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+           and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab >= $1 and gueltig_ab < $2",
+    )
+    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
+    .bind(z.von)
+    .fetch_one(ctx.db())
+    .await?;
+    if let Some(d) = wechsel_frueher {
+        ergebnis.pruefungen.push(formular::Pruefung {
+            code: "kz70_folgemeldung".into(),
+            kennzahl: Some("70".into()),
+            ok: false,
+            text: match ctx.sprache {
+                Sprache::De => format!(
+                    "Am {} hast du von der Kleinunternehmer-Regelung zur Regelbesteuerung gewechselt (Kennzahl 70). Ob eine spätere Voranmeldung desselben Jahres das Datum erneut trägt, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.",
+                    d.format("%d.%m.%Y")
+                ),
+                Sprache::En => format!(
+                    "On {d} you changed from the Kleinunternehmer scheme to regular taxation (Kennzahl 70). Whether a later Voranmeldung of the same year carries the date again, Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
+                ),
+            },
+        });
+    }
     let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
     let stand = stand_json(&def, steuernummer, z, nummer, &werte);
     let hash = hash(&stand);

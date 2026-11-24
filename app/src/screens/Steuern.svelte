@@ -12,6 +12,7 @@
   import type { Key } from '../lib/strings'
   import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
+  import Icon from '../lib/Icon.svelte'
   import Klein from '../lib/Klein.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Meldung from './Meldung.svelte'
@@ -62,7 +63,27 @@
   const fZustand = $derived(route.query['f.zustand'] ?? '')
   const jahre = $derived([...new Set(zeilen.map((z) => z.jahr))].sort((a, b) => b.localeCompare(a)))
   const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
-  const gruppen = $derived(jahre.map((j) => [j, gefiltert.filter((z) => z.jahr === j)] as const).filter(([, g]) => g.length))
+  // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
+  const sort = $derived(route.query.sort ?? '')
+  const SORT: Record<string, (z: Meldungszeile) => string | number> = {
+    meldung: (z) => z.von,
+    frist: (z) => z.frist?.abgabe_bis ?? '',
+    zustand: (z) => stand(z),
+    betrag: (z) => Number(z.betrag),
+  }
+  const sortiert = (g: Meldungszeile[]) => {
+    const f = SORT[sort.replace(/^-/, '')]
+    if (!f) return g
+    const d = sort.startsWith('-') ? -1 : 1
+    return [...g].sort((a, b) => {
+      const [x, y] = [f(a), f(b)]
+      return d * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)))
+    })
+  }
+  const sortBy = (k: string) => setQuery({ sort: sort === k ? '-' + k : sort === '-' + k ? undefined : k })
+  const ariaSort = (k: string) => (sort === k ? 'ascending' : sort === '-' + k ? 'descending' : undefined)
+  const gruppen = $derived(jahre.map((j) => [j, sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, g]) => g.length))
+  let zu = $state<Record<string, boolean>>({})
   const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
 </script>
 
@@ -91,10 +112,13 @@
                   <span class="status {klasse(z)}">{stand(z)}</span>
                   {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
-                <p class="quiet klein">
-                  {#if f.dauerfristverlaengerung}{t('frist.dfv')} · {/if}
-                  <button type="button" class="mark term" use:tip={f.hinweis}>{t(f.feiertagspruefung === 'ohne_feiertagspruefung' ? 'frist.ohne_feiertage' : 'frist.mit_feiertagen')}</button>
-                </p>
+                {#if f.dauerfristverlaengerung || f.feiertagspruefung === 'ohne_feiertagspruefung'}
+                  <p class="quiet klein">
+                    {#if f.dauerfristverlaengerung}{t('frist.dfv')}{/if}
+                    {#if f.dauerfristverlaengerung && f.feiertagspruefung === 'ohne_feiertagspruefung'} · {/if}
+                    {#if f.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={f.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
+                  </p>
+                {/if}
                 {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
@@ -109,40 +133,51 @@
     {:else if tab === 'meldungen'}
       {#if zuerst && zuerst.code !== 'keiner'}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <div class="toolbar">
-        <label class="field inline"><span>{t('meldungen.jahr')}</span>
+        <label class="field inline"><span class="sr">{t('meldungen.jahr')}</span>
           <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
-            <option value="">{t('meldungen.alle')}</option>
+            <option value="">{t('meldungen.jahr')}: {t('tabelle.alle')}</option>
             {#each jahre as j}<option value={String(j)}>{j}</option>{/each}
           </select>
         </label>
-        <label class="field inline"><span>{t('meldungen.zustand')}</span>
+        <label class="field inline"><span class="sr">{t('meldungen.zustand')}</span>
           <select value={fZustand} onchange={(e) => setQuery({ 'f.zustand': e.currentTarget.value || undefined })}>
-            <option value="">{t('meldungen.alle')}</option>
+            <option value="">{t('meldungen.zustand')}: {t('tabelle.alle')}</option>
             {#each ZUSTAENDE as z}<option value={z}>{zustandText(z)}</option>{/each}
           </select>
         </label>
+        <span class="quiet treffer" aria-live="polite">{fJahr || fZustand ? t('tabelle.n_von_m', { n: gefiltert.length, m: zeilen.length }) : t('tabelle.n', { n: zeilen.length })}</span>
       </div>
+      {#snippet kopf(k: string, label: string, num = false, tipText?: string)}
+        <th scope="col" class:num aria-sort={ariaSort(k)}>
+          <button type="button" class="th-btn" onclick={() => sortBy(k)}><span class:term={!!tipText} use:tip={tipText}>{label}</span><span class="sort" class:on={!!ariaSort(k)}><Icon name={ariaSort(k) === 'descending' ? 'down' : 'up'} size={14} /></span></button>
+        </th>
+      {/snippet}
       {#if gruppen.length}
         <div class="table">
           <table aria-label={t('steuern.meldungen')}>
             <thead>
               <tr>
-                <th scope="col">{t('meldungen.meldung')}</th>
-                <th scope="col">{t('meldungen.frist')}</th>
-                <th scope="col">{t('meldungen.zustand')}</th>
-                <th scope="col" class="num"><span class="term" use:tip={t('meldungen.betrag.tip')}>{t('meldungen.betrag')}</span></th>
+                {@render kopf('meldung', t('meldungen.meldung'))}
+                {@render kopf('frist', t('meldungen.frist'))}
+                {@render kopf('zustand', t('meldungen.zustand'))}
+                {@render kopf('betrag', t('meldungen.betrag'), true, t('meldungen.betrag.tip'))}
                 <th scope="col">{t('meldungen.schritt')}</th>
               </tr>
             </thead>
             {#each gruppen as [j, g] (j)}
               <tbody>
-                <tr class="gruppe"><th scope="rowgroup" colspan="5">{t('meldungen.gruppe', { jahr: j })}</th></tr>
-                {#each g as z (z.meldung)}
+                <tr class="gruppe">
+                  <th scope="rowgroup" colspan="5">
+                    <button type="button" class="fold" aria-expanded={!zu[j]} onclick={() => (zu[j] = !zu[j])}><Icon name={zu[j] ? 'right' : 'down'} size={14} />{t('meldungen.gruppe', { jahr: j })}</button>
+                    <span class="anzahl">{t('tabelle.n', { n: g.length })}</span>
+                  </th>
+                </tr>
+                {#each zu[j] ? [] : g as z (z.meldung)}
                   <tr data-testid="zeile-{z.meldung}">
                     <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a></td>
                     <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.abgabe_bis) : ''}</td>
                     <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
-                    <td class="num" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
+                    <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
                     <td class="act">
                       {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
                     </td>
@@ -228,17 +263,21 @@
     font-size: var(--fs-lg);
     font-weight: var(--fw-semibold);
   }
+  a.name {
+    text-decoration: none;
+  }
+  a.name:hover {
+    text-decoration: underline;
+  }
+  .was .btn {
+    flex: none;
+  }
   .klein {
     font-size: var(--fs-xs);
   }
   .extern {
     margin-top: var(--s5);
     align-items: center;
-  }
-  tr.gruppe th {
-    padding-top: var(--s5);
-    text-align: left;
-    font-weight: var(--fw-bold);
   }
   @media (max-width: 760px) {
     .achse > li {
@@ -268,8 +307,6 @@
       flex-wrap: wrap;
       padding-top: var(--s1);
     }
-    tr.gruppe {
-      min-height: 0;
-    }
+
   }
 </style>

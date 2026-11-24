@@ -74,7 +74,7 @@ Commands:
   bankumsaetze.passende_zuordnen
           Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
   bankumsatz.klaeren
-          Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).
+          Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bankumsatz.lesen
           The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
   bankumsatz.liste
@@ -130,7 +130,7 @@ Commands:
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
   formulardefinition.lesen
-          The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.
+          The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
   freigaberichtlinie.lesen
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
   freigaberichtlinie.setzen
@@ -146,7 +146,7 @@ Commands:
   kategorie.liste
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
   kleinunternehmer.status
-          The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.
+          The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
   kontenplan.lesen
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
   konto.anlegen
@@ -188,9 +188,9 @@ Commands:
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
   regelwerk.gueltig
-          The version of a rule set valid on a date, with its content, source and Verifikationsstatus.
+          The version of a rule set valid on a date, with its content and source.
   regelwerk.versionen
-          List the loaded Regelwerk versions with source and Verifikationsstatus.
+          List the loaded Regelwerk versions with their source.
   rueckfrage.beantworten
           Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.
   rueckfrage.zurueckziehen

@@ -268,6 +268,6 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await expect(page.getByTestId('dfv')).toHaveText('Ja, seit 2026')
 
   await page.goto('/#/steuern/fristen')
-  await expect(frist).toContainText('Feiertage geprüft')
+  await expect(frist).not.toContainText('Feiertagsprüfung')
   await expect(frist).toContainText('mit Dauerfristverlängerung')
 })

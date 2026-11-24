@@ -240,6 +240,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
         let mut vorher = Betrag::ZERO;
         for z in &erste.zahlung {
             let betrag = z.betrag.unwrap_or(brutto - vorher);
+            for l in zeilen.iter().filter(|l| l.rolle == Some(Rolle::Basis)) {
+                if let Some(regel) = l.steuerschluessel.as_deref().and_then(|k| r.regel(k)) {
+                    zahlung::vor_leistung_pruefen(regel, l.meldedatum, z.datum, betrag)?;
+                }
+            }
             let rechnung: Vec<(JZeile, bool)> = zeilen
                 .iter()
                 .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer)) && !l.bei_zahlung)

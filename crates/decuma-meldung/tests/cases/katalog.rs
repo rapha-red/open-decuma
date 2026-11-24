@@ -327,7 +327,26 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         sondervorauszahlung: None,
         buchung: vec![],
     };
+    let mut nr_index: BTreeMap<u32, usize> = BTreeMap::new();
     for v in &k.gegeben.vorgaenge {
+        // Under Ist a repayment of a paid Entgelt is a returned payment of that Posten on its day
+        // (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE).
+        if let (Some(zu), Some(am), Some(n), Some(s), Some("ist")) = (
+            v.zu_vorgang,
+            v.wirksam_am,
+            v.netto,
+            v.steuer,
+            g.besteuerungsart.as_deref(),
+        ) && n < Betrag::ZERO
+            && let Some(b) = nr_index.get(&zu).and_then(|i| g.buchung.get_mut(*i))
+            && !b.zahlung.is_empty()
+        {
+            b.zahlung.push(Zahlung {
+                datum: am,
+                betrag: Some(n + s),
+            });
+            continue;
+        }
         if v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some() {
             return Err(nicht_abbildbar(
                 "a change of the base (§ 17 UStG) is no event of the product",
@@ -342,7 +361,9 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             ));
         }
         if v.auslaendische_steuer.is_some() {
-            return Err(nicht_abbildbar("a foreign VAT on the invoice is no input of the product"));
+            return Err(nicht_abbildbar(
+                "a foreign VAT on the invoice is no input of the product",
+            ));
         }
         if v.vorsteuerabzug.as_deref() == Some("anteilig") {
             return Err(nicht_abbildbar(
@@ -365,6 +386,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         } else {
             (v.netto, v.brutto, v.steuer)
         };
+        nr_index.insert(v.nr, g.buchung.len());
         g.buchung.push(Buchung {
             schluessel: key,
             netto,
