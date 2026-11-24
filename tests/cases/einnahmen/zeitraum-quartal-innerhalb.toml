@@ -1,7 +1,0 @@
-# A period within one quarter of a quarterly filer: both readings fall in the same period.
-quelle = "kb umsatzsteuer/soll-und-istversteuerung.md, Rechtsgrundlagen (§ 13 Abs. 1 Nr. 1 UStG, Buchstabe a Satz 1)"
-norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 bis 3 UStG; Abschnitt 13.1 Abs. 3 Satz 2 UStAE"
-voranmeldungszeitraum = "quartal"
-von = 2026-01-01
-bis = 2026-03-31
-erwartet = "ausgestellt"

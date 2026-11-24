@@ -1,0 +1,259 @@
+# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/innergemeinschaftlich.toml`
+# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+
+[[fall]]
+id = "ustva-ig-erwerb-001"
+klasse = "Intra-EU acquisition at 19 %: Kz 89 and line 25 in the period the invoice is issued, not of the acquisition; Kz 61 in the same return, equal to the tax."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ und „Meldezeitraum je Kennzahl“ (89, 93, 61); kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“"
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 3 UStAE; Vordruck USt 1 A 2026 Zeile 25 und 39"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-02-03" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" },
+  { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "570.00" },
+  { kz = "61", zeile = 39, gemeldet = "570.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-erwerb-002"
+klasse = "Intra-EU acquisition with a late invoice: at the latest the period in which the month after the acquisition ends."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (89, 93)"
+norm = "§ 13 Abs. 1 Nr. 6 UStG; Anleitung USt 1 E 2026 zu den Zeilen 24 bis 29"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-04-15" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" },
+  { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" },
+  { kz = "61", zeile = 39, gemeldet = "570.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-erwerb-003"
+klasse = "Intra-EU acquisition at the reduced rate: Kz 93 (line 26)."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (innergemeinschaftlicher Erwerb)"
+norm = "§ 1a, § 12 Abs. 2, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Vordruck USt 1 A 2026 Zeile 26"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "7", vorsteuerabzug = "voll", netto = "400.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "93", zeile = 26, gemeldet = "400", exakt = "400.00" },
+  { feld = "Steuer Zeile 26", zeile = 26, gemeldet = "28.00" },
+  { kz = "61", zeile = 39, gemeldet = "28.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-erwerb-004"
+klasse = "A prepayment on an intra-EU acquisition is not entered; the whole acquisition goes into the period of the invoice."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (89, 93: Anzahlungen nicht)"
+norm = "Anleitung USt 1 E 2026 zu den Zeilen 24 bis 29; § 13 Abs. 1 Nr. 6 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "1000.00" }] },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" },
+  { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" },
+  { kz = "61", zeile = 39, gemeldet = "570.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-erwerb-005"
+klasse = "Intra-EU acquisition without input tax deduction: the tax is owed, Kz 61 stays empty."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Merkmal Vorsteuer abziehbar)"
+norm = "§ 1a, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH mit ausschließlich steuerfreien Umsätzen ohne Vorsteuerabzug, Erwerbsschwelle überschritten", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "keiner", netto = "3000.00", leistungsdatum = "2026-05-05", rechnungsdatum = "2026-05-05" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-05"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" },
+  { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" },
+  { kz = "83", zeile = 50, gemeldet = "570.00" },
+]
+ergebnis = "Zahllast"
+
+[[fall]]
+id = "ustva-ig-erwerb-006"
+klasse = "Tax-free intra-EU acquisition: only the base in Kz 91, no tax, no input tax."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (steuerfreier innergemeinschaftlicher Erwerb)"
+norm = "§§ 4b, 25c UStG; Vordruck USt 1 A 2026 Zeile 24"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+nur_arithmetik = true
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "steuerfreier innergemeinschaftlicher Erwerb", netto = "2000.00", leistungsdatum = "2026-06-09", rechnungsdatum = "2026-06-09" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-06"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "91", zeile = 24, gemeldet = "2000", exakt = "2000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-lieferung-001"
+klasse = "Intra-EU supply: Kz 41 in the period the invoice is issued, not of the supply."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 4 Nr. 1 Buchst. b, § 6a, § 18b Satz 1 Nr. 1 und Satz 2 UStG; Vordruck USt 1 A 2026 Zeile 19"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-02-02" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-lieferung-002"
+klasse = "Intra-EU supply with a late invoice, monthly filer: at the latest the month after the supply."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 18b Satz 2 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-04-15" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-lieferung-003"
+klasse = "Intra-EU supply with a late invoice, quarterly filer: the quarter in which the month after the supply ends."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 18b Satz 2 UStG („in dem der auf die Ausführung dieses Umsatzes folgende Monat endet“)"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-03-20", rechnungsdatum = "2026-07-15" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q1"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q2"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q3"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-ig-lieferung-004"
+klasse = "A prepayment on an intra-EU supply is not entered."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41: Anzahlungen nicht)"
+norm = "§ 18b Satz 2 UStG; Anleitung USt 1 E 2026 zu den Zeilen 19 bis 21"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "1500.00" }] },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"

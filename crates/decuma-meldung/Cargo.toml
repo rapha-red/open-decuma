@@ -23,3 +23,10 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 
 [dev-dependencies]
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
+toml = "1.2.2"
+
+# The domain test kit prints its own summary lines (ADR 0038).
+[[test]]
+name = "cases"
+path = "tests/cases/main.rs"
+harness = false

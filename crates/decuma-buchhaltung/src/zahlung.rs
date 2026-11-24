@@ -294,7 +294,7 @@ type OpZeile = (
 /// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
 /// on the same Konto (the key on one side), dated the payment day.
 async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
-    let zeilen: Vec<OpZeile> = sqlx::query_as(
+    let rows: Vec<OpZeile> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
          where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer') and not bei_zahlung
          order by pos",
@@ -302,30 +302,56 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     .bind(p.buchung_id)
     .fetch_all(ctx.db())
     .await?;
-    let mut out = Vec::new();
+    let mut zeilen = Vec::with_capacity(rows.len());
+    for (konto, seite, b, key, ab, rolle, md) in rows {
+        // Counts under Ist: own tax of the key's version, Ist on the Soll deciding day.
+        let mut zaehlt = false;
+        if let (Some(ab), Some(md)) = (ab, md) {
+            let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
+            zaehlt = regeln_ab.iter().any(|r| r.schluessel == key && r.eigene_steuer())
+                && regeln::status(ctx, md).await?.ist;
+        }
+        let zeile = Zeile {
+            konto,
+            seite: if seite == "haben" { Seite::Haben } else { Seite::Soll },
+            betrag: b,
+            steuerschluessel: Some(key),
+            steuerschluessel_ab: ab,
+            rolle: Some(if rolle == "basis" { Rolle::Basis } else { Rolle::Steuer }),
+            meldedatum: md,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+        };
+        zeilen.push((zeile, zaehlt));
+    }
     let vorher = p
         .zahlungen
         .iter()
         .filter(|z| !z.storniert)
         .map(|z| z.betrag)
         .sum::<Betrag>();
+    ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum)
+}
+
+/// The pure part of [`ist_anteile`]: `zeilen` are the base and tax lines of the Rechnung in order,
+/// each with whether it counts under Ist; `vorher` was paid before, `betrag` is this payment of
+/// the gross `brutto`.
+pub fn ist_anteile_aus(
+    zeilen: &[(Zeile, bool)],
+    vorher: Betrag,
+    betrag: Betrag,
+    brutto: Betrag,
+    datum: NaiveDate,
+) -> Result<Vec<Zeile>, Error> {
+    let mut out = Vec::new();
     // The tax line that follows a Bemessungsgrundlage line of the same key belongs to it.
-    let steuer_danach: Vec<Option<Betrag>> = (0..zeilen.len())
-        .map(|i| {
-            let n = zeilen.get(i + 1)?;
-            (zeilen[i].5 == "basis" && n.5 == "steuer" && n.3 == zeilen[i].3).then_some(n.2)
-        })
-        .collect();
-    for ((konto, seite, b, key, ab, rolle, md), steuer) in zeilen.into_iter().zip(steuer_danach) {
-        let (Some(ab), Some(md)) = (ab, md) else { continue };
-        let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
-        let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else {
-            continue;
-        };
-        if !(r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender")) {
-            continue;
-        }
-        if !regeln::status(ctx, md).await?.ist {
+    let steuer_danach = |i: usize| {
+        let (z, n) = (&zeilen[i].0, &zeilen.get(i + 1)?.0);
+        (z.rolle == Some(Rolle::Basis) && n.rolle == Some(Rolle::Steuer) && n.steuerschluessel == z.steuerschluessel)
+            .then_some(n.betrag)
+    };
+    for (i, (z, zaehlt)) in zeilen.iter().enumerate() {
+        if !zaehlt {
             continue;
         }
         if betrag < Betrag::ZERO {
@@ -336,25 +362,24 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             .next("Clear it with your Steuerberater; the Bankumsatz stays open.")
             .next_de("Kläre das mit deinem Steuerberater; der Bankumsatz bleibt offen."));
         }
-        if vorher + betrag > p.betrag {
+        if vorher + betrag > brutto {
             return Err(validation(
-                format!("under Istversteuerung the excess over {} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); Decuma does not book an overpayment", p.betrag),
-                format!("Bei Istversteuerung ist auch der Mehrbetrag über {} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); eine Überzahlung bucht Decuma nicht.", p.betrag),
+                format!("under Istversteuerung the excess over {brutto} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); Decuma does not book an overpayment"),
+                format!("Bei Istversteuerung ist auch der Mehrbetrag über {brutto} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE); eine Überzahlung bucht Decuma nicht."),
             )
             .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
             .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));
         }
-        let anteil = match steuer {
-            Some(t) => faellig_basis(b, t, vorher + betrag, p.betrag) - faellig_basis(b, t, vorher, p.betrag),
-            None => faellig(b, vorher + betrag, p.betrag) - faellig(b, vorher, p.betrag),
+        let anteil = match steuer_danach(i) {
+            Some(t) => faellig_basis(z.betrag, t, vorher + betrag, brutto) - faellig_basis(z.betrag, t, vorher, brutto),
+            None => faellig(z.betrag, vorher + betrag, brutto) - faellig(z.betrag, vorher, brutto),
         };
         if anteil <= Betrag::ZERO {
             continue;
         }
-        let seite = if seite == "haben" { Seite::Haben } else { Seite::Soll };
         out.push(Zeile {
-            konto: konto.clone(),
-            seite: seite.gegen(),
+            konto: z.konto.clone(),
+            seite: z.seite.gegen(),
             betrag: anteil,
             steuerschluessel: None,
             steuerschluessel_ab: None,
@@ -364,19 +389,11 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             leistung_meldedatum: None,
         });
         out.push(Zeile {
-            konto,
-            seite,
             betrag: anteil,
-            steuerschluessel: Some(key),
-            steuerschluessel_ab: Some(ab),
-            rolle: if rolle == "basis" {
-                Some(Rolle::Basis)
-            } else {
-                Some(Rolle::Steuer)
-            },
             meldedatum: Some(datum),
             bei_zahlung: true,
-            leistung_meldedatum: Some(md),
+            leistung_meldedatum: z.meldedatum,
+            ..z.clone()
         });
     }
     Ok(out)

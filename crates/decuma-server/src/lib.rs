@@ -289,8 +289,11 @@ impl App {
             );
             Arc::new(Protokoll)
         };
-        if dev {
-            services = services.with(decuma_ports::UstIdPruefung(Arc::new(decuma_ports::UstIdFake)));
+        // The official eVATR interface only when configured (off by default), the fake in dev.
+        if let Ok(url) = std::env::var("DECUMA_EVATR_URL") {
+            services = services.with(decuma_ports::UstIdPruefung(Arc::new(Evatr { url }), "bzst"));
+        } else if dev {
+            services = services.with(decuma_ports::UstIdPruefung(Arc::new(decuma_ports::UstIdFake), "fake"));
         }
         let services = services
             .with(Postausgang(post))
@@ -703,4 +706,30 @@ async fn shutdown() {
             .await
     };
     tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term => {} }
+}
+
+/// The confirmation interface of the BZSt (eVATR, kb umsatzsteuer/ust-idnr-pruefung.md): POST of the
+/// query as JSON, the answer's record returned unchanged whatever the HTTP code (its `status`
+/// decides). Configured with DECUMA_EVATR_URL (for example
+/// https://api.evatr.vies.bzst.de/app/v1/abfrage); no automatic retry (the BZSt asks for none).
+struct Evatr {
+    url: String,
+}
+
+impl decuma_ports::UstId for Evatr {
+    fn abfragen<'a>(
+        &'a self,
+        a: &'a decuma_ports::Bestaetigungsanfrage,
+    ) -> decuma_ports::BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            let r = reqwest::Client::new()
+                .post(&self.url)
+                .timeout(std::time::Duration::from_secs(30))
+                .json(a)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            r.json::<serde_json::Value>().await.map_err(|e| e.to_string())
+        })
+    }
 }

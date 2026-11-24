@@ -1998,7 +1998,7 @@
     {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r3"}},
     {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-07-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "1"}]}, "zeit": "2026-07-03T09:00:00Z", "merke": {"r4": "rechnung_id"}},
     {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.stornieren", "payload": {"rechnung_id": "$r4"}, "merke": {"r4s": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.stornieren", "payload": {"rechnung_id": "$r4", "grund": "neu_ausstellen"}, "merke": {"r4s": "rechnung_id"}},
     {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4s"}},
     {"als": "account", "auf": "mandant", "command": "zahlung.erfassen", "payload": {"posten": [{"posten_id": "$r1_posten"}], "datum": "2026-07-05", "weg": "bank", "bankkonto_id": "$bank"}, "zeit": "2026-07-05T08:00:00Z"},
     {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlIGVpZ2VuZSBSZWNobnVuZyBBTFQtMDAwMQolJUVPRgo="}, "zeit": "2026-07-05T09:00:00Z", "merke": {"alt_datei": "hash"}},

@@ -694,6 +694,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 steuer: z.steuer.as_ref().map(|x| x.wert),
                 brutto: z.brutto.as_ref().map(|x| x.wert),
                 steuerschluessel: None,
+                leistungsdatum: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;

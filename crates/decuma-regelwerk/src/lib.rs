@@ -28,6 +28,10 @@ pub enum Art {
     Grenze,
     /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
     Zins,
+    /// Versions and identifiers of the e-invoice formats (Books 3).
+    ERechnung,
+    /// Formats of the USt-IdNr. per member state (Books 3).
+    Ustid,
 }
 
 impl Art {
@@ -40,6 +44,8 @@ impl Art {
             Art::Frist => "frist",
             Art::Grenze => "grenze",
             Art::Zins => "zins",
+            Art::ERechnung => "e_rechnung",
+            Art::Ustid => "ustid",
         }
     }
 }

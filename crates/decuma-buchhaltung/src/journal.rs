@@ -233,7 +233,7 @@ pub struct Abgeleitet {
 /// The lines of one base line: the base amount, and from the Steuerschlüssel the tax owed and the
 /// Vorsteuer (both for reverse charge and Erwerb; owed but not deductible tax becomes a cost on
 /// the base Konto). Each carries the key, its version and the day that decides its Meldezeitraum.
-pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
+pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
     let regel = plan.regel(&b.schluessel)?;
     if b.betrag <= Betrag::ZERO {
         return Err(validation(
@@ -299,7 +299,7 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
 }
 
 /// A derived base line with what the tax per invoice needs.
-pub(crate) struct Teil {
+pub struct Teil {
     pub schluessel: String,
     pub ist_brutto: bool,
     /// The tax was typed from the invoice.
@@ -312,7 +312,7 @@ pub(crate) struct Teil {
 /// (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md),
 /// not per line. Lines of one Beleg with the same key and no typed tax get the tax of their sum;
 /// the cent difference to the rounding per line goes to the last of them.
-pub(crate) fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
+pub fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
     let mut gruppen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, t) in teile.iter().enumerate() {
         if !t.getippt {
@@ -421,7 +421,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
     Err(validation(en, de).next(next_en).next_de(next_de))
 }
 
-pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
+pub const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 
 /// Which keys the Umsatzsteuer status of the Mandant allows, and whether Vorsteuer is deductible.
 /// A Kleinunternehmer books revenue only with KLEINUNTERNEHMER (§ 19 Abs. 1 Satz 1 UStG), expenses
@@ -431,7 +431,7 @@ pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 /// Software" 5). KLEINUNTERNEHMER is refused for anyone else. Under Istversteuerung own turnover
 /// with tax arises at payment (Books 2 posts it then); tax-free and non-taxable own turnover has no
 /// documented period under Ist (the kb names none), so it is refused rather than guessed.
-pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
+pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
     let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
         alle.iter()
@@ -492,7 +492,7 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
 }
 
 /// Soll minus Haben of lines.
-pub(crate) fn saldo(zeilen: &[Zeile]) -> Betrag {
+pub fn saldo(zeilen: &[Zeile]) -> Betrag {
     zeilen
         .iter()
         .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
@@ -1044,7 +1044,25 @@ type ZeileRow = (
 
 /// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
 /// state before. A Buchung is reversed at most once; a Storno is not reversed.
+/// The lines of a Storno: each line on the other side. The reversal keeps the key, its version and
+/// the deciding day of each line, so it cancels the original in the original's Meldezeitraum.
+pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
+    zeilen
+        .into_iter()
+        .map(|z| Zeile {
+            seite: z.seite.gegen(),
+            ..z
+        })
+        .collect()
+}
+
 pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    stornieren_am(ctx, id, None).await
+}
+
+/// A Storno whose lines decide on `am` instead of the original's days: a change of the base
+/// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
+pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1090,22 +1108,22 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
             .await?;
     let heute = ctx.heute();
     let plan = plan(ctx, betrieb, heute, true).await?;
-    // The reversal keeps the key, its version and the deciding day of each line, so it cancels
-    // the original in the original's Meldezeitraum.
-    let zeilen = zeilen
-        .into_iter()
-        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
-            konto,
-            seite: Seite::parse(&seite).gegen(),
-            betrag,
-            steuerschluessel: s,
-            steuerschluessel_ab: ab,
-            rolle: rolle.as_deref().and_then(Rolle::parse),
-            meldedatum: md,
-            bei_zahlung: bz,
-            leistung_meldedatum: lmd,
-        })
-        .collect();
+    let zeilen = storno(
+        zeilen
+            .into_iter()
+            .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
+                konto,
+                seite: Seite::parse(&seite),
+                betrag,
+                steuerschluessel: s,
+                steuerschluessel_ab: ab,
+                rolle: rolle.as_deref().and_then(Rolle::parse),
+                meldedatum: md.map(|d| am.unwrap_or(d)),
+                bei_zahlung: bz,
+                leistung_meldedatum: lmd,
+            })
+            .collect(),
+    );
     let (storno_id, snummer) = buchen(
         ctx,
         &plan,

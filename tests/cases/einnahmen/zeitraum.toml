@@ -1,0 +1,29 @@
+# The period gate of a Leistungszeitraum (rechnung::ein_zeitraum).
+
+[[fall]]
+id = "einnahmen.zeitraum.monat_ueber_monatsgrenze"
+titel = "A period over two months of a monthly filer"
+klasse = "A period over two months of a monthly filer: one service at its end or Teilleistungen decides the period of the tax; the product does not hold that fact, so issuing is refused."
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md, Rechtsgrundlagen (§ 13 Abs. 1 Nr. 1 UStG, Buchstabe a Satz 1)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 bis 3 UStG; Abschnitt 13.1 Abs. 3 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+voranmeldungszeitraum = "monat"
+von = 2026-03-15
+bis = 2026-04-14
+[fall.erwartet]
+ergebnis = "verweigert"
+
+[[fall]]
+id = "einnahmen.zeitraum.quartal_innerhalb"
+titel = "A period within one quarter of a quarterly filer"
+klasse = "A period within one quarter of a quarterly filer: both readings fall in the same period."
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md, Rechtsgrundlagen (§ 13 Abs. 1 Nr. 1 UStG, Buchstabe a Satz 1)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 bis 3 UStG; Abschnitt 13.1 Abs. 3 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+voranmeldungszeitraum = "quartal"
+von = 2026-01-01
+bis = 2026-03-31
+[fall.erwartet]
+ergebnis = "ausgestellt"

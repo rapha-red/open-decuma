@@ -31,6 +31,10 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
+    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+    /// Leistungsdatum of the Beleg.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
 }
 
 /// The Belegdaten as a person or a caller types them.
@@ -220,6 +224,25 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // A Kategorie that asks: the person states what the Beleg shows, nothing is assumed.
+        if let (Some(frage), None, None) = (&k.nachfrage, &z.steuerschluessel, z.steuersatz) {
+            let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+            return Err(validation(
+                format!(
+                    "line {n}: {kname} needs the tax the Beleg shows (steuersatz {})",
+                    saetze.join(", ")
+                ),
+                format!("Zeile {n}: {frage}"),
+            )
+            .next(format!(
+                "Give steuersatz ({}) as the Beleg shows it.",
+                saetze.join(", ")
+            ))
+            .next_de(format!(
+                "Steuersatz angeben, wie er auf dem Beleg steht ({})",
+                saetze.join(", ")
+            )));
+        }
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
@@ -315,7 +338,10 @@ pub(crate) async fn erfassen(
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
             },
-            &tage,
+            &Tage {
+                leistung: z.leistungsdatum.or(tage.leistung),
+                ..tage
+            },
         )?;
         teile.push(Teil {
             schluessel: key.clone(),
@@ -419,18 +445,7 @@ pub(crate) async fn erfassen(
         );
     }
     if status.ist && sofort && !ausgabe {
-        for z in &mut zeilen {
-            let schuldet = z
-                .steuerschluessel
-                .as_deref()
-                .and_then(|k| plan.regel(k).ok())
-                .is_some_and(|r| r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender"));
-            if schuldet {
-                z.bei_zahlung = true;
-                z.leistung_meldedatum = z.meldedatum;
-                z.meldedatum = Some(belegdatum);
-            }
-        }
+        bei_zahlung(&plan, &mut zeilen, belegdatum);
     }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
@@ -760,5 +775,22 @@ impl Command for BelegdatenKorrigieren {
             storno_id: Some(s.storno_id),
             buchung_id: neu.buchung_id,
         })
+    }
+}
+
+/// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due
+/// on the day of payment (Abschnitt 13.6 Abs. 1 UStAE) and remember their Soll deciding day.
+pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
+    for z in zeilen {
+        let schuldet = z
+            .steuerschluessel
+            .as_deref()
+            .and_then(|k| plan.regel(k).ok())
+            .is_some_and(|r| r.eigene_steuer());
+        if schuldet {
+            z.bei_zahlung = true;
+            z.leistung_meldedatum = z.meldedatum;
+            z.meldedatum = Some(tag);
+        }
     }
 }

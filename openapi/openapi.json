@@ -844,6 +844,51 @@
         ],
         "type": "object"
       },
+      "Anrechnung": {
+        "description": "One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.",
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "hauptforderung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kosten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zahlung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zinsen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "datum",
+          "zahlung",
+          "kosten",
+          "zinsen",
+          "hauptforderung"
+        ],
+        "type": "object"
+      },
       "Antwort": {
         "enum": [
           "beleg_folgt",
@@ -893,6 +938,16 @@
           {
             "const": "zins",
             "description": "Interest rates with their valid-from days (Basiszinssatz, Books 3).",
+            "type": "string"
+          },
+          {
+            "const": "e_rechnung",
+            "description": "Versions and identifiers of the e-invoice formats (Books 3).",
+            "type": "string"
+          },
+          {
+            "const": "ustid",
+            "description": "Formats of the USt-IdNr. per member state (Books 3).",
             "type": "string"
           }
         ]
@@ -2614,6 +2669,14 @@
         ],
         "type": "string"
       },
+      "EFormat": {
+        "enum": [
+          "zugferd",
+          "xrechnung",
+          "pdf"
+        ],
+        "type": "string"
+      },
       "EigenbelegEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -2979,7 +3042,7 @@
           "grund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Grund2"
+                "$ref": "#/components/schemas/Grund3"
               },
               {
                 "type": "null"
@@ -3941,6 +4004,18 @@
               "null"
             ]
           },
+          "e_rechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EFormat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract)."
+          },
           "email_rechnung": {
             "type": [
               "string",
@@ -3967,6 +4042,14 @@
           },
           "land": {
             "type": "string"
+          },
+          "leitweg_id": {
+            "default": null,
+            "description": "BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -4047,6 +4130,17 @@
       "GeschaeftspartnerEingabe": {
         "additionalProperties": false,
         "properties": {
+          "e_rechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EFormat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "email_rechnung": {
             "default": null,
             "type": [
@@ -4077,6 +4171,13 @@
           "land": {
             "default": null,
             "description": "ISO 3166 alpha-2, default DE.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leitweg_id": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -4235,6 +4336,41 @@
         "type": "object"
       },
       "Grund2": {
+        "description": "Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,\n\"Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung\" (Fälle a to e).",
+        "oneOf": [
+          {
+            "const": "entgelt_geaendert",
+            "description": "a: price or service changed afterwards (§ 17 UStG); needs the day of the change.",
+            "type": "string"
+          },
+          {
+            "const": "steuer_zu_hoch",
+            "description": "b1: the tax shown was too high from the start (§ 14c Abs. 1 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "steuer_zu_niedrig",
+            "description": "b2: the tax shown was too low from the start.",
+            "type": "string"
+          },
+          {
+            "const": "unberechtigter_steuerausweis",
+            "description": "c: the Rechnung should not have existed with tax (§ 14c Abs. 2 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "angaben_falsch",
+            "description": "d: only details are wrong or missing, the amounts are right (§ 31 Abs. 5 UStDV).",
+            "type": "string"
+          },
+          {
+            "const": "neu_ausstellen",
+            "description": "e: issued again unchanged.",
+            "type": "string"
+          }
+        ]
+      },
+      "Grund3": {
         "enum": [
           "kein_geschaeftsvorfall",
           "privat",
@@ -4488,6 +4624,18 @@
           "inhalt": {
             "description": "The CSV file, base64 (not written to the Command-Log).",
             "type": "string"
+          },
+          "kundenart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kundenart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For Kunden: the kundenart of every row without a value of its own. Absent: such a row is\nan error (no silent default)."
           },
           "rolle": {
             "$ref": "#/components/schemas/PartnerRolle"
@@ -4938,6 +5086,14 @@
           "konto": {
             "type": "string"
           },
+          "nachfrage": {
+            "default": null,
+            "description": "The question a capture must answer before it books (whether and what tax the Beleg\nshows): no rate is taken by default, not even the only one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "quelle": {
             "anyOf": [
               {
@@ -4968,6 +5124,14 @@
             },
             "description": "Rate (\"19\", \"7\", \"0\" without tax) to Steuerschlüssel.",
             "type": "object"
+          },
+          "vorschlag": {
+            "default": null,
+            "description": "The rate a capture form preselects for such a Kategorie (never booked without the answer).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6164,6 +6328,26 @@
           "automatisch_erstellen": {
             "type": "boolean"
           },
+          "hinweis_30_tage": {
+            "default": false,
+            "description": "Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).",
+            "type": "boolean"
+          },
+          "jahr_365": {
+            "default": false,
+            "description": "365 days also in a leap year (default: 366 in a leap year).",
+            "type": "boolean"
+          },
+          "pauschale_als_kosten": {
+            "default": true,
+            "description": "The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.",
+            "type": "boolean"
+          },
+          "pauschale_fordern": {
+            "default": false,
+            "description": "Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.",
+            "type": "boolean"
+          },
           "stufen": {
             "items": {
               "$ref": "#/components/schemas/Stufe"
@@ -6174,6 +6358,11 @@
             "type": "boolean"
           },
           "vor_dem_senden_bestaetigen": {
+            "type": "boolean"
+          },
+          "zinsbeginn_am_zugangstag": {
+            "default": false,
+            "description": "Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest\nfrom the day after the Mahnung was received (false) or from that day (true).",
             "type": "boolean"
           }
         },
@@ -6319,6 +6508,14 @@
               "number"
             ]
           },
+          "kosten_offen": {
+            "description": "Costs still open after the allocation (fees, the lump sum where claimed as costs).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "mahnungen": {
             "items": {
               "$ref": "#/components/schemas/Mahnung"
@@ -6342,6 +6539,15 @@
               "number"
             ]
           },
+          "pauschale": {
+            "description": "§ 288 Abs. 5 BGB for a debtor who is no consumer, once in Verzug: a proposal.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "rechnung": {
             "$ref": "#/components/schemas/Rechnungszeile"
           },
@@ -6359,6 +6565,17 @@
             "format": "int32",
             "type": "integer"
           },
+          "verzug": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verzug"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when and why the Kunde is in Verzug; null while not."
+          },
           "zinsen": {
             "$ref": "#/components/schemas/Zinsaufstellung"
           },
@@ -6367,6 +6584,7 @@
           }
         },
         "required": [
+          "kosten_offen",
           "rechnung",
           "zustand",
           "stufe",
@@ -6567,11 +6785,31 @@
           "beispiele": {
             "$ref": "#/components/schemas/Beispiele"
           },
+          "hinweis_30_tage": {
+            "default": false,
+            "description": "Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).",
+            "type": "boolean"
+          },
           "hinweise": {
             "items": {
               "$ref": "#/components/schemas/HinweisNorm"
             },
             "type": "array"
+          },
+          "jahr_365": {
+            "default": false,
+            "description": "365 days also in a leap year (default: 366 in a leap year).",
+            "type": "boolean"
+          },
+          "pauschale_als_kosten": {
+            "default": true,
+            "description": "The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.",
+            "type": "boolean"
+          },
+          "pauschale_fordern": {
+            "default": false,
+            "description": "Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.",
+            "type": "boolean"
           },
           "platzhalter": {
             "items": {
@@ -6589,6 +6827,11 @@
             "type": "boolean"
           },
           "vor_dem_senden_bestaetigen": {
+            "type": "boolean"
+          },
+          "zinsbeginn_am_zugangstag": {
+            "default": false,
+            "description": "Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest\nfrom the day after the Mahnung was received (false) or from that day (true).",
             "type": "boolean"
           }
         },
@@ -7483,6 +7726,18 @@
             },
             "type": "array"
           },
+          "e_rechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EFormat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract)."
+          },
           "email_rechnung": {
             "type": [
               "string",
@@ -7509,6 +7764,14 @@
           },
           "land": {
             "type": "string"
+          },
+          "leitweg_id": {
+            "default": null,
+            "description": "BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -8474,11 +8737,22 @@
             },
             "type": "array"
           },
+          "format": {
+            "$ref": "#/components/schemas/EFormat",
+            "description": "pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get)."
+          },
           "gezahlt": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
+            ]
+          },
+          "grund": {
+            "description": "Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "hinweise": {
@@ -8591,11 +8865,24 @@
           "summen": {
             "$ref": "#/components/schemas/Summen"
           },
+          "teilleistungen": {
+            "type": "boolean"
+          },
           "text": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "wirksam_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zahlungstermin_vereinbart": {
+            "type": "boolean"
           },
           "zahlungsziel_tage": {
             "format": "int32",
@@ -8631,7 +8918,10 @@
           "zustellungen",
           "fehlend",
           "naechster_schritt",
-          "erstellt_am"
+          "erstellt_am",
+          "format",
+          "teilleistungen",
+          "zahlungstermin_vereinbart"
         ],
         "type": "object"
       },
@@ -8715,6 +9005,11 @@
               "null"
             ]
           },
+          "teilleistungen": {
+            "default": false,
+            "description": "The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part\nexecuted at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).",
+            "type": "boolean"
+          },
           "text": {
             "default": null,
             "description": "Markdown: paragraphs, # headings, - lists, **bold**; no HTML, nothing fetched.",
@@ -8722,6 +9017,11 @@
               "string",
               "null"
             ]
+          },
+          "zahlungstermin_vereinbart": {
+            "default": false,
+            "description": "The due date is agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB): Verzug from the day after.",
+            "type": "boolean"
           },
           "zahlungsziel_tage": {
             "default": null,
@@ -10125,6 +10425,33 @@
         ],
         "type": "object"
       },
+      "StornoPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "default": null,
+            "description": "entgelt_geaendert: the day of the change (or of the repayment).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grund": {
+            "$ref": "#/components/schemas/Grund2",
+            "description": "Warum wird die Rechnung storniert? Required."
+          },
+          "rechnung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechnung_id",
+          "grund"
+        ],
+        "type": "object"
+      },
       "Stufe": {
         "additionalProperties": false,
         "properties": {
@@ -10693,6 +11020,22 @@
       },
       "UstIdErgebnis": {
         "properties": {
+          "abgleich": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not\nasked, D not given by the member state.",
+            "type": "object"
+          },
+          "art": {
+            "default": null,
+            "description": "einfach, qualifiziert or format.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "ergebnis": {
             "description": "bestaetigt, ungueltig or nicht_moeglich.",
             "type": "string"
@@ -10703,13 +11046,36 @@
               "null"
             ]
           },
+          "format_gueltig": {
+            "default": null,
+            "description": "The offline format check against the table per member state (no check digit exists).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "geprueft_am": {
             "format": "date-time",
             "type": "string"
           },
+          "id": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "quelle": {
-            "description": "fake (decuma dev) or nicht_verfuegbar (no connection to the official service in this build).",
+            "description": "fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no\nown German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).",
             "type": "string"
+          },
+          "status": {
+            "default": null,
+            "description": "The service's status code (evatr-0000 ...) and its record id.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ust_idnr": {
             "type": "string"
@@ -10984,6 +11350,24 @@
         "required": [
           "ab_jahr",
           "widerruf_ab_jahr"
+        ],
+        "type": "object"
+      },
+      "Verzug": {
+        "properties": {
+          "ab": {
+            "description": "The first day of Verzug and interest.",
+            "format": "date",
+            "type": "string"
+          },
+          "grund": {
+            "description": "kalendertermin, dreissig_tage or mahnung (§ 286 Abs. 2 Nr. 1, Abs. 3, Abs. 1 BGB).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ab",
+          "grund"
         ],
         "type": "object"
       },
@@ -11542,6 +11926,15 @@
               "null"
             ]
           },
+          "leistungsdatum": {
+            "default": null,
+            "description": "A line performed on a day of its own (a Teilleistung of a Rechnung); default the\nLeistungsdatum of the Beleg.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "netto": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -11696,6 +12089,14 @@
             },
             "type": "array"
           },
+          "anrechnung": {
+            "default": [],
+            "description": "The payments in Verzug as allocated (a proposal; § 366 Abs. 1 BGB: a payment the payer\nassigned to this Rechnung).",
+            "items": {
+              "$ref": "#/components/schemas/Anrechnung"
+            },
+            "type": "array"
+          },
           "betrag": {
             "description": "None when a section has no Basiszinssatz in the rule data.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -11705,8 +12106,35 @@
               "null"
             ]
           },
+          "hauptforderung": {
+            "default": null,
+            "description": "What remains open after the allocation: main claim, interest, costs.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "hinweis": {
             "type": "string"
+          },
+          "kosten_offen": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zinsen_offen": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -17853,7 +18281,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId"
+                    "$ref": "#/components/schemas/StornoPayload"
                   }
                 },
                 "type": "object"
@@ -17892,7 +18320,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung; issuing it reverses the original Buchung and books the corrected one; the Offener Posten follows the corrected amount.",
+        "summary": "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.",
         "tags": [
           "rechnung"
         ],
@@ -18011,7 +18439,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId"
+                    "$ref": "#/components/schemas/StornoPayload"
                   }
                 },
                 "type": "object"
@@ -18050,7 +18478,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated); issuing it reverses the original Buchung and closes the Offener Posten. The original keeps its number.",
+        "summary": "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.",
         "tags": [
           "rechnung"
         ],

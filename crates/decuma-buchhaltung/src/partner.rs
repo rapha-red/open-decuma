@@ -33,6 +33,14 @@ pub enum Kundenart {
     Verbraucher,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EFormat {
+    Zugferd,
+    Xrechnung,
+    Pdf,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeschaeftspartnerEingabe {
@@ -67,6 +75,10 @@ pub struct GeschaeftspartnerEingabe {
     pub zahlungsziel_tage: Option<i32>,
     #[serde(default)]
     pub kundenart: Option<Kundenart>,
+    #[serde(default)]
+    pub leitweg_id: Option<String>,
+    #[serde(default)]
+    pub e_rechnung: Option<EFormat>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -75,9 +87,25 @@ pub struct UstIdErgebnis {
     /// bestaetigt, ungueltig or nicht_moeglich.
     pub ergebnis: String,
     pub geprueft_am: DateTime<Utc>,
-    /// fake (decuma dev) or nicht_verfuegbar (no connection to the official service in this build).
+    /// fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
+    /// own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
     pub quelle: String,
     pub folge: Option<String>,
+    /// The offline format check against the table per member state (no check digit exists).
+    #[serde(default)]
+    pub format_gueltig: Option<bool>,
+    /// einfach, qualifiziert or format.
+    #[serde(default)]
+    pub art: Option<String>,
+    /// The service's status code (evatr-0000 ...) and its record id.
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
+    /// asked, D not given by the member state.
+    #[serde(default)]
+    pub abgleich: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -97,6 +125,12 @@ pub struct Geschaeftspartner {
     pub zahlungsziel_tage: Option<i32>,
     pub kundenart: Option<Kundenart>,
     pub ustid_pruefung: Option<UstIdErgebnis>,
+    /// BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+    #[serde(default)]
+    pub leitweg_id: Option<String>,
+    /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+    #[serde(default)]
+    pub e_rechnung: Option<EFormat>,
     pub erstellt_am: DateTime<Utc>,
     pub archiviert_am: Option<DateTime<Utc>>,
 }
@@ -126,7 +160,8 @@ pub(crate) fn aus_text<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, Err
 }
 
 const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr,
-  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am from geschaeftspartner";
+  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, erstellt_am, archiviert_am
+  from geschaeftspartner";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
     use sqlx::Row;
@@ -149,6 +184,12 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         zahlungsziel_tage: z.try_get("zahlungsziel_tage")?,
         kundenart: kundenart.as_deref().map(aus_text).transpose()?,
         ustid_pruefung: pruefung.map(serde_json::from_value).transpose().map_err(internal)?,
+        leitweg_id: z.try_get("leitweg_id")?,
+        e_rechnung: z
+            .try_get::<Option<String>, _>("e_rechnung")?
+            .as_deref()
+            .map(aus_text)
+            .transpose()?,
         erstellt_am: z.try_get("erstellt_am")?,
         archiviert_am: z.try_get("archiviert_am")?,
     })
@@ -196,6 +237,8 @@ fn zusammen(
         zahlungsziel_tage: None,
         kundenart: None,
         ustid_pruefung: None,
+        leitweg_id: None,
+        e_rechnung: None,
         erstellt_am: now,
         archiviert_am: None,
     });
@@ -209,7 +252,10 @@ fn zusammen(
     macro_rules! opt {
         ($($f:ident),*) => {$(if e.$f.is_some() { g.$f = leer(e.$f); })*};
     }
-    opt!(nummer, strasse, plz, ort, email_rechnung, steuernummer);
+    opt!(nummer, strasse, plz, ort, email_rechnung, steuernummer, leitweg_id);
+    if e.e_rechnung.is_some() {
+        g.e_rechnung = e.e_rechnung;
+    }
     if e.ust_idnr.is_some() {
         let n = leer(e.ust_idnr).map(|s| s.replace(' ', "").to_uppercase());
         if n != g.ust_idnr {
@@ -273,11 +319,12 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     let rollen: Vec<String> = g.rollen.iter().map(text_von).collect();
     sqlx::query(
         "insert into geschaeftspartner (mandant_id, id, rollen, name, nummer, strasse, plz, ort, land, sitz,
-           email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+           email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am,
+           leitweg_id, e_rechnung)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          on conflict (id) do update set rollen = $3, name = $4, nummer = $5, strasse = $6, plz = $7, ort = $8,
            land = $9, sitz = $10, email_rechnung = $11, ust_idnr = $12, steuernummer = $13, zahlungsziel_tage = $14,
-           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18",
+           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20",
     )
     .bind(ctx.target.id())
     .bind(g.geschaeftspartner_id)
@@ -297,6 +344,8 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     .bind(g.ustid_pruefung.as_ref().map(json).transpose()?)
     .bind(g.erstellt_am)
     .bind(g.archiviert_am)
+    .bind(&g.leitweg_id)
+    .bind(g.e_rechnung.as_ref().map(text_von))
     .execute(ctx.db())
     .await?;
     Ok(())
@@ -305,22 +354,255 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
 const FOLGE_EN: &str = "Without a confirmation by the Bundeszentralamt für Steuern (§ 18e UStG) you may not rely on the USt-IdNr. for a turnover without German tax (Abschnitt 3a.2 Abs. 9 UStAE); confirm it before the first Rechnung.";
 const FOLGE_DE: &str = "Ohne Bestätigung durch das Bundeszentralamt für Steuern (§ 18e UStG) darfst du dich für einen Umsatz ohne deutsche Steuer nicht auf die USt-IdNr. verlassen (Abschnitt 3a.2 Abs. 9 UStAE); lass sie vor der ersten Rechnung bestätigen.";
 
-/// Asks the port; never refuses for the answer.
-pub(crate) async fn pruefen(ctx: &mut Ctx, nummer: &str) -> UstIdErgebnis {
-    let (ergebnis, quelle) = match ctx.services.get::<UstIdPruefung>() {
-        Ok(p) => match p.0.pruefen(nummer).await {
-            Ok(true) => ("bestaetigt", "fake"),
-            Ok(false) => ("ungueltig", "fake"),
-            Err(_) => ("nicht_moeglich", "fake"),
-        },
-        Err(_) => ("nicht_moeglich", "nicht_verfuegbar"),
+/// The USt-IdNr. as typed, normalised (kb ust-idnr-pruefung.md, "Folgen für die Software"):
+/// upper case, without blanks and separators.
+pub fn normalisieren(n: &str) -> String {
+    n.chars()
+        .filter(|c| !matches!(c, ' ' | '.' | '-' | '/' | '\t'))
+        .collect::<String>()
+        .to_uppercase()
+}
+
+/// The offline format check: the country code among the 28 of the table, the rest one of its
+/// formats (9 digit, N digit 1 to 9, L letter, X letter or digit, S letter, digit, + or *).
+pub fn format_gueltig(n: &str, formate: &[(String, Vec<String>)]) -> bool {
+    let n = normalisieren(n);
+    let Some((_, fs)) = formate.iter().find(|(land, _)| n.starts_with(land.as_str())) else {
+        return false;
     };
-    UstIdErgebnis {
-        ust_idnr: nummer.into(),
+    let rest: Vec<char> = n[2..].chars().collect();
+    fs.iter().any(|f| {
+        f.chars().count() == rest.len()
+            && f.chars().zip(&rest).all(|(m, c)| match m {
+                '9' => c.is_ascii_digit(),
+                'N' => matches!(c, '1'..='9'),
+                'L' => c.is_ascii_uppercase(),
+                'X' => c.is_ascii_uppercase() || c.is_ascii_digit(),
+                'S' => c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '+' | '*'),
+                m => m == *c,
+            })
+    })
+}
+
+/// The answer of the service by its `status`, never by the HTTP code (kb, "Folgen für die
+/// Software"): evatr-0000 and evatr-2008 confirmed, evatr-2001, 2002 and 2006 invalid, anything
+/// else not checked. With the comparison of a qualified query.
+pub fn auswerten(antwort: &Value) -> (&'static str, Option<String>, std::collections::BTreeMap<String, String>) {
+    let status = antwort["status"].as_str().map(String::from);
+    let ergebnis = match status.as_deref() {
+        Some("evatr-0000" | "evatr-2008") => "bestaetigt",
+        Some("evatr-2001" | "evatr-2002" | "evatr-2006") => "ungueltig",
+        _ => "nicht_moeglich",
+    };
+    let abgleich = [
+        ("firmenname", "ergFirmenname"),
+        ("strasse", "ergStrasse"),
+        ("plz", "ergPlz"),
+        ("ort", "ergOrt"),
+    ]
+    .iter()
+    .filter_map(|(f, k)| antwort[*k].as_str().map(|v| (f.to_string(), v.to_string())))
+    .collect();
+    (ergebnis, status, abgleich)
+}
+
+const STATUS_DE: &str = "Die Bestätigung des BZSt weicht ab";
+
+/// What was asked and answered, for the record of the query.
+pub(crate) struct Protokoll {
+    anfrage: Value,
+    antwort: Option<Value>,
+}
+
+async fn ustid_formate(ctx: &mut Ctx) -> Result<Vec<(String, Vec<String>)>, Error> {
+    #[derive(Deserialize)]
+    struct E {
+        schluessel: String,
+        formate: Vec<String>,
+    }
+    let v = crate::regeln::version(ctx, "ustid", "format", ctx.heute()).await?;
+    let e: Vec<E> = v.eintraege()?;
+    Ok(e.into_iter().map(|x| (x.schluessel, x.formate)).collect())
+}
+
+/// Checks a USt-IdNr.: the format offline, then for a foreign number the qualified confirmation of
+/// the BZSt through its port with the Mandant's own German USt-IdNr. (§ 18e Nr. 1 UStG). Never
+/// refuses for the answer: unreachable is a result with its consequence (kb: warning, no block).
+pub(crate) async fn pruefen(
+    ctx: &mut Ctx,
+    nummer: &str,
+    g: Option<&Geschaeftspartner>,
+) -> Result<(UstIdErgebnis, Protokoll), Error> {
+    let nummer = normalisieren(nummer);
+    let formate = ustid_formate(ctx).await?;
+    let format_ok = format_gueltig(&nummer, &formate);
+    let eigene: Option<String> = sqlx::query_scalar("select ust_idnr from mandant where mandant_id = $1")
+        .bind(ctx.target.id())
+        .fetch_one(ctx.db())
+        .await?;
+    let eigene = eigene.map(|e| normalisieren(&e)).filter(|e| e.starts_with("DE"));
+    let anfrage = decuma_ports::Bestaetigungsanfrage {
+        anfragende_ustid: eigene.clone().unwrap_or_default(),
+        angefragte_ustid: nummer.clone(),
+        firmenname: g.map(|g| g.name.clone()),
+        ort: g.and_then(|g| g.ort.clone()),
+        plz: g.and_then(|g| g.plz.clone()),
+        strasse: g.and_then(|g| g.strasse.clone()),
+    };
+    let qualifiziert = anfrage.firmenname.is_some() && anfrage.ort.is_some();
+    let port = ctx.services.get::<UstIdPruefung>().ok();
+    let (quelle, antwort) = match (&eigene, nummer.starts_with("DE"), port) {
+        // German numbers are confirmed to platform operators only (§ 18e Nr. 3 UStG, evatr-0006).
+        (_, true, _) | (None, _, _) => ("nur_formatpruefung", None),
+        (Some(_), false, None) => ("nicht_verfuegbar", None),
+        (Some(_), false, Some(p)) => (p.1, Some(p.0.abfragen(&anfrage).await)),
+    };
+    let (ergebnis, status, abgleich) = match &antwort {
+        Some(Ok(v)) => auswerten(v),
+        _ => ("nicht_moeglich", None, Default::default()),
+    };
+    let en = ctx.sprache == decuma_commands::Sprache::En;
+    let mut folge = vec![];
+    if !format_ok {
+        folge.push(if en {
+            "The number does not have the format of its member state; ask the Kunde for the right one.".to_string()
+        } else {
+            "Die Nummer hat nicht das Format ihres Mitgliedstaats; frag den Kunden nach der richtigen.".to_string()
+        });
+    }
+    match (ergebnis, quelle) {
+        ("bestaetigt", _) => {}
+        (_, "nur_formatpruefung") if nummer.starts_with("DE") => folge.push(if en {
+            "A German USt-IdNr. is checked for its format only; the BZSt confirms it to platform operators only (§ 18e Nr. 3 UStG).".into()
+        } else {
+            "Eine deutsche USt-IdNr. wird nur auf ihr Format geprüft; das BZSt bestätigt sie nur Betreibern elektronischer Schnittstellen (§ 18e Nr. 3 UStG).".into()
+        }),
+        (_, "nur_formatpruefung") => folge.push(if en {
+            "Only the format was checked: the confirmation needs your own German USt-IdNr. (Konto > Unternehmen).".into()
+        } else {
+            "Nur das Format wurde geprüft: die Bestätigung braucht deine eigene deutsche USt-IdNr. (Konto > Unternehmen).".into()
+        }),
+        ("ungueltig", _) => folge.push(format!(
+            "{} ({}). {}",
+            ctx.sprache.pick("The BZSt does not confirm the number", "Das BZSt bestätigt die Nummer nicht"),
+            status.clone().unwrap_or_default(),
+            ctx.sprache.pick(FOLGE_EN, FOLGE_DE)
+        )),
+        _ => folge.push(format!(
+            "{} {}",
+            ctx.sprache.pick(
+                "The confirmation was not possible now; repeat it later (not at once).",
+                "Die Bestätigung war gerade nicht möglich; wiederhole sie später (nicht sofort)."
+            ),
+            ctx.sprache.pick(FOLGE_EN, FOLGE_DE)
+        )),
+    }
+    let abweichend: Vec<&String> = abgleich
+        .iter()
+        .filter(|(_, v)| v.as_str() == "B")
+        .map(|(k, _)| k)
+        .collect();
+    if ergebnis == "bestaetigt" && !abweichend.is_empty() {
+        let f = abweichend.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+        folge.push(if en {
+            format!("The BZSt reports a difference in: {f}; ask the Kunde for the registered data.")
+        } else {
+            format!("{STATUS_DE} bei: {f}; frag den Kunden nach den eingetragenen Daten.")
+        });
+    }
+    let e = UstIdErgebnis {
+        ust_idnr: nummer.clone(),
         ergebnis: ergebnis.into(),
         geprueft_am: ctx.now,
         quelle: quelle.into(),
-        folge: (ergebnis != "bestaetigt").then(|| ctx.sprache.pick(FOLGE_EN, FOLGE_DE).to_string()),
+        folge: (!folge.is_empty()).then(|| folge.join(" ")),
+        format_gueltig: Some(format_ok),
+        art: Some(
+            if antwort.is_none() {
+                "format"
+            } else if qualifiziert {
+                "qualifiziert"
+            } else {
+                "einfach"
+            }
+            .into(),
+        ),
+        status,
+        id: match &antwort {
+            Some(Ok(v)) => v["id"].as_str().map(String::from),
+            _ => None,
+        },
+        abgleich,
+    };
+    let p = Protokoll {
+        anfrage: serde_json::to_value(&anfrage).map_err(internal)?,
+        antwort: match antwort {
+            Some(Ok(v)) => Some(v),
+            Some(Err(x)) => Some(json!({ "fehler": x })),
+            None => None,
+        },
+    };
+    Ok((e, p))
+}
+
+/// The record of a query: kept unchanged, a new query is a new row (Abschnitt 18e.1 Abs. 2 UStAE).
+pub(crate) async fn protokollieren(
+    ctx: &mut Ctx,
+    partner: Option<Uuid>,
+    e: &UstIdErgebnis,
+    p: Protokoll,
+) -> Result<(), Error> {
+    sqlx::query(
+        "insert into ustid_abfrage (mandant_id, id, geschaeftspartner_id, ust_idnr, art, anfrage, antwort, status, ergebnis, quelle, angefragt_am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(partner)
+    .bind(&e.ust_idnr)
+    .bind(e.art.as_deref().unwrap_or("format"))
+    .bind(p.anfrage)
+    .bind(p.antwort)
+    .bind(&e.status)
+    .bind(&e.ergebnis)
+    .bind(&e.quelle)
+    .bind(e.geprueft_am)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+pub(crate) fn warnen_format(ctx: &mut Ctx, g: &Geschaeftspartner) {
+    if g.ustid_pruefung.as_ref().and_then(|p| p.format_gueltig) == Some(false) {
+        let n = g.ust_idnr.clone().unwrap_or_default();
+        ctx.warn(
+            "ustidnr_format",
+            &format!("USt-IdNr. {n} does not have the format of its member state."),
+            &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
+        );
+    }
+}
+
+/// At issuing: a confirmation must exist from before the day of the service (kb
+/// ust-idnr-pruefung.md, "Folgen für die Software"); else the warning, never a refusal.
+pub(crate) fn warnen_ustid_am(ctx: &mut Ctx, g: &Geschaeftspartner, leistung: chrono::NaiveDate) {
+    let rechtzeitig = g
+        .ustid_pruefung
+        .as_ref()
+        .is_some_and(|p| p.ergebnis == "bestaetigt" && p.geprueft_am.date_naive() <= leistung);
+    if g.ust_idnr.is_some() && !rechtzeitig {
+        let n = g.ust_idnr.clone().unwrap_or_default();
+        ctx.warn(
+            "ustidnr_nicht_bestaetigt",
+            &format!(
+                "USt-IdNr. {n} of {} has no confirmation from before the service. {FOLGE_EN}",
+                g.name
+            ),
+            &format!(
+                "Für die USt-IdNr. {n} von {} liegt keine Bestätigung von vor der Leistung vor. {FOLGE_DE}",
+                g.name
+            ),
+        );
     }
 }
 
@@ -355,13 +637,18 @@ impl Command for Anlegen {
         betrieb(ctx, None).await.or_else(mehrere_ok)?;
         e.geschaeftspartner_id = None;
         let mut g = zusammen(None, e, ctx.now)?;
-        // § 18e UStG confirms foreign numbers: asked at once for an EU partner.
-        if let Some(n) = g.ust_idnr.clone()
-            && g.sitz == Sitz::Eu
-        {
-            g.ustid_pruefung = Some(pruefen(ctx, &n).await);
+        // The format at once; § 18e UStG confirms foreign numbers: asked at once.
+        let mut protokoll = None;
+        if let Some(n) = g.ust_idnr.clone() {
+            let (e, p) = pruefen(ctx, &n, Some(&g)).await?;
+            g.ustid_pruefung = Some(e);
+            protokoll = Some(p);
         }
         speichern(ctx, &g).await?;
+        if let (Some(p), Some(e)) = (protokoll, &g.ustid_pruefung) {
+            protokollieren(ctx, Some(g.geschaeftspartner_id), e, p).await?;
+        }
+        warnen_format(ctx, &g);
         if g.sitz == Sitz::Eu {
             warnen_ustid(ctx, &g);
         }
@@ -387,13 +674,19 @@ impl Command for Aendern {
                 .de("Dieser Geschäftspartner ist archiviert."));
         }
         let mut g = zusammen(Some(alt), e, ctx.now)?;
+        let mut protokoll = None;
         if let Some(n) = g.ust_idnr.clone()
-            && g.sitz == Sitz::Eu
             && g.ustid_pruefung.is_none()
         {
-            g.ustid_pruefung = Some(pruefen(ctx, &n).await);
+            let (e, p) = pruefen(ctx, &n, Some(&g)).await?;
+            g.ustid_pruefung = Some(e);
+            protokoll = Some(p);
         }
         speichern(ctx, &g).await?;
+        if let (Some(p), Some(e)) = (protokoll, &g.ustid_pruefung) {
+            protokollieren(ctx, Some(g.geschaeftspartner_id), e, p).await?;
+        }
+        warnen_format(ctx, &g);
         if g.sitz == Sitz::Eu {
             warnen_ustid(ctx, &g);
         }
@@ -544,14 +837,16 @@ impl Command for UstIdPruefen {
     type Payload = PruefenPayload;
     type Output = UstIdErgebnis;
     async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<UstIdErgebnis, Error> {
-        let n = p.ust_idnr.replace(' ', "").to_uppercase();
-        let r = pruefen(ctx, &n).await;
-        if let Some(id) = p.geschaeftspartner_id {
-            let mut g = einer(ctx, id).await?;
-            if g.ust_idnr.as_deref() == Some(n.as_str()) {
-                g.ustid_pruefung = Some(r.clone());
-                speichern(ctx, &g).await?;
-            }
+        let n = normalisieren(&p.ust_idnr);
+        let g = match p.geschaeftspartner_id {
+            Some(id) => Some(einer(ctx, id).await?).filter(|g| g.ust_idnr.as_deref() == Some(n.as_str())),
+            None => None,
+        };
+        let (r, prot) = pruefen(ctx, &n, g.as_ref()).await?;
+        protokollieren(ctx, g.as_ref().map(|g| g.geschaeftspartner_id), &r, prot).await?;
+        if let Some(mut g) = g {
+            g.ustid_pruefung = Some(r.clone());
+            speichern(ctx, &g).await?;
         }
         Ok(r)
     }
@@ -611,6 +906,10 @@ pub struct ImportPayload {
     /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.
     #[serde(default)]
     pub zuordnung: Option<std::collections::BTreeMap<String, String>>,
+    /// For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
+    /// an error (no silent default).
+    #[serde(default)]
+    pub kundenart: Option<Kundenart>,
     pub vorschau: bool,
 }
 
@@ -721,9 +1020,11 @@ impl Command for Importieren {
             }
             let name = m.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
             m.insert("rollen".into(), json!([p.rolle]));
-            if p.rolle == PartnerRolle::Kunde && !m.contains_key("kundenart") {
-                // ponytail: a CSV row without kundenart is taken as a business; the preview shows it.
-                m.insert("kundenart".into(), json!("unternehmer"));
+            if p.rolle == PartnerRolle::Kunde
+                && !m.contains_key("kundenart")
+                && let Some(k) = p.kundenart
+            {
+                m.insert("kundenart".into(), json!(k));
             }
             let geprueft = serde_json::from_value::<GeschaeftspartnerEingabe>(Value::Object(m))
                 .map_err(|e| e.to_string())

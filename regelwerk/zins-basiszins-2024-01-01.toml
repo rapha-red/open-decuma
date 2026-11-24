@@ -57,3 +57,13 @@ norm = "§ 288 Abs. 2 BGB (Entgeltforderung, kein Verbraucher beteiligt)"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/bgb/__288.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+# The lump sum of § 288 Abs. 5 BGB in euro (here `satz` is the amount): a debtor in Verzug who is
+# no consumer owes it once per Entgeltforderung; proposed, never booked by itself.
+schluessel = "pauschale"
+satz = "40.00"
+norm = "§ 288 Abs. 5 Satz 1 BGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+abgerufen_am = 2026-11-24

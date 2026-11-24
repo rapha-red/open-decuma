@@ -1,0 +1,109 @@
+# The Kleinunternehmer limits of § 19 Abs. 1 UStG against the Gesamtumsatz (vereinnahmte Entgelte),
+# as the threshold watch checks them after a payment (kb umsatzsteuer/kleinunternehmer-19-ustg.md).
+# The warning "nah" is a product setting (DECUMA_KLEINUNTERNEHMER_WARNUNG, default 90 % of the
+# limit), not a rule; the kb asks for a warning before the limit is reached.
+
+[[fall]]
+id = "kleinunternehmer.grenze.muster_ek_ueberschritten"
+titel = "Muster e. K.: 95.000 vereinnahmt, am 14.09. 8.000 dazu: Grenze überschritten"
+klasse = "running year above the limit"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Anwendung (Beispiel Schwelle)"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 3 und 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+gesamtumsatz = "103000.00"
+gesamtumsatz_vorjahr = "20000.00"
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_ueberschritten"]
+
+[[fall]]
+id = "kleinunternehmer.grenze.muster_ek_vorher_nah"
+titel = "Muster e. K. vor der Zahlung: 95.000 vereinnahmt, nah an der Grenze"
+klasse = "running year near the limit"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Folgen für die Software 2 (Warnung vor Erreichen)"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "95,000.00 is 95 % of 100,000, at or above the default warning margin of 90 %."
+[fall.gegeben]
+gesamtumsatz = "95000.00"
+gesamtumsatz_vorjahr = "20000.00"
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_nah"]
+
+[[fall]]
+id = "kleinunternehmer.grenze.genau_auf_der_grenze"
+titel = "Genau 100.000,00: nicht überschritten"
+klasse = "boundary of the running year, equal"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Befreiung und Grenzen, § 19 Abs. 1 und 2 UStG (im laufenden Kalenderjahr 100 000 Euro nicht überschreitet)"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "\"nicht überschreitet\": equal to the limit is not above it."
+[fall.gegeben]
+gesamtumsatz = "100000.00"
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_nah"]
+
+[[fall]]
+id = "kleinunternehmer.grenze.ein_cent_darueber"
+titel = "100.000,01: überschritten"
+klasse = "boundary of the running year, above"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Befreiung und Grenzen, § 19 Abs. 1 und 2 UStG"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+gesamtumsatz = "100000.01"
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_ueberschritten"]
+
+[[fall]]
+id = "kleinunternehmer.vorjahr.genau_25000"
+titel = "Vorjahr genau 25.000,00: kein Wechsel"
+klasse = "boundary of the previous year, equal"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Befreiung und Grenzen (im vorangegangenen Kalenderjahr 25 000 Euro nicht überschritten hat)"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+gesamtumsatz = "1000.00"
+gesamtumsatz_vorjahr = "25000.00"
+[fall.erwartet]
+warnungen = []
+
+[[fall]]
+id = "kleinunternehmer.vorjahr.darueber"
+titel = "Vorjahr 25.000,01: Regelbesteuerung für das ganze Jahr, Rückfrage"
+klasse = "previous year above the limit"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Ergebnis (Vorjahr über 25.000 Euro: das ganze laufende Jahr Regelbesteuerung)"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+gesamtumsatz = "1000.00"
+gesamtumsatz_vorjahr = "25000.01"
+[fall.erwartet]
+warnungen = ["kleinunternehmer_vorjahr"]
+
+[[fall]]
+id = "kleinunternehmer.gruendungsjahr.darueber"
+titel = "Gründungsjahr: 25.000,01 überschreitet die Grenze des Gründungsjahres"
+klasse = "year of foundation, limit 25,000"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Ergebnis (Gründungsjahr: Grenze 25.000 Euro)"
+norm = "§ 19 Abs. 1 UStG; Abschnitt 19.1 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+gesamtumsatz = "25000.01"
+gruendungsjahr = true
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_ueberschritten"]
+
+[[fall]]
+id = "kleinunternehmer.gruendungsjahr.nah"
+titel = "Gründungsjahr: 24.000,00 sind nah an der Grenze"
+klasse = "year of foundation, near the limit"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Folgen für die Software 2"
+norm = "Abschnitt 19.1 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "24,000.00 is 96 % of 25,000, at or above the default warning margin of 90 %."
+[fall.gegeben]
+gesamtumsatz = "24000.00"
+gruendungsjahr = true
+[fall.erwartet]
+warnungen = ["kleinunternehmer_grenze_nah"]

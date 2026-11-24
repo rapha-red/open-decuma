@@ -1,0 +1,320 @@
+# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/reverse-charge.toml`
+# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+
+[[fall]]
+id = "ustva-rc-eu-001"
+klasse = "Service of an EU business (§ 13b Abs. 1): Kz 46 and 47 in the period of supply, not of invoice or payment; Kz 67 equals Kz 47 to the cent."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (46/47, 67); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Die Fehlerfälle, die Geld kosten“ (E23)"
+norm = "§ 3a Abs. 2, § 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.14 Abs. 1 Satz 4, Abschnitt 13b.15 Abs. 2 und 5 UStAE; Vordruck USt 1 A 2026 Zeile 30 und 41"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-02-05", zahlungen = [{ datum = "2026-03-10", brutto = "1000.00" }] },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "46", zeile = 30, gemeldet = "1000", exakt = "1000.00" },
+  { kz = "47", zeile = 30, gemeldet = "190.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "190.00" },
+  { kz = "67", zeile = 41, gemeldet = "190.00" },
+  { feld = "Zeile 45", zeile = 45, gemeldet = "0.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-drittland-001"
+klasse = "Service of a third-country business (§ 13b Abs. 2 Nr. 1): Kz 84 and 85 in the period the invoice is issued, not of supply or receipt."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (84/85) und „Zu den Zeilen der Eingangsseite“; kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“"
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.12 Abs. 1 UStAE; Vordruck USt 1 A 2026 Zeile 32 und 41"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "2000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-02-27", rechnung_erhalten = "2026-03-02" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "84", zeile = 32, gemeldet = "2000", exakt = "2000.00" },
+  { kz = "85", zeile = 32, gemeldet = "380.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "380.00" },
+  { kz = "67", zeile = 41, gemeldet = "380.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-drittland-002"
+klasse = "§ 13b Abs. 2 with a late invoice: the tax arises at the latest at the end of the month after the supply."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Meldezeitraum je Kennzahl“ (84/85) und „Rechtsgrundlagen“ (Abschnitt 13b.12 Abs. 1 UStAE, Beispiel)"
+norm = "§ 13b Abs. 2 UStG; Abschnitt 13b.12 Abs. 1 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "2000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-04-15" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "84", zeile = 32, gemeldet = "2000", exakt = "2000.00" },
+  { kz = "85", zeile = 32, gemeldet = "380.00" },
+  { kz = "67", zeile = 41, gemeldet = "380.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-anzahlung-001"
+klasse = "§ 13b with payment before supply (subscription in advance): the tax arises in the period of payment to that extent."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitte „Ergebnis“ (Entstehung) und „Anwendung“ (Abos per Karte im Voraus)"
+norm = "§ 13b Abs. 4 Satz 2 UStG; Abschnitt 13b.12 Abs. 3 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "500.00", leistungsdatum = "2026-02-28", rechnungsdatum = "2026-01-28", zahlungen = [{ datum = "2026-01-28", brutto = "500.00" }] },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "46", zeile = 30, gemeldet = "500", exakt = "500.00" },
+  { kz = "47", zeile = 30, gemeldet = "95.00" },
+  { kz = "67", zeile = 41, gemeldet = "95.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-satz-001"
+klasse = "Kz 46 does not split by rate: 19 % and 7 % services share one base, Kz 47 is the sum per rate."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Ergebnis“ (Steuersatz gehört zum Schlüssel, auch bei § 13b)"
+norm = "§ 12 Abs. 1 und 2 UStG; Abschnitt 13b.13 Abs. 4 Satz 1 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-12" },
+  { nr = 2, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "7", vorsteuerabzug = "voll", netto = "500.00", leistungsdatum = "2026-03-15", rechnungsdatum = "2026-03-16" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [1, 2]
+kennzahlen = [
+  { kz = "46", zeile = 30, gemeldet = "1500", exakt = "1500.00" },
+  { kz = "47", zeile = 30, gemeldet = "225.00" },
+  { kz = "67", zeile = 41, gemeldet = "225.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-kein-abzug-001"
+klasse = "§ 13b without input tax deduction: the tax is owed, Kz 67 stays empty, a liability results."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Merkmal Vorsteuer abziehbar: ja, nein, anteilig)"
+norm = "§ 13b Abs. 5 Satz 1, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH mit ausschließlich steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "keiner", netto = "1000.00", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "46", zeile = 30, gemeldet = "1000", exakt = "1000.00" },
+  { kz = "47", zeile = 30, gemeldet = "190.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "190.00" },
+  { kz = "83", zeile = 50, gemeldet = "190.00" },
+]
+ergebnis = "Zahllast"
+
+[[fall]]
+id = "ustva-rc-anteilig-001"
+klasse = "§ 13b with partly deductible input tax: split and rounding of the deductible part are not settled."
+quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“ (Weiter offen)"
+norm = "§ 15 Abs. 4 UStG"
+erwartet_status = "nicht_berechenbar"
+grund = "The split under § 15 Abs. 4 UStG and the rounding of the deductible part are open in the kb."
+[fall.gegeben]
+mandant = { art = "GmbH mit steuerpflichtigen und steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "anteilig", netto = "1000.00", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" },
+]
+
+[[fall]]
+id = "ustva-rc-bau-001"
+klasse = "Other domestic § 13b Abs. 2 cases (construction for a builder): Kz 84 and 85, period of the invoice."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (übrige Fälle des § 13b Abs. 2 Nr. 2 und 4 bis 12 UStG)"
+norm = "§ 13b Abs. 2 Nr. 4 und Abs. 5 UStG; Vordruck USt 1 A 2026 Zeile 32"
+[fall.gegeben]
+mandant = { art = "GmbH (Bauunternehmen, erbringt selbst nachhaltig Bauleistungen)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 4 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "5000.00", leistungsdatum = "2026-02-27", rechnungsdatum = "2026-03-03" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "84", zeile = 32, gemeldet = "5000", exakt = "5000.00" },
+  { kz = "85", zeile = 32, gemeldet = "950.00" },
+  { kz = "67", zeile = 41, gemeldet = "950.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-grestg-001"
+klasse = "Turnover under the Grunderwerbsteuergesetz (option § 9 Abs. 3): Kz 73 and 74, input tax in Kz 67."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Umsätze, die unter das Grunderwerbsteuergesetz fallen)"
+norm = "§ 13b Abs. 2 Nr. 3 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Vordruck USt 1 A 2026 Zeile 31"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 3 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "100000.00", leistungsdatum = "2026-06-01", rechnungsdatum = "2026-06-01" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-06"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "73", zeile = 31, gemeldet = "100000", exakt = "100000.00" },
+  { kz = "74", zeile = 31, gemeldet = "19000.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "19000.00" },
+  { kz = "67", zeile = 41, gemeldet = "19000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-rc-betriebsstaette-001"
+klasse = "A foreign supplier invoices through a domestic permanent establishment with German tax shown: no § 13b, input tax in Kz 66."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Tabelle Kostenart, Norm, Kennzahlen“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Die Regel, die vor der Tabelle kommt“"
+norm = "§ 13b Abs. 7 UStG; Abschnitt 13b.11 Abs. 1 Satz 6 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-05-31", rechnungsdatum = "2026-05-31" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-05"
+vorgaenge = [1]
+kennzahlen = [
+  { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" },
+  { kz = "66", zeile = 38, gemeldet = "190.00" },
+  { kz = "83", zeile = 50, gemeldet = "-190.00" },
+]
+ergebnis = "Überschuss"
+
+[[fall]]
+id = "ustva-rc-falscher-ausweis-001"
+klasse = "A foreign supplier without domestic establishment shows German tax by mistake: the base of the § 13b tax is not settled."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitte „Tabelle Kostenart, Norm, Kennzahlen“ und „Offene Punkte“; kb/accounting/umsatzsteuer-faelle.md (E22)"
+norm = "§ 13b Abs. 5 Satz 1, § 14c Abs. 1 UStG; Abschnitt 13b.14 Abs. 1 Satz 4 und 5, Abschnitt 15.2 Abs. 1 Satz 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+grund = "The base is either the net amount of the invoice or the total paid; open in the kb."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-01-31", zahlungen = [{ datum = "2026-02-05", brutto = "1190.00" }] },
+]
+
+[[fall]]
+id = "ustva-rc-auslandssteuer-001"
+klasse = "An EU supplier charges the tax of its own state: that tax is in no Kennzahl; the treatment of the service under § 13b is not settled."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Tabelle Kostenart, Norm, Kennzahlen“ (EU-Anbieter berechnet eigene ausländische USt); abweichend kb/accounting/umsatzsteuer-faelle.md (E21)"
+norm = "§ 13b Abs. 1 UStG; Abschnitt 15.2 Abs. 1 Satz 3 bis 7 UStAE; § 18g UStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Two kb documents differ in certainty on whether § 13b applies unchanged to the net amount."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-01-31" },
+]
+
+[[fall]]
+id = "ustva-rc-zahlungsgebuehr-001"
+klasse = "Receipt through a payment provider: the base is the customer's payment, not the payout; whether the fee is tax-free or § 13b is not settled."
+quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitt „Ergebnis“ (Bemessungsgrundlage, Gebühren); kb/accounting/umsatzsteuer-faelle.md, Abschnitte „Zahlungsstrom über einen Zahlungsdienstleister“ und „Eingangsseite“ (E6a)"
+norm = "§ 10 Abs. 1 Satz 2, § 4 Nr. 8 Buchst. d, § 13b Abs. 1 UStG; Abschnitt 10.1 Abs. 3 Satz 1 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+nur_arithmetik = true
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-07-31", rechnungsdatum = "2026-07-01", zahlungen = [{ datum = "2026-07-15", brutto = "1190.00" }] },
+  { nr = 2, richtung = "Eingang", netto = "34.70", leistungsdatum = "2026-07-15" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-07"
+vorgaenge = [1, 2]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
+  { kz = "46", zeile = 30, status = "nicht_berechenbar", grund = "Fee tax-free under § 4 Nr. 8 Buchst. d UStG (no entry) or taxable under § 13b Abs. 1 UStG (exactly 34.70)." },
+  { kz = "47", zeile = 30, status = "nicht_berechenbar", grund = "As Kz 46." },
+  { kz = "67", zeile = 41, status = "nicht_berechenbar", grund = "As Kz 46; equal to Kz 47 in any case." },
+  { kz = "83", zeile = 50, gemeldet = "190.00" },
+]
+ergebnis = "Zahllast"
+
+[[fall]]
+id = "ustva-rc-schaetzung-001"
+klasse = "§ 13b service without invoice and amount when the return is made: it must not be left out, the base is to be estimated."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Anwendung“ (Fehlt eine Rechnung zum Abgabetermin); kb/accounting/umsatzsteuer-faelle.md (E24)"
+norm = "§ 13b Abs. 1 UStG; Abschnitt 13b.15 Abs. 3 UStAE"
+erwartet_ablehnung = "The January return must not be made without this event; ask the user for an estimate of the amount."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", leistungsdatum = "2026-01-31" },
+]
