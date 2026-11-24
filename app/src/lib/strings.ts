@@ -740,7 +740,6 @@ export const S = {
   'frist.heute': { de: 'heute', en: 'today' },
   'frist.vor_tagen': { de: 'vor {n} Tagen', en: '{n} days ago' },
   'frist.ohne_feiertage': { de: 'ohne Feiertagsprüfung', en: 'without holiday check' },
-  'frist.mit_feiertagen': { de: 'Feiertage geprüft', en: 'holidays checked' },
   'frist.verschoben': { de: 'verschoben wegen {grund}', en: 'moved because of {grund}' },
   'frist.grund.sonnabend': { de: 'Samstag', en: 'Saturday' },
   'frist.grund.sonntag': { de: 'Sonntag', en: 'Sunday' },

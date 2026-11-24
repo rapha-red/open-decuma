@@ -108,7 +108,7 @@
         {#each GRUPPEN as g (g)}
         {#if sichtbar.some((z) => gruppe(z) === g)}
         <tbody>
-          <tr class="gruppe"><th scope="rowgroup" colspan="3"><span class="term" use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
+          <tr class="gruppe"><th scope="rowgroup" colspan="3"><span use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
           {#each sichtbar.filter((z) => gruppe(z) === g) as z (z.zeile)}
             {@const n = beitraege(z).length}
             <tr class:summe={z.lead.art === 'summe'}>

@@ -776,9 +776,6 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];
         let r = berechnen(&def, &eingabe(&offen));
         let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
-        assert_eq!(
-            (p.code.as_str(), p.kennzahl.as_deref()),
-            ("zeitraum_offen", Some("1"))
-        );
+        assert_eq!((p.code.as_str(), p.kennzahl.as_deref()), ("zeitraum_offen", Some("1")));
     }
 }

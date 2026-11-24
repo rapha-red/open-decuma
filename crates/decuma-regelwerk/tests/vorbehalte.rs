@@ -9,11 +9,20 @@ use std::collections::BTreeSet;
 /// `rounding`: worst case a rounding difference within the form's tolerance; silent.
 /// `suggestion`: proposes only, a person confirms every use.
 const VORBEHALTE: &[(&str, &str)] = &[
-    ("formulardefinition-ustva-2026-01-01", "rounding: version quelle = false (rounding direction and base of computed tax)"),
+    (
+        "formulardefinition-ustva-2026-01-01",
+        "rounding: version quelle = false (rounding direction and base of computed tax)",
+    ),
     ("formulardefinition-ustva-2026-01-01/bemessungsgrundlage", "rounding"),
     ("formulardefinition-ustva-2026-01-01/steuer_basis", "rounding"),
-    ("kategorie-dienstleistung-2026-01-01", "suggestion: the list awaits the owner's approval"),
-    ("steuerschluessel-standard-2026-01-01", "gated: NSTB_AUSLAND and UST_13B_AUSGANG have meldezeitraum offen, Prüfung zeitraum_offen"),
+    (
+        "kategorie-dienstleistung-2026-01-01",
+        "suggestion: the list awaits the owner's approval",
+    ),
+    (
+        "steuerschluessel-standard-2026-01-01",
+        "gated: NSTB_AUSLAND and UST_13B_AUSGANG have meldezeitraum offen, Prüfung zeitraum_offen",
+    ),
 ];
 
 #[test]
@@ -21,8 +30,16 @@ fn every_unverified_rule_item_is_on_the_reservation_list() {
     let mut gefunden = BTreeSet::new();
     for d in decuma_regelwerk::eingebaut() {
         let v: toml::Table = d.text.parse().unwrap();
-        let datei = std::path::Path::new(&d.name).file_stem().unwrap().to_string_lossy().to_string();
-        if v.get("verifikation").and_then(|x| x.get("quelle")).and_then(toml::Value::as_bool) == Some(false) {
+        let datei = std::path::Path::new(&d.name)
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        if v.get("verifikation")
+            .and_then(|x| x.get("quelle"))
+            .and_then(toml::Value::as_bool)
+            == Some(false)
+        {
             gefunden.insert(datei.clone());
         }
         for e in v.get("eintrag").and_then(toml::Value::as_array).into_iter().flatten() {

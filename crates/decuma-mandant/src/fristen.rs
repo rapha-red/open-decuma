@@ -684,7 +684,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(f.feiertagspruefung, Feiertagspruefung::Landesfeiertage);
-        assert!(f.hinweis.contains("Sachsen") && !f.hinweis.contains("Fronleichnam"), "{}", f.hinweis);
+        assert!(
+            f.hinweis.contains("Sachsen") && !f.hinweis.contains("Fronleichnam"),
+            "{}",
+            f.hinweis
+        );
         // November 2027 with DFV ends in 2028, beyond the holiday data.
         let f = berechnen(
             "x",

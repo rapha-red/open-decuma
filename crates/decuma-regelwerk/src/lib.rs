@@ -387,8 +387,7 @@ pub struct Gueltig;
 
 impl Command for Gueltig {
     const NAME: &'static str = "regelwerk.gueltig";
-    const DESCRIPTION: &'static str =
-        "The version of a rule set valid on a date, with its content and source.";
+    const DESCRIPTION: &'static str = "The version of a rule set valid on a date, with its content and source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;

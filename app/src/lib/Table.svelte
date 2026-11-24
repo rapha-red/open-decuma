@@ -80,6 +80,8 @@
   const q = $derived(route.query)
   const dateCol = $derived(columns.find((c) => c.date))
   const shown = $derived(columns.filter((c) => !c.hidden))
+  /** The amount that stands right of the name on the phone: the last amount column. */
+  const amount = $derived(shown.filter((c) => c.num).at(-1)?.key)
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   function range(zeit: string | undefined): [string?, string?] {
     const now = new Date()
@@ -166,7 +168,7 @@
     <div class="filters-inline">{@render filters('d')}</div>
     <button type="button" class="btn filter-btn" onclick={() => filterSheet.showModal()}>{t('tabelle.filter')}{active ? ` (${active})` : ''}</button>
     {#if active && page}<button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>{/if}
-    {#if page}<span class="quiet count" aria-live="polite">{active ? t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt }) : t('tabelle.n', { n: page.gesamt })}</span>{/if}
+    {#if page}<span class="quiet treffer" aria-live="polite">{active ? t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt }) : t('tabelle.n', { n: page.gesamt })}</span>{/if}
     {#if csv}
       <div class="menu">
         <button type="button" class="btn" aria-expanded={menu} onclick={() => (menu = !menu)}>{t('tabelle.export')}</button>
@@ -202,7 +204,7 @@
         {#each page.rows as row, i (i)}
           <tr>
             {#each shown as c, j (c.key)}
-              <td data-label={c.label} class:num={c.num} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+              <td data-label={c.label} class:num={c.num} class:amount={c.key === amount} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>
@@ -213,7 +215,7 @@
     {#if page.gefiltert > 25}
       <div class="pager">
         <span class="quiet">{t('tabelle.bereich', { a: (params.seite - 1) * params.pro + 1, b: Math.min(params.seite * params.pro, page.gefiltert), n: page.gefiltert })}</span>
-        <label class="field inline"><span>{t('tabelle.pro')}</span>
+        <label class="field inline"><span class="sr">{t('tabelle.pro')}</span>
           <select value={String(params.pro)} onchange={(e) => setQuery({ pro: e.currentTarget.value, seite: undefined })}>
             <option>25</option><option>50</option><option>100</option>
           </select>

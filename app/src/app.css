@@ -762,9 +762,19 @@ dialog::backdrop {
   flex: 0 1 220px;
   min-width: 140px;
 }
-.toolbar .count {
+.toolbar .treffer {
   white-space: nowrap;
   font-size: var(--fs-sm);
+}
+.toolbar select,
+.toolbar input {
+  min-height: 36px;
+  max-width: 230px;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+}
+.toolbar .search {
+  max-width: none;
 }
 /* the export stays at the right end of the row */
 .toolbar > .menu {
@@ -1493,6 +1503,9 @@ td.betrag {
     flex-direction: column;
     align-items: flex-start;
   }
+  .naechster p {
+    flex: none;
+  }
   .naechster .btn {
     align-self: stretch;
   }
@@ -1616,6 +1629,18 @@ td.betrag {
   }
   .table td.act {
     margin-left: auto;
+  }
+  /* the name and the amount on line one, the rest quiet below */
+  .table tr:has(> td.amount) > td.first {
+    flex: 0 0 calc(100% - 8.5rem - var(--s3));
+  }
+  .table td.amount {
+    order: -1;
+    flex: 0 0 8.5rem;
+    text-align: right;
+    color: var(--ink);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
   }
   .table tr.gruppe {
     min-height: 0;

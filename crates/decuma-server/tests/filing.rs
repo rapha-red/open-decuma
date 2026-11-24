@@ -1239,7 +1239,15 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     );
     // No internal verification state in the answer (ADR 0039).
     let alles = l.to_string().to_lowercase();
-    for w in ["verifi", "vorläufig", "provisional", "[nicht", "kb ", "wissensbasis", "knowledge base"] {
+    for w in [
+        "verifi",
+        "vorläufig",
+        "provisional",
+        "[nicht",
+        "kb ",
+        "wissensbasis",
+        "knowledge base",
+    ] {
         assert!(!alles.contains(w), "{w}: {l}");
     }
     let liste = i.q_en(&t, &m, "meldung.liste", json!({})).await;
