@@ -480,6 +480,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         && regel.steuer_schuldet.as_deref() != Some("leistender")
         // A key with no entry in the Voranmeldung (NSTB_INLAND) has no period to decide.
         && regel.meldezeitraum != "keine"
+        && !regel.zeitraum_auch_bei_ist
     {
         return Err(validation(
             format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),

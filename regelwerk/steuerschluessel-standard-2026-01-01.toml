@@ -13,7 +13,8 @@
 # the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
 # before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
 # Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; the capture refuses such a payment),
-# zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
+# zeitraum_auch_bei_ist (the period rule holds under Istversteuerung too; otherwise an own
+# tax-free or non-taxable turnover is refused under Ist), zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
 # §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
 #
 # Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
@@ -71,6 +72,9 @@ bezeichnung = "Steuerfreie innergemeinschaftliche Lieferung"
 richtung = "ausgang"
 behandlung = "steuerfrei, Abnehmer mit USt-IdNr. in einem anderen Mitgliedstaat"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+# § 18b Satz 2 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
 zusammenfassende_meldung = true
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
@@ -131,6 +135,9 @@ bezeichnung = "Sonstige Leistung an einen Unternehmer in einem anderen EU-Staat"
 richtung = "ausgang"
 behandlung = "im Inland nicht steuerbar, Leistungsort beim Empfänger, der die Steuer dort schuldet"
 meldezeitraum = "leistung"
+# § 18b Satz 3 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
 zusammenfassende_meldung = true
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false

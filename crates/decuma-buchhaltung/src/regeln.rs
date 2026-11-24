@@ -125,6 +125,10 @@ pub struct SchluesselRegel {
     /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
+    /// The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
+    /// from Ist); without it an own tax-free or non-taxable turnover is refused under Ist.
+    #[serde(default)]
+    pub zeitraum_auch_bei_ist: bool,
     /// A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
     #[serde(default)]
@@ -418,6 +422,7 @@ mod tests {
             konto_steuer: None,
             konto_vorsteuer: None,
             meldezeitraum: meldezeitraum.into(),
+            zeitraum_auch_bei_ist: false,
             anzahlung_bei_zahlung: false,
             zusammenfassende_meldung: false,
             eigenbeleg_zulaessig: true,
