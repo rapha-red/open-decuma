@@ -33,3 +33,16 @@ schluessel = "sammelposten"
 betrag = "1000"
 norm = "§ 6 Abs. 2a Satz 1, 2 und 5 EStG"
 hinweis = "Über 250 bis 1.000 Euro: Sammelposten, wenn das Jahr ihn wählt (einheitlich für alle Wirtschaftsgüter des Jahres), aufgelöst mit je einem Fünftel im Jahr der Bildung und den vier folgenden."
+
+# The rounding of a fifth of a Sammelposten: no statute or administrative instruction gives one
+# (§ 6 Abs. 2a Satz 2 EStG, R 6.13 Abs. 5 and 6 EStR; catalog ja-anlage-045 states both variants).
+# kaufmaennisch: each fifth to the cent half away from zero; abgeschnitten: cut to the cent. Either
+# way the fifth year takes the rest, so the pool ends at zero; the difference is a cent at most per
+# year (reservation list, ADR 0039: not gated).
+[[eintrag]]
+schluessel = "rundung_fuenftel"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "§ 6 Abs. 2a Satz 2 EStG (no rounding rule)"
+hinweis = "Rundung des Fünftels eines Sammelpostens; das fünfte Jahr nimmt den Rest."
+

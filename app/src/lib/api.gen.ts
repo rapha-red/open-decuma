@@ -2707,6 +2707,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/verbindlichkeit.ausbuchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again. */
+        post: operations["verbindlichkeit.ausbuchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/voranmeldungszeitraum.pruefen": {
         parameters: {
             query?: never;
@@ -5542,6 +5559,11 @@ export interface components {
         Art4: "kontierungsregel" | "automatisierung" | "webhook_aktion";
         Art5: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno";
         AusbuchenPayload: {
+            /**
+             * @description With `vorlaeufiger_verwalter`: the powers the court order names.
+             * @default null
+             */
+            befugnis?: components["schemas"]["Befugnis"] | null;
             /** Format: date */
             datum: string;
             grund: components["schemas"]["Grund2"];
@@ -5826,6 +5848,11 @@ export interface components {
             /** Format: uuid */
             sitzung_id: string;
         };
+        /**
+         * @description The powers of a provisional insolvency administrator the court order names (Abschnitt 17.1
+         *     Abs. 12 and 13 UStAE); `keine` (none of them, or the petition only) makes nothing uncollectable.
+         */
+        Befugnis: "keine" | "stark" | "zustimmungsvorbehalt" | "forderungseinzug" | "kassenfuehrung";
         Begonnen: {
             eingabeblatt: components["schemas"]["EstEingabeblatt"];
             /** Format: uuid */
@@ -7993,7 +8020,7 @@ export interface components {
             text: string;
         };
         /** @description Why the remainder is written off. */
-        Grund2: "insolvenz" | "uneinbringlich";
+        Grund2: "insolvenz" | "vorlaeufiger_verwalter" | "abweisung_mangels_masse" | "uneinbringlich";
         /**
          * @description Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
          *     "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
@@ -10102,6 +10129,11 @@ export interface components {
             rechnungsnummer?: string | null;
             rest: string | number;
             text: string;
+            /**
+             * @description A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability
+             *     (verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}.
+             */
+            vorsteuer_berichtigt?: unknown;
             zahlungen: components["schemas"]["Zahlung"][];
             /** @description offen, ausgeglichen, guthaben. */
             zustand: string;
@@ -11770,6 +11802,15 @@ export interface components {
             kuerzung_prozent?: string | number | null;
             /** @description Agreed rent with Umlagen over the local rent with umlagefähige Kosten, in percent (2 places). */
             quote_prozent: string | number;
+        };
+        VerbindlichkeitPayload: {
+            /**
+             * Format: date
+             * @description The day of the decision: the Vorsteuer is corrected in its period.
+             */
+            datum: string;
+            /** Format: uuid */
+            posten_id: string;
         };
         Verification: {
             /** Format: int64 */
@@ -19086,6 +19127,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UstIdErgebnis"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "verbindlichkeit.ausbuchen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VerbindlichkeitPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ausgebucht"];
                 };
             };
             /** @description Problem */

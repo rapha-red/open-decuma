@@ -2019,6 +2019,18 @@
       "AusbuchenPayload": {
         "additionalProperties": false,
         "properties": {
+          "befugnis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Befugnis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "With `vorlaeufiger_verwalter`: the powers the court order names."
+          },
           "datum": {
             "format": "date",
             "type": "string"
@@ -2842,6 +2854,37 @@
           "sitzung_id"
         ],
         "type": "object"
+      },
+      "Befugnis": {
+        "description": "The powers of a provisional insolvency administrator the court order names (Abschnitt 17.1\nAbs. 12 and 13 UStAE); `keine` (none of them, or the petition only) makes nothing uncollectable.",
+        "oneOf": [
+          {
+            "enum": [
+              "keine"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "stark",
+            "description": "§ 22 Abs. 1 InsO, the administrative and disposal power passes (Abs. 12 Satz 2).",
+            "type": "string"
+          },
+          {
+            "const": "zustimmungsvorbehalt",
+            "description": "General reservation of consent (Abs. 13).",
+            "type": "string"
+          },
+          {
+            "const": "forderungseinzug",
+            "description": "The right to collect receivables (Abs. 13).",
+            "type": "string"
+          },
+          {
+            "const": "kassenfuehrung",
+            "description": "Authorised to manage the cash (Abs. 13).",
+            "type": "string"
+          }
+        ]
       },
       "Begonnen": {
         "properties": {
@@ -10074,8 +10117,18 @@
             "type": "string"
           },
           {
+            "const": "vorlaeufiger_verwalter",
+            "description": "A provisional insolvency administrator was appointed on `datum` with one of the powers of\nAbschnitt 17.1 Abs. 12 and 13 UStAE (`befugnis`); uncollectable from the appointment.",
+            "type": "string"
+          },
+          {
+            "const": "abweisung_mangels_masse",
+            "description": "The petition to open insolvency proceedings was dismissed for lack of assets (Abschnitt 17.1\nAbs. 16 Satz 3 UStAE).",
+            "type": "string"
+          },
+          {
             "const": "uneinbringlich",
-            "description": "The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE).",
+            "description": "The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE); on a\nVerbindlichkeit the debtor's decision that it will not be paid (Satz 13).",
             "type": "string"
           }
         ]
@@ -16827,6 +16880,9 @@
           "text": {
             "type": "string"
           },
+          "vorsteuer_berichtigt": {
+            "description": "A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability\n(verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}."
+          },
           "zahlungen": {
             "items": {
               "$ref": "#/components/schemas/Zahlung"
@@ -22134,6 +22190,25 @@
         },
         "required": [
           "quote_prozent"
+        ],
+        "type": "object"
+      },
+      "VerbindlichkeitPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "description": "The day of the decision: the Vorsteuer is corrected in its period.",
+            "format": "date",
+            "type": "string"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "datum"
         ],
         "type": "object"
       },
@@ -37950,6 +38025,95 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/verbindlichkeit.ausbuchen": {
+      "post": {
+        "operationId": "verbindlichkeit.ausbuchen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VerbindlichkeitPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.",
+        "tags": [
+          "verbindlichkeit"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false

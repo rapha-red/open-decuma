@@ -11,6 +11,10 @@ use std::collections::BTreeSet;
 /// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "grenze-gwg-2026-01-01/rundung_fuenftel",
+        "rounding: a fifth of a Sammelposten to the cent (kaufmaennisch, default) or cut (abgeschnitten); the fifth year takes the rest, a cent at most per year; both variants run against ja-anlage-045",
+    ),
+    (
         "grenze-kleindifferenz-2026-01-01",
         "product value: only decides when the Abgleich offers posten.rest_erlassen; nothing is booked without a person's answer, so it never decides whether or where an amount is declared",
     ),

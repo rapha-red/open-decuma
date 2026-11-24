@@ -819,6 +819,11 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => {
                     e.bestanden += 1;
+                    if verzeichnis == "katalog-jahresabschluss" {
+                        for k in crate::katalog_jahresabschluss::deckt(&id) {
+                            e.gedeckt.entry(k.to_string()).or_default().push(id.clone());
+                        }
+                    }
                     for k in gelesen {
                         e.gedeckt.entry(format!("lohn.{k}")).or_default().push(id.clone());
                     }

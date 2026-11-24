@@ -150,19 +150,118 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let jahr = a.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
                 let mut summe = Betrag::ZERO;
                 for (bildung, netto) in &pools {
-                    let x = anlage::aufloesung(*netto, *bildung, jahr);
+                    let x = anlage::aufloesung(*netto, *bildung, jahr, grenzen.rundung);
                     summe += x;
                     if b(a, &format!("aus_{bildung}")) != Some(x) {
                         diff.push(format!("{jahr} from {bildung}: engine {x}"));
                     }
                 }
-                let wert: Betrag = pools.iter().map(|(bi, n)| anlage::buchwert(*n, *bi, jahr)).sum();
+                let wert: Betrag = pools
+                    .iter()
+                    .map(|(bi, n)| anlage::buchwert(*n, *bi, jahr, grenzen.rundung))
+                    .sum();
                 if (b(a, "summe"), b(a, "buchwert_ende")) != (Some(summe), Some(wert)) {
                     diff.push(format!("{jahr}: engine {summe} {wert}"));
                 }
             }
         }
+        // One acquisition against the limits and the choice of the year (§ 6 Abs. 2 and 2a EStG).
+        "ja-anlage-001" | "ja-anlage-002" | "ja-anlage-003" | "ja-anlage-004" | "ja-anlage-005" | "ja-anlage-006"
+        | "ja-anlage-007" | "ja-anlage-043" | "ja-anlage-044" => {
+            let w = g.get("wirtschaftsgut").ok_or("wirtschaftsgut")?;
+            let netto = b(w, "anschaffungskosten").ok_or("anschaffungskosten")?;
+            let wahl = s(g, "wahl_des_jahres").and_then(crate::ausgaben::wahl);
+            let ist = anlage::einordnen(netto, wahl, &grenzen);
+            let Some(e) = e else {
+                // ja-anlage-044: the choice is asked, nothing is booked.
+                return match ist {
+                    Err(_) if f.get("erwartet_ablehnung").is_some() => Ok(()),
+                    x => Err(format!("engine {x:?}, expected the Rückfrage")),
+                };
+            };
+            let beh = ist.map_err(|x| format!("asks {x}"))?;
+            let name = match beh {
+                Behandlung::Aufwand | Behandlung::Gwg => "Sofortabzug",
+                Behandlung::Sammelposten => "Sammelposten",
+                Behandlung::Anlage => "Abschreibung über die Nutzungsdauer",
+            };
+            if s(e, "behandlung") != Some(name) {
+                diff.push(format!("treatment {beh:?}"));
+            }
+            let flag = |k: &str| e.get(k).and_then(Value::as_bool);
+            // The list of § 6 Abs. 2 Satz 4 EStG is kept above the expense limit only.
+            for (k, ist) in [
+                ("verzeichnis_geringwertige", beh == Behandlung::Gwg),
+                ("sammelposten", beh == Behandlung::Sammelposten),
+                ("sofortabzug", matches!(beh, Behandlung::Aufwand | Behandlung::Gwg)),
+                ("bestandsverzeichnis", beh == Behandlung::Anlage),
+            ] {
+                if flag(k).is_some_and(|x| x != ist) {
+                    diff.push(format!("{k}: engine {ist}"));
+                }
+            }
+            if let Some(x) = b(e, "aufwand_2026")
+                && x != netto
+            {
+                diff.push(format!("expense {netto}"));
+            }
+            let jahr = |y: i32| anlage::aufloesung(netto, 2026, y, grenzen.rundung);
+            for a in e.get("aufloesung").and_then(Value::as_array).into_iter().flatten() {
+                let y = a.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+                if b(a, "betrag") != Some(jahr(y)) {
+                    diff.push(format!("{y}: engine {}", jahr(y)));
+                }
+            }
+            if let Some(je) = b(e, "aufloesung_je_jahr")
+                && (2026..=2030).any(|y| jahr(y) != je)
+            {
+                diff.push("fifth per year".into());
+            }
+            if let Some(jahre) = e.get("jahre").and_then(Value::as_array) {
+                let ist: Vec<i64> = (2026..2032).filter(|y| !jahr(*y).is_zero()).map(i64::from).collect();
+                if jahre.iter().filter_map(Value::as_integer).collect::<Vec<_>>() != ist {
+                    diff.push(format!("years {ist:?}"));
+                }
+            }
+        }
+        // A pool not divisible by five: the rounding of a fifth is a parameter; the default of the
+        // rule data runs against its variant, the other setting against the other variant.
+        "ja-anlage-045" => {
+            let e = e.ok_or("erwartet")?;
+            let summe = b(g.get("sammelposten").ok_or("sammelposten")?, "summe").ok_or("summe")?;
+            for (rundung, variante) in [
+                (anlage::Rundung::Kaufmaennisch, "variante_kaufmaennisch"),
+                (anlage::Rundung::Abgeschnitten, "variante_abgeschnitten"),
+            ] {
+                let v = e.get(variante).ok_or(variante)?;
+                let mut gesamt = Betrag::ZERO;
+                for y in 2026..=2030 {
+                    let x = anlage::aufloesung(summe, 2026, y, rundung);
+                    gesamt += x;
+                    if b(v, &format!("aufloesung_{y}")) != Some(x) {
+                        diff.push(format!("{variante} {y}: engine {x}"));
+                    }
+                }
+                if b(v, "summe_aufloesung") != Some(gesamt) {
+                    diff.push(format!("{variante}: sum {gesamt}"));
+                }
+            }
+            if grenzen.rundung != anlage::Rundung::Kaufmaennisch {
+                diff.push("the default of the rule data changed: update this case's note".into());
+            }
+        }
         _ => return Err("Not built: Year-end 1 and 2 (#131, #132)".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The coverage items a passing case of this catalog proves (the rule data `grenze` `gwg`).
+pub fn deckt(id: &str) -> &'static [&'static str] {
+    match id {
+        "ja-anlage-001" | "ja-anlage-002" => &["grenze.gwg.aufwand"],
+        "ja-anlage-003" | "ja-anlage-004" | "ja-anlage-041" => &["grenze.gwg.gwg"],
+        "ja-anlage-006" | "ja-anlage-007" | "ja-anlage-043" | "ja-anlage-042" => &["grenze.gwg.sammelposten"],
+        "ja-anlage-045" => &["grenze.gwg.rundung_fuenftel"],
+        _ => &[],
+    }
 }

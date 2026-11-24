@@ -551,6 +551,8 @@ Commands:
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   ustidnr.pruefen
           Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
+  verbindlichkeit.ausbuchen
+          The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
   verlauf.lesen
           One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
   verlauf.liste

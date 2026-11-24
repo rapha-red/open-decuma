@@ -2,41 +2,6 @@
 # Books 4 block 3) the engine does not run yet. The expectation stays as the catalog states it (ADR 0038).
 
 [[abweichung]]
-id = "ja-anlage-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
 id = "ja-anlage-008"
 urteil = "nicht_gebaut"
 herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."

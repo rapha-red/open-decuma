@@ -12,6 +12,27 @@ pub struct Grenzen {
     pub aufwand: Betrag,
     pub gwg: Betrag,
     pub sammelposten: Betrag,
+    /// The rounding of a fifth (entry `rundung_fuenftel`).
+    pub rundung: Rundung,
+}
+
+/// The rounding of a fifth of a Sammelposten (a parameter, no source gives one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rundung {
+    /// To the cent, half away from zero (the default).
+    Kaufmaennisch,
+    /// Cut to the cent.
+    Abgeschnitten,
+}
+
+impl Rundung {
+    pub fn aus(wert: &str) -> Option<Self> {
+        match wert {
+            "kaufmaennisch" => Some(Rundung::Kaufmaennisch),
+            "abgeschnitten" => Some(Rundung::Abgeschnitten),
+            _ => None,
+        }
+    }
 }
 
 /// The choice of the Wirtschaftsjahr for every asset above the expense limit up to the pool
@@ -66,11 +87,14 @@ pub fn einordnen(netto: Betrag, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behan
 
 /// The dissolution of the pool of one year of formation in `jahr`: one fifth of its total in the
 /// year of formation and in each of the four following years, never reduced when an asset leaves
-/// (§ 6 Abs. 2a Satz 2 and 3 EStG, R 6.13 Abs. 6 EStR). A fifth is rounded to the cent and the
-/// fifth year takes the rest.
-// ponytail: cent rounding of a fifth is the product's (a cent at most, never gated per D-262).
-pub fn aufloesung(summe: Betrag, bildungsjahr: i32, jahr: i32) -> Betrag {
-    let fuenftel = (summe / Betrag::from(5)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+/// (§ 6 Abs. 2a Satz 2 and 3 EStG, R 6.13 Abs. 6 EStR). A fifth is rounded to the cent by
+/// `rundung` (a parameter of the rule data) and the fifth year takes the rest.
+pub fn aufloesung(summe: Betrag, bildungsjahr: i32, jahr: i32, rundung: Rundung) -> Betrag {
+    let s = match rundung {
+        Rundung::Kaufmaennisch => RoundingStrategy::MidpointAwayFromZero,
+        Rundung::Abgeschnitten => RoundingStrategy::ToZero,
+    };
+    let fuenftel = (summe / Betrag::from(5)).round_dp_with_strategy(2, s);
     match jahr - bildungsjahr {
         0..=3 => fuenftel,
         4 => summe - fuenftel * Betrag::from(4),
@@ -79,12 +103,12 @@ pub fn aufloesung(summe: Betrag, bildungsjahr: i32, jahr: i32) -> Betrag {
 }
 
 /// The book value of the pool of one year of formation at the end of `jahr`.
-pub fn buchwert(summe: Betrag, bildungsjahr: i32, jahr: i32) -> Betrag {
+pub fn buchwert(summe: Betrag, bildungsjahr: i32, jahr: i32, rundung: Rundung) -> Betrag {
     if jahr < bildungsjahr {
         return Betrag::ZERO;
     }
     summe
         - (bildungsjahr..=jahr)
-            .map(|j| aufloesung(summe, bildungsjahr, j))
+            .map(|j| aufloesung(summe, bildungsjahr, j, rundung))
             .sum::<Betrag>()
 }

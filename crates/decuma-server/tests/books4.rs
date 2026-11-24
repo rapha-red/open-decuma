@@ -604,6 +604,88 @@ async fn forderungsausfall_and_a_later_quota() {
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("100.00"));
     assert_eq!(i.posten(&t, &m, &posten).await["zustand"], "ausgebucht");
+    // Kennzahl 50 repeats the reduction as a positive amount, only in the month of the write-off.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-09", "50").await["gemeldet"]), b("1000"));
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-11", "50").await,
+        "none at the later quota"
+    );
+    i.ende().await;
+}
+
+async fn kz_leer(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> bool {
+    let l = i.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
+    l["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == k)
+        .is_none_or(|w| dec(&w["gemeldet"]).is_zero())
+}
+
+/// Insolvency events and the debtor's side (catalog op-ausfall-006, ustva-kor-uneinbringlich-003):
+/// a provisional administrator writes off only with a power of Abschnitt 17.1 Abs. 12, 13 UStAE
+/// (Kz 81 minus, Kz 50 in its month); the debtor's reasoned decision reduces Kz 66 and fills Kz 37,
+/// the debt stays open, and a later payment deducts the Vorsteuer of its share again without Kz 37.
+#[tokio::test(flavor = "multi_thread")]
+async fn uneinbringlichkeit_verwalter_und_schuldner() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("schuldner@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [("RE-200", "erloes_inland_19"), ("ER-300", "buerobedarf")] {
+        let (_, r) = i
+            .erfassen(&t, &m, nr, "2026-01-12", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        ids.push(r["buchung_id"].clone());
+    }
+    let mit = |name: &str, p: Value| {
+        let (http, url) = (i.http.clone(), format!("{}/v1/commands/{name}", i.url));
+        let (t, m) = (t.clone(), m.clone());
+        async move {
+            let r = http
+                .post(url)
+                .bearer_auth(t)
+                .header("decuma-mandant", m)
+                .json(&json!({ "payload": p, "begruendung": "Beschluss des Insolvenzgerichts / Entscheidung" }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let (s, _) = mit(
+        "forderung.ausbuchen",
+        json!({ "posten_id": ids[0], "datum": "2026-02-10", "grund": "vorlaeufiger_verwalter" }),
+    )
+    .await;
+    assert_eq!(s, 422, "a provisional administrator without a power");
+    let (s, r) = mit("forderung.ausbuchen", json!({ "posten_id": ids[0], "datum": "2026-02-10", "grund": "vorlaeufiger_verwalter", "befugnis": "zustimmungsvorbehalt" })).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "81").await["exakt"]), b("-1000.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "50").await["gemeldet"]), b("1000"));
+    let (s, r) = mit(
+        "verbindlichkeit.ausbuchen",
+        json!({ "posten_id": ids[1], "datum": "2026-06-15" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "66").await["exakt"]), b("-190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "37").await["gemeldet"]), b("190.00"));
+    assert_eq!(i.posten(&t, &m, &ids[1]).await["rest"], "1190.00", "the debt stays");
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": ids[1], "betrag": "119.00" }], "datum": "2026-10-20", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("19.00"));
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-10", "37").await,
+        "no Kz 37 at the later payment"
+    );
     i.ende().await;
 }
 
