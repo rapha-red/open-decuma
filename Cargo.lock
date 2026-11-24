@@ -845,6 +845,8 @@ name = "decuma-meldung"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "decuma-abschluss",
+ "decuma-auswertung",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",

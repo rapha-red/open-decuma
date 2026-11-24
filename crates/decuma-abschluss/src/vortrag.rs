@@ -61,7 +61,11 @@ pub fn ableiten(
         });
     }
     let summe_soll = zeilen.iter().filter(|z| z.saldo > Betrag::ZERO).map(|z| z.saldo).sum();
-    let summe_haben = -zeilen.iter().filter(|z| z.saldo < Betrag::ZERO).map(|z| z.saldo).sum::<Betrag>();
+    let summe_haben = -zeilen
+        .iter()
+        .filter(|z| z.saldo < Betrag::ZERO)
+        .map(|z| z.saldo)
+        .sum::<Betrag>();
     Saldenvortrag {
         zeilen,
         summe_soll,
@@ -95,7 +99,12 @@ mod tests {
                 summe += s;
             }
             *salden.entry("1800".into()).or_insert(Betrag::ZERO) -= summe;
-            let v = ableiten(&salden, |k| k.starts_with(['4', '5', '6', '7']), |_| false, ("2970", "2978"));
+            let v = ableiten(
+                &salden,
+                |k| k.starts_with(['4', '5', '6', '7']),
+                |_| false,
+                ("2970", "2978"),
+            );
             assert_eq!(v.summe_soll, v.summe_haben);
             for z in v.zeilen.iter().filter(|z| !z.ergebnisvortrag) {
                 assert_eq!(salden[&z.konto], z.saldo);

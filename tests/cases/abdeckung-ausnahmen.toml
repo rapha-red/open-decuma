@@ -24,3 +24,7 @@ grund = "open point without an input in the product (case lohn-offen-015, record
 [[ausnahme]]
 item = "lohn.sv.zuschuss_ueber_hoechstbetrag"
 grund = "open point without an input in the product (case lohn-offen-012, recorded as not expressible)"
+
+[[ausnahme]]
+item = "abschluss.jahresabschluss.gwg_als_abgang"
+grund = "presentation parameter of the Anlagenspiegel (#131: the value of the worked example); its catalog case ja-anlage-039 is recorded as an open question to the requirements session (the computed part passes)"

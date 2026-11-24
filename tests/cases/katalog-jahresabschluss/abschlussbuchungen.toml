@@ -6,21 +6,21 @@
 id = "ja-abschluss-001"
 quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 1); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „2. Abschreibungen“"
 norm = "§ 253 Abs. 3 Satz 1 und 2 HGB; § 7 Abs. 1 Satz 1, 2 und 4 EStG"
-gegeben = { basis = "Muster GmbH 2026", anlagen = [{ anschaffungskosten = "2400.00", lieferung = "2025-01-01", nutzungsdauer_jahre = 3 }, { anschaffungskosten = "3000.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3 }] }
+gegeben = { basis = "Muster GmbH 2026", anlagen = [{ beschreibung = "Notebook", anschaffungskosten = "2400.00", lieferung = "2025-01-01", nutzungsdauer_jahre = 3 }, { beschreibung = "Server", anschaffungskosten = "3000.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3 }] }
 erwartet = { art = "berechnet", buchung = { soll = [{ konto = "6220", betrag = "1300.00" }], haben = [{ konto = "0690", betrag = "1300.00" }] }, rechnung = ["Notebook 2.400,00 / 3 = 800,00", "Server 3.000,00 / 3 x 6/12 = 500,00"], beleg = "AfA-Plan" }
 
 [[fall]]
 id = "ja-abschluss-002"
 quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 2)"
 norm = "§ 6 Abs. 2 Satz 1 EStG"
-gegeben = { basis = "Muster GmbH 2026", wirtschaftsgut = { anschaffungskosten = "600.00", konto = "0670" } }
+gegeben = { basis = "Muster GmbH 2026", wirtschaftsgut = { beschreibung = "Bürostuhl", anschaffungskosten = "600.00", konto = "0670" } }
 erwartet = { art = "berechnet", buchung = { soll = [{ konto = "6260", betrag = "600.00" }], haben = [{ konto = "0670", betrag = "600.00" }] } }
 
 [[fall]]
 id = "ja-abschluss-003"
 quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 3); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“"
 norm = "§ 250 Abs. 1, § 252 Abs. 1 Nr. 5 HGB; § 5 Abs. 5 Satz 1 EStG"
-gegeben = { basis = "Muster GmbH 2026", beleg = { netto = "2400.00", bezahlt = "2026-10-01", leistungszeitraum_von = "2026-10-01", leistungszeitraum_bis = "2027-09-30", konto = "6837" }, methode = "zeitanteilig nach Monaten" }
+gegeben = { basis = "Muster GmbH 2026", beleg = { beschreibung = "Jahreslizenz", netto = "2400.00", bezahlt = "2026-10-01", leistungszeitraum_von = "2026-10-01", leistungszeitraum_bis = "2027-09-30", konto = "6837" }, methode = "zeitanteilig nach Monaten" }
 erwartet = { art = "berechnet", monate_nach_dem_stichtag = 9, buchung = { soll = [{ konto = "1900", betrag = "1800.00" }], haben = [{ konto = "6837", betrag = "1800.00" }] } }
 
 [[fall]]
@@ -97,7 +97,7 @@ erwartet = { art = "berechnet", pruefungen = [{ regel = "Summe der offenen Poste
 id = "ja-abschluss-014"
 quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „7. Gesellschafterdarlehen und Verrechnungskonto Gesellschafter“ (Automatik)"
 norm = "§ 42 Abs. 3, § 30 Abs. 1 GmbHG; § 8 Abs. 3 Satz 2 KStG"
-gegeben = { konto = { saldo = "3200.00 Soll", darlehensvertrag = false } }
+gegeben = { konto = { beschreibung = "Verrechnungskonto Gesellschafter", saldo = "3200.00 Soll", darlehensvertrag = false } }
 erwartet = { art = "markiert", markiert = ["Soll-Saldo gegenüber dem Gesellschafter: Risiko einer verdeckten Gewinnausschüttung, StB-Frage", "fehlender Vertrag"], buchung_durch_das_programm = false, zinsabgrenzung = false, ausweis = "Forderung gegen Gesellschafter, gesondert oder mit Vermerk" }
 
 [[fall]]
@@ -112,13 +112,13 @@ id = "ja-abschluss-016"
 quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“ (Automatik: ja, wenn der Leistungszeitraum am Beleg erfasst ist)"
 norm = "§ 250 Abs. 1 HGB"
 erwartet_ablehnung = true
-gegeben = { beleg = { netto = "1500.00", bezahlt = "2026-07-01" } }
+gegeben = { beleg = { beschreibung = "Versicherung, Jahresbeitrag", netto = "1500.00", bezahlt = "2026-07-01" } }
 
 [[fall]]
 id = "ja-abschluss-017"
 quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“"
 norm = "§ 250 Abs. 1 HGB; § 5 Abs. 5 Satz 2 EStG"
-gegeben = { beleg = { netto = "600.00", bezahlt = "2026-07-01", leistungszeitraum_von = "2026-07-01", leistungszeitraum_bis = "2027-06-30" }, methode = "zeitanteilig nach Monaten" }
+gegeben = { beleg = { beschreibung = "Versicherung", netto = "600.00", bezahlt = "2026-07-01", leistungszeitraum_von = "2026-07-01", leistungszeitraum_bis = "2027-06-30" }, methode = "zeitanteilig nach Monaten" }
 erwartet = { art = "berechnet", abgrenzung = "300.00", markiert = ["Steuerlich darf der Ansatz bei Ausgaben bis 800 Euro unterbleiben, einheitlich für alle; Verzicht in der Handelsbilanz: StB-Frage"] }
 
 [[fall]]

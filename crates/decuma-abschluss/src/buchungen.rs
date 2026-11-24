@@ -20,6 +20,27 @@ pub enum Art {
     Markiert,
 }
 
+/// A question of judgement the product flags and never decides (the text is the Command's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Markierung {
+    /// Interest and terms of a loan from a Gesellschafter: arm's length or a hidden distribution.
+    Fremdueblichkeit,
+    /// No written contract for a balance with a Gesellschafter.
+    VertragFehlt,
+    /// A debit balance on a Konto of a Gesellschafter (§ 42 Abs. 3, § 30 GmbHG, § 8 Abs. 3 KStG).
+    SollSaldoGesellschafter,
+    /// A deferral up to the tax limit may be left out uniformly; in the commercial balance sheet
+    /// that is the person's decision.
+    VerzichtKleinbetrag,
+    /// Inventories and unfinished services at the Stichtag.
+    Bestaende,
+    /// Whether expenses are a time-limited transfer of rights (§ 8 Nr. 1 Buchst. f GewStG).
+    Rechteueberlassung,
+    /// Receivables overdue at the Stichtag: whether and how much to write down.
+    Forderungsbewertung,
+}
+
 /// One line of a Buchungssatz.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Zeile {
@@ -54,6 +75,21 @@ pub fn aufwand_an(aufwand: &str, gegen: &str, betrag: Betrag) -> Vec<Zeile> {
     }
 }
 
+/// The line of the calculation sheet of one Abschreibung (the AfA-Plan as Eigenbeleg): "Server
+/// 3.000,00 / 3 x 6/12 = 500,00", without the months in a full year.
+pub fn afa_rechnung(bezeichnung: &str, ak: Betrag, jahre: u32, zwoelftel: u32, betrag: Betrag) -> String {
+    let teil = if zwoelftel == 12 {
+        String::new()
+    } else {
+        format!(" x {zwoelftel}/12")
+    };
+    format!(
+        "{bezeichnung} {} / {jahre}{teil} = {}",
+        crate::euro(ak),
+        crate::euro(betrag)
+    )
+}
+
 /// Closing of the Umsatzsteuer Konten of the year onto the Konto of the current year (§ 16 Abs. 1
 /// and 2 UStG): every Konto with its balance turned, the rest on `ziel`. `salden`: Soll minus Haben.
 pub fn umsatzsteuer_abschluss(salden: &[(String, Betrag)], ziel: &str) -> (Vec<Zeile>, Betrag) {
@@ -81,7 +117,12 @@ fn monatsindex(d: NaiveDate) -> i32 {
 /// Aktive Rechnungsabgrenzung of an expense paid before the Stichtag for a Leistungszeitraum over
 /// it, by months (§ 250 Abs. 1 HGB): (months after the Stichtag, total months, amount). None when
 /// nothing of the period lies after the Stichtag.
-pub fn rechnungsabgrenzung(netto: Betrag, von: NaiveDate, bis: NaiveDate, stichtag: NaiveDate) -> Option<(i32, i32, Betrag)> {
+pub fn rechnungsabgrenzung(
+    netto: Betrag,
+    von: NaiveDate,
+    bis: NaiveDate,
+    stichtag: NaiveDate,
+) -> Option<(i32, i32, Betrag)> {
     if bis <= stichtag || von > bis {
         return None;
     }
@@ -91,7 +132,8 @@ pub fn rechnungsabgrenzung(netto: Betrag, von: NaiveDate, bis: NaiveDate, sticht
     if nach <= 0 {
         return None;
     }
-    let betrag = (netto * Betrag::from(nach) / Betrag::from(gesamt)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let betrag = (netto * Betrag::from(nach) / Betrag::from(gesamt))
+        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
     Some((nach, gesamt, betrag))
 }
 

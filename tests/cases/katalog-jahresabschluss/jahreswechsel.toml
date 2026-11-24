@@ -42,7 +42,7 @@ id = "ja-wechsel-006"
 quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Bilanzidentität und Saldenvortrag“ (vierter Punkt); kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH“"
 norm = "§ 252 Abs. 1 Nr. 1 HGB"
 gegeben = { basis = "Muster GmbH 2026" }
-erwartet = { offene_posten_forderungen_summe = "28800.00", offene_posten_verbindlichkeiten_summe = "2380.00", anlagen = [{ anschaffungskosten = "2400.00", abschreibungen_kumuliert = "1600.00", buchwert = "800.00" }, { anschaffungskosten = "3000.00", abschreibungen_kumuliert = "500.00", buchwert = "2500.00" }], probe = "Summe der Buchwerte 3.300,00 gleich Konto 0690" }
+erwartet = { offene_posten_forderungen_summe = "28800.00", offene_posten_verbindlichkeiten_summe = "2380.00", anlagen = [{ beschreibung = "Notebook", anschaffungskosten = "2400.00", abschreibungen_kumuliert = "1600.00", buchwert = "800.00" }, { beschreibung = "Server", anschaffungskosten = "3000.00", abschreibungen_kumuliert = "500.00", buchwert = "2500.00" }], probe = "Summe der Buchwerte 3.300,00 gleich Konto 0690" }
 
 [[fall]]
 id = "ja-wechsel-007"
@@ -55,7 +55,7 @@ erwartet = { ergebnis = [{ nr = 1, eingabe = "abgelehnt: Der Vortrag wird aus de
 id = "ja-wechsel-008"
 quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Bilanzidentität und Saldenvortrag“ (letzter Punkt)"
 norm = "§ 252 Abs. 1 Nr. 1 HGB"
-gegeben = { ereignisse = [{ nr = 1, datum = "2027-01-15" }, { nr = 2, datum = "2027-03-10" }], vortrag_0690_vor_ereignis_2 = "4600.00" }
+gegeben = { ereignisse = [{ nr = 1, datum = "2027-01-15", beschreibung = "Buchung im Jahr 2027, das Jahr 2026 ist noch offen" }, { nr = 2, datum = "2027-03-10", beschreibung = "Abschlussbuchung 1 im Jahr 2026: 6220 an 0690 1.300,00" }], vortrag_0690_vor_ereignis_2 = "4600.00" }
 erwartet = { ereignis_1 = "angenommen, Saldenvortrag als vorläufig gekennzeichnet", vortrag_0690_nach_ereignis_2 = "3300.00", endgueltig = "erst mit dem gesperrten Abschluss 2026" }
 
 [[fall]]
@@ -63,7 +63,7 @@ id = "ja-wechsel-009"
 quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Was die GoBD zu Festschreibung und späteren Änderungen sagen“ (letzter Punkt) und „Folgen für die Software“"
 norm = "GoBD Rz. 58, 108, 110"
 erwartet_ablehnung = true
-gegeben = { jahressperre = { jahr = 2026, gesperrt_am = "2027-06-30" }, buchung = { datum = "2026-12-20", betrag = "119.00" } }
+gegeben = { jahressperre = { jahr = 2026, gesperrt_am = "2027-06-30" }, buchung = { datum = "2026-12-20", beschreibung = "nachträglich gefundene Eingangsrechnung", betrag = "119.00" } }
 
 [[fall]]
 id = "ja-wechsel-010"
@@ -91,7 +91,7 @@ id = "ja-wechsel-013"
 quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ (letzter Punkt) und „Folgen für die Software“"
 norm = "§ 4 Abs. 2 Satz 1 EStG; § 252 Abs. 1 Nr. 1 HGB"
 erwartet_ablehnung = true
-gegeben = { jahressperre = { jahr = 2026 }, fehler = { entdeckt_am = "2027-09-01" } }
+gegeben = { jahressperre = { jahr = 2026 }, fehler = { beschreibung = "Rückstellung 2026 um 500,00 zu niedrig", entdeckt_am = "2027-09-01" } }
 
 [[fall]]
 id = "ja-wechsel-014"

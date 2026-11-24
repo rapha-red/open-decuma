@@ -80,6 +80,9 @@ fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::F
 }
 
 fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if let Some(x) = crate::katalog_jahresabschluss::frist_fall(f) {
+        return x;
+    }
     let g = f.get("gegeben").ok_or("gegeben")?;
     let e = f.get("erwartet");
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar");
@@ -838,7 +841,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => {
                     e.bestanden += 1;
-                    if verzeichnis == "katalog-jahresabschluss" {
+                    if verzeichnis == "katalog-jahresabschluss" || verzeichnis == "katalog-fristen" {
                         for k in crate::katalog_jahresabschluss::deckt(&id) {
                             e.gedeckt.entry(k.to_string()).or_default().push(id.clone());
                         }
@@ -855,7 +858,9 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                     }
                 }
                 // A recorded account part never hides a failing tax part.
-                (Err(x), Some(_)) if x.starts_with("tax part") => e.fehler.push(format!("{id}: {x}")),
+                (Err(x), Some(_)) if x.starts_with("tax part") || x.starts_with("computed part") => {
+                    e.fehler.push(format!("{id}: {x}"))
+                }
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
                     e.nicht_abbildbar += 1
                 }

@@ -168,6 +168,17 @@ norm = "§ 249 Abs. 1 Satz 1, § 253 Abs. 1 Satz 2 HGB"
 url = "https://www.gesetze-im-internet.de/hgb/__249.html"
 abgerufen_am = 2026-11-23
 
+# Tax law lets the deferral of a single expense up to this amount be left out, uniformly for all
+# (§ 5 Abs. 5 Satz 2 EStG); the commercial balance sheet knows no limit (§ 250 HGB). The product
+# still proposes the deferral and flags the choice (kb abschlussbuchungen.md, section 3).
+[[eintrag]]
+schluessel = "rechnungsabgrenzung_kleinbetrag"
+betrag = "800"
+norm = "§ 5 Abs. 5 Satz 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__5.html"
+abgerufen_am = 2026-11-23
+
 # Parameters (no source gives a rule; each is listed on the reservation list and never shown):
 # the rounding of the first and last year's twelfths; whether a GWG shows as an Abgang in the
 # Anlagenspiegel of its year (the value of the kb's worked example: no); the time share of the

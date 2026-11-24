@@ -10,9 +10,27 @@ pub mod fristen;
 pub mod groesse;
 pub mod regeln;
 pub mod steuern;
+pub mod verzeichnis;
 pub mod vortrag;
 
 use decuma_commands::Entry;
+use decuma_core::Betrag;
+
+/// An amount as German text with two places: 2.400,00.
+pub fn euro(b: Betrag) -> String {
+    let mut b = b.round_dp(2);
+    b.rescale(2);
+    let s = b.abs().to_string();
+    let (ganz, rest) = s.split_once('.').unwrap_or((&s, "00"));
+    let mut g = String::new();
+    for (i, c) in ganz.chars().enumerate() {
+        if i > 0 && (ganz.len() - i) % 3 == 0 {
+            g.push('.');
+        }
+        g.push(c);
+    }
+    format!("{}{g},{rest}", if b < Betrag::ZERO { "-" } else { "" })
+}
 
 pub fn commands() -> Vec<Entry> {
     vec![]

@@ -87,8 +87,8 @@ pub fn am_stichtag(m: &Merkmale, s: &Schwellen) -> Klasse {
     }
 }
 
-/// The class of the year and, when the Stichtag of the year points elsewhere for the first time,
-/// that class (the consequence follows only when the next Stichtag repeats it).
+/// The class of the year and, when the Stichtag of the year points to a larger class for the first
+/// time, that class (the consequence follows only when the next Stichtag repeats it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Bestimmung {
     pub klasse: Klasse,
@@ -121,7 +121,7 @@ pub fn bestimmen(
     let klasse = bisher.ok_or("groessenklasse_vorjahr")?;
     Ok(Bestimmung {
         klasse,
-        ueberschritten: (jetzt != klasse).then_some(jetzt),
+        ueberschritten: (jetzt > klasse).then_some(jetzt),
     })
 }
 

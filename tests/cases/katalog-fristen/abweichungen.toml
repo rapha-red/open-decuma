@@ -2,61 +2,6 @@
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
 
 [[abweichung]]
-id = "fristen-aufbewahrung-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-009"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-010"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
-id = "fristen-aufbewahrung-011"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
-
-[[abweichung]]
 id = "fristen-einspruch-001"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
@@ -195,46 +140,6 @@ herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 id = "fristen-jahr-007"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"E-Bilanz\"."
-
-[[abweichung]]
-id = "fristen-abschluss-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, alle Schritte\"."
 
 [[abweichung]]
 id = "fristen-zahlung-001"

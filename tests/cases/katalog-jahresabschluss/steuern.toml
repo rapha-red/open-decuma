@@ -118,7 +118,7 @@ gegeben = { jahr = 2025, dividende = "100000.00", beteiligung_zu_jahresbeginn_pr
 id = "ja-steuer-017"
 quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Verdeckte Gewinnausschüttung (immer StB-Frage)“ und „Folgen für die Software“"
 norm = "§ 8 Abs. 3 Satz 2 KStG; R 8.5 KStR 2022"
-gegeben = { buchung = { betrag = "10000.00" } }
+gegeben = { buchung = { beschreibung = "Tantieme an den Gesellschafter-Geschäftsführer ohne vorherige Vereinbarung", betrag = "10000.00" } }
 erwartet = { markiert = ["Auslöser einer verdeckten Gewinnausschüttung: StB-Frage"], hinzurechnung_durch_das_programm = false, steuerberechnung = "als vorläufig gekennzeichnet, bis die Frage beantwortet ist" }
 
 [[fall]]

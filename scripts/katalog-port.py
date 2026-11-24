@@ -25,7 +25,8 @@ PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "
 # The category catalog keeps its class sentence and reasons (its runner reads them); help texts,
 # questions, remarks and conditions are prose (a condition is kept as the marker "ja").
 PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offen"}
-# In the invoice catalog `beschreibung` names a listed draft, recipient or issuer: a given fact.
+# In the invoice catalog `beschreibung` names a listed draft, recipient or issuer, in the year-end
+# catalog the asset or the Beleg (Notebook, Server, Bürostuhl): a given fact.
 PROSA_RECHNUNGEN = PROSA - {"beschreibung"}
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
@@ -109,7 +110,7 @@ def main():
                 for k, v in (
                     kategorie_fall(fall)
                     if name == "kategorien"
-                    else ohne_prosa(fall, PROSA_RECHNUNGEN if name == "rechnungen" else PROSA)
+                    else ohne_prosa(fall, PROSA_RECHNUNGEN if name in ("rechnungen", "jahresabschluss") else PROSA)
                 ).items():
                     zeile = f"{k} = {toml_wert(True if k == 'erwartet_ablehnung' else v)}"
                     if any(f'"{w}"' in zeile for w in erlaubt):
