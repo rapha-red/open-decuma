@@ -13,8 +13,13 @@ create table fixkosten (
   ende date check (ende >= erster_termin),
   vertrag_beleg_id uuid not null references beleg,
   vertragsdatum date not null,
-  -- The contract names the period of every rate (a Ratenplan).
-  zeitraum_je_rate boolean not null,
+  -- The answer to "Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?";
+  -- null while unanswered (the Vorsteuer of an unpaid rate waits).
+  zeitraum_je_rate boolean,
+  -- Documents that supplement the contract (a Nachtrag, a statement of the Steuernummer).
+  weitere_belege uuid[] not null default '{}',
+  -- The statements of the contract besides the amounts (fields of an Eingangsrechnung).
+  angaben jsonb not null default '{}',
   erstellt_am timestamptz not null
 );
 select decuma_mandant_table('fixkosten');
@@ -29,6 +34,7 @@ create table fixkosten_betrag (
   brutto numeric(15, 2) not null check (brutto > 0),
   netto numeric(15, 2),
   steuer numeric(15, 2),
+  steuersatz numeric(5, 2),
   -- The document that states it (the contract, or a Nachtrag) and its date.
   beleg_id uuid not null references beleg,
   datum date not null,

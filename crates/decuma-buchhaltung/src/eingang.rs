@@ -1873,6 +1873,20 @@ impl Command for RueckfrageBeantworten {
                 format!("Diese Rückfrage beantwortest du mit {}.", c.1),
             ));
         }
+        if art == "fixkosten_betrag_weicht_ab" || art == "fixkosten_angabe_fehlt" {
+            let (en, de) = if art == "fixkosten_angabe_fehlt" {
+                (
+                    "this Rückfrage is answered by recording the document that supplies the statement (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag)",
+                    "Diese Rückfrage beantwortest du, indem du das Dokument erfasst, das die Angabe nachreicht.",
+                )
+            } else {
+                (
+                    "this Rückfrage is answered with fixkosten.abweichung_klaeren, which takes the Nachtrag",
+                    "Diese Rückfrage beantwortest du mit fixkosten.abweichung_klaeren; es nimmt den Nachtrag auf.",
+                )
+            };
+            return Err(validation(en, de));
+        }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
                 "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",

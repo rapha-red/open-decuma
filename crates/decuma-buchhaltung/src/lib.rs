@@ -155,6 +155,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<fixkosten::Ausfuehren>(),
         entry::<fixkosten::BelegZuordnen>(),
         entry::<fixkosten::BezugBestaetigen>(),
+        entry::<fixkosten::AngabenErgaenzen>(),
+        entry::<fixkosten::AbweichungKlaeren>(),
         entry::<mahnung::EinstellungenLesen>(),
         entry::<mahnung::Einstellen>(),
         entry::<mahnung::Ausschalten>(),

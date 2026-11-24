@@ -100,6 +100,23 @@ pub fn passt(r: &Rate, betrag: Betrag, satz: Option<Betrag>) -> bool {
                 .is_some_and(|(n, s)| n + cent(n * s / Betrag::ONE_HUNDRED) == betrag))
 }
 
+/// A one-off deviation the person confirmed (Rückfrage "Betrag weicht vom Vertrag ab"): the paid
+/// gross amount is booked once; Vorsteuer at most the tax the contract shows and at most the
+/// statutory tax in the paid amount at `satz` percent (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt
+/// 14c.1 Abs. 9 und 15.2 Abs. 1 Satz 1 UStAE).
+pub fn einmalig(r: &Rate, vorsteuer: bool, betrag: Betrag, satz: Betrag) -> Behandlung {
+    match behandlung(r, vorsteuer, None) {
+        Behandlung::Vorsteuer { abziehbar, .. } => {
+            let a = cent(betrag * satz / (Betrag::ONE_HUNDRED + satz)).min(abziehbar);
+            Behandlung::Vorsteuer {
+                aufwand: betrag - a,
+                abziehbar: a,
+            }
+        }
+        x => x,
+    }
+}
+
 // ---------- the series in the database ----------
 
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
@@ -131,6 +148,12 @@ pub struct FixkostenEingabe {
     pub netto: Option<Betrag>,
     #[serde(default)]
     pub steuer: Option<Betrag>,
+    /// The tax rate the contract shows, in percent (§ 14 Abs. 4 Satz 1 Nr. 8 UStG).
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    /// What else the contract states, with the fields of an Eingangsrechnung.
+    #[serde(default)]
+    pub angaben: Angaben,
     pub intervall: Intervall,
     pub erster_termin: NaiveDate,
     /// The last day of the contract; none for an open-ended one.
@@ -139,10 +162,72 @@ pub struct FixkostenEingabe {
     /// The contract, the Beleg of the whole series.
     pub vertrag_beleg_id: Uuid,
     pub vertragsdatum: NaiveDate,
-    /// The contract names the period of every rate (a Ratenplan); otherwise the payment document
-    /// or the Beleg of the month names it.
+    /// "Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?" Yes for a
+    /// schedule of the rates or "für den jeweiligen Kalendermonat"; no when it names only amount and
+    /// due day. Unanswered, the Vorsteuer of an unpaid rate waits.
     #[serde(default)]
-    pub zeitraum_je_rate: bool,
+    pub zeitraum_je_rate: Option<bool>,
+}
+
+/// The statements of a contract besides its amounts, with the fields of an Eingangsrechnung
+/// (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
+/// Angabe"). A statement the contract does not show stays empty.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Angaben {
+    #[serde(default)]
+    pub aussteller_anschrift: Option<String>,
+    /// The Lieferant's Steuernummer or USt-IdNr..
+    #[serde(default)]
+    pub aussteller_steuernummer: Option<String>,
+    #[serde(default)]
+    pub empfaenger: Option<String>,
+    #[serde(default)]
+    pub empfaenger_anschrift: Option<String>,
+    /// The contract's unique number (contract, object or tenant number).
+    #[serde(default)]
+    pub rechnungsnummer: Option<String>,
+    /// Kind and extent of the service.
+    #[serde(default)]
+    pub leistung: Option<String>,
+}
+
+/// The statements the contract lacks for the Vorsteuer, by the codes of the check of an
+/// Eingangsrechnung; the time of the service is no defect, since a payment document or the Beleg
+/// of the month names the period of each rate (Abschnitt 14.5 Abs. 17 Satz 1 UStAE).
+fn fehlende(
+    lieferant: &str,
+    a: &Angaben,
+    datum: NaiveDate,
+    r: &Rate,
+    satz: Option<Betrag>,
+) -> Vec<crate::rechnungspruefung::Pruefung> {
+    use crate::erfassung::{BelegdatenEingabe, ZeileErfassung};
+    let e = BelegdatenEingabe {
+        belegart: Some(eingang::Belegart::Vertrag),
+        aussteller: Some(lieferant.to_string()),
+        belegdatum: Some(datum),
+        rechnungsnummer: a.rechnungsnummer.clone(),
+        aussteller_anschrift: a.aussteller_anschrift.clone(),
+        aussteller_steuernummer: a.aussteller_steuernummer.clone(),
+        empfaenger: a.empfaenger.clone(),
+        empfaenger_anschrift: a.empfaenger_anschrift.clone(),
+        leistung: a.leistung.clone(),
+        brutto: Some(r.brutto),
+        zeilen: vec![ZeileErfassung {
+            netto: r.netto,
+            steuer: r.steuer,
+            steuersatz: satz,
+            brutto: Some(r.brutto),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    crate::rechnungspruefung::pruefen(&e.felder(), r.brutto)
+        .pruefungen
+        .into_iter()
+        .filter(|p| !p.ok && p.code != "leistungszeitpunkt")
+        .collect()
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -167,11 +252,19 @@ pub struct Fixkosten {
     pub ende: Option<NaiveDate>,
     pub vertrag_beleg_id: Uuid,
     pub vertragsdatum: NaiveDate,
-    pub zeitraum_je_rate: bool,
+    /// The answer whether the contract names the period of each rate; null while unanswered.
+    pub zeitraum_je_rate: Option<bool>,
+    pub angaben: Angaben,
+    /// The statements an invoice needs that the contract lacks (codes of the check of an
+    /// Eingangsrechnung); while one is missing no Vorsteuer is taken from the contract.
+    pub fehlende_angaben: Vec<String>,
+    /// Documents that supplement the contract (Nachtrag, statement of the Steuernummer).
+    pub weitere_belege: Vec<Uuid>,
     /// The amount of the next rate (or of the last one of an ended series).
     pub brutto: Betrag,
     pub netto: Option<Betrag>,
     pub steuer: Option<Betrag>,
+    pub steuersatz: Option<Betrag>,
     /// aktiv or beendet.
     pub zustand: String,
     pub naechster_termin: Option<NaiveDate>,
@@ -179,6 +272,9 @@ pub struct Fixkosten {
     pub laeufe: Vec<FixLauf>,
     #[serde(skip)]
     betraege: Vec<Stand>,
+    /// The Kategorie carries Vorsteuer.
+    #[serde(skip)]
+    vorsteuer: bool,
 }
 
 /// One row of fixkosten_betrag.
@@ -186,6 +282,7 @@ pub struct Fixkosten {
 struct Stand {
     ab: NaiveDate,
     rate: Rate,
+    satz: Option<Betrag>,
     beleg_id: Uuid,
     datum: NaiveDate,
 }
@@ -197,6 +294,22 @@ impl Fixkosten {
             .rev()
             .find(|s| s.ab <= termin)
             .unwrap_or(&self.betraege[0])
+    }
+    /// The statements the contract (with the document of the rate) lacks for the Vorsteuer of a
+    /// rate; none for a Kategorie without Vorsteuer.
+    fn fehlt(&self, s: &Stand) -> Vec<crate::rechnungspruefung::Pruefung> {
+        if !self.vorsteuer {
+            return vec![];
+        }
+        fehlende(&self.lieferant, &self.angaben, self.vertragsdatum, &s.rate, s.satz)
+    }
+    /// The treatment of a rate: while a statement is missing, nothing is booked on its own.
+    fn behandeln(&self, s: &Stand) -> Behandlung {
+        if self.vorsteuer && !self.fehlt(s).is_empty() {
+            Behandlung::Ungeklaert
+        } else {
+            behandlung(&s.rate, self.vorsteuer, None)
+        }
     }
     fn faellige(&self, bis: NaiveDate) -> impl Iterator<Item = NaiveDate> + '_ {
         termine(self.erster_termin, self.intervall, self.ende)
@@ -216,15 +329,26 @@ type Row = (
     Option<NaiveDate>,
     Uuid,
     NaiveDate,
-    bool,
+    Option<bool>,
+    Vec<Uuid>,
+    serde_json::Value,
 );
 
-type BetragRow = (Uuid, NaiveDate, Betrag, Option<Betrag>, Option<Betrag>, Uuid, NaiveDate);
+type BetragRow = (
+    Uuid,
+    NaiveDate,
+    Betrag,
+    Option<Betrag>,
+    Option<Betrag>,
+    Uuid,
+    NaiveDate,
+    Option<Betrag>,
+);
 
 async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "select f.id, f.betrieb_id, f.lieferant_id, g.name, f.kategorie, f.intervall, f.erster_termin, f.ende,
-           f.vertrag_beleg_id, f.vertragsdatum, f.zeitraum_je_rate
+           f.vertrag_beleg_id, f.vertragsdatum, f.zeitraum_je_rate, f.weitere_belege, f.angaben
          from fixkosten f join geschaeftspartner g on g.id = f.lieferant_id
          where $1::uuid is null or f.id = $1 order by f.erstellt_am, f.id",
     )
@@ -232,7 +356,7 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
     .fetch_all(ctx.db())
     .await?;
     let betraege: Vec<BetragRow> = sqlx::query_as(
-        "select fixkosten_id, ab, brutto, netto, steuer, beleg_id, datum from fixkosten_betrag order by ab, am",
+        "select fixkosten_id, ab, brutto, netto, steuer, beleg_id, datum, steuersatz from fixkosten_betrag order by ab, am",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -255,9 +379,14 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
             vertrag_beleg_id: r.8,
             vertragsdatum: r.9,
             zeitraum_je_rate: r.10,
+            fehlende_angaben: vec![],
+            weitere_belege: r.11,
+            angaben: serde_json::from_value(r.12).map_err(crate::internal)?,
+            vorsteuer: false,
             brutto: Betrag::ZERO,
             netto: None,
             steuer: None,
+            steuersatz: None,
             zustand: String::new(),
             naechster_termin: None,
             naechste_termine: vec![],
@@ -274,6 +403,7 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
                     },
                     beleg_id: b.5,
                     datum: b.6,
+                    satz: b.7,
                 })
                 .collect(),
         };
@@ -299,8 +429,10 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
             "beendet"
         }
         .into();
-        let s = f.stand(f.naechster_termin.unwrap_or(NaiveDate::MAX)).rate;
-        (f.brutto, f.netto, f.steuer) = (s.brutto, s.netto, s.steuer);
+        let s = f.stand(f.naechster_termin.unwrap_or(NaiveDate::MAX)).clone();
+        (f.brutto, f.netto, f.steuer, f.steuersatz) = (s.rate.brutto, s.rate.netto, s.rate.steuer, s.satz);
+        f.vorsteuer = kategorie(ctx, &f.kategorie, f.erster_termin).await?.1;
+        f.fehlende_angaben = f.fehlt(&s).into_iter().map(|p| p.code.to_string()).collect();
         f.naechste_termine = naechste;
         out.push(f);
     }
@@ -333,51 +465,40 @@ async fn kategorie(ctx: &mut Ctx, key: &str, tag: NaiveDate) -> Result<(Kategori
 }
 
 /// Checks a rate against its Kategorie: Entgelt and tax add up to the gross amount; a Kategorie
-/// without Vorsteuer takes no tax amount; a Kategorie with Vorsteuer and a contract without tax
-/// amount warns `vorsteuer_ungeklaert` (no Vorsteuer, never computed from the gross amount).
-fn rate_pruefen(ctx: &mut Ctx, r: &Rate, k: &KategorieRegel, vorsteuer: bool) -> Result<(), Error> {
+/// without Vorsteuer takes no tax amount or rate; a rate shown needs a key of the Kategorie.
+fn rate_pruefen(r: &Rate, satz: Option<Betrag>, k: &KategorieRegel, vorsteuer: bool) -> Result<(), Error> {
     if r.brutto <= Betrag::ZERO {
         return Err(validation("brutto must be positive", "Der Betrag muss positiv sein."));
     }
-    match (r.netto, r.steuer) {
-        (Some(n), Some(s)) if n + s != r.brutto => {
-            return Err(validation(
-                format!("netto {n} and steuer {s} do not add up to brutto {}", r.brutto),
-                format!("Netto {n} und Steuer {s} ergeben nicht den Bruttobetrag {}.", r.brutto),
-            ));
-        }
-        (Some(_), None) | (None, Some(_)) => {
-            return Err(validation(
-                "give netto and steuer together, as the contract shows them",
-                "Gib Netto und Steuer zusammen an, wie der Vertrag sie ausweist.",
-            ));
-        }
-        (Some(_), Some(_)) if !vorsteuer => {
-            return Err(validation(
-                format!("the Kategorie {} carries no Vorsteuer; leave netto and steuer out", k.schluessel),
-                format!(
-                    "Die Kategorie {} hat keine Vorsteuer; lass Netto und Steuer weg.",
-                    k.schluessel
-                ),
-            ));
-        }
-        (Some(n), Some(s)) => {
-            let satz = (s * Betrag::ONE_HUNDRED / n).round().to_string();
-            if !k.steuerschluessel.contains_key(&satz) {
-                return Err(validation(
-                    format!("the Kategorie {} has no key for {satz} percent", k.schluessel),
-                    format!("Die Kategorie {} hat keinen Schlüssel für {satz} Prozent.", k.schluessel),
-                ));
-            }
-        }
-        (None, None) if vorsteuer => ctx.warn(
-            "vorsteuer_ungeklaert",
-            "The contract shows no Entgelt and tax amount: no Vorsteuer is taken from it and a payment does not complete a rate on its own. Ask the Lieferant for a Nachtrag or a Dauerrechnung with both and record it with fixkosten.aendern.",
-            "Der Vertrag weist Entgelt und Steuerbetrag nicht getrennt aus: Aus ihm gibt es keine Vorsteuer, und eine Zahlung erfüllt eine Rate nicht von selbst. Fordere beim Lieferanten einen Nachtrag oder eine Dauerrechnung mit beidem an und erfasse sie bei der wiederkehrenden Ausgabe.",
-        ),
-        (None, None) => {}
+    if !vorsteuer && (r.netto.is_some() || r.steuer.is_some() || satz.is_some()) {
+        return Err(validation(
+            format!(
+                "the Kategorie {} carries no Vorsteuer; leave netto, steuer and steuersatz out",
+                k.schluessel
+            ),
+            format!(
+                "Die Kategorie {} hat keine Vorsteuer; lass Netto, Steuer und Steuersatz weg.",
+                k.schluessel
+            ),
+        ));
     }
-    Ok(())
+    match (r.netto, r.steuer) {
+        (Some(n), Some(s)) if n + s != r.brutto => Err(validation(
+            format!("netto {n} and steuer {s} do not add up to brutto {}", r.brutto),
+            format!("Netto {n} und Steuer {s} ergeben nicht den Bruttobetrag {}.", r.brutto),
+        )),
+        (Some(_), None) | (None, Some(_)) => Err(validation(
+            "give netto and steuer together, as the contract shows them",
+            "Gib Netto und Steuer zusammen an, wie der Vertrag sie ausweist.",
+        )),
+        _ => match satz.map(|s| s.normalize().to_string()) {
+            Some(s) if !k.steuerschluessel.contains_key(&s) => Err(validation(
+                format!("the Kategorie {} has no key for {s} percent", k.schluessel),
+                format!("Die Kategorie {} hat keinen Schlüssel für {s} Prozent.", k.schluessel),
+            )),
+            _ => Ok(()),
+        },
+    }
 }
 
 async fn beleg_da(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
@@ -388,17 +509,33 @@ async fn beleg_da(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
     v.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))
 }
 
+/// Closes the Vorgang of a Beleg that became evidence of a series.
+async fn beleg_erledigen(ctx: &mut Ctx, vorgang: Option<Uuid>, grund: &str) -> Result<(), Error> {
+    if let Some(v) = vorgang {
+        let z: String = sqlx::query_scalar("select zustand from vorgang where id = $1")
+            .bind(v)
+            .fetch_one(ctx.db())
+            .await?;
+        if z != "gebucht" && z != "erledigt_ohne_buchung" {
+            eingang::erledigen(ctx, v, grund, None).await?;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn betrag_schreiben(
     ctx: &mut Ctx,
     id: Uuid,
     ab: NaiveDate,
     r: &Rate,
+    satz: Option<Betrag>,
     beleg: Uuid,
     datum: NaiveDate,
 ) -> Result<(), Error> {
     sqlx::query(
-        "insert into fixkosten_betrag (mandant_id, id, fixkosten_id, ab, brutto, netto, steuer, beleg_id, datum, am)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "insert into fixkosten_betrag (mandant_id, id, fixkosten_id, ab, brutto, netto, steuer, steuersatz, beleg_id, datum, am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(ctx.target.id())
     .bind(Uuid::new_v4())
@@ -407,6 +544,7 @@ async fn betrag_schreiben(
     .bind(r.brutto)
     .bind(r.netto)
     .bind(r.steuer)
+    .bind(satz)
     .bind(beleg)
     .bind(datum)
     .bind(ctx.now)
@@ -415,11 +553,91 @@ async fn betrag_schreiben(
     Ok(())
 }
 
+/// The open Rückfrage of a series (art, series id): (Rückfrage, Vorgang).
+async fn offene_rueckfrage(
+    ctx: &mut Ctx,
+    art: &str,
+    schluessel: &str,
+    id: Uuid,
+) -> Result<Option<(Uuid, Uuid)>, Error> {
+    Ok(sqlx::query_as(
+        "select id, vorgang_id from rueckfrage where art = $1 and zustand = 'offen' and bezug->>$2 = $3::text limit 1",
+    )
+    .bind(art)
+    .bind(schluessel)
+    .bind(id.to_string())
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// Settles a Rückfrage of a series with the answer given through its own Command.
+async fn rueckfrage_schliessen(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
+    sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
+        .bind(rueckfrage)
+        .bind(antwort)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    eingang::erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await
+}
+
+/// The Rückfrage of the kb table "Der Vertrag als Rechnung: Prüfung je Angabe": while the contract
+/// (with the document of the next rate) lacks a statement the Vorsteuer needs, one open Rückfrage
+/// `fixkosten_angabe_fehlt` names what is missing and asks for the document; it is settled when
+/// nothing is missing any more. Returns what is missing.
+async fn angaben_rueckfrage(ctx: &mut Ctx, f: &Fixkosten) -> Result<(), Error> {
+    let s = f.stand(f.naechster_termin.unwrap_or(NaiveDate::MAX)).clone();
+    let fehlt = f.fehlt(&s);
+    let offen = offene_rueckfrage(ctx, "fixkosten_angabe_fehlt", "fixkosten_id", f.fixkosten_id).await?;
+    match (fehlt.is_empty(), offen) {
+        (true, Some((r, v))) => rueckfrage_schliessen(ctx, r, v, "ergaenzt").await,
+        (false, None) => {
+            let liste: Vec<String> = fehlt.iter().map(|p| format!("{} ({})", p.angabe, p.norm)).collect();
+            let dokument = if fehlt.iter().any(|p| p.code == "steuernummer_leistender") {
+                "ein ergänzendes Dokument, auf das der Vertrag hinweist (zum Beispiel ein Schreiben mit der Steuernummer), einen Nachtrag oder eine Dauerrechnung"
+            } else {
+                "einen Nachtrag, eine Dauerrechnung oder eine Rechnung je Rate"
+            };
+            let de = format!(
+                "Der Vertrag mit {} nennt nicht: {}. Ohne diese Angaben gibt es aus dem Vertrag keine Vorsteuer, und keine Rate wird von selbst gebucht. Bitte fordere {dokument} an.",
+                f.lieferant,
+                liste.join("; ")
+            );
+            ctx.warn(
+                "vertrag_angabe_fehlt",
+                &format!(
+                    "The contract with {} lacks: {}. No Vorsteuer is taken from it and no rate is booked on its own until a document supplies it.",
+                    f.lieferant,
+                    liste.join("; ")
+                ),
+                &de,
+            );
+            let v = eingang::vorgang_anlegen(ctx, f.betrieb_id).await?;
+            eingang::rueckfrage_anlegen(
+                ctx,
+                v,
+                "fixkosten_angabe_fehlt",
+                &["ergaenzt"],
+                serde_json::json!({
+                    "fixkosten_id": f.fixkosten_id.to_string(),
+                    "fehlt": fehlt.iter().map(|p| p.code).collect::<Vec<_>>(),
+                    "zeile": format!("Vertrag {}: Angaben fehlen", f.lieferant),
+                    "frage_de": de,
+                    "frage_en": format!("The contract with {} lacks: {}. Please request the document that supplies it.", f.lieferant, liste.join("; ")),
+                }),
+            )
+            .await?;
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 pub struct Anlegen;
 
 impl Command for Anlegen {
     const NAME: &'static str = "fixkosten.anlegen";
-    const DESCRIPTION: &'static str = "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate.";
+    const DESCRIPTION: &'static str = "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FixkostenEingabe;
     type Output = Fixkosten;
@@ -444,13 +662,13 @@ impl Command for Anlegen {
             steuer: e.steuer,
         };
         let (k, vst) = kategorie(ctx, &e.kategorie, e.erster_termin).await?;
-        rate_pruefen(ctx, &rate, &k, vst)?;
+        rate_pruefen(&rate, e.steuersatz, &k, vst)?;
         let vorgang = beleg_da(ctx, e.vertrag_beleg_id).await?;
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into fixkosten (mandant_id, id, betrieb_id, lieferant_id, kategorie, intervall, erster_termin, ende,
-               vertrag_beleg_id, vertragsdatum, zeitraum_je_rate, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+               vertrag_beleg_id, vertragsdatum, zeitraum_je_rate, angaben, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -463,22 +681,26 @@ impl Command for Anlegen {
         .bind(e.vertrag_beleg_id)
         .bind(e.vertragsdatum)
         .bind(e.zeitraum_je_rate)
+        .bind(crate::json(&e.angaben)?)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        betrag_schreiben(ctx, id, e.erster_termin, &rate, e.vertrag_beleg_id, e.vertragsdatum).await?;
+        betrag_schreiben(
+            ctx,
+            id,
+            e.erster_termin,
+            &rate,
+            e.steuersatz,
+            e.vertrag_beleg_id,
+            e.vertragsdatum,
+        )
+        .await?;
         // The contract waits in the Eingang no longer: it is the Beleg of the series.
-        if let Some(v) = vorgang {
-            let z: String = sqlx::query_scalar("select zustand from vorgang where id = $1")
-                .bind(v)
-                .fetch_one(ctx.db())
-                .await?;
-            if z != "gebucht" && z != "erledigt_ohne_buchung" {
-                eingang::erledigen(ctx, v, "fixkosten_vertrag", None).await?;
-            }
-        }
+        beleg_erledigen(ctx, vorgang, "fixkosten_vertrag").await?;
         crate::serie::takt_melden(ctx).await?;
-        eine(ctx, id).await
+        let f = eine(ctx, id).await?;
+        angaben_rueckfrage(ctx, &f).await?;
+        Ok(f)
     }
 }
 
@@ -486,75 +708,158 @@ impl Command for Anlegen {
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub fixkosten_id: Uuid,
-    pub brutto: Betrag,
+    /// The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
     #[serde(default)]
     pub netto: Option<Betrag>,
     #[serde(default)]
     pub steuer: Option<Betrag>,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
     /// The first rate the change applies to; default the next rate not run yet. A rate already
     /// completed never changes.
     #[serde(default)]
     pub ab: Option<NaiveDate>,
     /// The Nachtrag or Dauerrechnung that states the new amount, and its date; default the
-    /// contract.
+    /// contract. A Nachtrag becomes a further Beleg of the contract.
     #[serde(default)]
     pub beleg_id: Option<Uuid>,
     #[serde(default)]
     pub belegdatum: Option<NaiveDate>,
+    /// The answer whether the contract names the period of each rate.
+    #[serde(default)]
+    pub zeitraum_je_rate: Option<bool>,
 }
 
 pub struct Aendern;
 
 impl Command for Aendern {
     const NAME: &'static str = "fixkosten.aendern";
-    const DESCRIPTION: &'static str = "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked.";
+    const DESCRIPTION: &'static str = "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AendernPayload;
     type Output = Fixkosten;
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Fixkosten, Error> {
-        let f = eine(ctx, p.fixkosten_id).await?;
-        let rate = Rate {
-            brutto: p.brutto,
-            netto: p.netto,
-            steuer: p.steuer,
-        };
-        let heute = ctx.heute();
-        let naechster = termine(f.erster_termin, f.intervall, f.ende)
-            .find(|d| *d > heute && !f.laeufe.iter().any(|l| l.termin == *d));
-        let ab =
-            p.ab.or(naechster)
-                .ok_or_else(|| konflikt("the series has no rate left", "Die Serie hat keine offene Rate mehr."))?;
-        if let Some(l) = f.laeufe.iter().find(|l| l.termin >= ab && l.buchung_id.is_some()) {
-            return Err(konflikt(
-                format!(
-                    "the rate of {} is completed already; a change applies from a later rate",
-                    l.termin
-                ),
-                format!(
-                    "Die Rate vom {} ist schon erfüllt; eine Änderung gilt ab einer späteren Rate.",
-                    crate::rechnung::datum_text(l.termin)
-                ),
-            ));
-        }
-        if !termine(f.erster_termin, f.intervall, f.ende).any(|d| d == ab) {
+        aendern(ctx, p).await
+    }
+}
+
+pub(crate) async fn aendern(ctx: &mut Ctx, p: AendernPayload) -> Result<Fixkosten, Error> {
+    let f = eine(ctx, p.fixkosten_id).await?;
+    if let Some(z) = p.zeitraum_je_rate {
+        sqlx::query("update fixkosten set zeitraum_je_rate = $2 where id = $1")
+            .bind(f.fixkosten_id)
+            .bind(z)
+            .execute(ctx.db())
+            .await?;
+    }
+    let Some(brutto) = p.brutto else {
+        if p.zeitraum_je_rate.is_none() {
             return Err(validation(
-                format!("{ab} is no date of this series"),
-                format!("Der {} ist kein Termin dieser Serie.", crate::rechnung::datum_text(ab)),
+                "give the new amount (brutto) or the answer zeitraum_je_rate",
+                "Gib den neuen Betrag oder die Antwort zum Zeitraum je Rate an.",
             ));
         }
-        let (k, vst) = kategorie(ctx, &f.kategorie, ab).await?;
-        rate_pruefen(ctx, &rate, &k, vst)?;
-        let beleg = match p.beleg_id {
-            Some(b) => {
-                beleg_da(ctx, b).await?;
-                b
-            }
-            None => f.vertrag_beleg_id,
+        return eine(ctx, f.fixkosten_id).await;
+    };
+    let rate = Rate {
+        brutto,
+        netto: p.netto,
+        steuer: p.steuer,
+    };
+    let heute = ctx.heute();
+    let naechster =
+        termine(f.erster_termin, f.intervall, f.ende).find(|d| *d > heute && !f.laeufe.iter().any(|l| l.termin == *d));
+    let ab =
+        p.ab.or(naechster)
+            .ok_or_else(|| konflikt("the series has no rate left", "Die Serie hat keine offene Rate mehr."))?;
+    if let Some(l) = f.laeufe.iter().find(|l| l.termin >= ab && l.buchung_id.is_some()) {
+        return Err(konflikt(
+            format!(
+                "the rate of {} is completed already; a change applies from a later rate",
+                l.termin
+            ),
+            format!(
+                "Die Rate vom {} ist schon erfüllt; eine Änderung gilt ab einer späteren Rate.",
+                crate::rechnung::datum_text(l.termin)
+            ),
+        ));
+    }
+    if !termine(f.erster_termin, f.intervall, f.ende).any(|d| d == ab) {
+        return Err(validation(
+            format!("{ab} is no date of this series"),
+            format!("Der {} ist kein Termin dieser Serie.", crate::rechnung::datum_text(ab)),
+        ));
+    }
+    let (k, vst) = kategorie(ctx, &f.kategorie, ab).await?;
+    rate_pruefen(&rate, p.steuersatz, &k, vst)?;
+    let beleg = match p.beleg_id {
+        Some(b) => {
+            let v = beleg_da(ctx, b).await?;
+            beleg_erledigen(ctx, v, "fixkosten_vertrag").await?;
+            sqlx::query("update fixkosten set weitere_belege = array_append(weitere_belege, $2) where id = $1 and not $2 = any(weitere_belege)")
+                .bind(f.fixkosten_id)
+                .bind(b)
+                .execute(ctx.db())
+                .await?;
+            b
+        }
+        None => f.vertrag_beleg_id,
+    };
+    let datum = p
+        .belegdatum
+        .unwrap_or(if p.beleg_id.is_some() { heute } else { f.vertragsdatum });
+    betrag_schreiben(ctx, f.fixkosten_id, ab, &rate, p.steuersatz, beleg, datum).await?;
+    let f = eine(ctx, f.fixkosten_id).await?;
+    angaben_rueckfrage(ctx, &f).await?;
+    crate::abgleich::fixkosten_zuordnen(ctx).await?;
+    eine(ctx, f.fixkosten_id).await
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ErgaenzenPayload {
+    pub fixkosten_id: Uuid,
+    /// The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).
+    pub beleg_id: Uuid,
+    /// The statements it supplies; the others stay.
+    pub angaben: Angaben,
+}
+
+pub struct AngabenErgaenzen;
+
+impl Command for AngabenErgaenzen {
+    const NAME: &'static str = "fixkosten.angaben_ergaenzen";
+    const DESCRIPTION: &'static str = "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ErgaenzenPayload;
+    type Output = Fixkosten;
+    async fn handle(p: ErgaenzenPayload, ctx: &mut Ctx) -> Result<Fixkosten, Error> {
+        let f = eine(ctx, p.fixkosten_id).await?;
+        let v = beleg_da(ctx, p.beleg_id).await?;
+        beleg_erledigen(ctx, v, "fixkosten_vertrag").await?;
+        let a = f.angaben.clone();
+        let n = p.angaben;
+        let neu = Angaben {
+            aussteller_anschrift: n.aussteller_anschrift.or(a.aussteller_anschrift),
+            aussteller_steuernummer: n.aussteller_steuernummer.or(a.aussteller_steuernummer),
+            empfaenger: n.empfaenger.or(a.empfaenger),
+            empfaenger_anschrift: n.empfaenger_anschrift.or(a.empfaenger_anschrift),
+            rechnungsnummer: n.rechnungsnummer.or(a.rechnungsnummer),
+            leistung: n.leistung.or(a.leistung),
         };
-        let datum = p
-            .belegdatum
-            .unwrap_or(if p.beleg_id.is_some() { heute } else { f.vertragsdatum });
-        betrag_schreiben(ctx, f.fixkosten_id, ab, &rate, beleg, datum).await?;
+        sqlx::query(
+            "update fixkosten set angaben = $2, weitere_belege = case when $3 = any(weitere_belege) then weitere_belege
+               else array_append(weitere_belege, $3) end where id = $1",
+        )
+        .bind(f.fixkosten_id)
+        .bind(crate::json(&neu)?)
+        .bind(p.beleg_id)
+        .execute(ctx.db())
+        .await?;
+        let f = eine(ctx, f.fixkosten_id).await?;
+        angaben_rueckfrage(ctx, &f).await?;
         crate::abgleich::fixkosten_zuordnen(ctx).await?;
         eine(ctx, f.fixkosten_id).await
     }
@@ -724,6 +1029,7 @@ async fn lauf(ctx: &mut Ctx, id: Uuid) -> Result<(Fixkosten, Uuid), Error> {
 #[derive(Clone, Debug)]
 pub(crate) struct Offen {
     pub lauf_id: Uuid,
+    pub fixkosten_id: Uuid,
     pub termin: NaiveDate,
     pub lieferant: String,
     pub brutto: Betrag,
@@ -736,14 +1042,14 @@ pub(crate) async fn offene(ctx: &mut Ctx) -> Result<Vec<Offen>, Error> {
     let mut out = vec![];
     for f in alle(ctx, None).await? {
         for l in f.laeufe.iter().filter(|l| l.buchung_id.is_none()) {
-            let s = f.stand(l.termin).rate;
-            let (_, vst) = kategorie(ctx, &f.kategorie, l.termin).await?;
+            let s = f.stand(l.termin);
             out.push(Offen {
                 lauf_id: l.lauf_id,
+                fixkosten_id: f.fixkosten_id,
                 termin: l.termin,
                 lieferant: f.lieferant.clone(),
-                brutto: s.brutto,
-                klar: behandlung(&s, vst, None) != Behandlung::Ungeklaert,
+                brutto: s.rate.brutto,
+                klar: f.behandeln(s) != Behandlung::Ungeklaert,
             });
         }
     }
@@ -762,7 +1068,9 @@ pub(crate) enum Gegen {
 /// Books the expense of one expected expense, once: Entgelt and the Vorsteuer the contract shows
 /// (in the period of the kb table, `vollstaendig`), or the gross amount without Vorsteuer.
 /// `beleg_tag` is the day the payment document or the Beleg of the month is there; `belege` the
-/// further Belege (the bank statement, the Beleg of the month).
+/// further Belege (the bank statement, the Beleg of the month). `zahlung` is the amount paid and
+/// whether it is a one-off deviation the person confirmed; another amount is refused.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn buchen(
     ctx: &mut Ctx,
     lauf_id: Uuid,
@@ -770,7 +1078,7 @@ pub(crate) async fn buchen(
     datum: NaiveDate,
     beleg_tag: NaiveDate,
     belege: Vec<Uuid>,
-    betrag: Option<Betrag>,
+    zahlung: Option<(Betrag, bool)>,
 ) -> Result<Uuid, Error> {
     let (f, _) = lauf(ctx, lauf_id).await?;
     let l = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").clone();
@@ -783,7 +1091,7 @@ pub(crate) async fn buchen(
         .next_de("Ordne einen weiteren Beleg ihrer Buchung zu."));
     }
     let s = f.stand(l.termin).clone();
-    if let Some(b) = betrag.filter(|b| !passt(&s.rate, *b, None)) {
+    if let Some((b, false)) = zahlung.filter(|(b, e)| !e && !passt(&s.rate, *b, None)) {
         return Err(konflikt(
             format!("{b} differs from the amount of the series ({}); has the contract changed?", s.rate.brutto),
             format!(
@@ -791,60 +1099,61 @@ pub(crate) async fn buchen(
                 s.rate.brutto
             ),
         )
-        .next("Record the Nachtrag with the new Entgelt and tax amount (fixkosten.aendern with beleg_id and ab), then link again.")
-        .next_de("Erfasse den Nachtrag mit dem neuen Entgelt und Steuerbetrag bei der wiederkehrenden Ausgabe, dann ordne erneut zu."));
+        .next("Answer the Rückfrage \"Betrag weicht vom Vertrag ab\" (fixkosten.abweichung_klaeren): Nachtrag, one-off deviation, or not part of the series.")
+        .next_de("Beantworte die Rückfrage „Betrag weicht vom Vertrag ab“: Nachtrag liegt vor, einmalige Abweichung oder gehört nicht zur Serie."));
     }
-    let (k, vst) = kategorie(ctx, &f.kategorie, l.termin).await?;
-    let (schluessel, steuer) = match behandlung(&s.rate, vst, None) {
-        Behandlung::Ungeklaert => {
-            return Err(konflikt(
-                "the contract shows no Entgelt and tax amount; the rate is not booked with or without Vorsteuer on its own",
-                "Der Vertrag weist Entgelt und Steuerbetrag nicht getrennt aus; die Rate wird nicht von selbst gebucht, weder mit noch ohne Vorsteuer.",
-            )
-            .next("Ask the Lieferant for a Nachtrag or a Dauerrechnung with Entgelt and tax amount and record it (fixkosten.aendern with beleg_id), or change the Kategorie.")
-            .next_de("Fordere beim Lieferanten einen Nachtrag oder eine Dauerrechnung mit Entgelt und Steuerbetrag an und erfasse sie bei der wiederkehrenden Ausgabe."));
-        }
-        Behandlung::Ohne => (k.steuerschluessel.get("0").cloned(), None),
-        Behandlung::Vorsteuer { abziehbar, .. } => {
-            let n = s.rate.netto.unwrap_or_default();
-            let satz = (abziehbar * Betrag::ONE_HUNDRED / n).round().to_string();
-            (k.steuerschluessel.get(&satz).cloned(), Some(abziehbar))
-        }
-    };
-    let schluessel = schluessel.ok_or_else(|| {
-        validation(
-            format!("the Kategorie {} has no key for this rate", k.schluessel),
-            format!("Die Kategorie {} hat keinen Schlüssel für diesen Satz.", k.schluessel),
+    let (k, _) = kategorie(ctx, &f.kategorie, l.termin).await?;
+    let mut h = f.behandeln(&s);
+    if h == Behandlung::Ungeklaert {
+        return Err(konflikt(
+            "the contract lacks a statement the Vorsteuer needs; the rate is not booked with or without Vorsteuer on its own",
+            "Dem Vertrag fehlt eine Angabe für die Vorsteuer; die Rate wird nicht von selbst gebucht, weder mit noch ohne Vorsteuer.",
         )
-    })?;
-    let plan = journal::plan(ctx, f.betrieb_id, datum, true).await?;
-    let mut a = journal::ableiten(
-        &plan,
-        &Basis {
-            konto: plan.konto_der_regel(&k.konto)?,
-            seite: Seite::Soll,
-            betrag: s.rate.brutto,
-            ist_brutto: true,
-            steuer,
-            schluessel,
-            vorsteuer_abziehbar: true,
-            kostenstelle_id: None,
-        },
-        &Tage {
-            leistung: Some(l.termin),
-            rechnung: Some(s.datum),
-            erhalten: Some(vollstaendig(s.datum, f.zeitraum_je_rate, beleg_tag)),
-            eingang: None,
-        },
-    )?;
-    let konto = match gegen {
-        Gegen::Bank(k) => k,
-        Gegen::Offen => plan.konto_der_regel("3300")?,
+        .next("Answer the Rückfrage fixkosten_angabe_fehlt: record the document that supplies it (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag).")
+        .next_de("Beantworte die Rückfrage zu den fehlenden Angaben: erfasse das Dokument, das sie nachreicht."));
+    }
+    let brutto = zahlung.map_or(s.rate.brutto, |z| z.0);
+    let key = |satz: &str| {
+        k.steuerschluessel.get(satz).cloned().ok_or_else(|| {
+            validation(
+                format!("the Kategorie {} has no key for {satz} percent", k.schluessel),
+                format!(
+                    "Die Kategorie {} hat keinen Schlüssel für {satz} Prozent.",
+                    k.schluessel
+                ),
+            )
+        })
     };
-    a.zeilen.push(journal::Zeile {
+    let schluessel = match h {
+        Behandlung::Vorsteuer { .. } => key(&s.satz.unwrap_or_default().normalize().to_string())?,
+        _ => key("0")?,
+    };
+    let plan = journal::plan(ctx, f.betrieb_id, datum, true).await?;
+    if let (Some((b, true)), Behandlung::Vorsteuer { .. }) = (zahlung, h) {
+        let gesetzlich = plan.regel(&schluessel)?.satz.unwrap_or_default();
+        h = einmalig(&s.rate, true, b, gesetzlich);
+    }
+    let tage = Tage {
+        leistung: Some(l.termin),
+        rechnung: Some(s.datum),
+        erhalten: Some(vollstaendig(s.datum, f.zeitraum_je_rate.unwrap_or(false), beleg_tag)),
+        eingang: None,
+    };
+    let konto = plan.konto_der_regel(&k.konto)?;
+    let basis = |betrag, steuer| Basis {
+        konto: konto.clone(),
+        seite: Seite::Soll,
+        betrag,
+        ist_brutto: true,
+        steuer,
+        schluessel: schluessel.clone(),
+        vorsteuer_abziehbar: true,
+        kostenstelle_id: None,
+    };
+    let zeile = |konto: String, seite, betrag| journal::Zeile {
         konto,
-        seite: Seite::Haben,
-        betrag: s.rate.brutto,
+        seite,
+        betrag,
         steuerschluessel: None,
         steuerschluessel_ab: None,
         rolle: None,
@@ -852,12 +1161,31 @@ pub(crate) async fn buchen(
         bei_zahlung: false,
         leistung_meldedatum: None,
         kostenstelle_id: None,
-    });
-    let mut alle_belege = vec![s.beleg_id];
-    if s.beleg_id != f.vertrag_beleg_id {
-        alle_belege.insert(0, f.vertrag_beleg_id);
+    };
+    let mut zeilen = match h {
+        // Capped by the tax the contract shows: Entgelt and tax of the contract, the rest of the
+        // payment is expense without Vorsteuer.
+        Behandlung::Vorsteuer { abziehbar, .. } if Some(abziehbar) == s.rate.steuer && brutto > s.rate.brutto => {
+            let mut z = journal::ableiten(&plan, &basis(s.rate.brutto, Some(abziehbar)), &tage)?.zeilen;
+            z.push(zeile(konto.clone(), Seite::Soll, brutto - s.rate.brutto));
+            z
+        }
+        Behandlung::Vorsteuer { abziehbar, .. } => {
+            journal::ableiten(&plan, &basis(brutto, Some(abziehbar)), &tage)?.zeilen
+        }
+        _ => journal::ableiten(&plan, &basis(brutto, None), &tage)?.zeilen,
+    };
+    let gegenkonto = match gegen {
+        Gegen::Bank(k) => k,
+        Gegen::Offen => plan.konto_der_regel("3300")?,
+    };
+    zeilen.push(zeile(gegenkonto, Seite::Haben, brutto));
+    let mut alle_belege = vec![f.vertrag_beleg_id];
+    for b in f.weitere_belege.iter().chain([&s.beleg_id]).chain(&belege) {
+        if !alle_belege.contains(b) {
+            alle_belege.push(*b);
+        }
     }
-    alle_belege.extend(belege);
     let (id, _) = journal::buchen(
         ctx,
         &plan,
@@ -865,7 +1193,7 @@ pub(crate) async fn buchen(
             betrieb: f.betrieb_id,
             datum,
             text: format!("{}: {} {}", f.lieferant, k.satz, l.termin.format("%m/%Y")),
-            zeilen: a.zeilen,
+            zeilen,
             belege: alle_belege,
             vorgang: None,
             storno_von: None,
@@ -895,6 +1223,141 @@ pub(crate) async fn buchen(
         ));
     }
     Ok(id)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NachtragEingabe {
+    /// The Nachtrag; it becomes a further Beleg of the contract.
+    pub beleg_id: Uuid,
+    pub belegdatum: NaiveDate,
+    /// The first rate it names; default the rate of the payment.
+    #[serde(default)]
+    pub ab: Option<NaiveDate>,
+    /// The new gross amount; default the amount paid.
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    #[serde(default)]
+    pub netto: Option<Betrag>,
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KlaerenPayload {
+    pub rueckfrage_id: Uuid,
+    /// nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu.
+    pub antwort: String,
+    #[serde(default)]
+    pub nachtrag: Option<NachtragEingabe>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Geklaert {
+    pub rueckfrage_id: Uuid,
+    pub antwort: String,
+    /// The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.
+    pub buchung_id: Option<Uuid>,
+}
+
+pub struct AbweichungKlaeren;
+
+impl Command for AbweichungKlaeren {
+    const NAME: &'static str = "fixkosten.abweichung_klaeren";
+    const DESCRIPTION: &'static str = "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = KlaerenPayload;
+    type Output = Geklaert;
+    async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {
+        let row: Option<(Uuid, String, String, serde_json::Value)> =
+            sqlx::query_as("select vorgang_id, art, zustand, bezug from rueckfrage where id = $1")
+                .bind(p.rueckfrage_id)
+                .fetch_optional(ctx.db())
+                .await?;
+        let (vorgang, art, zustand, bezug) = row.ok_or_else(|| not_found("Rückfrage", "Diese Rückfrage"))?;
+        if art != "fixkosten_betrag_weicht_ab" {
+            return Err(validation(
+                "this Rückfrage is no deviation of a recurring expense",
+                "Diese Rückfrage betrifft keine abweichende Zahlung einer wiederkehrenden Ausgabe.",
+            ));
+        }
+        if zustand != "offen" {
+            return Err(konflikt(
+                format!("this Rückfrage is {zustand} already"),
+                format!("Diese Rückfrage ist schon {zustand}."),
+            ));
+        }
+        let id = |k: &str| {
+            bezug[k]
+                .as_str()
+                .and_then(|s| s.parse::<Uuid>().ok())
+                .ok_or_else(|| crate::internal(k))
+        };
+        let (umsatz, lauf_id) = (id("umsatz_id")?, id("lauf_id")?);
+        let buchung_id = match p.antwort.as_str() {
+            "nachtrag" => {
+                let n = p.nachtrag.ok_or_else(|| {
+                    validation(
+                        "nachtrag needs the Nachtrag: beleg_id, belegdatum and the new amounts",
+                        "Für „Nachtrag liegt vor“ brauchst du den Nachtrag mit Datum und neuen Beträgen.",
+                    )
+                })?;
+                let (f, _) = lauf(ctx, lauf_id).await?;
+                let termin = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").termin;
+                let bezahlt: Betrag = bezug["betrag"]
+                    .as_str()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or_default();
+                rueckfrage_schliessen(ctx, p.rueckfrage_id, vorgang, "nachtrag").await?;
+                let f = aendern(
+                    ctx,
+                    AendernPayload {
+                        fixkosten_id: f.fixkosten_id,
+                        brutto: Some(n.brutto.unwrap_or(bezahlt)),
+                        netto: n.netto,
+                        steuer: n.steuer,
+                        steuersatz: n.steuersatz,
+                        ab: Some(n.ab.unwrap_or(termin)),
+                        beleg_id: Some(n.beleg_id),
+                        belegdatum: Some(n.belegdatum),
+                        zeitraum_je_rate: None,
+                    },
+                )
+                .await?;
+                match f
+                    .laeufe
+                    .iter()
+                    .find(|l| l.lauf_id == lauf_id)
+                    .and_then(|l| l.buchung_id)
+                {
+                    Some(b) => Some(b),
+                    None => Some(crate::abgleich::fixkosten_verknuepfen(ctx, umsatz, lauf_id, false).await?),
+                }
+            }
+            "einmalig" => {
+                rueckfrage_schliessen(ctx, p.rueckfrage_id, vorgang, "einmalig").await?;
+                Some(crate::abgleich::fixkosten_verknuepfen(ctx, umsatz, lauf_id, true).await?)
+            }
+            "gehoert_nicht_dazu" => {
+                rueckfrage_schliessen(ctx, p.rueckfrage_id, vorgang, "gehoert_nicht_dazu").await?;
+                None
+            }
+            x => {
+                return Err(validation(
+                    format!("{x} is no answer; answers: nachtrag, einmalig, gehoert_nicht_dazu"),
+                    format!("{x} ist keine Antwort; Antworten: nachtrag, einmalig, gehoert_nicht_dazu"),
+                ));
+            }
+        };
+        Ok(Geklaert {
+            rueckfrage_id: p.rueckfrage_id,
+            antwort: p.antwort,
+            buchung_id,
+        })
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -980,7 +1443,15 @@ impl Command for BezugBestaetigen {
     async fn handle(p: LaufId, ctx: &mut Ctx) -> Result<Erfuellt, Error> {
         let (f, _) = lauf(ctx, p.lauf_id).await?;
         let termin = f.laeufe.iter().find(|l| l.lauf_id == p.lauf_id).expect("read").termin;
-        if !f.zeitraum_je_rate {
+        if f.zeitraum_je_rate.is_none() {
+            return Err(konflikt(
+                "it is not answered yet whether the contract names the period of each rate; the Vorsteuer of an unpaid rate waits",
+                "Noch nicht beantwortet ist, ob der Vertrag für jede Rate den Zeitraum nennt; die Vorsteuer einer unbezahlten Rate wartet.",
+            )
+            .next("Answer zeitraum_je_rate with fixkosten.aendern.")
+            .next_de("Beantworte bei der wiederkehrenden Ausgabe: Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?"));
+        }
+        if f.zeitraum_je_rate == Some(false) {
             return Err(konflikt(
                 "the contract does not name the period of each rate; the invoice is complete only with the payment document or the Beleg of the month",
                 "Der Vertrag nennt den Zeitraum der einzelnen Rate nicht; vollständig ist die Rechnung erst mit dem Zahlungsbeleg oder dem Beleg des Monats.",
@@ -1044,5 +1515,12 @@ mod tests {
         assert_eq!(vollstaendig(d("2025-12-10"), true, d("2026-04-08")), d("2025-12-10"));
         assert!(passt(&r, b("1190.00"), None) && !passt(&r, b("1309.00"), None));
         assert!(passt(&r, b("1200.00"), Some(b("20"))) && satz_weicht_ab(&r, Some(b("20"))));
+        // A one-off deviation: at most the contract's tax, at most the statutory tax paid.
+        let v = |x: Behandlung| match x {
+            Behandlung::Vorsteuer { abziehbar, .. } => abziehbar,
+            _ => Betrag::ZERO,
+        };
+        assert_eq!(v(einmalig(&r, true, b("1309.00"), b("19"))), b("190.00"));
+        assert_eq!(v(einmalig(&r, true, b("1100.00"), b("19"))), b("175.63"));
     }
 }
