@@ -683,6 +683,14 @@ impl Ctx {
                     .de(format!("{name} kann nicht innerhalb eines anderen Befehls laufen.")),
             );
         }
+        // A confirmation (bestaetigung.annehmen) or a repeated Regel run is the person's call too.
+        if entry.zweiter_faktor
+            && let Actor::Human { account_id } = self.actor
+            && self.session.is_some()
+            && !zweiter_faktor_an(&self.pool, account_id).await?
+        {
+            return Err(zweiter_faktor_fehlt(entry));
+        }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
         if policy
@@ -1052,14 +1060,7 @@ impl Executor {
             && call.session.is_some()
             && !zweiter_faktor_an(&self.pool, account_id).await?
         {
-            return Err(Error::new(
-                Code::SecondFactorRequired,
-                format!("{} needs the second factor, and it is not set up", entry.name),
-            )
-            .de(format!(
-                "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
-                entry.name
-            )));
+            return Err(zweiter_faktor_fehlt(entry));
         }
         if self
             .policy
@@ -1313,6 +1314,17 @@ fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
 /// Whether the Account has its second factor on. Reads the Account table of the open layer
 /// (decuma-mandant) in a transaction of its own, as the Account.
+fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
+    Error::new(
+        Code::SecondFactorRequired,
+        format!("{} needs the second factor, and it is not set up", entry.name),
+    )
+    .de(format!(
+        "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
+        entry.name
+    ))
+}
+
 pub async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
     let mut tx = begin(pool, Target::Account(account)).await?;
     let an: Option<bool> = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
