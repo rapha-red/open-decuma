@@ -63,6 +63,28 @@ gewinn = "200072"
 zu_beiden = false
 
 [[fall]]
+id = "est.audit.pflicht-nr4-ehegatten-einzeln"
+titel = "Freibetrag beim Lohnsteuerabzug, Ehegatten wählen Einzelveranlagung: doppelte Arbeitslohngrenze"
+klasse = "§ 46 Abs. 2 Nr. 4 EStG, Ehegatten mit den Voraussetzungen des § 26 Abs. 1 EStG, Arbeitslohn zwischen einfacher und doppelter Grenze"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Veranlagung und Erklärungspflicht"
+norm = "§ 46 Abs. 2 Nr. 4 EStG: \"bei Ehegatten, die die Voraussetzungen des § 26 Absatz 1 erfüllen\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__46.html"
+herleitung = "Arbeitslohn 10.000 + 10.000 = 20.000 liegt über 13.362, aber nicht über 25.494; die Grenze hängt an § 26 Abs. 1, nicht an der Wahl. Keine Pflicht: Antrag."
+[fall.erwartet]
+"pflicht.art" = "antrag"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "10000"
+freibetrag = true
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "10000"
+
+[[fall]]
 id = "est.audit.verbilligt-genau-66"
 titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
 klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"

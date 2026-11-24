@@ -1170,7 +1170,8 @@ fn pflicht(
             if person.lohn.iter().any(|l| l.freibetrag) {
                 let pb = p.d("tarif", "grundfreibetrag")? + p.d("arbeitnehmer", "pauschbetrag")?;
                 let sp = p.d("sonderausgaben", "pauschbetrag")?;
-                let grenze = if gewaehlt == Veranlagungsart::Zusammenveranlagung {
+                // "bei Ehegatten, die die Voraussetzungen des § 26 Absatz 1 erfüllen", whatever they choose.
+                let grenze = if zusammen_moeglich(h) {
                     dec(2) * p.d("tarif", "grundfreibetrag")? + p.d("arbeitnehmer", "pauschbetrag")? + dec(2) * sp
                 } else {
                     pb + sp
