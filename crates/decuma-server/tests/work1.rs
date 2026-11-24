@@ -3282,13 +3282,14 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         (409, Some("Die Inhaberschaft geht nicht an einen Berater.")),
         "{r}"
     );
-    // Guard: a Freigabe switch written into the data gives a Berater nothing.
+    // Guard (audit): a Berater's Zugriff cannot hold the Freigabe switch even in the data, so no
+    // reader of the stored rights (Rücknahme of transmitted periods, notifications) sees one.
     let mut db = i.admin().await;
-    sqlx::query("update zugriff set rechte = '{\"verwalten\":true,\"freigabe\":true}' where id = $1::uuid")
+    let r = sqlx::query("update zugriff set rechte = '{\"verwalten\":true,\"freigabe\":true}' where id = $1::uuid")
         .bind(z["id"].as_str().unwrap())
         .execute(&mut db)
-        .await
-        .unwrap();
+        .await;
+    assert!(r.is_err(), "a Berater's Zugriff stored the Freigabe");
     let l = i
         .q(&bt, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;
@@ -3302,7 +3303,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
             &bt,
             &m,
             "pruefvermerk.festhalten",
-            json!({ "meldung": "ustva-2026-03", "umfang": "vorsteuer", "kommentar": "Vorsteuer geprüft" }),
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "vorsteuer", "kommentar": "Vorsteuer geprüft" }),
         )
         .await;
     assert_eq!(
@@ -3330,7 +3331,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
             &key,
             &m,
             "pruefvermerk.festhalten",
-            json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "ganz" }),
         )
         .await;
     assert_eq!(pk["actor"]["kind"], "api_schluessel");
@@ -3342,7 +3343,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
             &bt,
             &m,
             "pruefvermerk.festhalten",
-            json!({ "meldung": "ustva-2026-03", "umfang": "umsatz" }),
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "umsatz" }),
         )
         .await;
     let alle = i
@@ -3391,7 +3392,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
             &tm,
             &m,
             "pruefvermerk.festhalten",
-            json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "ganz" }),
         )
         .await;
     assert_eq!(s, 403);
@@ -3410,6 +3411,16 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         alle.as_array().unwrap().iter().all(|p| p["gilt_fuer_stand"] == false),
         "{alle}"
     );
+    // Audit: a Prüfvermerk covers the values the Berater saw, never values changed since.
+    let (s, r) = i
+        .cmd(
+            &bt,
+            &m,
+            "pruefvermerk.festhalten",
+            json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "ganz" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     // Never a precondition: the Inhaber releases a Meldung without any Prüfvermerk.
     i.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
         .await;
@@ -3490,11 +3501,14 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     .execute(&mut db)
     .await
     .unwrap();
+    let l = i
+        .q(&bt, &a, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
     i.ok(
         &bt,
         &a,
         "pruefvermerk.festhalten",
-        json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+        json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "umfang": "ganz" }),
     )
     .await;
     let liste = i.kanzlei(&bt).await;
@@ -3647,13 +3661,24 @@ async fn the_ceiling_of_persons_counts_the_inhaber_and_open_invitations() {
     grenze(&mut i, 3, true);
     assert_eq!(i.q(&t, &m, "team.liste", json!({})).await["gesamt"], 10);
     let e = i
-        .exec_als(chef, &m, "zugriff.einladen", einladen("p12"))
+        .exec_als(chef.clone(), &m, "zugriff.einladen", einladen("p12"))
         .await
         .unwrap_err();
     assert!(
         e.next_step_de.as_deref().unwrap().ends_with("oder schreib uns."),
         "{e:?}"
     );
+    // Audit: sending an expired invitation again opens it, so it meets the ceiling like a new one.
+    sqlx::query("update einladung set laeuft_ab_am = '2000-01-01T00:00:00Z' where id = $1::uuid")
+        .bind(offen[1].as_str().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let e = i
+        .exec_als(chef, &m, "einladung.erneut_senden", json!({ "einladung_id": offen[1] }))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, decuma_commands::Code::Conflict, "{e:?}");
     i.ende().await;
 }
 

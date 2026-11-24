@@ -9145,6 +9145,10 @@
       "FesthaltenPayload": {
         "additionalProperties": false,
         "properties": {
+          "hash": {
+            "description": "The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed.",
+            "type": "string"
+          },
           "kommentar": {
             "default": null,
             "type": [
@@ -9162,6 +9166,7 @@
         },
         "required": [
           "meldung",
+          "hash",
           "umfang"
         ],
         "type": "object"

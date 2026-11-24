@@ -7971,6 +7971,8 @@ export interface components {
         /** @enum {string} */
         Feldtyp: "text" | "betrag" | "datum" | "id";
         FesthaltenPayload: {
+            /** @description The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed. */
+            hash: string;
             /** @default null */
             kommentar?: string | null;
             /** @description The Meldung, as in its screen (`ustva-2026-03`). */

@@ -39,6 +39,8 @@ impl Umfang {
 pub struct FesthaltenPayload {
     /// The Meldung, as in its screen (`ustva-2026-03`).
     pub meldung: String,
+    /// The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed.
+    pub hash: String,
     pub umfang: Umfang,
     #[serde(default)]
     pub kommentar: Option<String>,
@@ -117,6 +119,15 @@ impl Command for Festhalten {
             return Err(keine_meldung(&p.meldung));
         }
         let s = stand(ctx, &p.meldung).await?;
+        if p.hash != hex::encode(&s.b.hash) {
+            return Err(Error::new(
+                Code::Conflict,
+                "the values of the Meldung changed since you reviewed them",
+            )
+            .de("Die Werte der Meldung haben sich seit deiner Prüfung geändert.")
+            .next("Open the Meldung again and review the current values.")
+            .next_de("Öffne die Meldung neu und prüfe die aktuellen Werte."));
+        }
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into pruefvermerk (mandant_id, id, meldung, version, hash, umfang, kommentar, actor, account_id, name, beruf, erstellt_am)

@@ -97,6 +97,38 @@ fn kein_freigaberecht() -> Error {
     .next_de("Lass die Freigabe aus, oder lade die Person als Teammitglied ein.")
 }
 
+/// The ceiling of persons (D-223): the Inhaber and open invitations count; lowering it removes no one.
+async fn obergrenze_pruefen(ctx: &mut Ctx) -> Result<(), Error> {
+    let (max, gehostet) = {
+        let e = ctx.services.get::<Einstellungen>()?;
+        (e.personen_max, e.gehostet)
+    };
+    if let Some(max) = max
+        && personen(ctx).await? >= max
+    {
+        let (mehr, mehr_de) = if gehostet {
+            ("or write to us for more", "oder schreib uns")
+        } else {
+            (
+                "or ask the operator of this installation for more",
+                "oder frag den Betreiber dieser Installation nach mehr",
+            )
+        };
+        return Err(Error::new(
+            Code::Conflict,
+            format!("this installation allows {max} persons per Mandant, the Inhaber and open invitations included"),
+        )
+        .de(format!(
+            "Hier sind {max} Personen je Mandant möglich, der Inhaber und offene Einladungen mitgezählt."
+        ))
+        .next(format!("Revoke a Zugriff or withdraw an invitation first, {mehr}."))
+        .next_de(format!(
+            "Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück, {mehr_de}."
+        )));
+    }
+    Ok(())
+}
+
 async fn personen(ctx: &mut Ctx) -> Result<i64, Error> {
     Ok(sqlx::query_scalar(
         "select 1 + (select count(*) from zugriff where zustand = 'erteilt')
@@ -926,36 +958,7 @@ impl Command for Einladen {
             .next("Send the open invitation again (einladung.erneut_senden) or change the Zugriff.")
             .next_de("Sende die offene Einladung erneut oder ändere den Zugriff."));
         }
-        // The Inhaber and open invitations count; lowering the ceiling removes no one.
-        let (max, gehostet) = {
-            let e = ctx.services.get::<Einstellungen>()?;
-            (e.personen_max, e.gehostet)
-        };
-        if let Some(max) = max
-            && personen(ctx).await? >= max
-        {
-            let (mehr, mehr_de) = if gehostet {
-                ("or write to us for more", "oder schreib uns")
-            } else {
-                (
-                    "or ask the operator of this installation for more",
-                    "oder frag den Betreiber dieser Installation nach mehr",
-                )
-            };
-            return Err(Error::new(
-                Code::Conflict,
-                format!(
-                    "this installation allows {max} persons per Mandant, the Inhaber and open invitations included"
-                ),
-            )
-            .de(format!(
-                "Hier sind {max} Personen je Mandant möglich, der Inhaber und offene Einladungen mitgezählt."
-            ))
-            .next(format!("Revoke a Zugriff or withdraw an invitation first, {mehr}."))
-            .next_de(format!(
-                "Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück, {mehr_de}."
-            )));
-        }
+        obergrenze_pruefen(ctx).await?;
         let (von, mandant) = inhaber_name(ctx).await?;
         let id = Uuid::new_v4();
         let bis = ctx.now + Duration::days(tage);
@@ -1000,14 +1003,14 @@ pub struct EinladungId {
 
 async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Error> {
     #[allow(clippy::type_complexity)]
-    let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
-        sqlx::query_as("select email, angenommen_am, zurueckgezogen_am from einladung where id = $1")
+    let row: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
+        sqlx::query_as("select email, laeuft_ab_am, angenommen_am, zurueckgezogen_am from einladung where id = $1")
             .bind(id)
             .fetch_optional(ctx.db())
             .await?;
     match row {
         None => Err(Error::new(Code::NotFound, "no such invitation").de("Diese Einladung gibt es nicht.")),
-        Some((email, None, None)) => Ok((email, ctx.now)),
+        Some((email, bis, None, None)) => Ok((email, bis)),
         Some(_) => Err(Error::new(Code::Conflict, "this invitation was accepted or withdrawn")
             .de("Diese Einladung wurde angenommen oder zurückgezogen.")
             .next("Invite the person again (zugriff.einladen).")
@@ -1057,7 +1060,11 @@ impl Command for ErneutSenden {
     type Payload = EinladungId;
     type Output = Eingeladen;
     async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
-        let (email, _) = offene(ctx, p.einladung_id).await?;
+        let (email, bis) = offene(ctx, p.einladung_id).await?;
+        // An expired invitation counts no more: opening it again meets the ceiling (audit).
+        if bis <= ctx.now {
+            obergrenze_pruefen(ctx).await?;
+        }
         let (von, mandant) = inhaber_name(ctx).await?;
         let bis = ctx.now + Duration::days(7);
         sqlx::query("update einladung set laeuft_ab_am = $2 where id = $1")
