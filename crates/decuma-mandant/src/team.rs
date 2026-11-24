@@ -519,9 +519,11 @@ pub struct EinladenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingeladen {
     pub einladung_id: Uuid,
-    /// The link of the invitation, shown once; also mailed.
+    /// The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log.
     pub link: String,
     pub laeuft_ab_am: DateTime<Utc>,
+    /// False on an installation without SMTP: the Inhaber passes the link on.
+    pub per_mail: bool,
 }
 
 async fn mailen(
@@ -531,8 +533,12 @@ async fn mailen(
     mandant: &str,
     von: &str,
     bis: DateTime<Utc>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let post = ctx.services.get::<Postausgang>()?;
+    // Without SMTP the Inhaber copies the link from the result.
+    if !post.0.zustellt() {
+        return Ok(false);
+    }
     let (betreff, text) = match ctx.sprache {
         Sprache::De => (
             format!("Einladung zu {mandant} in Decuma"),
@@ -558,7 +564,7 @@ async fn mailen(
     if let Err(e) = post.0.senden(&n).await {
         tracing::warn!(error = %e, "invitation mail not delivered");
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Creates the token, stores its hash and mails the link.
@@ -661,11 +667,12 @@ impl Command for Einladen {
         .execute(ctx.db())
         .await?;
         let link = link_erzeugen(ctx, id).await?;
-        mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
         Ok(Eingeladen {
             einladung_id: id,
             link,
             laeuft_ab_am: bis,
+            per_mail,
         })
     }
 }
@@ -740,11 +747,12 @@ impl Command for ErneutSenden {
             .execute(ctx.db())
             .await?;
         let link = link_erzeugen(ctx, p.einladung_id).await?;
-        mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
         Ok(Eingeladen {
             einladung_id: p.einladung_id,
             link,
             laeuft_ab_am: bis,
+            per_mail,
         })
     }
 }
@@ -873,88 +881,194 @@ impl Command for Annehmen {
                 .fetch_one(ctx.db())
                 .await?;
         let g = finden(ctx, &p.token).await?;
-        let (en, de, next_en, next_de) = match g.zustand {
-            "abgelaufen" => (
-                "the invitation has expired",
-                "Die Einladung ist abgelaufen.",
-                "Ask the Inhaber for a new invitation.",
-                "den Inhaber um eine neue Einladung bitten",
-            ),
-            "angenommen" => (
-                "the invitation was accepted already",
-                "Die Einladung wurde schon angenommen.",
-                "Sign in and choose the Mandant.",
-                "anmelden und den Mandanten wählen",
-            ),
-            "zurueckgezogen" => (
-                "the invitation was withdrawn",
-                "Die Einladung wurde zurückgezogen.",
-                "Ask the Inhaber.",
-                "den Inhaber fragen",
-            ),
-            _ => ("", "", "", ""),
-        };
-        if !en.is_empty() {
-            return Err(Error::new(Code::Conflict, en).de(de).next(next_en).next_de(next_de));
-        }
-        if normalise_email(&email) != g.email {
-            return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
+        annehmen(ctx, account, &email, name, g).await
+    }
+}
+
+/// Refuses an invitation that is not open, with what to do next.
+fn offen_pruefen(g: &Gefunden) -> Result<(), Error> {
+    let (en, de, next_en, next_de) = match g.zustand {
+        "abgelaufen" => (
+            "the invitation has expired",
+            "Die Einladung ist abgelaufen.",
+            "Ask the Inhaber for a new invitation.",
+            "den Inhaber um eine neue Einladung bitten",
+        ),
+        "angenommen" => (
+            "the invitation was accepted already",
+            "Die Einladung wurde schon angenommen.",
+            "Sign in and choose the Mandant.",
+            "anmelden und den Mandanten wählen",
+        ),
+        "zurueckgezogen" => (
+            "the invitation was withdrawn",
+            "Die Einladung wurde zurückgezogen.",
+            "Ask the Inhaber.",
+            "den Inhaber fragen",
+        ),
+        _ => ("", "", "", ""),
+    };
+    if !en.is_empty() {
+        return Err(Error::new(Code::Conflict, en).de(de).next(next_en).next_de(next_de));
+    }
+    Ok(())
+}
+
+/// The Zugriff from an open invitation for an Account with the invited address; logged in the
+/// Mandant's chain, and the Mandant added to the Account's list.
+async fn annehmen(
+    ctx: &mut Ctx,
+    account: AccountId,
+    email: &str,
+    name: Option<String>,
+    g: Gefunden,
+) -> Result<Angenommen, Error> {
+    offen_pruefen(&g)?;
+    if normalise_email(&email) != g.email {
+        return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
                 .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
                 .next("Sign out and sign in with the invited address, or ask for an invitation to this address.")
                 .next_de("Abmelden und mit der eingeladenen Adresse anmelden, oder um eine Einladung an diese Adresse bitten"));
-        }
-        let schon: bool = sqlx::query_scalar(
-            "select exists(select 1 from zugriff where mitglied = $1 and zustand = 'erteilt')
+    }
+    let schon: bool = sqlx::query_scalar(
+        "select exists(select 1 from zugriff where mitglied = $1 and zustand = 'erteilt')
                  or exists(select 1 from mandant where inhaber_account_id = $1)",
-        )
-        .bind(account.0)
-        .fetch_one(ctx.db())
-        .await?;
-        if schon {
-            return Err(Error::new(Code::Conflict, "you have access to this Mandant already")
-                .de("Du hast schon Zugriff auf diesen Mandanten.")
-                .next("Choose the Mandant in your list.")
-                .next_de("Wähle den Mandanten in deiner Liste."));
-        }
-        let zugriff_id = Uuid::new_v4();
-        sqlx::query(
-            "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am)
+    )
+    .bind(account.0)
+    .fetch_one(ctx.db())
+    .await?;
+    if schon {
+        return Err(Error::new(Code::Conflict, "you have access to this Mandant already")
+            .de("Du hast schon Zugriff auf diesen Mandanten.")
+            .next("Choose the Mandant in your list.")
+            .next_de("Wähle den Mandanten in deiner Liste."));
+    }
+    let zugriff_id = Uuid::new_v4();
+    sqlx::query(
+        "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am)
              values ($1, $2, $3, $4, $5, $6, 'erteilt', $7)",
-        )
-        .bind(g.mandant.0)
+    )
+    .bind(g.mandant.0)
+    .bind(zugriff_id)
+    .bind(account.0)
+    .bind(name.unwrap_or_else(|| email.to_string()))
+    .bind(&g.email)
+    .bind(json!(g.rechte))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    sqlx::query("update einladung set angenommen_am = $2, zugriff_id = $3 where id = $1")
+        .bind(g.id)
+        .bind(ctx.now)
         .bind(zugriff_id)
+        .execute(ctx.db())
+        .await?;
+    let out = Angenommen {
+        mandant_id: g.mandant,
+        zugriff_id,
+    };
+    let result = serde_json::to_value(&out).map_err(internal)?;
+    ctx.log_in(
+        Target::Mandant(g.mandant),
+        "einladung.annehmen",
+        &json!({ "einladung_id": g.id }),
+        &result,
+    )
+    .await?;
+    sqlx::query(
+        "insert into account_mandant (account_id, mandant, art) values ($1, $2, 'zugriff') on conflict do nothing",
+    )
+    .bind(account.0)
+    .bind(g.mandant.0)
+    .execute(ctx.db())
+    .await?;
+    Ok(out)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegistrierenPayload {
+    pub token: String,
+    pub passwort: String,
+    #[serde(default)]
+    pub anzeigename: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Registriert {
+    pub account_id: AccountId,
+    pub mandant_id: MandantId,
+    pub zugriff_id: Uuid,
+    /// Whether the address counts as confirmed now (an instance without SMTP: the link proved
+    /// it); otherwise the confirmation mail was sent.
+    pub email_bestaetigt: bool,
+}
+
+/// Registration through an invitation link, also while general registration is closed: the
+/// Account gets the invited address and the Zugriff at once.
+pub struct EinladungRegistrieren;
+
+impl Command for EinladungRegistrieren {
+    const NAME: &'static str = "einladung.registrieren";
+    const DESCRIPTION: &'static str = "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["token", "passwort"];
+    type Payload = RegistrierenPayload;
+    type Output = Registriert;
+    async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<Registriert, Error> {
+        let g = finden(ctx, &p.token).await?;
+        offen_pruefen(&g)?;
+        crate::account::passwort_regel(&p.passwort)?;
+        let email = g.email.clone();
+        let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
+            .bind(&email)
+            .fetch_one(ctx.db())
+            .await?;
+        if taken {
+            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
+                .de("Mit dieser E-Mail-Adresse gibt es schon einen Account.")
+                .next("Sign in with it and accept the invitation (einladung.annehmen).")
+                .next_de("Melde dich damit an und nimm die Einladung an."));
+        }
+        let account = AccountId::new();
+        ctx.set_target(Target::Account(account)).await?;
+        sqlx::query(
+            "insert into account (account_id, email, anzeigename, passwort_hash, erstellt_am) values ($1, $2, $3, $4, $5)",
+        )
         .bind(account.0)
-        .bind(name.unwrap_or_else(|| email.clone()))
-        .bind(&g.email)
-        .bind(json!(g.rechte))
+        .bind(&email)
+        .bind(&p.anzeigename)
+        .bind(crate::passwort_hash(&p.passwort)?)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        sqlx::query("update einladung set angenommen_am = $2, zugriff_id = $3 where id = $1")
-            .bind(g.id)
-            .bind(ctx.now)
-            .bind(zugriff_id)
+        sqlx::query("insert into login_email (email, account_id) values ($1, $2)")
+            .bind(&email)
+            .bind(account.0)
             .execute(ctx.db())
             .await?;
-        let out = Angenommen {
-            mandant_id: g.mandant,
-            zugriff_id,
-        };
-        let result = serde_json::to_value(&out).map_err(internal)?;
-        ctx.log_in(
-            Target::Mandant(g.mandant),
-            Self::NAME,
-            &json!({ "einladung_id": g.id }),
-            &result,
-        )
-        .await?;
-        sqlx::query(
-            "insert into account_mandant (account_id, mandant, art) values ($1, $2, 'zugriff') on conflict do nothing",
-        )
-        .bind(account.0)
-        .bind(g.mandant.0)
-        .execute(ctx.db())
-        .await?;
-        Ok(out)
+        // Without SMTP no mail could ever confirm the address; the link reached it.
+        let zustellt = ctx.services.get::<Postausgang>()?.0.zustellt();
+        if zustellt {
+            let sprache = ctx.sprache;
+            crate::email::senden(ctx, account, &email, crate::email::Art::Bestaetigung, sprache).await?;
+        } else {
+            sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
+                .bind(account.0)
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+        }
+        ctx.emit("account.registriert", json!({ "account_id": account }));
+        // The Mandant's log entry names the new person.
+        ctx.actor = Actor::Human { account_id: account };
+        let a = annehmen(ctx, account, &email, p.anzeigename, g).await?;
+        Ok(Registriert {
+            account_id: account,
+            mandant_id: a.mandant_id,
+            zugriff_id: a.zugriff_id,
+            email_bestaetigt: !zustellt,
+        })
     }
 }

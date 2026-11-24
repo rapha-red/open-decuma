@@ -70,6 +70,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<team::ErneutSenden>(),
         entry::<team::EinladungLesen>(),
         entry::<team::Annehmen>(),
+        entry::<team::EinladungRegistrieren>(),
         entry::<richtlinie::Lesen>(),
         entry::<richtlinie::Setzen>(),
         entry::<richtlinie::TabelleLesen>(),

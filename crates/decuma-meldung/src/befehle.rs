@@ -1436,6 +1436,11 @@ async fn ergebnis_speichern(
     .bind(ctx.now)
     .execute(ctx.db())
     .await?;
+    ctx.emit(
+        "uebermittlung.ergebnis",
+        serde_json::json!({ "meldung": s.meldung, "version": s.nummer, "uebermittlung_id": uebermittlung_id,
+            "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
+    );
     if angenommen.is_some() {
         let r = sqlx::query(
             "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, $3, $4)",

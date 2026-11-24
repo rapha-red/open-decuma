@@ -664,6 +664,10 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
+    ctx.emit(
+        "buchung.gebucht",
+        serde_json::json!({ "buchung_id": id, "nummer": nummer }),
+    );
     Ok((id, nummer))
 }
 

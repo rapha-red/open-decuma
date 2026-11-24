@@ -392,6 +392,10 @@ pub(crate) async fn rueckfrage_anlegen(
     .execute(ctx.db())
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    ctx.emit(
+        "rueckfrage.geoeffnet",
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": art }),
+    );
     Ok(id)
 }
 
@@ -411,6 +415,10 @@ pub(crate) async fn rueckfrage_dublette(ctx: &mut Ctx, vorgang: Uuid, andere: Uu
     .execute(ctx.db())
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    ctx.emit(
+        "rueckfrage.geoeffnet",
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": "dublette_inhalt" }),
+    );
     Ok(id)
 }
 
@@ -636,6 +644,8 @@ impl Command for Einliefern {
                     zustand_setzen(ctx, v, zustand).await?;
                     if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
                         rueckfrage_dublette(ctx, v, andere).await?;
+                    } else {
+                        ctx.emit("vorgang.bereit", json!({ "vorgang_id": v, "beleg_id": beleg }));
                     }
                 }
                 belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
