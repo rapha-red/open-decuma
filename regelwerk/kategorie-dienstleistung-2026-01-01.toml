@@ -189,6 +189,58 @@ kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 abgerufen_am = 2026-11-23
 
+# Advertising of a foreign supplier: the advertising Konto with the § 13b key on the line (kb
+# accounting/konten-je-funktion-skr03-skr04.md, "Ergebnis"; catalog kat-aus-020, 021).
+[[eintrag]]
+schluessel = "werbung_eu"
+satz = "Werbung bei einem Anbieter aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_EU_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "werbung_drittland"
+satz = "Werbung bei einem Anbieter außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+# Platform and intermediary fees: a taxable fee falls under § 13b, a fee for a payment service
+# exempt under § 4 Nr. 8 UStG carries no Kennzahl; the provider's Beleg decides, nothing is
+# preselected (catalog kat-aus-022, 023). Konto: the kb names none (GuV 5. b or 8. open);
+# 6300, the catch-all of position 8, until it does.
+[[eintrag]]
+schluessel = "plattform_eu"
+satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6300"
+steuerschluessel = { "0" = "VST_KEINE", "19" = "RC_EU_19" }
+nachfrage = "Weist die Abrechnung die Gebühr als steuerpflichtig aus (Steuerschuldnerschaft des Leistungsempfängers, reverse charge: 19) oder als steuerfreie Zahlungsleistung (0)? Enthält sie beides, erfasse jeden Teil als eigene Position."
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "plattform_drittland"
+satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6300"
+steuerschluessel = { "0" = "VST_KEINE", "19" = "RC_AUSLAND_19" }
+nachfrage = "Weist die Abrechnung die Gebühr als steuerpflichtig aus (Steuerschuldnerschaft des Leistungsempfängers, reverse charge: 19) oder als steuerfreie Zahlungsleistung (0)? Enthält sie beides, erfasse jeden Teil als eigene Position."
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
 [[eintrag]]
 schluessel = "ohne_steuerausweis"
 satz = "Ausgabe bei einem Anbieter aus Deutschland ohne ausgewiesene Umsatzsteuer (z. B. Kleinunternehmer, steuerfreie Leistung)"

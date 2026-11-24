@@ -69,8 +69,38 @@ def main():
             with open(os.path.join(dst, os.path.basename(pfad)), "w") as f:
                 f.write("\n".join(out))
         print(f"{name}: {n} cases -> tests/cases/{ziel}")
+    kategorien(repo, commit)
     with open(os.path.join(ROOT, "tests/cases/katalog/QUELLE"), "w") as f:
         f.write(commit + "\n")
+
+
+KAT_PROSA = {"anmerkung", "nicht_anbieten", "fragen", "offen", "kandidaten", "hinweis"}
+
+
+def kat_ohne_prosa(v, schluessel=None):
+    """The category catalog keeps its class sentence; help texts, questions, remarks, the reasons of
+    a naming verdict and the wording of a condition (kept as "ja") are prose."""
+    if isinstance(v, dict):
+        weg = KAT_PROSA | ({"grund", "quelle"} if schluessel == "bezeichnung" else set())
+        return {k: ("ja" if k == "bedingung" else kat_ohne_prosa(x, k)) for k, x in v.items() if k not in weg}
+    if isinstance(v, list):
+        return [kat_ohne_prosa(x) for x in v]
+    return v
+
+
+def kategorien(repo, commit):
+    dst = os.path.join(ROOT, "tests/cases/katalog/kategorien")
+    for name in ("ausgaben", "einnahmen"):
+        daten = tomllib.loads(git(repo, "show", f"{commit}:testfaelle/kategorien/{name}.toml").decode())
+        out = [f"# Ported by scripts/katalog-port.py from the category catalog `testfaelle/kategorien/{name}.toml` of the", "# knowledge base (commit in tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged;", "# help texts, questions, conditions and remarks left out. Runner: crates/decuma-meldung/tests/cases/kategorien.rs.", ""]
+        for fall in daten["fall"]:
+            out.append("[[fall]]")
+            for k, v in kat_ohne_prosa(fall).items():
+                out.append(f"{k} = {toml_wert(v)}")
+            out.append("")
+        with open(os.path.join(dst, f"{name}.toml"), "w") as f:
+            f.write("\n".join(out))
+        print(f"kategorien/{name}: {len(daten['fall'])} cases")
 
 
 main()
