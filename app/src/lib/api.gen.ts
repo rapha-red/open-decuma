@@ -6419,6 +6419,11 @@ export interface components {
             /** @description The file, base64. Not written to the Command-Log. */
             inhalt: string;
             /**
+             * @description The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
+             * @default null
+             */
+            kodierung?: components["schemas"]["Kodierung"] | null;
+            /**
              * Format: uuid
              * @description For a CSV file; remembered on the Bankkonto when the import succeeds.
              * @default null
@@ -8399,7 +8404,7 @@ export interface components {
             wert: string | number;
         };
         /** @enum {string} */
-        Kodierung: "utf-8" | "iso-8859-1";
+        Kodierung: "utf-8" | "iso-8859-1" | "windows-1252";
         /**
          * @description The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.
          * @enum {string}
@@ -10355,6 +10360,8 @@ export interface components {
             spalten: components["schemas"]["Spalten"];
             tausendertrenner?: string | null;
             trennzeichen: string;
+            /** @description The headings of the last skipped line, word for word; a file with others is refused. */
+            ueberschriften?: string[] | null;
             vorzeichen: components["schemas"]["Vorzeichen"];
         };
         ProfilAenderung: {

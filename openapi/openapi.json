@@ -4937,6 +4937,18 @@
             "description": "The file, base64. Not written to the Command-Log.",
             "type": "string"
           },
+          "kodierung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kodierung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1)."
+          },
           "profil_id": {
             "default": null,
             "description": "For a CSV file; remembered on the Bankkonto when the import succeeds.",
@@ -11808,7 +11820,8 @@
       "Kodierung": {
         "enum": [
           "utf-8",
-          "iso-8859-1"
+          "iso-8859-1",
+          "windows-1252"
         ],
         "type": "string"
       },
@@ -17870,6 +17883,16 @@
             "maxLength": 1,
             "minLength": 1,
             "type": "string"
+          },
+          "ueberschriften": {
+            "description": "The headings of the last skipped line, word for word; a file with others is refused.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "vorzeichen": {
             "$ref": "#/components/schemas/Vorzeichen"

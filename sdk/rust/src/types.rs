@@ -1645,6 +1645,9 @@ pub struct DateiImport {
     pub bankkonto_id: uuid::Uuid,
     /// The file, base64. Not written to the Command-Log.
     pub inhalt: String,
+    /// The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kodierung: Option<Kodierung>,
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profil_id: Option<uuid::Uuid>,
@@ -2764,7 +2767,7 @@ pub struct Fall {
     /// Bankumsatz is open again) or ueberspringen.
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-    /// posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    /// jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3913,6 +3916,8 @@ pub enum Kodierung {
     Utf8,
     #[serde(rename = "iso-8859-1")]
     Iso88591,
+    #[serde(rename = "windows-1252")]
+    Windows1252,
 }
 
 /// The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.
@@ -5927,6 +5932,9 @@ pub struct Profil {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tausendertrenner: Option<String>,
     pub trennzeichen: String,
+    /// The headings of the last skipped line, word for word; a file with others is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ueberschriften: Option<Vec<String>>,
     pub vorzeichen: Vorzeichen,
 }
 

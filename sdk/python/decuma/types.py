@@ -993,6 +993,7 @@ class Datei(TypedDict):
 class DateiImport(TypedDict):
     bankkonto_id: str
     inhalt: str
+    kodierung: NotRequired[Kodierung | None]
     profil_id: NotRequired[str | None]
 
 
@@ -3694,6 +3695,7 @@ class Profil(TypedDict):
     spalten: Spalten
     tausendertrenner: NotRequired[str | None]
     trennzeichen: str
+    ueberschriften: NotRequired[list[str] | None]
     vorzeichen: Vorzeichen
 
 
@@ -5255,7 +5257,7 @@ Grund4 = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "s
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
-Kodierung = Literal["utf-8", "iso-8859-1"]
+Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
 Kundenart = Literal["unternehmer", "verbraucher"]
