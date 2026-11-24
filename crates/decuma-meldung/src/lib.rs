@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 pub mod befehle;
 pub mod formular;
+pub mod zeitraum;
 
 use formular::{Definition, Ergebnis, Zeile};
 
@@ -37,6 +38,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::ExternErfassen>(),
         entry::<befehle::Organkreis>(),
         entry::<befehle::Sondervorauszahlung>(),
+        entry::<zeitraum::Pruefen>(),
     ]
 }
 

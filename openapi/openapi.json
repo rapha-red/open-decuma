@@ -55,6 +55,16 @@
               "null"
             ]
           },
+          "steuer_vorjahr": {
+            "default": null,
+            "description": "The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the\nactivity began in it), valid from 1 January of the year it decides the period of\n(§ 18 Abs. 2 UStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "taetigkeit_beginn": {
             "default": null,
             "description": "The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1\nAbs. 3 UStAE).",
@@ -4317,6 +4327,19 @@
         ],
         "type": "object"
       },
+      "Geprueft": {
+        "properties": {
+          "rueckfrage_id": {
+            "description": "The Rückfrage raised now, if the stated period disagrees with the rule and none was asked\nfor that year yet.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Gesetzt": {
         "properties": {
           "regeln": {
@@ -5631,6 +5654,10 @@
         "type": "object"
       },
       "Leer15": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer16": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -8423,6 +8450,14 @@
               "null"
             ]
           },
+          "steuer_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "taetigkeit_beginn": {
             "type": [
               "boolean",
@@ -9765,7 +9800,7 @@
           "vorschlag": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Vorschlag"
+                "$ref": "#/components/schemas/Vorschlag2"
               },
               {
                 "type": "null"
@@ -9953,6 +9988,27 @@
         "type": "object"
       },
       "Vorschlag": {
+        "properties": {
+          "grund": {
+            "description": "Why, in the caller's language; with the hint on the exemption where it applies.",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "voranmeldungszeitraum": {
+            "$ref": "#/components/schemas/Voranmeldungszeitraum"
+          }
+        },
+        "required": [
+          "jahr",
+          "voranmeldungszeitraum",
+          "grund"
+        ],
+        "type": "object"
+      },
+      "Vorschlag2": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
           "erfassung": {
@@ -9965,6 +10021,41 @@
         "required": [
           "satz",
           "erfassung"
+        ],
+        "type": "object"
+      },
+      "VorschlagPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "default": null,
+            "description": "The year the period is for; default this year.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steuer": {
+            "description": "The expected tax of `jahr` when the activity began in it, else the tax of the previous\nyear (converted to a full year when the activity began in it), in Euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "taetigkeit_beginn": {
+            "default": null,
+            "description": "The day the activity began, if known.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "steuer"
         ],
         "type": "object"
       },
@@ -17731,6 +17822,86 @@
         }
       }
     },
+    "/v1/commands/voranmeldungszeitraum.pruefen": {
+      "post": {
+        "operationId": "voranmeldungszeitraum.pruefen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer14"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geprueft"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.",
+        "tags": [
+          "voranmeldungszeitraum"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/vorgang.ohne_buchung_erledigen": {
       "post": {
         "operationId": "vorgang.ohne_buchung_erledigen",
@@ -23672,6 +23843,86 @@
         }
       }
     },
+    "/v1/queries/voranmeldungszeitraum.vorschlag": {
+      "post": {
+        "operationId": "voranmeldungszeitraum.vorschlag",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorschlagPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorschlag"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.",
+        "tags": [
+          "voranmeldungszeitraum"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/vorgang.lesen": {
       "post": {
         "operationId": "vorgang.lesen",
@@ -23778,7 +24029,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -24104,7 +24355,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"

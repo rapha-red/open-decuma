@@ -1432,6 +1432,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays. */
+        post: operations["voranmeldungszeitraum.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/vorgang.ohne_buchung_erledigen": {
         parameters: {
             query?: never;
@@ -2724,6 +2741,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption. */
+        post: operations["voranmeldungszeitraum.vorschlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/vorgang.lesen": {
         parameters: {
             query?: never;
@@ -2858,6 +2892,13 @@ export interface components {
              * @default null
              */
             kleinunternehmer_verzicht?: boolean | null;
+            /**
+             * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
+             *     activity began in it), valid from 1 January of the year it decides the period of
+             *     (§ 18 Abs. 2 UStG).
+             * @default null
+             */
+            steuer_vorjahr?: string | number | null;
             /**
              * @description The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
              *     Abs. 3 UStAE).
@@ -4161,6 +4202,14 @@ export interface components {
             /** Format: uuid */
             umsatz_id: string;
         };
+        Geprueft: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage raised now, if the stated period disagrees with the rule and none was asked
+             *     for that year yet.
+             */
+            rueckfrage_id?: string | null;
+        };
         Gesetzt: {
             /** Format: uint */
             regeln: number;
@@ -4550,6 +4599,7 @@ export interface components {
         Leer13: Record<string, never>;
         Leer14: Record<string, never>;
         Leer15: Record<string, never>;
+        Leer16: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
@@ -5499,6 +5549,7 @@ export interface components {
             finanzamt_land?: components["schemas"]["Land"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
+            steuer_vorjahr?: string | number | null;
             taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
@@ -5936,7 +5987,7 @@ export interface components {
             umsatz_id?: string | null;
             /** Format: uuid */
             vorgang_id: string;
-            vorschlag?: components["schemas"]["Vorschlag"] | null;
+            vorschlag?: components["schemas"]["Vorschlag2"] | null;
             zustand: string;
         };
         VorgangId: {
@@ -5984,10 +6035,36 @@ export interface components {
             /** Format: uuid */
             regel_id: string;
         };
-        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         Vorschlag: {
+            /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
+            grund: string;
+            /** Format: int32 */
+            jahr: number;
+            voranmeldungszeitraum: components["schemas"]["Voranmeldungszeitraum"];
+        };
+        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
+        Vorschlag2: {
             erfassung: components["schemas"]["Erfassung"];
             satz: string;
+        };
+        VorschlagPayload: {
+            /**
+             * Format: int32
+             * @description The year the period is for; default this year.
+             * @default null
+             */
+            jahr?: number | null;
+            /**
+             * @description The expected tax of `jahr` when the activity began in it, else the tax of the previous
+             *     year (converted to a full year when the activity began in it), in Euro.
+             */
+            steuer: string | number;
+            /**
+             * Format: date
+             * @description The day the activity began, if known.
+             * @default null
+             */
+            taetigkeit_beginn?: string | null;
         };
         Vorzeichen: {
             /** @constant */
@@ -9676,6 +9753,46 @@ export interface operations {
             };
         };
     };
+    "voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer14"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geprueft"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "vorgang.ohne_buchung_erledigen": {
         parameters: {
             query?: never;
@@ -12664,6 +12781,46 @@ export interface operations {
             };
         };
     };
+    "voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschlagPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschlag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "vorgang.lesen": {
         parameters: {
             query?: never;
@@ -12719,7 +12876,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -12879,7 +13036,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer15"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };
