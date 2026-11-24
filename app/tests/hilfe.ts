@@ -137,6 +137,22 @@ export async function lesung(r: APIRequestContext, datei: Buffer, felder: unknow
   expect(res.status(), await res.text()).toBeLessThan(300)
 }
 
+/** The shared step-up sheet of a critical Command (ADR 0036): sets the second factor up in the
+ * sheet at the instance time and goes on where the person was. */
+export async function stepUp(page: Page, passwort = PASSWORT) {
+  const s = page.getByRole('dialog', { name: 'Erst den zweiten Faktor einrichten' })
+  const zeit = Date.parse((await (await page.request.get('/health')).json()).time)
+  await expect(s).toBeVisible()
+  await s.locator('#faktor-pw').fill(passwort)
+  await s.getByRole('button', { name: 'Weiter' }).click()
+  const geheimnis = (await s.getByTestId('totp-geheimnis').innerText()).trim()
+  await s.getByLabel('Code', { exact: true }).fill(totp(geheimnis, zeit))
+  await s.getByRole('button', { name: 'Bestätigen' }).click()
+  await s.getByLabel('Ich habe die Codes gesichert').check()
+  await s.getByRole('button', { name: 'Weiter' }).click()
+  await expect(s).toBeHidden()
+}
+
 /** Switches the second factor on for the signed-in Account, at the instance time; returns the secret.
  * Critical Commands (Freigabe, API-Schlüssel, deletion, password) need it (ADR 0036). */
 export async function faktorAn(r: APIRequestContext) {

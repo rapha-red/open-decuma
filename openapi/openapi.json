@@ -25609,7 +25609,7 @@
           "idempotent": false,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },

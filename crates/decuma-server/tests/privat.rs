@@ -852,6 +852,9 @@ async fn the_seeded_households() {
         .await
         .unwrap();
     let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let h = i
         .q(&t, &vars["haushalt"], "erklaerung.lesen", json!({ "jahr": 2025 }))
         .await;

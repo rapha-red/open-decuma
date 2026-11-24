@@ -2,7 +2,7 @@
 // worked example typed through the interview, the result "Einfach" and "Im Detail", the Belege by
 // kind, the Freigabe of the joint Erklärung with the input sheet and the Transferticket, Konto >
 // Haushalt; German and English, at 390 and 1280 px (the two projects).
-import { test, expect, a11y, api, konto, keinQuerscrollen, png } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, png, stepUp } from './hilfe'
 import type { Page } from '@playwright/test'
 
 /** A household Mandant with the master data of the worked example; returns its header. */
@@ -126,6 +126,8 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   await a11y(page)
   await keinQuerscrollen(page)
   await page.getByRole('button', { name: 'Freigeben und Eingabeblatt öffnen' }).click()
+  // the Freigabe is a critical Command: without a second factor the shared step-up sheet sets it up here
+  await stepUp(page)
   await expect(page.getByTestId('eingabeblatt')).toContainText('Bruttoarbeitslohn')
   await a11y(page)
   await page.getByLabel('Transferticket').fill('et-muster-0001')

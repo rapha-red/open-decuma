@@ -2058,7 +2058,7 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
     let (_, t) = i.account("ohne-faktor@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
     let pw = json!({ "passwort": PASSWORT });
-    let faelle: [(&str, Option<&str>, Value); 5] = [
+    let faelle: [(&str, Option<&str>, Value); 6] = [
         (
             "meldung.freigeben",
             Some(&m),
@@ -2076,6 +2076,11 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
         ),
         ("mandant.loeschen", Some(&m), pw.clone()),
         ("account.loeschen", None, pw.clone()),
+        (
+            "est.freigeben",
+            Some(&m),
+            json!({ "meldung": "est-2025", "hash": "00", "offene_punkte_gelesen": true }),
+        ),
     ];
     for (name, mandant, payload) in &faelle {
         let (s, r) = i.cmd(name, Some(&t), *mandant, payload.clone()).await;

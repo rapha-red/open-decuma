@@ -452,6 +452,7 @@ pub struct Freigeben;
 
 impl Command for Freigeben {
     const NAME: &'static str = "est.freigeben";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
