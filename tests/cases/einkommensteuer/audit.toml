@@ -5,6 +5,22 @@
 # All data synthetic.
 
 [[fall]]
+id = "est.audit.altersentlastung-geburtstag-1-januar"
+titel = "Geboren am 1. Januar: das 64. Lebensjahr ist vor Beginn des Jahres vollendet"
+klasse = "Altersentlastungsbetrag, Geburtstag am 1. Januar des Jahres, in dem die Person 64 wird"
+quelle_kb = "einkommensteuer/anlage-r-renten.md#Rechtsgrundlagen"
+norm = "§ 24a Satz 3 EStG; § 108 Abs. 1 AO mit § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/estg/__24a.html"
+herleitung = "Ein Lebensjahr ist mit Ablauf des Tages vor dem Geburtstag vollendet: geboren am 01.01.1961, 64. Lebensjahr vollendet mit Ablauf des 31.12.2024, also vor Beginn von 2025."
+erwartet_offen = ["altersentlastungsbetrag"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1961-01-01"
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "30000"
+
+[[fall]]
 id = "est.audit.altersentlastung-geburtstag-2-januar"
 titel = "Geboren am 2. Januar: das 64. Lebensjahr endet erst im Jahr"
 klasse = "Altersentlastungsbetrag, Geburtstag einen Tag nach Jahresbeginn"

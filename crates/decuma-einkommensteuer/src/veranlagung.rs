@@ -828,7 +828,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         e.summe = e.arten().iter().sum();
         let nebeneinkuenfte = e.summe - e.nichtselbstaendig;
         if let Some(g) = person.geburtsdatum
-            && an::lebensjahr(g, NaiveDate::from_ymd_opt(h.jahr - 1, 12, 31).unwrap_or(g)) >= 64
+            && an::lebensjahr(g, NaiveDate::from_ymd_opt(h.jahr, 1, 1).unwrap_or(g)) >= 64
             && (e.nichtselbstaendig > Z || e.selbstaendig > Z || e.gewerbe > Z || e.vermietung > Z)
         {
             push(&mut offen_alle, ALTERSENTLASTUNG);
