@@ -11,6 +11,8 @@ anmeldefehler_adresse = "failed sign-ins per network address for throttling; add
 regelwerk_version = "rule data with its primary source, the same for every Mandant"
 einrichtungscode = "one-time codes of the operator to create an Account while registration is closed; hash and times only, no Account"
 einrichtungscode_fehler = "wrong Einrichtungscodes for the lock; time only"
+empfangsadresse = "the e-mail receiver finds the Mandant of an address before any setting is known; local part and Mandant id only, removed with the Mandant"
+mandant_verzeichnis = "ids of the Mandanten for the jobs of the installation (Fristen reminders), no content; kept by triggers"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -63,6 +65,7 @@ wiederherstellungscode = "only an Account with a second factor writes it; the re
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
+push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

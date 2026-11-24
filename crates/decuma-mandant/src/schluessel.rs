@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, Utc};
 use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 
@@ -35,25 +35,73 @@ pub struct Neu {
     pub token: String,
 }
 
-/// Only the human Inhaber issues keys; a key cannot issue another.
+/// A human issues keys: the Inhaber, or a team member within the capabilities; a key cannot
+/// issue another.
 pub struct Anlegen;
+
+fn nur_menschen(ctx: &Ctx) -> Result<Uuid, Error> {
+    match &ctx.actor {
+        Actor::Human { account_id } => Ok(account_id.0),
+        _ => Err(Error::new(Code::NotAllowed, "only a person manages API-Schlüssel")
+            .de("API-Schlüssel verwaltet nur ein Mensch.")
+            .next("Sign in as a person of the Mandant.")
+            .next_de("Melde dich als Mensch des Mandanten an.")),
+    }
+}
+
+/// The rights of a team member (None for the Inhaber).
+async fn mitglied_rechte(ctx: &mut Ctx, account: Uuid) -> Result<Option<crate::richtlinie::Rechte>, Error> {
+    let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    if inhaber == Some(account) {
+        return Ok(None);
+    }
+    Ok(Some(
+        crate::richtlinie::zugriff_rechte(ctx.db(), account)
+            .await?
+            .unwrap_or_default(),
+    ))
+}
 
 impl Command for Anlegen {
     const NAME: &'static str = "api_schluessel.anlegen";
     const DESCRIPTION: &'static str =
         "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.";
-    const HUMAN_INHABER_ONLY: bool = true;
+    const FUER_TEAM: bool = true;
     const SECRET: &'static [&'static str] = &["token"];
     type Payload = AnlegenPayload;
     type Output = Neu;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Neu, Error> {
+        let account = nur_menschen(ctx)?;
+        if let Some(r) = mitglied_rechte(ctx, account).await? {
+            for k in &p.freigabeklassen {
+                let ok = match k {
+                    Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.belege_buchen,
+                    Freigabeklasse::ExternalCommunication => r.rechnungen,
+                    Freigabeklasse::Filing => false,
+                };
+                if !ok {
+                    return Err(Error::new(
+                        Code::NotAllowed,
+                        format!("the Freigabeklasse {} lies outside your capabilities", klasse_str(*k)),
+                    )
+                    .de(format!(
+                        "Die Freigabeklasse {} liegt außerhalb deiner Rechte.",
+                        klasse_str(*k)
+                    ))
+                    .next("Ask the Inhaber for the capability.")
+                    .next_de("den Inhaber um das Recht bitten"));
+                }
+            }
+        }
         let id = Uuid::new_v4();
         let secret = random_secret();
         let mandant = ctx.target.id();
         let klassen: Vec<&str> = p.freigabeklassen.iter().map(|k| klasse_str(*k)).collect();
         sqlx::query(
-            "insert into api_schluessel (mandant_id, id, bezeichnung, token_hash, freigabeklassen, gueltig_bis, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6, $7)",
+            "insert into api_schluessel (mandant_id, id, bezeichnung, token_hash, freigabeklassen, gueltig_bis, erstellt_am, erstellt_von)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(mandant)
         .bind(id)
@@ -62,6 +110,7 @@ impl Command for Anlegen {
         .bind(&klassen)
         .bind(p.gueltig_bis)
         .bind(ctx.now)
+        .bind(account)
         .execute(ctx.db())
         .await?;
         Ok(Neu {
@@ -155,17 +204,25 @@ pub struct Widerrufen;
 
 impl Command for Widerrufen {
     const NAME: &'static str = "api_schluessel.widerrufen";
-    const DESCRIPTION: &'static str = "Revoke an API-Schlüssel; it is refused from now on.";
-    const HUMAN_INHABER_ONLY: bool = true;
+    const DESCRIPTION: &'static str =
+        "Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).";
+    const FUER_TEAM: bool = true;
     type Payload = IdPayload;
     type Output = IdPayload;
     async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<IdPayload, Error> {
-        let n = sqlx::query("update api_schluessel set widerrufen_am = $2 where id = $1 and widerrufen_am is null")
-            .bind(p.id)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?
-            .rows_affected();
+        let account = nur_menschen(ctx)?;
+        let nur_eigene = mitglied_rechte(ctx, account).await?.is_some();
+        let n = sqlx::query(
+            "update api_schluessel set widerrufen_am = $2 where id = $1 and widerrufen_am is null
+             and (not $3 or erstellt_von = $4)",
+        )
+        .bind(p.id)
+        .bind(ctx.now)
+        .bind(nur_eigene)
+        .bind(account)
+        .execute(ctx.db())
+        .await?
+        .rows_affected();
         if n == 0 {
             return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id"));
         }
