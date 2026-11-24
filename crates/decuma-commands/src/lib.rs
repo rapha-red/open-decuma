@@ -1118,11 +1118,17 @@ fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
     // `{field}` in the screen is replaced by that payload field.
     let mut ort = ort.to_string();
     if let (Some(a), Some(b)) = (ort.find('{'), ort.find('}')) {
-        let wert = payload.get(&ort[a + 1..b]).and_then(Value::as_str).unwrap_or_default().to_string();
+        let wert = payload
+            .get(&ort[a + 1..b])
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         ort.replace_range(a..=b, &wert);
     }
     e.next(format!("Nothing was sent. A person confirms on the screen {ort}"))
-        .next_de(format!("Nichts wurde gesendet. Ein Mensch bestätigt im Bildschirm {ort}"))
+        .next_de(format!(
+            "Nichts wurde gesendet. Ein Mensch bestätigt im Bildschirm {ort}"
+        ))
 }
 
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.

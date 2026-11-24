@@ -91,7 +91,12 @@ impl I {
     /// Moves the clock and signs in again (the session would have expired).
     async fn uhr(&self, zeit: &str, email: &str) -> String {
         self.clock.set(zeit.parse().unwrap());
-        let code = self.geheimnisse.lock().unwrap().get(email).map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap());
+        let code = self
+            .geheimnisse
+            .lock()
+            .unwrap()
+            .get(email)
+            .map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap());
         let (_, r) = self
             .post(
                 "/v1/commands/sitzung.anmelden",

@@ -1778,7 +1778,11 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
-        } else if art == "ueberzahlung" || art == "voranmeldungszeitraum" || art == "serie_unvollstaendig" || art == "zahlung_vor_mahnung" {
+        } else if art == "ueberzahlung"
+            || art == "voranmeldungszeitraum"
+            || art == "serie_unvollstaendig"
+            || art == "zahlung_vor_mahnung"
+        {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             erledigen(ctx, vorgang, "doppelt", None).await?;

@@ -210,6 +210,7 @@ impl Benachrichtiger {
                         a.link.clone().unwrap_or_default()
                     ),
                     link: a.link.clone(),
+                    ..Default::default()
                 };
                 if p.0.senden(&n).await.is_ok() {
                     sqlx::query("update benachrichtigung set email_gesendet = true where id = $1")
