@@ -113,3 +113,24 @@ quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Archivierung“"
 norm = "§ 14b Abs. 1 UStG; Abschnitt 14b.1 Abs. 1 Satz 2 und 4 UStAE; BMF vom 15.10.2024, Rn. 60"
 gegeben = { eingang = { format = "ZUGFeRD, Profil EN 16931", ausgestellt = "2026-11-24" }, ablagen = [{ nr = 1, beschreibung = "Originaldatei unverändert" }, { nr = 2, beschreibung = "nur ein aus dem Bildteil erzeugtes PDF ohne den eingebetteten Datensatz" }] }
 erwartet = { ergebnis = [{ nr = 1, genuegt = true }, { nr = 2, genuegt = false }], aufbewahrung_jahre = 8, aufbewahren_bis = "2034-12-31" }
+
+[[fall]]
+id = "re-eingang-017"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Falscher oder ungenauer Rechnungsempfänger“ (Was feststeht, Fälle)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 31 Abs. 1 und 2 UStDV; Abschnitt 15.2a Abs. 3 Satz 1 bis 4 UStAE"
+gegeben = { mandant = { art = "GmbH", name = "Muster GmbH", anschrift = "Musterstraße 1, 12345 Musterstadt" }, rechnungen = [{ nr = 1, empfaenger = "Muster GmbH, Musterstrasse 1, 12345 Musterstadt", befund = "Schreibweise der Straße weicht ab", eindeutig_feststellbar = true }, { nr = 2, empfaenger = "Muster, Musterstraße 1, 12345 Musterstadt", befund = "Rechtsformzusatz fehlt; unter der Anschrift gibt es nur die Muster GmbH", eindeutig_feststellbar = true }, { nr = 3, empfaenger = "Erika Beispiel, Beispielweg 2, 12345 Musterstadt; im Text: „Leistung für die Muster GmbH, Musterstraße 1, 12345 Musterstadt, Auftrag 2026-17“", befund = "auf die Gesellschafterin adressiert, die Gesellschaft geht aus dem übrigen Inhalt eindeutig hervor", eindeutig_feststellbar = true }, { nr = 4, empfaenger = "Erika Beispiel, Beispielweg 2, 12345 Musterstadt", befund = "nur auf die Gesellschafterin ausgestellt, kein Hinweis auf die Gesellschaft", eindeutig_feststellbar = false }] }
+erwartet = { ergebnis = [{ nr = 1, vorsteuerabzug = true, vorsteuer = "190.00", warnung = "Anschrift des Leistungsempfängers weicht ab" }, { nr = 2, vorsteuerabzug = true, vorsteuer = "190.00", warnung = "Name des Leistungsempfängers unvollständig" }, { nr = 3, vorsteuerabzug = true, vorsteuer = "190.00", warnung = "Rechnungsadresse ist nicht der Mandant; er geht aus dem Inhalt hervor" }, { nr = 4, vorsteuerabzug = false, vorsteuer = "0.00", warnung = "§ 14 Abs. 4 Satz 1 Nr. 1 UStG: Die Rechnung nennt den Mandanten nicht als Leistungsempfänger", rueckfrage = true }] }
+
+[[fall]]
+id = "re-eingang-018"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Falscher oder ungenauer Rechnungsempfänger“ (Rückfrage des Produkts und Wirkung jeder Antwort)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2a Abs. 3 UStAE"
+gegeben = { mandant = { art = "GmbH", name = "Muster GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { empfaenger = "Erika Beispiel, Beispielweg 2, 12345 Musterstadt", netto = "1000.00", steuer = "190.00", brutto = "1190.00", rechnungsdatum = "2026-03-10", leistungsdatum = "2026-03-05" }, frage = "Die Rechnung nennt nicht Sie als Empfänger. Was trifft zu?", antworten = [{ nr = 1, antwort = "Wir sind gemeint, nur Schreibweise oder Anschrift weichen ab" }, { nr = 2, antwort = "Die Leistung war für uns, die Rechnung ist auf jemand anderen ausgestellt" }, { nr = 3, antwort = "Die Leistung war nicht für uns" }] }
+erwartet = { ohne_antwort = "keine Buchung", ergebnis = [{ nr = 1, soll = [{ konto = "Aufwand", betrag = "1000.00" }, { konto = "Vorsteuer 19 Prozent", betrag = "190.00" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00" }], umsatzsteuer = [{ zeitraum = "2026-03", kennzahl = "66", vorsteuer = "190.00" }], warnung_bleibt = true }, { nr = 2, soll = [{ konto = "Aufwand", betrag = "1190.00" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00" }], umsatzsteuer = [], aufgabe = "Berichtigung der Rechnung beim Aussteller anfordern" }, { nr = 3, betriebsaufwand = false, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "re-eingang-019"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Falscher oder ungenauer Rechnungsempfänger“ (Zeitraum nach einer Berichtigung) und „Offene Punkte“"
+norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 4, 8 bis 10, 15 und 17, Abschnitt 14.11 Abs. 1 und 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", name = "Muster GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, basis = "Eingaben wie re-eingang-018, Antwort 2; die Voranmeldung März 2026 ist ohne die Vorsteuer übermittelt", berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Leistungsempfänger: Muster GmbH, Musterstraße 1, 12345 Musterstadt", zugang = "2026-06-12" } }

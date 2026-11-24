@@ -1,5 +1,5 @@
 # Ported by scripts/katalog-port.py from `testfaelle/offene-posten/ist-und-waehrung.toml` of the knowledge base (commit in
-# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -120,3 +120,17 @@ quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursdifferenz 
 norm = "§ 256a HGB"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", abschlussstichtag = "2026-12-31" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", faelligkeit = "2027-01-15" }, gebuchter_betrag_eur = "89.27", zahlung = "bis zum 31.12.2026 keine" }
+
+[[fall]]
+id = "op-waehrung-012"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Bankkonto in fremder Währung (Kurzfassung)“ und „Folgen für die Software“"
+norm = "§ 244, § 256a HGB; § 16 Abs. 6 UStG"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, auszug = { format = "camt.053", kontowaehrung = "USD", nummer = 3, jahr = 2026, anfangssaldo = "1000.00", endsaldo = "900.00", umsaetze = [{ richtung = "Soll", betrag = "100.00", waehrung = "USD", buchungsdatum = "2026-10-15" }] } }
+
+[[fall]]
+id = "op-waehrung-013"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Bankkonto in fremder Währung (Kurzfassung)“ (Tabelle, erste Zeile) und „Folgen für die Software“"
+norm = "§ 244 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, auszug = { format = "camt.053", kontowaehrung = "EUR", nummer = 11, jahr = 2026, anfangssaldo = "1000.00", endsaldo = "908.50", umsaetze = [{ richtung = "Soll", betrag = "91.50", waehrung = "EUR", ursprungsbetrag = "100.00", ursprungswaehrung = "USD", buchungsdatum = "2026-11-12" }] } }
+erwartet = { import = "angenommen", saldenprobe = "1000.00 - 91.50 = 908.50", betrag_des_bankumsatzes_eur = "91.50" }
