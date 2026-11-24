@@ -11,6 +11,7 @@ mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
+mod kategorien;
 mod regeln;
 mod struktur;
 mod ustva;
@@ -363,7 +364,11 @@ fn main() {
     bestanden += kat.bestanden;
     durchgefallen += kat.fehler.len();
     fehler.extend(kat.fehler.iter().cloned());
-    je_domaene.push(format!("katalog: {}", kat.n));
+    let (kn, kok, kf) = kategorien::alle(&r);
+    bestanden += kok;
+    durchgefallen += kf.len();
+    fehler.extend(kf);
+    je_domaene.push(format!("katalog: {}, kategorien: {kn}", kat.n));
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
@@ -390,8 +395,8 @@ fn main() {
     );
     println!(
         "oracle cases: {} ported, {} pass, {} disagree ({})",
-        kat.n,
-        kat.bestanden,
+        kat.n + kn,
+        kat.bestanden + kok,
         kat.abweichend.len(),
         kat.abweichend.join(", ")
     );

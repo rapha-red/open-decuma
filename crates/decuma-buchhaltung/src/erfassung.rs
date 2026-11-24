@@ -220,6 +220,25 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // A Kategorie that asks: the person states what the Beleg shows, nothing is assumed.
+        if let (Some(frage), None, None) = (&k.nachfrage, &z.steuerschluessel, z.steuersatz) {
+            let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+            return Err(validation(
+                format!(
+                    "line {n}: {kname} needs the tax the Beleg shows (steuersatz {})",
+                    saetze.join(", ")
+                ),
+                format!("Zeile {n}: {frage}"),
+            )
+            .next(format!(
+                "Give steuersatz ({}) as the Beleg shows it.",
+                saetze.join(", ")
+            ))
+            .next_de(format!(
+                "Steuersatz angeben, wie er auf dem Beleg steht ({})",
+                saetze.join(", ")
+            )));
+        }
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {

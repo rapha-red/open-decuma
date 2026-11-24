@@ -611,6 +611,10 @@ pub struct ImportPayload {
     /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.
     #[serde(default)]
     pub zuordnung: Option<std::collections::BTreeMap<String, String>>,
+    /// For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
+    /// an error (no silent default).
+    #[serde(default)]
+    pub kundenart: Option<Kundenart>,
     pub vorschau: bool,
 }
 
@@ -721,9 +725,11 @@ impl Command for Importieren {
             }
             let name = m.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
             m.insert("rollen".into(), json!([p.rolle]));
-            if p.rolle == PartnerRolle::Kunde && !m.contains_key("kundenart") {
-                // ponytail: a CSV row without kundenart is taken as a business; the preview shows it.
-                m.insert("kundenart".into(), json!("unternehmer"));
+            if p.rolle == PartnerRolle::Kunde
+                && !m.contains_key("kundenart")
+                && let Some(k) = p.kundenart
+            {
+                m.insert("kundenart".into(), json!(k));
             }
             let geprueft = serde_json::from_value::<GeschaeftspartnerEingabe>(Value::Object(m))
                 .map_err(|e| e.to_string())

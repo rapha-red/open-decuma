@@ -625,6 +625,24 @@ async fn csv_import_preview_and_result() {
         .map(|s| s["feld"].as_str().unwrap())
         .collect();
     assert_eq!(felder, ["name", "plz", "ort", "email_rechnung", "nicht_uebernehmen"]);
+    // No silent default: a Kunde row without kundenart is an error unless the import states it.
+    let ohne = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.importieren",
+            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": true }),
+        )
+        .await;
+    assert_eq!(ohne["zeilen"][1]["status"], "fehler");
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.importieren",
+            json!({ "inhalt": inhalt, "rolle": "kunde", "kundenart": "unternehmer", "vorschau": true }),
+        )
+        .await;
     let st: Vec<&str> = v["zeilen"]
         .as_array()
         .unwrap()
@@ -643,7 +661,7 @@ async fn csv_import_preview_and_result() {
             &t,
             &m,
             "geschaeftspartner.importieren",
-            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": false }),
+            json!({ "inhalt": inhalt, "rolle": "kunde", "kundenart": "unternehmer", "vorschau": false }),
         )
         .await;
     assert_eq!(
