@@ -5,6 +5,7 @@
   import AusgabenTabs from '../lib/AusgabenTabs.svelte'
   import Zahlungen from './Zahlungen.svelte'
   import Partner from './Partner.svelte'
+  import Kasse from './Kasse.svelte'
   const s = $derived(seg())
 </script>
 
@@ -14,6 +15,8 @@
     <AusgabenTabs />
     <Partner rolle="lieferant" id={s[2]} />
   </section>
+{:else if s[1] === 'kasse'}
+  <Kasse />
 {:else}
   <Zahlungen />
 {/if}

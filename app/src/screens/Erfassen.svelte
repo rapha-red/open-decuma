@@ -19,7 +19,7 @@
   import Dokument from '../lib/Dokument.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
@@ -152,6 +152,6 @@
     </div>
   </form>
   {#snippet foot()}
-    <button type="submit" form="erfassen" class="btn primary" disabled={busy}>{t('karte.passt')}</button>
+    <button type="submit" form="erfassen" class="btn primary" disabled={busy || frageOffen(zeilen, liste)}>{t('karte.passt')}</button>
   {/snippet}
 </Sheet>

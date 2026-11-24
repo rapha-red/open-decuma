@@ -19,7 +19,7 @@
   import NichtRelevant from '../lib/NichtRelevant.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
 
@@ -341,7 +341,7 @@
         <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t('vorgang.korrektur_speichern')}</button>
       {/if}
       {#if bearbeitbar && !gebucht && zeilen.length && !offen}
-        <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen} onclick={buchen}>{t('karte.passt')}</button>
+        <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen || frageOffen(zeilen, liste)} onclick={buchen}>{t('karte.passt')}</button>
       {/if}
     {/if}
   {/snippet}

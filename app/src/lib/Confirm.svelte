@@ -11,9 +11,10 @@
     title,
     action,
     passwort = false,
+    disabled = false,
     children,
     onconfirm,
-  }: { open: boolean; title: string; action: string; passwort?: boolean; children?: Snippet; onconfirm: (passwort: string) => Promise<unknown> } = $props()
+  }: { open: boolean; title: string; action: string; passwort?: boolean; disabled?: boolean; children?: Snippet; onconfirm: (passwort: string) => Promise<unknown> } = $props()
 
   const id = $props.id()
   let dialog: HTMLDialogElement
@@ -54,7 +55,7 @@
     <Refusal {error} />
     <div class="actions">
       <button type="button" class="btn" onclick={() => (open = false)}>{t('aktion.abbrechen')}</button>
-      <button type="submit" class="btn primary" disabled={busy}>{action}</button>
+      <button type="submit" class="btn primary" disabled={busy || disabled}>{action}</button>
     </div>
   </form>
 </dialog>

@@ -1397,3 +1397,55 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     assert_eq!(s, 200, "no period in 2025 without master data: {r}");
     i.ende().await;
 }
+
+/// R6: a § 13b Kategorie of the manual capture (an EU and a third-country provider, kb
+/// umsatzsteuer/reverse-charge-eingangsleistungen.md) posts reverse charge: what is paid is the
+/// net amount, the tax stands on both sides (owed and Vorsteuer), never as a domestic expense.
+#[tokio::test]
+async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("rc@example.com").await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    for kategorie in ["werbung_eu", "werbung_drittland"] {
+        let b = i.beleg(&t, &m, kategorie).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "buchung.erfassen",
+                json!({ "beleg_id": b["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+                "aussteller": "Muster Ads Ltd", "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-01",
+                "rechnung_erhalten_am": "2026-03-03",
+                "zeilen": [{ "kategorie": kategorie, "netto": "100.00", "steuersatz": "19" }] } }),
+            )
+            .await;
+        let bu = i
+            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .await;
+        let zeilen = bu["zeilen"].as_array().unwrap();
+        let summe = |f: &dyn Fn(&Value) -> bool| -> decuma_core::Betrag {
+            zeilen
+                .iter()
+                .filter(|z| f(z))
+                .map(|z| z["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+                .sum()
+        };
+        let neunzehn: decuma_core::Betrag = "19.00".parse().unwrap();
+        assert_eq!(
+            summe(&|z| z["rolle"] == "steuer" && z["seite"] == "haben"),
+            neunzehn,
+            "{kategorie}: {bu}"
+        );
+        assert_eq!(
+            summe(&|z| z["rolle"] == "vorsteuer" && z["seite"] == "soll"),
+            neunzehn,
+            "{kategorie}: {bu}"
+        );
+        assert_eq!(
+            summe(&|z| z["rolle"].is_null() && z["seite"] == "haben"),
+            "100.00".parse::<decuma_core::Betrag>().unwrap(),
+            "{kategorie}: gross equals net: {bu}"
+        );
+    }
+    i.ende().await;
+}

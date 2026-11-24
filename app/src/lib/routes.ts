@@ -25,6 +25,8 @@ export const ROUTES = [
   '/ausgaben/zahlungen',
   '/ausgaben/zahlungen/:id',
   '/ausgaben/lieferanten',
+  '/ausgaben/kasse',
+  '/ausgaben/kasse/kassensturz',
   '/ausgaben/lieferanten/:id',
   '/einnahmen/rechnungen',
   '/einnahmen/rechnungen/:id',

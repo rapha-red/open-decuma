@@ -3,6 +3,9 @@
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
   export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
+  /** A line whose Kategorie asks what tax the Beleg shows and which has no answer yet: no booking. */
+  export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
+    zeilen.some((z) => !z.satz && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
@@ -26,23 +29,41 @@
   const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
   function kategorie(z: Zeile) {
     const s = saetze(z.kategorie)
-    // A Kategorie that asks (Fachbücher, Porto, Fortbildung) preselects its proposal; the person confirms the rate.
-    const v = liste.find((x) => x.schluessel === z.kategorie)?.vorschlag
-    if (v && s.includes(v)) z.satz = v
+    // A Kategorie that asks (Fachbücher, Porto, Fortbildung): no rate until the person answers what
+    // the Beleg shows (R5, R7); only the gross amount stands until then.
+    if (kat(z.kategorie)?.nachfrage) z.satz = ''
     else if (!s.includes(z.satz)) z.satz = s[0] ?? ''
-    vonNetto(z)
+    if (z.satz) vonNetto(z)
   }
+  /** The answer to the question of a Kategorie: the rate the Beleg shows; net and tax from the gross. */
+  function antworten(z: Zeile, satz: string) {
+    z.satz = satz
+    if (cent(z.brutto) === null) vonNetto(z)
+    else vonBrutto(z)
+  }
+  const offen = (z: Zeile) => !!kat(z.kategorie)?.nachfrage && !z.satz
+  const satzText = (s: string) => (Number(s) === 0 ? t('kq.keine') : `${s.replace(/\.0+$/, '')} %`)
+  /** § 13b (a key RC_…): the invoice shows no German tax; what is paid is the net amount, the tax
+   *  is owed by the Mandant on top (R6). */
+  const rc = (z: Zeile) => !!kat(z.kategorie)?.steuerschluessel[z.satz]?.startsWith('RC_')
   function vonNetto(z: Zeile) {
     const n = cent(z.netto)
     if (n === null) return
     const st = steuerVon(n, z.satz)
     z.steuer = eingabe(st)
-    z.brutto = eingabe(n + st)
+    z.brutto = eingabe(rc(z) ? n : n + st)
     z.auto = { steuer: true, brutto: true }
   }
   function vonBrutto(z: Zeile) {
     const b = cent(z.brutto)
     if (b === null) return
+    if (rc(z)) {
+      z.netto = eingabe(b)
+      z.steuer = eingabe(steuerVon(b, z.satz))
+      // The amount of a § 13b invoice is its net amount: sent as netto.
+      z.auto = { brutto: true, steuer: true }
+      return
+    }
     const n = nettoVon(b, z.satz)
     z.netto = eingabe(n)
     z.steuer = eingabe(b - n)
@@ -71,8 +92,19 @@
         {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
       </select>
     </label>
-    {#if kat(z.kategorie)?.nachfrage}<p class="quiet small" data-testid="nachfrage">{kat(z.kategorie)!.nachfrage}</p>{/if}
+    {#if kat(z.kategorie)?.nachfrage}
+      <div class="naechster" class:attn={offen(z)} role="group" aria-label={t('naechster.label')} data-testid="nachfrage">
+        <p>{kat(z.kategorie)!.nachfrage}</p>
+        <div class="actions left">
+          {#each saetze(z.kategorie) as s (s)}<button type="button" class="btn" class:primary={offen(z) && s === kat(z.kategorie)!.vorschlag} aria-pressed={z.satz === s} onclick={() => antworten(z, s)}>{satzText(s)}</button>{/each}
+        </div>
+        <p class="small">{t(offen(z) ? 'kq.line' : 'kq.beantwortet')}</p>
+      </div>
+    {/if}
     {#if app.profi && kat(z.kategorie)}<p class="quiet mono">{kat(z.kategorie)!.konto} · {kat(z.kategorie)!.steuerschluessel[z.satz] ?? ''}</p>{/if}
+    {#if offen(z)}
+      <label class="field"><span>{t('beleg.feld.brutto')}</span><input inputmode="decimal" bind:value={z.brutto} oninput={() => (z.auto = {})} /></label>
+    {:else}
     <div class="satz">
       <label class="field"><span>{t('beleg.feld.netto')}</span><input inputmode="decimal" bind:value={z.netto} oninput={() => vonNetto(z)} /></label>
       <label class="field">
@@ -85,6 +117,7 @@
       <label class="field"><span>{t('beleg.feld.steuer')}</span><input inputmode="decimal" bind:value={z.steuer} oninput={() => vonSteuer(z)} /></label>
       <label class="field"><span>{t('beleg.feld.brutto')}</span><input inputmode="decimal" bind:value={z.brutto} oninput={() => vonBrutto(z)} /></label>
     </div>
+    {/if}
     {#if kostenstellen.length}
       <label class="field">
         <span>{t('kst')}</span>
@@ -105,7 +138,10 @@
         kategorie(zeilen[zeilen.length - 1])
       }}>{t('erfassen.zeile.hinzu')}</button></p>
 <dl class="summen">
-  <div><dt>{t('beleg.feld.netto')}</dt><dd>{geld(summe('netto'))}</dd></div>
-  <div><dt>{t('beleg.feld.steuer')}</dt><dd>{geld(summe('steuer'))}</dd></div>
+  {#if !zeilen.some(offen)}
+    <div><dt>{t('beleg.feld.netto')}</dt><dd>{geld(summe('netto'))}</dd></div>
+    <div><dt>{t('beleg.feld.steuer')}</dt><dd>{geld(summe('steuer'))}</dd></div>
+  {/if}
   <div><dt>{t('beleg.feld.brutto')}</dt><dd><strong>{geld(summe('brutto'))}</strong></dd></div>
 </dl>
+{#if zeilen.some(rc)}<p class="small" data-testid="rc">{t('rc.line', { tax: geld(zeilen.filter(rc).reduce((a, z) => a + (cent(z.steuer) ?? 0), 0)) })}</p>{/if}
