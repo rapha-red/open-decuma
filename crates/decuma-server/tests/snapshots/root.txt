@@ -158,7 +158,7 @@ Commands:
   geschaeftspartner.archivieren
           Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
   geschaeftspartner.importieren
-          Import Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
+          PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
   geschaeftspartner.lesen
           One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
   geschaeftspartner.liste
@@ -198,7 +198,7 @@ Commands:
   mahnwesen.einstellen
           Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
   mahnwesen.einstellungen
-          The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what the kb says may be charged and the Basiszinssatz of today.
+          The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
@@ -244,7 +244,7 @@ Commands:
   rechnung.als_gesendet_markieren
           Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
   rechnung.ausgeben
-          The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF only; ZUGFeRD and XRechnung wait for their kb document.
+          The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.
   rechnung.ausstellen
           Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden).
   rechnung.einliefern

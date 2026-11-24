@@ -13,7 +13,7 @@ use crate::{betrieb, internal, json, not_found, validation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum Rolle {
+pub enum PartnerRolle {
     Kunde,
     Lieferant,
 }
@@ -40,7 +40,7 @@ pub struct GeschaeftspartnerEingabe {
     #[serde(default)]
     pub geschaeftspartner_id: Option<Uuid>,
     #[serde(default)]
-    pub rollen: Option<Vec<Rolle>>,
+    pub rollen: Option<Vec<PartnerRolle>>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -83,7 +83,7 @@ pub struct UstIdErgebnis {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Geschaeftspartner {
     pub geschaeftspartner_id: Uuid,
-    pub rollen: Vec<Rolle>,
+    pub rollen: Vec<PartnerRolle>,
     pub name: String,
     pub nummer: Option<String>,
     pub strasse: Option<String>,
@@ -103,7 +103,7 @@ pub struct Geschaeftspartner {
 
 impl Geschaeftspartner {
     pub fn ist_kunde(&self) -> bool {
-        self.rollen.contains(&Rolle::Kunde)
+        self.rollen.contains(&PartnerRolle::Kunde)
     }
     /// The row of the list: role and archive state as categorical columns.
     fn zeile(&self) -> Value {
@@ -602,7 +602,7 @@ fn vorschlag(name: &str) -> &'static str {
 pub struct ImportPayload {
     /// The CSV file, base64 (not written to the Command-Log).
     pub inhalt: String,
-    pub rolle: Rolle,
+    pub rolle: PartnerRolle,
     /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.
     #[serde(default)]
     pub zuordnung: Option<std::collections::BTreeMap<String, String>>,
@@ -628,7 +628,7 @@ pub struct ImportZeile {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-pub struct Import {
+pub struct PartnerImport {
     pub spalten: Vec<ImportSpalte>,
     pub zeilen: Vec<ImportZeile>,
     pub neu: usize,
@@ -641,13 +641,13 @@ pub struct Importieren;
 
 impl Command for Importieren {
     const NAME: &'static str = "geschaeftspartner.importieren";
-    const DESCRIPTION: &'static str = "Import Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.";
+    const DESCRIPTION: &'static str = "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["inhalt"];
     type Payload = ImportPayload;
-    type Output = Import;
-    async fn handle(p: ImportPayload, ctx: &mut Ctx) -> Result<Import, Error> {
+    type Output = PartnerImport;
+    async fn handle(p: ImportPayload, ctx: &mut Ctx) -> Result<PartnerImport, Error> {
         use base64::Engine;
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(p.inhalt.as_bytes())
@@ -709,7 +709,7 @@ impl Command for Importieren {
             }
             let name = m.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
             m.insert("rollen".into(), json!([p.rolle]));
-            if p.rolle == Rolle::Kunde && !m.contains_key("kundenart") {
+            if p.rolle == PartnerRolle::Kunde && !m.contains_key("kundenart") {
                 // ponytail: a CSV row without kundenart is taken as a business; the preview shows it.
                 m.insert("kundenart".into(), json!("unternehmer"));
             }
@@ -770,7 +770,7 @@ impl Command for Importieren {
         if p.vorschau {
             zeilen.truncate(20);
         }
-        Ok(Import {
+        Ok(PartnerImport {
             spalten,
             zeilen,
             neu: neu_n,

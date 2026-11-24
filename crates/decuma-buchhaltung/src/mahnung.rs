@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::eingang::Leer;
 use crate::partner::Kundenart;
 use crate::pdf::{BREITE, Dokument, RAND};
-use crate::rechnung::{self, AndererWeg, Datei, Rechnungszeile, Roh, Zustellung, betrag_text, datum_text};
+use crate::rechnung::{self, AndererWeg, RechnungDatei, Rechnungszeile, Roh, Zustellung, betrag_text, datum_text};
 use crate::{actor_json, internal, json, not_found, validation};
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -31,7 +31,7 @@ pub struct Stufe {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Einstellungen {
+pub struct MahnEinstellungen {
     pub stufen: Vec<Stufe>,
     pub verzugszinsen: bool,
     #[serde(default)]
@@ -52,7 +52,7 @@ const PLATZHALTER: [&str; 9] = [
     "stufe",
 ];
 
-impl Default for Einstellungen {
+impl Default for MahnEinstellungen {
     fn default() -> Self {
         Self {
             stufen: vec![Stufe {
@@ -69,7 +69,7 @@ impl Default for Einstellungen {
     }
 }
 
-pub(crate) async fn einstellungen(ctx: &mut Ctx) -> Result<Einstellungen, Error> {
+pub(crate) async fn einstellungen(ctx: &mut Ctx) -> Result<MahnEinstellungen, Error> {
     let v: Option<Value> = sqlx::query_scalar("select einstellungen from mahnwesen")
         .fetch_optional(ctx.db())
         .await?;
@@ -100,7 +100,7 @@ pub struct Beispiele {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Mahnwesen {
     #[serde(flatten)]
-    pub einstellungen: Einstellungen,
+    pub einstellungen: MahnEinstellungen,
     pub platzhalter: Vec<String>,
     pub beispiele: Beispiele,
     pub hinweise: Vec<HinweisNorm>,
@@ -129,7 +129,7 @@ async fn mahnwesen(ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
         platzhalter: PLATZHALTER.iter().map(|p| format!("{{{p}}}")).collect(),
         beispiele: Beispiele {
             gebuehr: "5.00".into(),
-            text: Einstellungen::default().stufen[0].text.clone(),
+            text: MahnEinstellungen::default().stufen[0].text.clone(),
         },
         hinweise: vec![
             h(
@@ -176,9 +176,9 @@ impl Command for Einstellen {
     const NAME: &'static str = "mahnwesen.einstellen";
     const DESCRIPTION: &'static str = "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = Einstellungen;
+    type Payload = MahnEinstellungen;
     type Output = Mahnwesen;
-    async fn handle(e: Einstellungen, ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
+    async fn handle(e: MahnEinstellungen, ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
         if e.stufen.is_empty() || e.stufen.len() > 4 {
             return Err(validation("1 to 4 levels", "1 bis 4 Stufen."));
         }
@@ -380,7 +380,7 @@ pub struct Mahnung {
     pub gebuehren_bisher: Betrag,
     pub zinsen: Zinsaufstellung,
     pub summe: Betrag,
-    pub datei: Datei,
+    pub datei: RechnungDatei,
     pub zustellung: Option<Zustellung>,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub erstellt_von: Value,
@@ -430,7 +430,7 @@ async fn mahnungen(ctx: &mut Ctx, rechnung: Option<Uuid>) -> Result<Vec<Mahnung>
                 gebuehren_bisher: r.8,
                 zinsen: serde_json::from_value(r.9).map_err(internal)?,
                 summe: r.10,
-                datei: Datei {
+                datei: RechnungDatei {
                     art: "pdf".into(),
                     hash: hex::encode(&r.11),
                     medientyp: "application/pdf".into(),
@@ -610,7 +610,7 @@ pub(crate) async fn fall(ctx: &mut Ctx, rechnung: Uuid) -> Result<Mahnfall, Erro
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct RechnungId {
+pub struct MahnfallId {
     pub rechnung_id: Uuid,
 }
 
@@ -620,15 +620,15 @@ impl Command for FallLesen {
     const NAME: &'static str = "mahnfall.lesen";
     const DESCRIPTION: &'static str = "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.";
     const KIND: Kind = Kind::Query;
-    type Payload = RechnungId;
+    type Payload = MahnfallId;
     type Output = Mahnfall;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
+    async fn handle(p: MahnfallId, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
         fall(ctx, p.rechnung_id).await
     }
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
-pub struct Schritt {
+pub struct MahnSchritt {
     pub code: String,
     pub text: String,
     pub datum: Option<NaiveDate>,
@@ -644,7 +644,7 @@ pub struct Mahnzeile {
     pub tage_ueberfaellig: i64,
     pub stufe: String,
     pub zustand: String,
-    pub naechster_schritt: Schritt,
+    pub naechster_schritt: MahnSchritt,
     pub offen: Betrag,
     pub gebuehren: Betrag,
     pub zinsen: Betrag,
@@ -687,7 +687,7 @@ fn zeile(f: &Mahnfall, heute: NaiveDate, en: bool) -> Mahnzeile {
         tage_ueberfaellig: f.rechnung.faellig_am.map_or(0, |d| (heute - d).num_days().max(0)),
         stufe: f.stufe.to_string(),
         zustand: f.zustand.clone(),
-        naechster_schritt: Schritt {
+        naechster_schritt: MahnSchritt {
             code: code.into(),
             text,
             datum,
@@ -1009,23 +1009,23 @@ impl Command for Erstellen {
     const NAME: &'static str = "mahnung.erstellen";
     const DESCRIPTION: &'static str = "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = RechnungId;
+    type Payload = MahnfallId;
     type Output = Mahnung;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Mahnung, Error> {
+    async fn handle(p: MahnfallId, ctx: &mut Ctx) -> Result<Mahnung, Error> {
         erstellen(ctx, p.rechnung_id).await
     }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SendenPayload {
+pub struct MahnungSenden {
     pub mahnung_id: Uuid,
     /// The second confirmation when the last bank data is older than the due date.
     #[serde(default)]
     pub bankdaten_alt_bestaetigt: bool,
 }
 
-pub(crate) async fn senden(ctx: &mut Ctx, p: SendenPayload) -> Result<Mahnung, Error> {
+pub(crate) async fn senden(ctx: &mut Ctx, p: MahnungSenden) -> Result<Mahnung, Error> {
     let m = eine(ctx, p.mahnung_id).await?;
     if !matches!(m.zustand.as_str(), "entwurf" | "nicht_zugestellt") {
         return Err(konflikt(
@@ -1102,16 +1102,16 @@ impl Command for Senden {
     const DESCRIPTION: &'static str = "Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
     const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/mahnungen");
-    type Payload = SendenPayload;
+    type Payload = MahnungSenden;
     type Output = Mahnung;
-    async fn handle(p: SendenPayload, ctx: &mut Ctx) -> Result<Mahnung, Error> {
+    async fn handle(p: MahnungSenden, ctx: &mut Ctx) -> Result<Mahnung, Error> {
         senden(ctx, p).await
     }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MarkierenPayload {
+pub struct MahnungMarkieren {
     pub mahnung_id: Uuid,
     pub datum: NaiveDate,
     pub weg: AndererWeg,
@@ -1123,9 +1123,9 @@ impl Command for AlsGesendetMarkieren {
     const NAME: &'static str = "mahnung.als_gesendet_markieren";
     const DESCRIPTION: &'static str = "Mark a Mahnung as sent outside the product, with day and way.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = MarkierenPayload;
+    type Payload = MahnungMarkieren;
     type Output = Mahnung;
-    async fn handle(p: MarkierenPayload, ctx: &mut Ctx) -> Result<Mahnung, Error> {
+    async fn handle(p: MahnungMarkieren, ctx: &mut Ctx) -> Result<Mahnung, Error> {
         let m = eine(ctx, p.mahnung_id).await?;
         if !matches!(m.zustand.as_str(), "entwurf" | "nicht_zugestellt") {
             return Err(konflikt(
@@ -1223,9 +1223,9 @@ impl Command for Fortsetzen {
     const NAME: &'static str = "mahnfall.fortsetzen";
     const DESCRIPTION: &'static str = "Resume a suspended Mahnung case.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = RechnungId;
+    type Payload = MahnfallId;
     type Output = Mahnfall;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
+    async fn handle(p: MahnfallId, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
         sqlx::query("update mahnfall_aussetzung set aufgehoben_am = $2 where rechnung_id = $1 and aufgehoben_am is null")
             .bind(p.rechnung_id)
             .bind(ctx.now)

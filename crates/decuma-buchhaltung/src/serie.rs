@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::eingang::Leer;
 use crate::partner;
-use crate::rechnung::{self, PositionEingabe, Rechnung, RechnungEingabe, Zeitraum};
+use crate::rechnung::{self, PositionEingabe, Rechnung, RechnungEingabe, Leistungszeitraum};
 use crate::{betrieb, internal, json, not_found, validation};
 
 /// Records the Mandant for the instance clock (series, automatic Mahnungen).
@@ -704,7 +704,7 @@ impl Command for SerieAusfuehren {
             kunde_id: s.kunde_id,
             positionen: s.positionen.clone(),
             leistungsdatum: None,
-            leistungszeitraum: Some(Zeitraum { von: p.datum, bis }),
+            leistungszeitraum: Some(Leistungszeitraum { von: p.datum, bis }),
             zahlungsziel_tage: s.zahlungsziel_tage,
             text: s.text.clone(),
             angebot_id: None,

@@ -1878,7 +1878,7 @@
           },
           "fehlend": {
             "items": {
-              "$ref": "#/components/schemas/Fehlend2"
+              "$ref": "#/components/schemas/Fehlend"
             },
             "type": "array"
           },
@@ -2394,7 +2394,7 @@
           "rolle": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Rolle2"
+                "$ref": "#/components/schemas/Rolle"
               },
               {
                 "type": "null"
@@ -2454,29 +2454,6 @@
         ],
         "type": "object"
       },
-      "Datei": {
-        "properties": {
-          "art": {
-            "type": "string"
-          },
-          "hash": {
-            "type": "string"
-          },
-          "medientyp": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "art",
-          "hash",
-          "medientyp",
-          "name"
-        ],
-        "type": "object"
-      },
       "DateiImport": {
         "additionalProperties": false,
         "properties": {
@@ -2525,7 +2502,7 @@
         "properties": {
           "dateien": {
             "items": {
-              "$ref": "#/components/schemas/Datei"
+              "$ref": "#/components/schemas/RechnungDatei"
             },
             "type": "array"
           }
@@ -2793,158 +2770,6 @@
         },
         "required": [
           "seiten"
-        ],
-        "type": "object"
-      },
-      "EinliefernPayload2": {
-        "additionalProperties": false,
-        "properties": {
-          "betrieb_id": {
-            "default": null,
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "faellig_am": {
-            "default": null,
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kategorie": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kunde_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "leistungsdatum": {
-            "default": null,
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "leistungszeitraum": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Zeitraum"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "netto": {
-            "default": null,
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number",
-              "null"
-            ]
-          },
-          "nummer": {
-            "type": "string"
-          },
-          "positionen": {
-            "default": null,
-            "items": {
-              "$ref": "#/components/schemas/PositionEingabe"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "quelle": {
-            "default": null,
-            "description": "The source system (\"Shop\"); default hochgeladen (an own Rechnung uploaded).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rechnungsdatum": {
-            "format": "date",
-            "type": "string"
-          },
-          "seiten": {
-            "default": null,
-            "description": "The document's files (POST /v1/dateien); without them the PDF is rendered from the fields.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "steuersatz": {
-            "default": null,
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number",
-              "null"
-            ]
-          },
-          "text": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "kunde_id",
-          "nummer",
-          "rechnungsdatum"
-        ],
-        "type": "object"
-      },
-      "Einstellungen": {
-        "additionalProperties": false,
-        "properties": {
-          "absender_email": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "automatisch_erstellen": {
-            "type": "boolean"
-          },
-          "stufen": {
-            "items": {
-              "$ref": "#/components/schemas/Stufe"
-            },
-            "type": "array"
-          },
-          "verzugszinsen": {
-            "type": "boolean"
-          },
-          "vor_dem_senden_bestaetigen": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "stufen",
-          "verzugszinsen",
-          "vor_dem_senden_bestaetigen",
-          "automatisch_erstellen"
         ],
         "type": "object"
       },
@@ -3397,9 +3222,11 @@
       "Fehlend": {
         "properties": {
           "feld": {
+            "description": "steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.",
             "type": "string"
           },
           "text": {
+            "description": "What is missing and why the filing needs it, in the caller's language.",
             "type": "string"
           }
         },
@@ -3409,14 +3236,12 @@
         ],
         "type": "object"
       },
-      "Fehlend2": {
+      "FehlendeAngabe": {
         "properties": {
           "feld": {
-            "description": "steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.",
             "type": "string"
           },
           "text": {
-            "description": "What is missing and why the filing needs it, in the caller's language.",
             "type": "string"
           }
         },
@@ -4083,18 +3908,6 @@
         ],
         "type": "object"
       },
-      "Geloescht2": {
-        "properties": {
-          "rechnung_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "rechnung_id"
-        ],
-        "type": "object"
-      },
       "Geloest": {
         "properties": {
           "posten": {
@@ -4182,7 +3995,7 @@
           },
           "rollen": {
             "items": {
-              "$ref": "#/components/schemas/Rolle"
+              "$ref": "#/components/schemas/PartnerRolle"
             },
             "type": "array"
           },
@@ -4304,7 +4117,7 @@
           "rollen": {
             "default": null,
             "items": {
-              "$ref": "#/components/schemas/Rolle"
+              "$ref": "#/components/schemas/PartnerRolle"
             },
             "type": [
               "array",
@@ -4561,25 +4374,6 @@
           "code": {
             "type": "string"
           },
-          "norm": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "text",
-          "norm"
-        ],
-        "type": "object"
-      },
-      "Hinweis2": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
           "text": {
             "type": "string"
           }
@@ -4696,49 +4490,6 @@
         ],
         "type": "object"
       },
-      "Import2": {
-        "properties": {
-          "ergebnis": {
-            "type": "string"
-          },
-          "fehler": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "neu": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "schon_vorhanden": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "spalten": {
-            "items": {
-              "$ref": "#/components/schemas/ImportSpalte"
-            },
-            "type": "array"
-          },
-          "zeilen": {
-            "items": {
-              "$ref": "#/components/schemas/ImportZeile"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "spalten",
-          "zeilen",
-          "neu",
-          "schon_vorhanden",
-          "fehler",
-          "ergebnis"
-        ],
-        "type": "object"
-      },
       "ImportPayload": {
         "additionalProperties": false,
         "properties": {
@@ -4747,7 +4498,7 @@
             "type": "string"
           },
           "rolle": {
-            "$ref": "#/components/schemas/Rolle"
+            "$ref": "#/components/schemas/PartnerRolle"
           },
           "vorschau": {
             "type": "boolean"
@@ -5867,6 +5618,23 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Leistungszeitraum": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis"
+        ],
+        "type": "object"
+      },
       "Lieferung": {
         "additionalProperties": false,
         "properties": {
@@ -6396,6 +6164,40 @@
         },
         "type": "object"
       },
+      "MahnEinstellungen": {
+        "additionalProperties": false,
+        "properties": {
+          "absender_email": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "automatisch_erstellen": {
+            "type": "boolean"
+          },
+          "stufen": {
+            "items": {
+              "$ref": "#/components/schemas/Stufe"
+            },
+            "type": "array"
+          },
+          "verzugszinsen": {
+            "type": "boolean"
+          },
+          "vor_dem_senden_bestaetigen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stufen",
+          "verzugszinsen",
+          "vor_dem_senden_bestaetigen",
+          "automatisch_erstellen"
+        ],
+        "type": "object"
+      },
       "MahnListe": {
         "description": "One page of a list.",
         "properties": {
@@ -6473,6 +6275,28 @@
           "summe_gebuehren",
           "summe_zinsen",
           "summe"
+        ],
+        "type": "object"
+      },
+      "MahnSchritt": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
         ],
         "type": "object"
       },
@@ -6567,13 +6391,26 @@
         ],
         "type": "object"
       },
+      "MahnfallId": {
+        "additionalProperties": false,
+        "properties": {
+          "rechnung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechnung_id"
+        ],
+        "type": "object"
+      },
       "Mahnung": {
         "properties": {
           "betreff": {
             "type": "string"
           },
           "datei": {
-            "$ref": "#/components/schemas/Datei"
+            "$ref": "#/components/schemas/RechnungDatei"
           },
           "erstellt_am": {
             "format": "date-time",
@@ -6678,6 +6515,46 @@
         ],
         "type": "object"
       },
+      "MahnungMarkieren": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "mahnung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "weg": {
+            "$ref": "#/components/schemas/AndererWeg"
+          }
+        },
+        "required": [
+          "mahnung_id",
+          "datum",
+          "weg"
+        ],
+        "type": "object"
+      },
+      "MahnungSenden": {
+        "additionalProperties": false,
+        "properties": {
+          "bankdaten_alt_bestaetigt": {
+            "default": false,
+            "description": "The second confirmation when the last bank data is older than the due date.",
+            "type": "boolean"
+          },
+          "mahnung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mahnung_id"
+        ],
+        "type": "object"
+      },
       "Mahnwesen": {
         "properties": {
           "absender_email": {
@@ -6763,7 +6640,7 @@
             "type": "string"
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt3"
+            "$ref": "#/components/schemas/MahnSchritt"
           },
           "nummer": {
             "type": [
@@ -7007,50 +6884,6 @@
         ],
         "type": "object"
       },
-      "MarkierenPayload": {
-        "additionalProperties": false,
-        "properties": {
-          "datum": {
-            "format": "date",
-            "type": "string"
-          },
-          "mahnung_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "weg": {
-            "$ref": "#/components/schemas/AndererWeg"
-          }
-        },
-        "required": [
-          "mahnung_id",
-          "datum",
-          "weg"
-        ],
-        "type": "object"
-      },
-      "MarkierenPayload2": {
-        "additionalProperties": false,
-        "properties": {
-          "datum": {
-            "format": "date",
-            "type": "string"
-          },
-          "rechnung_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "weg": {
-            "$ref": "#/components/schemas/AndererWeg"
-          }
-        },
-        "required": [
-          "rechnung_id",
-          "datum",
-          "weg"
-        ],
-        "type": "object"
-      },
       "Meldung": {
         "properties": {
           "abweichungen": {
@@ -7087,7 +6920,7 @@
           "freigabe_fehlt": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Schritt4"
+                "$ref": "#/components/schemas/Schritt2"
               },
               {
                 "type": "null"
@@ -7106,7 +6939,7 @@
           },
           "hinweise": {
             "items": {
-              "$ref": "#/components/schemas/Hinweis2"
+              "$ref": "#/components/schemas/Hinweis"
             },
             "type": "array"
           },
@@ -7126,7 +6959,7 @@
             "type": "string"
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt4"
+            "$ref": "#/components/schemas/Schritt2"
           },
           "offene_vorgaenge": {
             "items": {
@@ -7259,7 +7092,7 @@
             "type": "integer"
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt4"
+            "$ref": "#/components/schemas/Schritt2"
           },
           "pro_seite": {
             "format": "uint32",
@@ -7291,7 +7124,7 @@
       "Meldungszeile": {
         "properties": {
           "aktion": {
-            "$ref": "#/components/schemas/Schritt4"
+            "$ref": "#/components/schemas/Schritt2"
           },
           "betrag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -7725,7 +7558,7 @@
           },
           "rollen": {
             "items": {
-              "$ref": "#/components/schemas/Rolle"
+              "$ref": "#/components/schemas/PartnerRolle"
             },
             "type": "array"
           },
@@ -7827,6 +7660,56 @@
           "geschaeftspartner_id"
         ],
         "type": "object"
+      },
+      "PartnerImport": {
+        "properties": {
+          "ergebnis": {
+            "type": "string"
+          },
+          "fehler": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "neu": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schon_vorhanden": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "spalten": {
+            "items": {
+              "$ref": "#/components/schemas/ImportSpalte"
+            },
+            "type": "array"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/ImportZeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "spalten",
+          "zeilen",
+          "neu",
+          "schon_vorhanden",
+          "fehler",
+          "ergebnis"
+        ],
+        "type": "object"
+      },
+      "PartnerRolle": {
+        "enum": [
+          "kunde",
+          "lieferant"
+        ],
+        "type": "string"
       },
       "Passende": {
         "properties": {
@@ -8580,7 +8463,7 @@
           },
           "dateien": {
             "items": {
-              "$ref": "#/components/schemas/Datei"
+              "$ref": "#/components/schemas/RechnungDatei"
             },
             "type": "array"
           },
@@ -8600,7 +8483,7 @@
           },
           "fehlend": {
             "items": {
-              "$ref": "#/components/schemas/Fehlend"
+              "$ref": "#/components/schemas/FehlendeAngabe"
             },
             "type": "array"
           },
@@ -8613,7 +8496,7 @@
           },
           "hinweise": {
             "items": {
-              "$ref": "#/components/schemas/Hinweis"
+              "$ref": "#/components/schemas/RechnungHinweis"
             },
             "type": "array"
           },
@@ -8644,7 +8527,7 @@
           "leistungszeitraum": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Zeitraum"
+                "$ref": "#/components/schemas/Leistungszeitraum"
               },
               {
                 "type": "null"
@@ -8652,7 +8535,7 @@
             ]
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt"
+            "$ref": "#/components/schemas/RechnungSchritt"
           },
           "nummer": {
             "type": [
@@ -8765,6 +8648,29 @@
         ],
         "type": "object"
       },
+      "RechnungDatei": {
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "medientyp": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "hash",
+          "medientyp",
+          "name"
+        ],
+        "type": "object"
+      },
       "RechnungEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -8799,7 +8705,7 @@
           "leistungszeitraum": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Zeitraum"
+                "$ref": "#/components/schemas/Leistungszeitraum"
               },
               {
                 "type": "null"
@@ -8845,8 +8751,125 @@
         ],
         "type": "object"
       },
-      "RechnungId": {
+      "RechnungEinliefern": {
         "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "faellig_am": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kategorie": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kunde_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "leistungsdatum": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistungszeitraum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Leistungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "netto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "nummer": {
+            "type": "string"
+          },
+          "positionen": {
+            "default": null,
+            "items": {
+              "$ref": "#/components/schemas/PositionEingabe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "quelle": {
+            "default": null,
+            "description": "The source system (\"Shop\"); default hochgeladen (an own Rechnung uploaded).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnungsdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "seiten": {
+            "default": null,
+            "description": "The document's files (POST /v1/dateien); without them the PDF is rendered from the fields.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "text": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kunde_id",
+          "nummer",
+          "rechnungsdatum"
+        ],
+        "type": "object"
+      },
+      "RechnungGeloescht": {
         "properties": {
           "rechnung_id": {
             "format": "uuid",
@@ -8858,7 +8881,26 @@
         ],
         "type": "object"
       },
-      "RechnungId2": {
+      "RechnungHinweis": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "norm"
+        ],
+        "type": "object"
+      },
+      "RechnungId": {
         "additionalProperties": false,
         "properties": {
           "rechnung_id": {
@@ -8932,6 +8974,64 @@
           "pro_seite",
           "summe_offen",
           "summe_ueberfaellig"
+        ],
+        "type": "object"
+      },
+      "RechnungMarkieren": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "rechnung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "weg": {
+            "$ref": "#/components/schemas/AndererWeg"
+          }
+        },
+        "required": [
+          "rechnung_id",
+          "datum",
+          "weg"
+        ],
+        "type": "object"
+      },
+      "RechnungSchritt": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "RechnungSenden": {
+        "additionalProperties": false,
+        "properties": {
+          "an": {
+            "default": null,
+            "description": "Default: the Kunde's e-mail for invoices.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechnung_id"
         ],
         "type": "object"
       },
@@ -9151,13 +9251,6 @@
         "type": "object"
       },
       "Rolle": {
-        "enum": [
-          "kunde",
-          "lieferant"
-        ],
-        "type": "string"
-      },
-      "Rolle2": {
         "description": "What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax\nthat is owed but not deductible and therefore a cost.",
         "enum": [
           "basis",
@@ -9184,7 +9277,7 @@
           },
           "antworten": {
             "items": {
-              "$ref": "#/components/schemas/Schritt2"
+              "$ref": "#/components/schemas/Schritt"
             },
             "type": "array"
           },
@@ -9294,21 +9387,6 @@
       "Schritt": {
         "properties": {
           "code": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "text"
-        ],
-        "type": "object"
-      },
-      "Schritt2": {
-        "properties": {
-          "code": {
             "description": "erfassen, pruefen, buchen, beantworten, korrigieren or keiner.",
             "type": "string"
           },
@@ -9322,29 +9400,7 @@
         ],
         "type": "object"
       },
-      "Schritt3": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "datum": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "text"
-        ],
-        "type": "object"
-      },
-      "Schritt4": {
+      "Schritt2": {
         "properties": {
           "code": {
             "type": "string"
@@ -9389,45 +9445,6 @@
           "hash",
           "medientyp",
           "groesse"
-        ],
-        "type": "object"
-      },
-      "SendenPayload": {
-        "additionalProperties": false,
-        "properties": {
-          "bankdaten_alt_bestaetigt": {
-            "default": false,
-            "description": "The second confirmation when the last bank data is older than the due date.",
-            "type": "boolean"
-          },
-          "mahnung_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mahnung_id"
-        ],
-        "type": "object"
-      },
-      "SendenPayload2": {
-        "additionalProperties": false,
-        "properties": {
-          "an": {
-            "default": null,
-            "description": "Default: the Kunde's e-mail for invoices.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rechnung_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "rechnung_id"
         ],
         "type": "object"
       },
@@ -11071,7 +11088,7 @@
           },
           "gebucht_von": true,
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt2"
+            "$ref": "#/components/schemas/Schritt"
           },
           "rueckfragen": {
             "items": {
@@ -11169,7 +11186,7 @@
           },
           "erstellt_von": true,
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt2"
+            "$ref": "#/components/schemas/Schritt"
           },
           "rueckfrage_offen": {
             "type": "boolean"
@@ -11672,23 +11689,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "Zeitraum": {
-        "properties": {
-          "bis": {
-            "format": "date",
-            "type": "string"
-          },
-          "von": {
-            "format": "date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "von",
-          "bis"
-        ],
         "type": "object"
       },
       "ZeitraumAusgabe": {
@@ -15770,7 +15770,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Import2"
+                  "$ref": "#/components/schemas/PartnerImport"
                 }
               }
             },
@@ -15795,7 +15795,7 @@
             "cookie": []
           }
         ],
-        "summary": "Import Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.",
+        "summary": "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.",
         "tags": [
           "geschaeftspartner"
         ],
@@ -15993,7 +15993,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId"
+                    "$ref": "#/components/schemas/MahnfallId"
                   }
                 },
                 "type": "object"
@@ -16072,7 +16072,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/MarkierenPayload"
+                    "$ref": "#/components/schemas/MahnungMarkieren"
                   }
                 },
                 "type": "object"
@@ -16151,7 +16151,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId"
+                    "$ref": "#/components/schemas/MahnfallId"
                   }
                 },
                 "type": "object"
@@ -16230,7 +16230,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/SendenPayload"
+                    "$ref": "#/components/schemas/MahnungSenden"
                   }
                 },
                 "type": "object"
@@ -16388,7 +16388,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Einstellungen"
+                    "$ref": "#/components/schemas/MahnEinstellungen"
                   }
                 },
                 "type": "object"
@@ -17414,7 +17414,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/MarkierenPayload2"
+                    "$ref": "#/components/schemas/RechnungMarkieren"
                   }
                 },
                 "type": "object"
@@ -17590,7 +17590,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/EinliefernPayload2"
+                    "$ref": "#/components/schemas/RechnungEinliefern"
                   }
                 },
                 "type": "object"
@@ -17827,7 +17827,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"
@@ -17841,7 +17841,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Geloescht2"
+                  "$ref": "#/components/schemas/RechnungGeloescht"
                 }
               }
             },
@@ -17906,7 +17906,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"
@@ -17985,7 +17985,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/SendenPayload2"
+                    "$ref": "#/components/schemas/RechnungSenden"
                   }
                 },
                 "type": "object"
@@ -18064,7 +18064,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"
@@ -21911,7 +21911,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId"
+                    "$ref": "#/components/schemas/MahnfallId"
                   }
                 },
                 "type": "object"
@@ -22108,7 +22108,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what the kb says may be charged and the Basiszinssatz of today.",
+        "summary": "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.",
         "tags": [
           "mahnwesen"
         ],
@@ -22851,7 +22851,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"
@@ -22890,7 +22890,7 @@
             "cookie": []
           }
         ],
-        "summary": "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF only; ZUGFeRD and XRechnung wait for their kb document.",
+        "summary": "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.",
         "tags": [
           "rechnung"
         ],
@@ -22930,7 +22930,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"
@@ -23088,7 +23088,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/RechnungId2"
+                    "$ref": "#/components/schemas/RechnungId"
                   }
                 },
                 "type": "object"

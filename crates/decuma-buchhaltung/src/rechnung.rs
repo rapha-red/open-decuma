@@ -45,7 +45,7 @@ fn eins() -> Betrag {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
-pub struct Zeitraum {
+pub struct Leistungszeitraum {
     pub von: NaiveDate,
     pub bis: NaiveDate,
 }
@@ -63,7 +63,7 @@ pub struct RechnungEingabe {
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
-    pub leistungszeitraum: Option<Zeitraum>,
+    pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
     /// Markdown: paragraphs, # headings, - lists, **bold**; no HTML, nothing fetched.
@@ -89,7 +89,7 @@ pub struct Position {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
-pub struct Hinweis {
+pub struct RechnungHinweis {
     pub code: String,
     pub text: String,
     pub norm: String,
@@ -137,7 +137,7 @@ pub struct Summen {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Datei {
+pub struct RechnungDatei {
     pub art: String,
     pub hash: String,
     pub medientyp: String,
@@ -157,13 +157,13 @@ pub struct Zustellung {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
-pub struct Fehlend {
+pub struct FehlendeAngabe {
     pub feld: String,
     pub text: String,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
-pub struct Schritt {
+pub struct RechnungSchritt {
     pub code: String,
     pub text: String,
 }
@@ -180,12 +180,12 @@ pub struct Rechnung {
     pub rechnungsdatum: Option<NaiveDate>,
     pub faellig_am: Option<NaiveDate>,
     pub leistungsdatum: Option<NaiveDate>,
-    pub leistungszeitraum: Option<Zeitraum>,
+    pub leistungszeitraum: Option<Leistungszeitraum>,
     pub kunde: Geschaeftspartner,
     pub absender: Absender,
     pub positionen: Vec<Position>,
     pub summen: Summen,
-    pub hinweise: Vec<Hinweis>,
+    pub hinweise: Vec<RechnungHinweis>,
     pub text: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
     pub storno_von: Option<Uuid>,
@@ -198,10 +198,10 @@ pub struct Rechnung {
     pub posten_id: Option<Uuid>,
     pub offen: Betrag,
     pub gezahlt: Betrag,
-    pub dateien: Vec<Datei>,
+    pub dateien: Vec<RechnungDatei>,
     pub zustellungen: Vec<Zustellung>,
-    pub fehlend: Vec<Fehlend>,
-    pub naechster_schritt: Schritt,
+    pub fehlend: Vec<FehlendeAngabe>,
+    pub naechster_schritt: RechnungSchritt,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
     pub ausgestellt_von: Option<Value>,
@@ -231,7 +231,7 @@ fn rund(b: Betrag) -> Betrag {
 
 const RC_HINWEIS: &str = "Steuerschuldnerschaft des Leistungsempfängers";
 
-fn hinweis_der_kategorie(k: &str) -> Option<Hinweis> {
+fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
     let (code, text, norm) = match k {
         "erloes_kleinunternehmer" => (
             "kleinunternehmer",
@@ -249,7 +249,7 @@ fn hinweis_der_kategorie(k: &str) -> Option<Hinweis> {
         ),
         _ => return None,
     };
-    Some(Hinweis {
+    Some(RechnungHinweis {
         code: code.into(),
         text: text.into(),
         norm: norm.into(),
@@ -322,14 +322,14 @@ pub(crate) async fn behandeln(
     kunde: &Geschaeftspartner,
     eingabe: &[PositionEingabe],
     tag: NaiveDate,
-) -> Result<(Vec<Position>, Vec<Hinweis>), Error> {
+) -> Result<(Vec<Position>, Vec<RechnungHinweis>), Error> {
     if eingabe.is_empty() {
         return Err(validation("a Rechnung has at least one position", "Eine Rechnung hat mindestens eine Position."));
     }
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
     let (_, kategorien) = regeln::kategorien(ctx, tag).await?;
     let mut out = vec![];
-    let mut hinweise: Vec<Hinweis> = vec![];
+    let mut hinweise: Vec<RechnungHinweis> = vec![];
     for (i, e) in eingabe.iter().enumerate() {
         let n = i + 1;
         let produkt = match e.produkt_id {
@@ -454,10 +454,10 @@ pub(crate) fn summen(pos: &[Position]) -> Summen {
 /// What § 14 Abs. 4 Satz 1 UStG (§ 34a UStDV for a Kleinunternehmer, § 14a Abs. 1 Satz 3 UStG
 /// for an EU business) needs and the Rechnung lacks; the product sets date, number, amounts and
 /// notes itself.
-fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool, en: bool) -> Vec<Fehlend> {
+fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool, en: bool) -> Vec<FehlendeAngabe> {
     let mut f = vec![];
     let mut fehlt = |feld: String, de: String, eng: String| {
-        f.push(Fehlend {
+        f.push(FehlendeAngabe {
             feld,
             text: if en { eng } else { de },
         })
@@ -548,14 +548,14 @@ pub(crate) struct Roh {
     pub rechnungsdatum: Option<NaiveDate>,
     pub faellig_am: Option<NaiveDate>,
     pub leistungsdatum: Option<NaiveDate>,
-    pub leistungszeitraum: Option<Zeitraum>,
+    pub leistungszeitraum: Option<Leistungszeitraum>,
     pub kunde_id: Uuid,
     pub kunde: Option<Geschaeftspartner>,
     pub absender: Option<Absender>,
     pub positionen: Vec<Position>,
     pub text: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
-    pub hinweise: Vec<Hinweis>,
+    pub hinweise: Vec<RechnungHinweis>,
     pub storno_von: Option<Uuid>,
     pub korrektur_von: Option<Uuid>,
     pub angebot_id: Option<Uuid>,
@@ -596,7 +596,7 @@ fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
         rechnungsdatum: r.try_get("rechnungsdatum")?,
         faellig_am: r.try_get("faellig_am")?,
         leistungsdatum: r.try_get("leistungsdatum")?,
-        leistungszeitraum: von_d.zip(bis_d).map(|(von, bis)| Zeitraum { von, bis }),
+        leistungszeitraum: von_d.zip(bis_d).map(|(von, bis)| Leistungszeitraum { von, bis }),
         kunde_id: r.try_get("kunde_id")?,
         kunde: von(r.try_get("kunde")?)?,
         absender: von(r.try_get("absender")?)?,
@@ -833,7 +833,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     } else {
         vec![]
     };
-    let schritt = |code: &str, en_t: &str, de_t: &str| Schritt {
+    let schritt = |code: &str, en_t: &str, de_t: &str| RechnungSchritt {
         code: code.into(),
         text: if en { en_t.into() } else { de_t.into() },
     };
@@ -853,7 +853,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     let dateien = r
         .datei
         .as_ref()
-        .map(|h| Datei {
+        .map(|h| RechnungDatei {
             art: "pdf".into(),
             hash: hex::encode(h),
             medientyp: "application/pdf".into(),
@@ -926,7 +926,7 @@ pub(crate) async fn entwurf_schreiben(
     if let Some(z) = e.leistungszeitraum
         && z.bis < z.von
     {
-        return Err(validation("the period ends before it begins", "Der Zeitraum endet vor seinem Beginn."));
+        return Err(validation("the period ends before it begins", "Der Leistungszeitraum endet vor seinem Beginn."));
     }
     let tag = e.leistungsdatum.or(e.leistungszeitraum.map(|z| z.bis)).unwrap_or_else(|| ctx.heute());
     let (positionen, hinweise) = behandeln(ctx, &kunde, &e.positionen, tag).await?;
@@ -1056,12 +1056,12 @@ pub(crate) struct Darstellung<'a> {
     pub rechnungsdatum: NaiveDate,
     pub faellig_am: NaiveDate,
     pub leistungsdatum: Option<NaiveDate>,
-    pub leistungszeitraum: Option<Zeitraum>,
+    pub leistungszeitraum: Option<Leistungszeitraum>,
     pub bezug: Option<(String, NaiveDate)>,
     pub absender: &'a Absender,
     pub kunde: &'a Geschaeftspartner,
     pub positionen: &'a [Position],
-    pub hinweise: &'a [Hinweis],
+    pub hinweise: &'a [RechnungHinweis],
     pub text: Option<&'a str>,
     pub logo: Option<pdf::Bild>,
 }
@@ -1207,7 +1207,7 @@ pub(crate) fn hash_hex(h: &str) -> Result<Vec<u8>, Error> {
     hex::decode(h)
         .ok()
         .filter(|b| b.len() == 32)
-        .ok_or_else(|| validation("a file is a SHA-256 in hex", "Eine Datei ist ein SHA-256 in Hex."))
+        .ok_or_else(|| validation("a file is a SHA-256 in hex", "Eine RechnungDatei ist ein SHA-256 in Hex."))
 }
 
 async fn zahlungsziel(ctx: &mut Ctx, k: &Geschaeftspartner, eigen: Option<i32>, betrieb: Uuid) -> Result<i32, Error> {
@@ -1268,7 +1268,7 @@ pub struct RechnungId {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-pub struct Geloescht {
+pub struct RechnungGeloescht {
     pub rechnung_id: Uuid,
 }
 
@@ -1279,8 +1279,8 @@ impl Command for EntwurfLoeschen {
     const DESCRIPTION: &'static str = "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungId;
-    type Output = Geloescht;
-    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Geloescht, Error> {
+    type Output = RechnungGeloescht;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<RechnungGeloescht, Error> {
         let r = roh(ctx, p.rechnung_id).await?;
         if let Some(n) = &r.nummer {
             return Err(unveraenderlich(n));
@@ -1289,7 +1289,7 @@ impl Command for EntwurfLoeschen {
             .bind(p.rechnung_id)
             .execute(ctx.db())
             .await?;
-        Ok(Geloescht {
+        Ok(RechnungGeloescht {
             rechnung_id: p.rechnung_id,
         })
     }
@@ -1457,7 +1457,7 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
 /// E-Rechnung is due between businesses at home, not for a Kleinunternehmer (§ 34a Satz 4 UStDV)
 /// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE); until 2026 a PDF with consent, 2027
 /// depending on the Gesamtumsatz 2026, from 2028 always (§ 27 Abs. 38 UStG).
-fn e_rechnung(ctx: &mut Ctx, k: &Geschaeftspartner, leistung: NaiveDate, brutto: Betrag, ku: bool) -> Vec<Hinweis> {
+fn e_rechnung(ctx: &mut Ctx, k: &Geschaeftspartner, leistung: NaiveDate, brutto: Betrag, ku: bool) -> Vec<RechnungHinweis> {
     let pflicht = k.sitz == Sitz::Inland && k.kundenart == Some(Kundenart::Unternehmer) && !ku && brutto > Betrag::from(250);
     if !pflicht {
         return vec![];
@@ -1470,7 +1470,7 @@ fn e_rechnung(ctx: &mut Ctx, k: &Geschaeftspartner, leistung: NaiveDate, brutto:
         );
         return vec![];
     }
-    vec![Hinweis {
+    vec![RechnungHinweis {
         code: "e_rechnung_zustimmung".into(),
         text: "Für Leistungen bis 31.12.2026 ist eine PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
         norm: "§ 27 Abs. 38 Nr. 1 UStG".into(),
@@ -1535,7 +1535,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     if r.positionen.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
         partner::warnen_ustid(ctx, &kunde);
     }
-    let gedruckt: Vec<Hinweis> = hinweise.iter().filter(|h| h.code != "e_rechnung_zustimmung").cloned().collect();
+    let gedruckt: Vec<RechnungHinweis> = hinweise.iter().filter(|h| h.code != "e_rechnung_zustimmung").cloned().collect();
     let logo = logo(ctx, r.betrieb_id).await?;
     let bytes = rendern(&Darstellung {
         art: &r.art,
@@ -1685,7 +1685,7 @@ impl Command for Korrigieren {
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct EinliefernPayload {
+pub struct RechnungEinliefern {
     /// The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
     #[serde(default)]
     pub quelle: Option<String>,
@@ -1699,7 +1699,7 @@ pub struct EinliefernPayload {
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
-    pub leistungszeitraum: Option<Zeitraum>,
+    pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
     pub positionen: Option<Vec<PositionEingabe>>,
     #[serde(default)]
@@ -1728,9 +1728,9 @@ impl Command for Einliefern {
     const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
-    type Payload = EinliefernPayload;
+    type Payload = RechnungEinliefern;
     type Output = Rechnung;
-    async fn handle(p: EinliefernPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+    async fn handle(p: RechnungEinliefern, ctx: &mut Ctx) -> Result<Rechnung, Error> {
         let quelle = p
             .quelle
             .as_deref()
@@ -1822,9 +1822,9 @@ impl Command for Einliefern {
                 .fetch_one(ctx.db())
                 .await?;
             if !da {
-                return Err(validation("no stored file with this hash", "Keine abgelegte Datei mit diesem Hash.")
+                return Err(validation("no stored file with this hash", "Keine abgelegte RechnungDatei mit diesem Hash.")
                     .next("Upload the file first (POST /v1/dateien).")
-                    .next_de("Lade die Datei zuerst hoch (POST /v1/dateien)."));
+                    .next_de("Lade die RechnungDatei zuerst hoch (POST /v1/dateien)."));
             }
         }
         if seiten.is_empty() {
@@ -1935,7 +1935,7 @@ impl Command for ListeAbfrage {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Dateien {
-    pub dateien: Vec<Datei>,
+    pub dateien: Vec<RechnungDatei>,
 }
 
 pub struct Ausgeben;
@@ -2191,7 +2191,7 @@ pub(crate) async fn zustellung_schreiben(ctx: &mut Ctx, bezug: (Option<Uuid>, Op
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SendenPayload {
+pub struct RechnungSenden {
     pub rechnung_id: Uuid,
     /// Default: the Kunde's e-mail for invoices.
     #[serde(default)]
@@ -2205,7 +2205,7 @@ pub struct Gesendet {
     pub zustellung: Zustellung,
 }
 
-pub(crate) async fn senden(ctx: &mut Ctx, p: SendenPayload) -> Result<Gesendet, Error> {
+pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet, Error> {
     let r = lesen(ctx, p.rechnung_id).await?;
     let Some(nummer) = r.nummer.clone() else {
         return Err(Error::new(Code::Conflict, "an Entwurf is not sent")
@@ -2263,9 +2263,9 @@ impl Command for Senden {
     const DESCRIPTION: &'static str = "Send an issued Rechnung by e-mail with its PDF (from \"<Absender> über Decuma\", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
     const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/rechnungen/{rechnung_id}");
-    type Payload = SendenPayload;
+    type Payload = RechnungSenden;
     type Output = Gesendet;
-    async fn handle(p: SendenPayload, ctx: &mut Ctx) -> Result<Gesendet, Error> {
+    async fn handle(p: RechnungSenden, ctx: &mut Ctx) -> Result<Gesendet, Error> {
         senden(ctx, p).await
     }
 }
@@ -2280,7 +2280,7 @@ pub enum AndererWeg {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MarkierenPayload {
+pub struct RechnungMarkieren {
     pub rechnung_id: Uuid,
     pub datum: NaiveDate,
     pub weg: AndererWeg,
@@ -2311,9 +2311,9 @@ impl Command for AlsGesendetMarkieren {
     const NAME: &'static str = "rechnung.als_gesendet_markieren";
     const DESCRIPTION: &'static str = "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = MarkierenPayload;
+    type Payload = RechnungMarkieren;
     type Output = Rechnung;
-    async fn handle(p: MarkierenPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+    async fn handle(p: RechnungMarkieren, ctx: &mut Ctx) -> Result<Rechnung, Error> {
         let r = roh(ctx, p.rechnung_id).await?;
         if r.nummer.is_none() {
             return Err(Error::new(Code::Conflict, "an Entwurf is not sent").de("Ein Entwurf wird nicht gesendet."));
