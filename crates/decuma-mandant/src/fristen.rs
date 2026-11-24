@@ -338,9 +338,8 @@ fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
 /// Fristen of Meldungen whose rules live in a crate this one cannot depend on (the
 /// Einkommensteuererklärung of `decuma-privat`); the server registers the function and
 /// `fristen.liste` lists what it returns for the year.
-pub struct WeitereFristen(
-    pub for<'a> fn(&'a mut Ctx, i32) -> decuma_commands::BoxFuture<'a, Result<Vec<Frist>, Error>>,
-);
+pub struct WeitereFristen(pub FristenFn);
+pub type FristenFn = for<'a> fn(&'a mut Ctx, i32) -> decuma_commands::BoxFuture<'a, Result<Vec<Frist>, Error>>;
 
 /// A Frist on a fixed day of rule data (the Einkommensteuererklärung), moved past Saturdays,
 /// Sundays and the statewide holidays of the Land of the Finanzamt like every Frist (§ 108 Abs. 3
