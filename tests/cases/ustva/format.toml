@@ -202,3 +202,55 @@ format = "xrechnung"
 datei = "tests/fixtures/e-rechnung/rechnung-ubl-steuer-falsch.xml"
 [fall.erwartet]
 regel = "BR-CO-17"
+
+[[fall]]
+id = "ustva.format.kz69_negativ"
+titel = "Kennzahl 69 mit Minuszeichen (Minderung nach § 14c UStG): zulässig"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 69 negativ: Muster -?\\d{1,11}(\\.\\d{2,2}))"
+norm = "§ 14c Abs. 1 Satz 2 UStG; § 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["69", "-112.15"], ["83", "-112.15"]]
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.minus_null"
+titel = "Minuszeichen vor 0.00 in Kennzahl 69: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 69 negativ: ein Minuszeichen nur vor einem Betrag ungleich null)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["10", "1"], ["69", "-0.00"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "minus_null:69"
+
+[[fall]]
+id = "ustva.format.vorzeichen_kz37"
+titel = "Minuszeichen in Kennzahl 37: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 37 und 39 ohne Vorzeichen)"
+norm = "§ 17 Abs. 2 Nr. 1 UStG; § 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["37", "-19.00"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "vorzeichen:37"
+
+[[fall]]
+id = "ustva.format.vorzeichen_kz50"
+titel = "Minuszeichen in Kennzahl 50: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Ganze Euro: Kennzahl 50 ohne Vorzeichen)"
+norm = "§ 17 Abs. 2 Nr. 1 UStG; § 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["50", "-100"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "vorzeichen:50"

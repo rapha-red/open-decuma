@@ -54,6 +54,10 @@ pub fn pruefen(werte: &[(String, String)]) -> Result<(), String> {
             if w.starts_with('-') && OHNE_VORZEICHEN.contains(&kz.as_str()) {
                 return Err(format!("vorzeichen:{kz}"));
             }
+            // The pattern allows a minus only before an amount other than zero.
+            if w.starts_with('-') && ziffern.chars().all(|c| c == '0' || c == '.') {
+                return Err(format!("minus_null:{kz}"));
+            }
             let (ganz, rest) = match ziffern.split_once('.') {
                 Some((g, r)) => (g, Some(r)),
                 None => (ziffern, None),

@@ -2392,6 +2392,45 @@ async fn berichtigung_vormerken(
     Ok(())
 }
 
+/// Fall b1: whether a collected excess must be repaid before the reduction counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rueckzahlung {
+    /// Nothing collected, or the amount of the Rechnung is unchanged (Abschnitt 14c.1 Abs. 5 Satz 4
+    /// and Beispiel UStAE).
+    Keine,
+    /// The difference was repaid on this day.
+    Am(NaiveDate),
+    /// To be repaid, the day is not known yet.
+    Offen,
+}
+
+/// Fall b1: the day whose Voranmeldungszeitraum carries the reduction of the excess (§ 14c Abs. 1
+/// Satz 2 with § 17 Abs. 1 Satz 8 UStG, Abschnitt 14c.1 Abs. 5 Satz 3 and 4, 17.1 Abs. 10 Satz 2
+/// UStAE; kb storno-und-14c.md, "Minderung der Kennzahl 69", Regel Nr. 1): the later of the receipt
+/// of the corrected Rechnung and the repayment; never retroactive. Without either answer nothing is
+/// reduced: a Rückfrage.
+pub fn minderung_14c_tag(zugang: Option<NaiveDate>, rueckzahlung: Rueckzahlung) -> Result<NaiveDate, Error> {
+    let frage = |en: &str, de: &str| Error::new(Code::Conflict, en.to_string()).de(de.to_string());
+    let zugang = zugang.ok_or_else(|| {
+        frage(
+            "the excess shown is reduced only once the corrected Rechnung has reached the recipient: on which day did it",
+            "Der zu viel ausgewiesene Betrag wird erst gemindert, wenn die berichtigte Rechnung beim Empfänger ist: an welchem Tag war das?",
+        )
+        .next("Give datum, the day the corrected Rechnung reached the recipient.")
+        .next_de("Tag des Zugangs der berichtigten Rechnung angeben")
+    })?;
+    match rueckzahlung {
+        Rueckzahlung::Keine => Ok(zugang),
+        Rueckzahlung::Am(d) => Ok(d.max(zugang)),
+        Rueckzahlung::Offen => Err(frage(
+            "the excess was collected: it is reduced only in the period the difference is repaid; on which day was it repaid",
+            "Der zu viel ausgewiesene Betrag wurde vereinnahmt: Er wird erst im Zeitraum der Rückzahlung des Unterschieds gemindert; an welchem Tag wurde zurückgezahlt?",
+        )
+        .next("Give the day of the repayment.")
+        .next_de("Tag der Rückzahlung angeben")),
+    }
+}
+
 /// Fall c: the reduction of Kennzahl 69 needs the Finanzamt's consent with its period and amount
 /// (§ 14c Abs. 2 Satz 5 UStG, Abschnitt 14c.2 Abs. 5 Satz 4 UStAE); without it none is possible.
 pub fn zustimmung_pruefen(zustimmung: Option<(NaiveDate, Betrag)>) -> Result<(NaiveDate, Betrag), Error> {

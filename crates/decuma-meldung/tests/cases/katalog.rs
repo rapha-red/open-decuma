@@ -67,6 +67,8 @@ struct KGegeben {
     zustimmung_des_finanzamts: Option<toml::Value>,
     #[serde(default)]
     vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
+    #[serde(default)]
+    vorsteuer_vom_rechnungsempfaenger_zurueckgezahlt_am: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -157,6 +159,15 @@ struct Vorgang {
     steuer_gesetzlich: Option<Betrag>,
     #[serde(default)]
     steuer_ausgewiesen: Option<Betrag>,
+    // The correction of a § 14c amount: Abs. 1 receipt and repayment, Abs. 2 the period named.
+    #[serde(default)]
+    berichtigte_rechnung_zugegangen_am: Option<NaiveDate>,
+    #[serde(default)]
+    rueckzahlung_noetig: Option<bool>,
+    #[serde(default)]
+    rueckzahlung_am: Option<NaiveDate>,
+    #[serde(default)]
+    fuer_zeitraum: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -308,6 +319,14 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
     }))
 }
 
+fn je_satz_ust(satz: Option<&str>) -> Result<String, String> {
+    match satz {
+        Some("19") => Ok("UST_19".into()),
+        Some("7") => Ok("UST_7".into()),
+        s => Err(format!("rate {s:?}")),
+    }
+}
+
 fn betrag(s: &str) -> Betrag {
     s.split_whitespace()
         .next()
@@ -354,6 +373,56 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             b.zahlung.push(Zahlung {
                 datum: am,
                 betrag: Some(n + s),
+            });
+            continue;
+        }
+        // The reduction of a § 14c amount (kb storno-und-14c.md, "Minderung der Kennzahl 69"): its own
+        // line of the key in the period the Commands decide.
+        let b = v.behandlung.as_deref().unwrap_or_default();
+        let ziel = v
+            .zu_vorgang
+            .and_then(|zu| k.gegeben.vorgaenge.iter().find(|x| x.nr == zu));
+        let tag_14c = if b.starts_with("Berichtigung des Steuerausweises (§ 14c Abs. 1") {
+            use decuma_buchhaltung::rechnung::{Rueckzahlung, minderung_14c_tag};
+            let r = match (v.rueckzahlung_noetig, v.rueckzahlung_am) {
+                (Some(false), _) => Rueckzahlung::Keine,
+                (_, Some(d)) => Rueckzahlung::Am(d),
+                _ => Rueckzahlung::Offen,
+            };
+            Some(
+                minderung_14c_tag(v.berichtigte_rechnung_zugegangen_am, r)
+                    .map_err(|e| format!("refused: {}", e.message))?,
+            )
+        } else if b.starts_with("Berichtigung des Steuerausweises (§ 14c Abs. 2") {
+            let (tag, _) = match minderung_14c(k) {
+                Some(Ok(x)) => x,
+                _ => return Err("refused: no consent of the Finanzamt with period and amount".into()),
+            };
+            Some(tag)
+        } else {
+            None
+        };
+        if let Some(tag) = tag_14c {
+            g.buchung.push(Buchung {
+                schluessel: "UST_14C".into(),
+                netto: v.steuer,
+                rechnung: Some(tag),
+                ..Default::default()
+            });
+            continue;
+        }
+        // A change of the base together with a § 14c Abs. 1 correction (the Korrekturrechnung lowers
+        // the amount): a line of the corrected rate on the day the reduction counts.
+        if b == "Änderung der Bemessungsgrundlage (§ 17 UStG)"
+            && let (Some(z), Some(am)) = (ziel, v.wirksam_am)
+            && z.behandlung.as_deref() == Some("unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)")
+        {
+            g.buchung.push(Buchung {
+                schluessel: je_satz_ust(v.steuersatz.as_deref())?,
+                netto: v.netto,
+                steuer: v.steuer,
+                tag: Some(am),
+                ..Default::default()
             });
             continue;
         }
@@ -655,7 +724,7 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
 }
 
 /// § 14c Abs. 2: the reduction of Kennzahl 69 after a Storno, as the Command decides it
-/// (rechnung::zustimmung_pruefen, then the gate of the period it names).
+/// (rechnung::zustimmung_pruefen): the period and amount the Finanzamt names.
 fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_commands::Error>> {
     let g = &k.gegeben;
     g.storno_dem_rechnungsempfaenger_zugegangen_am?;
@@ -670,21 +739,10 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     let g = abbilden(r, k)?;
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
-    match minderung_14c(k) {
-        Some(Err(_)) if k.erwartet_ablehnung.is_some() => return Ok(Gedeckt::new()),
-        Some(Ok((tag, betrag))) if k.erwartet_status.as_deref() == Some("nicht_berechenbar") => {
-            let p = kennung(tag, quartal);
-            let mut l = melden(r, k, &g, &p)?.ok_or("no Meldung")?;
-            l.ergebnis
-                .pruefungen
-                .push(formular::kz69_berichtigung_offen(decuma_commands::Sprache::De, betrag));
-            return if l.ergebnis.pruefungen.iter().any(|x| !x.ok) {
-                Ok(Gedeckt::new())
-            } else {
-                Err("the reduction is not gated".into())
-            };
-        }
-        _ => {}
+    if let Some(Err(_)) = minderung_14c(k)
+        && k.erwartet_ablehnung.is_some()
+    {
+        return Ok(Gedeckt::new());
     }
     if k.erwartet_ablehnung.is_some() {
         return match ustva::buchen(r, &g) {

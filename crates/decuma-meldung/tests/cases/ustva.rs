@@ -184,8 +184,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             };
             let abziehbar = journal::zulassen(regel, status, &plan.schluessel)?;
             let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+            // A negative line is the reversal of a positive one deciding on its own day: the
+            // reduction of a § 14c amount, a lowered base (journal::storno of derived lines).
+            let negativ = b.netto.is_some_and(|n| n < Betrag::ZERO);
             let (betrag, ist_brutto) = match (b.netto, b.brutto) {
-                (Some(n), _) => (n, false),
+                (Some(n), _) => (n.abs(), false),
                 (None, Some(x)) => (x, !empfaenger),
                 _ => {
                     return Err(Error::new(decuma_commands::Code::Validation, "give netto or brutto")
@@ -208,12 +211,21 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                     },
                     betrag,
                     ist_brutto,
-                    steuer: b.steuer,
+                    steuer: b.steuer.map(|x| x.abs()),
                     schluessel: b.schluessel.clone(),
                     vorsteuer_abziehbar: b.vorsteuer_abziehbar.unwrap_or(abziehbar),
                 },
                 &tage(b),
             )?;
+            let a = if negativ {
+                journal::Abgeleitet {
+                    zeilen: journal::storno(a.zeilen),
+                    netto: -a.netto,
+                    steuer: -a.steuer,
+                }
+            } else {
+                a
+            };
             teile.push(Teil {
                 schluessel: b.schluessel.clone(),
                 ist_brutto,
