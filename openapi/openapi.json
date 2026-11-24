@@ -2011,7 +2011,7 @@
           },
           {
             "const": "storno",
-            "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods. No version ships yet.",
+            "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods (ADR 0041).",
             "type": "string"
           }
         ]

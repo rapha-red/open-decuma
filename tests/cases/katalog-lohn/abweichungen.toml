@@ -37,3 +37,8 @@ herleitung = "Not built: one lohnsteuerliche Betriebsstätte per Betrieb (owner 
 id = "lohn-lstav-005"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: the product has no Abrechnungskreise; every run of a Betrieb is one Abrechnungskreis, and its Anmeldung is the only one per period."
+
+[[abweichung]]
+id = "lohn-konten-003"
+urteil = "nicht_vergleichbar"
+herleitung = "The Lohn runner has no Bilanz evaluation of balances. The rule data carries the side change the case expects: 3720, 3730, 3740 (SKR04) and 1740, 1741, 1742 (SKR03) stand in Passiva C.8 with position_gegenseite Aktiva B.II.4, per account (verdict 1 of decuma-plugin e1384eb); the per-account side change of the Bilanz is checked by the Reports suite."
