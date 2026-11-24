@@ -465,6 +465,7 @@ export const S = {
   'rn.z.berichtigung_noetig': { de: 'Berichtigung nötig', en: 'Berichtigung needed' },
   'rn.z.entfaellt': { de: 'Keine Voranmeldung', en: 'No Voranmeldung' },
   'rn.z.einbeziehen': { de: 'Einbeziehen', en: 'Include' },
+  'rn.z.folge': { de: 'Führt zu einer berichtigten Voranmeldung für {zeitraum}.', en: 'Leads to a corrected Voranmeldung for {zeitraum}.' },
   'rn.z.einbeziehen.l': { de: 'Übermittelte Zeiträume beziehst du einzeln ein; dafür brauchst du das Freigaberecht und deinen zweiten Faktor. Das Storno zählt im ursprünglichen Zeitraum, dessen Voranmeldung dann berichtigt wird, nie in der laufenden.', en: 'You include transmitted periods one by one; this needs the Freigabe right and your second factor. The Storno counts in the original period, whose Voranmeldung is then corrected, never in the current one.' },
   'rn.skip': { de: 'Wird übersprungen', en: 'Skipped' },
   'rn.skip.line': { de: 'Diese Buchungen bleiben, wie sie sind. Jede lässt sich einzeln korrigieren.', en: 'These Buchungen stay as they are. Each can be corrected on its own.' },

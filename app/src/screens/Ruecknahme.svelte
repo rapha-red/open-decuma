@@ -71,6 +71,7 @@
               <span>{z.bezeichnung}</span><span class="quiet">{t(`rn.z.${z.zustand}` as Key)}</span><span class="quiet num">{t('rn.z.zeile', { n: z.anzahl, ust: geld(z.umsatzsteuer), vst: geld(z.vorsteuer) })}</span>
               {#if z.zustand === 'uebermittelt' || fest.includes(z.meldung)}
                 <label class="ein"><input type="checkbox" checked={fest.includes(z.meldung)} onchange={(e) => einbeziehen(z.meldung, e.currentTarget.checked)} /> {t('rn.z.einbeziehen')}</label>
+              {#if fest.includes(z.meldung)}<span class="ein strong">{t('rn.z.folge', { zeitraum: z.bezeichnung.replace(/^Voranmeldung /, '') })}</span>{/if}
               {/if}
             </li>
           {/each}
