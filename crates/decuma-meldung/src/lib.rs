@@ -24,6 +24,32 @@ pub mod zeitraum;
 use formular::{Definition, Ergebnis, Zeile};
 
 pub const MELDUNGSART: &str = "umsatzsteuer_voranmeldung";
+/// The Meldungsart of the Umsatzsteuererklärung for the calendar year (none is built yet; a
+/// transmission recorded under it holds back the correction of its year).
+pub const JAHRESERKLAERUNG: &str = "umsatzsteuererklaerung";
+
+/// What the Storno of a Buchung wrong from the start asks for. The Storno counts in the original
+/// period (journal::storno), never in the current one (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md,
+/// "Fehlerhafte Buchung in einem übermittelten Zeitraum", Folgen für die Software Nr. 2, 4 and 7;
+/// § 18 Abs. 1 Satz 1, Abs. 3 Satz 1 UStG, § 153 Abs. 1 AO).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Berichtigung {
+    /// The period is not transmitted: nothing else to do.
+    Keine,
+    /// A berichtigte Voranmeldung of the original period with its full values.
+    Voranmeldung,
+    /// The yearly return of the year is transmitted: no berichtigte Voranmeldung on its own; the
+    /// person decides (Rückfrage).
+    Jahreserklaerung,
+}
+
+pub fn berichtigung(voranmeldung_uebermittelt: bool, jahreserklaerung_uebermittelt: bool) -> Berichtigung {
+    match (voranmeldung_uebermittelt, jahreserklaerung_uebermittelt) {
+        (_, true) => Berichtigung::Jahreserklaerung,
+        (true, false) => Berichtigung::Voranmeldung,
+        (false, false) => Berichtigung::Keine,
+    }
+}
 const FORMULAR: &str = "ustva";
 
 pub fn commands() -> Vec<Entry> {

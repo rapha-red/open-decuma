@@ -55,7 +55,15 @@ struct KGegeben {
     #[serde(default)]
     nur_arithmetik: bool,
     #[serde(default)]
-    uebermittelt: Option<Uebermittelt>,
+    uebermittelt: Option<EinOderViele<Uebermittelt>>,
+    /// A Buchung that was wrong from the start, reversed later (kb berichtigte-voranmeldung-und-153-ao.md,
+    /// "Fehlerhafte Buchung in einem übermittelten Zeitraum").
+    #[serde(default)]
+    fehlbuchungen: Vec<Fehlbuchung>,
+    #[serde(default)]
+    jahreserklaerung: Option<Jahreserklaerung>,
+    #[serde(default)]
+    laufender_zeitraum: Option<String>,
     #[serde(default)]
     sondervorauszahlung: Option<Svz>,
     // § 14c Abs. 2 UStG: the steps towards a correction (no input of the product).
@@ -129,6 +137,9 @@ struct Vorgang {
     zahlungen: Vec<KZahlung>,
     #[serde(default)]
     vorsteuerabzug: Option<String>,
+    /// Mixed use: the assignment of an asset to the business (no input of the product).
+    #[serde(default)]
+    zuordnung: Option<String>,
     #[serde(default)]
     zu_vorgang: Option<u32>,
     #[serde(default)]
@@ -195,6 +206,46 @@ struct KZahlung {
 struct Auszahlung {
     datum: NaiveDate,
     betrag: Betrag,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum EinOderViele<T> {
+    Ein(T),
+    Viele(Vec<T>),
+}
+
+impl<T> EinOderViele<T> {
+    fn alle(&self) -> &[T] {
+        match self {
+            EinOderViele::Ein(x) => std::slice::from_ref(x),
+            EinOderViele::Viele(v) => v,
+        }
+    }
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Fehlbuchung {
+    zu_vorgang: u32,
+    gebucht_am: NaiveDate,
+    gebucht_als: String,
+    #[serde(default)]
+    vorsteuer: Option<Betrag>,
+    #[serde(default)]
+    netto: Option<Betrag>,
+    #[serde(default)]
+    steuer: Option<Betrag>,
+    #[serde(default)]
+    brutto: Option<Betrag>,
+    storno_erfasst_am: NaiveDate,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Jahreserklaerung {
+    jahr: String,
+    uebermittelt_am: NaiveDate,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -357,10 +408,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
     let m = &k.gegeben.mandant;
     let mut g = Gegeben {
         zeitraum: String::new(),
-        besteuerungsart: m
-            .besteuerung
-            .contains("Istversteuerung (genehmigt")
-            .then(|| "ist".into()),
+        besteuerungsart: m.besteuerung.contains("Istversteuerung").then(|| "ist".into()),
         ist_ab: None,
         kleinunternehmer: m.besteuerung.starts_with("Kleinunternehmer"),
         regelbesteuerung_ab: None,
@@ -384,6 +432,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             && !b.zahlung.is_empty()
         {
             b.zahlung.push(Zahlung {
+                storniert: None,
                 datum: am,
                 betrag: Some(n + s),
             });
@@ -489,6 +538,11 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 "a foreign VAT on the invoice is no input of the product",
             ));
         }
+        if v.zuordnung.is_some() {
+            return Err(nicht_abbildbar(
+                "the assignment of a mixed-use asset is no input of the product",
+            ));
+        }
         if v.vorsteuerabzug.as_deref() == Some("anteilig") {
             return Err(nicht_abbildbar(
                 "a partly deductible Vorsteuer is no input of the product",
@@ -535,14 +589,66 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 .zahlungen
                 .iter()
                 .map(|z| Zahlung {
+                    storniert: None,
                     datum: z.datum,
                     betrag: Some(z.brutto),
                 })
                 .chain(v.gutschrift_der_auszahlung_auf_bankkonto.as_ref().map(|a| Zahlung {
+                    storniert: None,
                     datum: a.datum,
                     betrag: None,
                 }))
                 .collect(),
+            ..Default::default()
+        });
+    }
+    // A Buchung wrong from the start, reversed by buchung.stornieren (journal::storno: the Storno
+    // keeps the deciding day of each line); the right Buchung of the Vorgang stays as given.
+    for f in &k.gegeben.fehlbuchungen {
+        let v = k
+            .gegeben
+            .vorgaenge
+            .iter()
+            .find(|x| x.nr == f.zu_vorgang)
+            .ok_or("fehlbuchung of no Vorgang")?;
+        if let Some(d) = f.gebucht_als.strip_prefix("Zahlungseingang am ") {
+            // A payment on a wrong day: a payment of the same Posten, reversed.
+            let i = *nr_index.get(&f.zu_vorgang).ok_or("payment of no Buchung")?;
+            g.buchung[i].zahlung.insert(
+                0,
+                Zahlung {
+                    datum: tag(d.split_whitespace().next().unwrap_or_default()),
+                    betrag: f.brutto,
+                    storniert: Some(f.storno_erfasst_am),
+                },
+            );
+            continue;
+        }
+        let (schluessel, netto, steuer) = if f.gebucht_als.starts_with("Vorsteuer aus Rechnung") {
+            (
+                je_satz_ust(v.steuersatz.as_deref())?.replace("UST", "VST"),
+                v.netto,
+                f.vorsteuer,
+            )
+        } else if f
+            .gebucht_als
+            .starts_with("steuerpflichtige Inlandsleistung zu 7 Prozent")
+        {
+            ("UST_7".into(), f.netto, f.steuer)
+        } else if f.gebucht_als.starts_with("steuerpflichtige Inlandsleistung") {
+            (je_satz_ust(v.steuersatz.as_deref())?, f.netto, f.steuer)
+        } else {
+            return Err(format!("unknown wrong Buchung {}", f.gebucht_als));
+        };
+        g.buchung.push(Buchung {
+            schluessel,
+            netto,
+            steuer,
+            leistung: v.leistungsdatum,
+            rechnung: v.rechnungsdatum,
+            erhalten: v.rechnung_erhalten,
+            eingang: Some(f.gebucht_am),
+            storniert: Some(f.storno_erfasst_am),
             ..Default::default()
         });
     }
@@ -684,7 +790,13 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
     let mut ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
     let mut werte = formular::werte(&r.def, &ergebnis, None);
     // A transmitted period: a new version (Kennzahl 10) when the values differ (meldung::stand).
-    if let Some(u) = k.gegeben.uebermittelt.as_ref().filter(|u| u.zeitraum == periode) {
+    if let Some(u) = k
+        .gegeben
+        .uebermittelt
+        .iter()
+        .flat_map(|u| u.alle())
+        .find(|u| u.zeitraum == periode)
+    {
         let jetzt = decuma_meldung::kennzahlwerte(&r.def, &werte);
         let vorher: BTreeMap<String, String> = u.kennzahlen.clone().into_iter().filter(|(k, _)| k != "10").collect();
         if jetzt != vorher {
@@ -831,6 +943,37 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(Err(_)) = minderung_14c(k)
         && k.erwartet_ablehnung.is_some()
     {
+        return Ok(Gedeckt::new());
+    }
+    // A Buchung wrong from the start in a year whose Jahreserklärung is transmitted: no berichtigte
+    // Voranmeldung on its own, a Rückfrage (decuma_meldung::berichtigung).
+    if k.erwartet_ablehnung.is_some() && !k.gegeben.fehlbuchungen.is_empty() {
+        for f in &k.gegeben.fehlbuchungen {
+            let v = k
+                .gegeben
+                .vorgaenge
+                .iter()
+                .find(|x| x.nr == f.zu_vorgang)
+                .ok_or("fehlbuchung of no Vorgang")?;
+            let d = v.leistungsdatum.or(v.rechnungsdatum).ok_or("a day of the Vorgang")?;
+            let periode = kennung(d, quartal);
+            let va = k
+                .gegeben
+                .uebermittelt
+                .iter()
+                .flat_map(|u| u.alle())
+                .any(|u| u.zeitraum == periode);
+            let jahr = k
+                .gegeben
+                .jahreserklaerung
+                .as_ref()
+                .is_some_and(|j| j.jahr == d.year().to_string());
+            if decuma_meldung::berichtigung(va, jahr) != decuma_meldung::Berichtigung::Jahreserklaerung {
+                return Err(format!(
+                    "expected a Rückfrage, the engine asks for a berichtigte Voranmeldung of {periode}"
+                ));
+            }
+        }
         return Ok(Gedeckt::new());
     }
     if k.erwartet_ablehnung.is_some() {

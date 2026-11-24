@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/beispiele.toml of the knowledge base
-# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin fef0cde). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Die drei durchgerechneten Beispiele der Wissensbasis von den Eingaben bis zur Abrechnung, Veranlagungszeitraum 2025.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -9,7 +9,7 @@
 id = "est-bsp-001"
 klasse = "Muster-Haushalt 2025, Zusammenveranlagung: zwei Arbeitslöhne, ein Kind, Werbungskosten, Vorsorge, Kinderbetreuung, Spenden, Krankheitskosten unter der zumutbaren Belastung, Günstigerprüfung (Kindergeld), Splitting, § 35a EStG, Erstattung; Antragsveranlagung."
 quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitte „Annahmen“ und „Zusammenveranlagung“"
-norm = "R 2 EStR; §§ 9, 9a, 10, 10b, 31, 32a Abs. 5, 33, 35a, 36, 46 Abs. 2 Nr. 8 EStG; § 3 SolZG"
+norm = "R 2 EStR; §§ 9, 9a, 10, 10b, 31, 32a Abs. 5, 33, 35a, 36, 46 Abs. 2 Nr. 8 EStG; § 3 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
 [fall.gegeben]
 jahr = 2025

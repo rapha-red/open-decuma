@@ -480,6 +480,7 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .iter()
         .map(|x| {
             Ok(crate::ustva::Zahlung {
+                storniert: None,
                 datum: tag(x, "buchungsdatum").or(tag(x, "datum")).ok_or("datum")?,
                 betrag: b(x, "betrag"),
             })

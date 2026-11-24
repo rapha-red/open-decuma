@@ -85,3 +85,24 @@ quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „St
 norm = "§ 1 Abs. 1 Nr. 4, § 15 Abs. 1 Satz 1 Nr. 2, § 21 UStG; Abschnitt 15.11 Abs. 1 Satz 2 Nr. 2 UStAE; Vordruck USt 1 A 2026 Zeile 37 und 40"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Einfuhr", steuer = "190.00", eust_entstanden_am = "2026-03-12", gegenpartei = "Unternehmer, Drittland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "62", zeile = 40, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-vst-013"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitte „Unentgeltliche Wertabgabe: Tatbestand, Bemessungsgrundlage, Zeitpunkt, Kennzahl“ und „Anwendung“ (Beispiel 1)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1, § 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2, § 15a Abs. 1 Satz 1 UStG; Abschnitt 15.2c Abs. 2 Satz 1 Nr. 2 Buchst. b UStAE; Anleitung USt 1 E 2026 zu den Zeilen 13 bis 16"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", unternehmerischer_anteil_prozent = "70", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-02", rechnungsdatum = "2026-01-02", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "19", netto = "5.00", leistungsdatum = "2026-01-31" }, { nr = 3, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "19", netto = "5.00", leistungsdatum = "2026-02-28" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "5", exakt = "5.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "0.95" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.95" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-189.05" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-189.05" }, { kz = "83", zeile = 50, gemeldet = "-189.05" }], ergebnis = "Überschuss" }, { zeitraum = "2026-02", vorgaenge = [3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "5", exakt = "5.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "0.95" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.95" }, { feld = "Zeile 45", zeile = 45, gemeldet = "0.95" }, { feld = "Zeile 48", zeile = 48, gemeldet = "0.95" }, { kz = "83", zeile = 50, gemeldet = "0.95" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-vst-014"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitte „Zwei Arten von Eingangsleistungen“ und „Anwendung“ (Beispiel 4)"
+norm = "§ 15 Abs. 1 Satz 2 UStG; Abschnitt 15.2c Abs. 1 Satz 3 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", unternehmerischer_anteil_prozent = "8", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-02", rechnungsdatum = "2026-01-02", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-vst-015"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitte „Einzelunternehmer und GmbH im Vergleich“, „Folgen für die Software“ (Lehnt ab oder gibt weiter) und „Offene Punkte“"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 und 5 UStG; Abschnitt 1.8 Abs. 1 und 2, Abschnitt 2.3 Abs. 1a Satz 3 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-02", rechnungsdatum = "2026-01-02", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", leistungsdatum = "2026-01-31" }] }

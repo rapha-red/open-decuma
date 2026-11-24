@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/solidaritaetszuschlag.toml of the knowledge base
-# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin fef0cde). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Solidaritätszuschlag zur Einkommensteuer 2025 und 2026: Freigrenze, Milderungszone, voller Satz, Cent.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -9,7 +9,7 @@
 id = "est-solz-001"
 klasse = "Bemessungsgrundlage unter der Freigrenze 19.950 Euro (2025, kein Splitting): kein Zuschlag."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: zu versteuerndes Einkommen 73.000, alleinstehend."
 [fall.gegeben]
@@ -23,7 +23,7 @@ solidaritaetszuschlag = "0.00"
 id = "est-solz-002"
 klasse = "Bemessungsgrundlage genau gleich der Freigrenze: kein Zuschlag, er wird erst erhoben, wenn die Grenze überschritten ist."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 anmerkung = "Nicht am Rechner abfragbar (kein volles zu versteuerndes Einkommen ergibt genau 19.950); folgt aus dem Wortlaut „übersteigt“."
 [fall.gegeben]
 jahr = 2025
@@ -36,7 +36,7 @@ solidaritaetszuschlag = "0.00"
 id = "est-solz-003"
 klasse = "Milderungszone knapp über der Freigrenze: 11,9 Prozent von 218 Euro sind 25,942, Bruchteile eines Cents entfallen."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 74.000, alleinstehend."
 [fall.gegeben]
@@ -50,7 +50,7 @@ solidaritaetszuschlag = "25.94"
 id = "est-solz-004"
 klasse = "Milderungszone weiter oben: 11,9 Prozent des Unterschieds sind noch kleiner als 5,5 Prozent."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 100.000, alleinstehend."
 [fall.gegeben]
@@ -64,7 +64,7 @@ solidaritaetszuschlag = "1325.42"
 id = "est-solz-005"
 klasse = "Voller Satz 5,5 Prozent."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 150.000, alleinstehend."
 [fall.gegeben]
@@ -78,7 +78,7 @@ solidaritaetszuschlag = "2864.84"
 id = "est-solz-006"
 klasse = "Voller Satz, Bruchteil eines Cents entfällt (5,5 Prozent von 105.775 sind 5.817,625)."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 277.826, alleinstehend."
 [fall.gegeben]
@@ -92,7 +92,7 @@ solidaritaetszuschlag = "5817.62"
 id = "est-solz-007"
 klasse = "Splitting-Verfahren, unter der doppelten Freigrenze 39.900 Euro."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 112.894, verheiratet."
 [fall.gegeben]
@@ -106,7 +106,7 @@ solidaritaetszuschlag = "0.00"
 id = "est-solz-008"
 klasse = "Splitting-Verfahren, Milderungszone (Beispiel der kb mit Bemessungsgrundlage 45.000)."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 159.106, verheiratet."
 [fall.gegeben]
@@ -120,7 +120,7 @@ solidaritaetszuschlag = "606.90"
 id = "est-solz-009"
 klasse = "Splitting-Verfahren, voller Satz."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 600.000, verheiratet."
 [fall.gegeben]
@@ -134,7 +134,7 @@ solidaritaetszuschlag = "12732.83"
 id = "est-solz-010"
 klasse = "Freigrenze 2026 (20.350 Euro): Milderungszone mit dem Wert des Jahres."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
 anmerkung = "Abfrage: 80.000, alleinstehend, 2026."
 [fall.gegeben]
@@ -148,7 +148,7 @@ solidaritaetszuschlag = "251.56"
 id = "est-solz-011"
 klasse = "Splitting-Verfahren 2026 (Freigrenze 40.700 Euro): Beispiel der kb."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
-norm = "§ 3 Abs. 3, § 4 SolZG"
+norm = "§ 3 Abs. 3, § 4 SolzG"
 [fall.gegeben]
 jahr = 2026
 verfahren = "Splitting-Verfahren"
@@ -160,7 +160,7 @@ solidaritaetszuschlag = "511.70"
 id = "est-solz-012"
 klasse = "Bemessungsgrundlage mit Kind: immer die Steuer mit Kinderfreibeträgen (Steuer B) abzüglich der Steuerermäßigungen, auch wenn es beim Kindergeld bleibt."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“; kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“"
-norm = "§ 3 Abs. 2 SolZG"
+norm = "§ 3 Abs. 2 SolzG"
 [fall.gegeben]
 jahr = 2025
 verfahren = "Splitting-Verfahren"
@@ -176,7 +176,7 @@ solidaritaetszuschlag = "0.00"
 id = "est-solz-013"
 klasse = "Die Ermäßigung nach § 35 EStG mindert die Bemessungsgrundlage; das hinzugerechnete Kindergeld gehört nicht dazu."
 quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“; kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Zuschlagsteuern)"
-norm = "§ 3 Abs. 2 SolZG; BMF vom 03.11.2016 Rn. 3"
+norm = "§ 3 Abs. 2 SolzG; BMF vom 03.11.2016 Rn. 3"
 [fall.gegeben]
 jahr = 2025
 verfahren = "Splitting-Verfahren"

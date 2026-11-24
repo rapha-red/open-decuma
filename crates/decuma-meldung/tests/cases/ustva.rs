@@ -97,6 +97,9 @@ pub struct Zahlung {
     pub datum: NaiveDate,
     #[serde(default)]
     pub betrag: Option<Betrag>,
+    /// A payment captured wrongly and reversed on this day (journal::storno keeps its days).
+    #[serde(default)]
+    pub storniert: Option<NaiveDate>,
 }
 
 #[derive(Default, Deserialize)]
@@ -287,6 +290,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                 })
                 .collect();
             let anteile = zahlung::ist_anteile_aus(&rechnung, vorher, betrag, brutto, z.datum)?;
+            if let Some(tag) = z.storniert {
+                out.push((tag, journal::storno(anteile.clone())));
+                out.push((z.datum, anteile));
+                continue;
+            }
             out.push((z.datum, anteile));
             vorher += betrag;
         }

@@ -176,3 +176,18 @@ herleitung = "Not expressible without the database: an issued Rechnung never cha
 id = "re-typ-005"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible here: Skonto is a change of the base in the period of the reduced payment (catalog offene-posten, Voranmeldung); no correction document is written."
+
+[[abweichung]]
+id = "re-eingang-017"
+urteil = "nicht_gebaut"
+herleitung = "Wrong or inaccurate recipient of an incoming invoice with its Rückfrage (verdict 7a of decuma-plugin e1384eb): Books 4 block 3."
+
+[[abweichung]]
+id = "re-eingang-018"
+urteil = "nicht_gebaut"
+herleitung = "The three answers of the recipient Rückfrage and their effect (verdict 7a): Books 4 block 3."
+
+[[abweichung]]
+id = "re-eingang-019"
+urteil = "nicht_gebaut"
+herleitung = "Period after a corrected invoice to the right recipient, both options shown (verdict 7a): Books 4 block 3."

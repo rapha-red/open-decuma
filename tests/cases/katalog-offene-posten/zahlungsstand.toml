@@ -1,5 +1,5 @@
 # Ported by scripts/katalog-port.py from `testfaelle/offene-posten/zahlungsstand.toml` of the knowledge base (commit in
-# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -64,3 +64,10 @@ quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Folgen 
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 1 und 3 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", kasse = false }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0020", partner = "Beispiel AG", datum = "2027-01-20", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Monatsende ohne Zahlungseingang, Zahlungsstand „noch offen“", datum = "2027-01-31" }, { nr = 2, art = "Zahlungseingang", datum = "2027-02-04", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
 erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
+
+[[fall]]
+id = "op-zahlstand-010"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Privat ausgelegt, Einlage und Entnahme bei der Personengesellschaft“ (Buchungstabelle, Folgen für die Software Nr. 4); kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Privat ausgelegte Betriebsausgaben“"
+norm = "§ 716 Abs. 1 BGB; § 4 Abs. 1 Satz 8 EStG; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+gegeben = { mandant = { art = "offene Handelsgesellschaft (Beispiel OHG)", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Rechnung auf die Gesellschaft, alle Pflichtangaben", datum = "2027-01-12", netto = "100.00", steuer = "19.00", brutto = "119.00" }, antwort = "privat ausgelegt, Gesellschafterin A", rueckfrage = "Wird der Betrag erstattet?", antwort_rueckfrage = "nein, Einlage" }
+erwartet = { buchung = { soll = [{ konto = "Bürobedarf", betrag = "100.00" }, { konto = "Vorsteuer", betrag = "19.00" }], haben = [{ konto = "Privateinlagen der Gesellschafterin A", betrag = "119.00" }] }, konto_haben_block = { skr04 = "2180", skr03 = "1890" }, nicht = { skr04 = "2181", skr03 = "1891" }, kassenbucheintrag = false, posten = "keiner" }

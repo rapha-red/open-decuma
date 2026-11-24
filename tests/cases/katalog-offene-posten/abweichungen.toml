@@ -382,3 +382,33 @@ herleitung = "Not expressible without the database runner: the answer to Wie bez
 id = "op-zahlstand-009"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-ausgleich-018"
+urteil = "nicht_gebaut"
+herleitung = "Kleindifferenz (product parameter, Erlösschmälerungen or Nachlässe with the tax split, verdict 5b of decuma-plugin e1384eb): Books 4 block 3; until then the rest stays open."
+
+[[abweichung]]
+id = "op-ausgleich-019"
+urteil = "nicht_gebaut"
+herleitung = "Kleindifferenz waived by the supplier, booked only after the user confirmed the waiver (verdict 5b): Books 4 block 3."
+
+[[abweichung]]
+id = "op-ausgleich-020"
+urteil = "nicht_gebaut"
+herleitung = "Kleindifferenz above the limit or without a confirmed waiver stays open (verdict 5b): Books 4 block 3."
+
+[[abweichung]]
+id = "op-waehrung-012"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: a camt.053 whose Acct/Ccy or entry Amt is not EUR is refused (bankformat.rs fremdwaehrung, crates/decuma-server/tests/bank.rs, auszug-2026-01-15-waehrung.csv)."
+
+[[abweichung]]
+id = "op-waehrung-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the EUR account reads the entry's own Amt (EUR); an original amount in AmtDtls is not read and refuses nothing (bankformat.rs eur)."
+
+[[abweichung]]
+id = "op-zahlstand-010"
+urteil = "nicht_gebaut"
+herleitung = "Personengesellschaft partner accounts and Privat ausgelegt (verdict 11 of decuma-plugin e1384eb): Books 4 block 3; until then refused."

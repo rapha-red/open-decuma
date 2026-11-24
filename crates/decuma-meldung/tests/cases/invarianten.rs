@@ -93,10 +93,12 @@ fn journal_ausgeglichen(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
         if ist {
             b.zahlung = vec![
                 Zahlung {
+                    storniert: None,
                     datum: d("2026-04-02"),
                     betrag: Some(Betrag::new(1, 2)),
                 },
                 Zahlung {
+                    storniert: None,
                     datum: d("2026-05-02"),
                     betrag: None,
                 },
@@ -197,11 +199,13 @@ fn soll_gleich_ist_im_jahr(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
                 let mut zahlung = vec![];
                 if z.n(2) == 0 {
                     zahlung.push(Zahlung {
+                        storniert: None,
                         datum: z.tag(leistung, rest / 2 + 1),
                         betrag: Some(Betrag::new(z.n(10_000) as i64 + 1, 2)),
                     });
                 }
                 zahlung.push(Zahlung {
+                    storniert: None,
                     datum: z.tag(leistung + Days::new(rest / 2 + 1), rest / 2),
                     betrag: None,
                 });
