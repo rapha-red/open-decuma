@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::eingang::Leer;
 use crate::partner;
-use crate::rechnung::{self, PositionEingabe, Rechnung, RechnungEingabe, Leistungszeitraum};
+use crate::rechnung::{self, Leistungszeitraum, PositionEingabe, Rechnung, RechnungEingabe};
 use crate::{betrieb, internal, json, not_found, validation};
 
 /// Records the Mandant for the instance clock (series, automatic Mahnungen).
@@ -116,7 +116,10 @@ async fn angebote(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Angebot>, Erro
 }
 
 async fn angebot(ctx: &mut Ctx, id: Uuid) -> Result<Angebot, Error> {
-    angebote(ctx, Some(id)).await?.pop().ok_or_else(|| not_found("Angebot", "Dieses Angebot"))
+    angebote(ctx, Some(id))
+        .await?
+        .pop()
+        .ok_or_else(|| not_found("Angebot", "Dieses Angebot"))
 }
 
 async fn angebot_speichern(ctx: &mut Ctx, e: AngebotEingabe) -> Result<Angebot, Error> {
@@ -140,7 +143,9 @@ async fn angebot_speichern(ctx: &mut Ctx, e: AngebotEingabe) -> Result<Angebot, 
         .ok_or_else(|| validation("the tax rate is missing", "Der Steuersatz fehlt."))?;
     let seiten: Vec<Vec<u8>> = match &e.seiten {
         Some(s) => s.iter().map(|h| rechnung::hash_hex(h)).collect::<Result<_, _>>()?,
-        None => alt.as_ref().map_or(Ok(vec![]), |a| a.seiten.iter().map(|h| rechnung::hash_hex(h)).collect())?,
+        None => alt
+            .as_ref()
+            .map_or(Ok(vec![]), |a| a.seiten.iter().map(|h| rechnung::hash_hex(h)).collect())?,
     };
     let id = e.angebot_id.unwrap_or_else(Uuid::new_v4);
     sqlx::query(
@@ -246,10 +251,13 @@ impl Command for InRechnungUmwandeln {
     async fn handle(p: AngebotId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
         let a = angebot(ctx, p.angebot_id).await?;
         if a.zustand != "angenommen" || a.rechnung_id.is_some() {
-            return Err(Error::new(Code::Conflict, "only an accepted Angebot without a Rechnung is turned into one")
-                .de("Nur ein angenommenes Angebot ohne Rechnung wird umgewandelt.")
-                .next("Set it to angenommen first, or open its Rechnung.")
-                .next_de("Erst auf angenommen setzen, oder seine Rechnung öffnen."));
+            return Err(Error::new(
+                Code::Conflict,
+                "only an accepted Angebot without a Rechnung is turned into one",
+            )
+            .de("Nur ein angenommenes Angebot ohne Rechnung wird umgewandelt.")
+            .next("Set it to angenommen first, or open its Rechnung.")
+            .next_de("Erst auf angenommen setzen, oder seine Rechnung öffnen."));
         }
         let nummer = a.nummer.clone().unwrap_or_else(|| rechnung::datum_text(a.datum));
         let e = RechnungEingabe {
@@ -258,7 +266,11 @@ impl Command for InRechnungUmwandeln {
             kunde_id: a.kunde_id,
             positionen: vec![PositionEingabe {
                 produkt_id: None,
-                bezeichnung: Some(a.bezeichnung.clone().unwrap_or_else(|| format!("Leistung laut Angebot {nummer}"))),
+                bezeichnung: Some(
+                    a.bezeichnung
+                        .clone()
+                        .unwrap_or_else(|| format!("Leistung laut Angebot {nummer}")),
+                ),
                 menge: Betrag::ONE,
                 einheit: Some("pauschal".into()),
                 preis_netto: Some(a.netto),
@@ -294,7 +306,16 @@ const ANGEBOTE: Spalten = Spalten {
     datum: Some("datum"),
     kategorien: &["zustand"],
     sortierbar: &["datum", "netto", "gueltig_bis"],
-    csv: Some(&["nummer", "kunde", "datum", "gueltig_bis", "netto", "steuersatz", "brutto", "zustand"]),
+    csv: Some(&[
+        "nummer",
+        "kunde",
+        "datum",
+        "gueltig_bis",
+        "netto",
+        "steuersatz",
+        "brutto",
+        "zustand",
+    ]),
 };
 
 pub struct AngebotListe;
@@ -398,7 +419,8 @@ pub struct Serie {
 impl Serie {
     /// The k-th date of the series (0 is the first run).
     fn termin(&self, k: u32) -> Option<NaiveDate> {
-        self.erster_lauf.checked_add_months(Months::new(self.intervall.monate() * k))
+        self.erster_lauf
+            .checked_add_months(Months::new(self.intervall.monate() * k))
     }
     /// The dates from `ab` on that are not run yet, within the last day.
     fn offene(&self) -> impl Iterator<Item = NaiveDate> + '_ {
@@ -485,7 +507,11 @@ async fn serien(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Serie>, Error> {
                 Ok(sum) => (Some(sum.netto), Some(sum.brutto)),
                 Err(_) => (None, None),
             };
-            s.naechster_lauf = Some(NaechsterLauf { datum: d, netto, brutto });
+            s.naechster_lauf = Some(NaechsterLauf {
+                datum: d,
+                netto,
+                brutto,
+            });
         }
         out.push(s);
     }
@@ -501,7 +527,10 @@ async fn betrag_heute(ctx: &mut Ctx, s: &Serie) -> Result<rechnung::Summen, Erro
 }
 
 async fn serie(ctx: &mut Ctx, id: Uuid) -> Result<Serie, Error> {
-    serien(ctx, Some(id)).await?.pop().ok_or_else(|| not_found("Serie", "Diese Serie"))
+    serien(ctx, Some(id))
+        .await?
+        .pop()
+        .ok_or_else(|| not_found("Serie", "Diese Serie"))
 }
 
 async fn serie_speichern(ctx: &mut Ctx, e: SerieEingabe) -> Result<Serie, Error> {
@@ -514,13 +543,22 @@ async fn serie_speichern(ctx: &mut Ctx, e: SerieEingabe) -> Result<Serie, Error>
         None => betrieb(ctx, e.betrieb_id).await?,
     };
     let fehlt = |w: &str| validation(format!("{w} is missing"), format!("{w} fehlt."));
-    let kunde_id = e.kunde_id.or(alt.as_ref().map(|a| a.kunde_id)).ok_or_else(|| fehlt("kunde_id"))?;
+    let kunde_id = e
+        .kunde_id
+        .or(alt.as_ref().map(|a| a.kunde_id))
+        .ok_or_else(|| fehlt("kunde_id"))?;
     let positionen = e
         .positionen
         .or(alt.as_ref().map(|a| a.positionen.clone()))
         .ok_or_else(|| fehlt("positionen"))?;
-    let intervall = e.intervall.or(alt.as_ref().map(|a| a.intervall)).ok_or_else(|| fehlt("intervall"))?;
-    let erster = e.erster_lauf.or(alt.as_ref().map(|a| a.erster_lauf)).ok_or_else(|| fehlt("erster_lauf"))?;
+    let intervall = e
+        .intervall
+        .or(alt.as_ref().map(|a| a.intervall))
+        .ok_or_else(|| fehlt("intervall"))?;
+    let erster = e
+        .erster_lauf
+        .or(alt.as_ref().map(|a| a.erster_lauf))
+        .ok_or_else(|| fehlt("erster_lauf"))?;
     // The positions must resolve today: the same check a run makes.
     let kunde = partner::einer(ctx, kunde_id).await?;
     let heute = ctx.heute();
@@ -618,11 +656,13 @@ impl Command for SerieFortsetzen {
     async fn handle(p: SerieId, ctx: &mut Ctx) -> Result<Serie, Error> {
         serie(ctx, p.serie_id).await?;
         let heute = ctx.heute();
-        sqlx::query("update serie set pausiert_am = null, ab = greatest(ab, $2) where id = $1 and pausiert_am is not null")
-            .bind(p.serie_id)
-            .bind(heute)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "update serie set pausiert_am = null, ab = greatest(ab, $2) where id = $1 and pausiert_am is not null",
+        )
+        .bind(p.serie_id)
+        .bind(heute)
+        .execute(ctx.db())
+        .await?;
         serie(ctx, p.serie_id).await
     }
 }
@@ -631,7 +671,8 @@ pub struct SerieLesen;
 
 impl Command for SerieLesen {
     const NAME: &'static str = "serie.lesen";
-    const DESCRIPTION: &'static str = "One series with its state, the next run with its amount, the next three dates and the runs so far.";
+    const DESCRIPTION: &'static str =
+        "One series with its state, the next run with its amount, the next three dates and the runs so far.";
     const KIND: Kind = Kind::Query;
     type Payload = SerieId;
     type Output = Serie;
@@ -709,7 +750,14 @@ impl Command for SerieAusfuehren {
             text: s.text.clone(),
             angebot_id: None,
         };
-        let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(ctx, e, "rechnung", (None, None, Some(s.serie_id))).await {
+        let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(
+            ctx,
+            e,
+            "rechnung",
+            (None, None, Some(s.serie_id)),
+        )
+        .await
+        {
             Ok(id) => (Some(id), None),
             Err(err) if err.code == Code::Validation || err.code == Code::NotFound => {
                 let vorgang = crate::eingang::vorgang_anlegen(ctx, s.betrieb_id).await?;

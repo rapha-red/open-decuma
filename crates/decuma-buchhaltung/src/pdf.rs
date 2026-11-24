@@ -209,7 +209,7 @@ impl Dokument {
     pub fn fertig(mut self) -> Vec<u8> {
         let n = self.seiten.len();
         let fuss = std::mem::take(&mut self.fuss);
-        for i in 0..n {
+        for (i, seite) in self.seiten.iter_mut().enumerate() {
             let mut op = String::new();
             for (k, z) in fuss.iter().enumerate() {
                 op += &format!(
@@ -226,7 +226,7 @@ impl Dokument {
                     literal(&s)
                 );
             }
-            self.seiten[i].push_str(&op);
+            seite.push_str(&op);
         }
         // Objects: 1 catalog, 2 pages, 3 and 4 fonts, 5 the image (or null), 6 unused, then per
         // page its content (7 + 2i) and the page (8 + 2i).
@@ -257,7 +257,11 @@ impl Dokument {
             None => objekte.push(b"null".to_vec()),
         }
         objekte.push(b"null".to_vec());
-        let xobj = if self.bild.is_some() { " /XObject << /Im1 5 0 R >>" } else { "" };
+        let xobj = if self.bild.is_some() {
+            " /XObject << /Im1 5 0 R >>"
+        } else {
+            ""
+        };
         for (i, s) in self.seiten.iter().enumerate() {
             let mut o = format!("<< /Length {} >>\nstream\n", s.len()).into_bytes();
             o.extend_from_slice(s.as_bytes());
@@ -333,7 +337,10 @@ mod tests {
         assert_eq!(a, mache());
         let s = String::from_utf8_lossy(&a);
         assert!(s.starts_with("%PDF-1.4") && s.ends_with("%%EOF\n"));
-        assert!(s.contains("\\(1\\)") && s.contains("\\200 1.190,00"), "escaped and WinAnsi: {s}");
+        assert!(
+            s.contains("\\(1\\)") && s.contains("\\200 1.190,00"),
+            "escaped and WinAnsi: {s}"
+        );
         assert!(s.contains("/Kids [8 0 R]") && s.contains("/Contents 7 0 R"));
         assert_eq!(
             markdown("# Titel\n- Punkt **fett**\nText <b>x</b>"),

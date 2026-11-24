@@ -259,7 +259,9 @@ fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
 fn nicht_ableitbar(n: usize, warum_en: &str, warum_de: &str) -> Error {
     validation(
         format!("position {n}: the treatment is not derived ({warum_en}); choose the Kategorie of the position"),
-        format!("Position {n}: Die Behandlung lässt sich nicht ableiten ({warum_de}); wähle die Kategorie der Position."),
+        format!(
+            "Position {n}: Die Behandlung lässt sich nicht ableiten ({warum_de}); wähle die Kategorie der Position."
+        ),
     )
     .next("Choose the Kategorie of the position (kategorie.liste, richtung einnahme).")
     .next_de("Kategorie der Position wählen")
@@ -298,7 +300,10 @@ pub fn kategorie_ableiten(a: &Ableitung) -> Result<String, (&'static str, &'stat
             (Some(k), _) => Ok(k.clone()),
             // A free line in Germany: the inland Kategorie of the rate (rule data keys).
             (None, Some(s @ ("19" | "7"))) => Ok(format!("erloes_inland_{s}")),
-            (None, _) => Err(("a free line without Produkt and rate", "freie Zeile ohne Produkt und Steuersatz")),
+            (None, _) => Err((
+                "a free line without Produkt and rate",
+                "freie Zeile ohne Produkt und Steuersatz",
+            )),
         },
         (_, _, _, ProduktArt::Lieferung) => Err(("a Lieferung abroad", "Lieferung ins Ausland")),
         (Sitz::Eu, Some(Kundenart::Unternehmer), true, _) => Ok("erloes_eu_unternehmer".into()),
@@ -324,7 +329,10 @@ pub(crate) async fn behandeln(
     tag: NaiveDate,
 ) -> Result<(Vec<Position>, Vec<RechnungHinweis>), Error> {
     if eingabe.is_empty() {
-        return Err(validation("a Rechnung has at least one position", "Eine Rechnung hat mindestens eine Position."));
+        return Err(validation(
+            "a Rechnung has at least one position",
+            "Eine Rechnung hat mindestens eine Position.",
+        ));
     }
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
     let (_, kategorien) = regeln::kategorien(ctx, tag).await?;
@@ -395,16 +403,22 @@ pub(crate) async fn behandeln(
             s
         };
         let satz: Betrag = satz_key.parse().map_err(internal)?;
-        if ku && (satz > Betrag::ZERO || e.steuersatz.is_some_and(|s| s > Betrag::ZERO) || kname != "erloes_kleinunternehmer")
+        if ku
+            && (satz > Betrag::ZERO
+                || e.steuersatz.is_some_and(|s| s > Betrag::ZERO)
+                || kname != "erloes_kleinunternehmer")
         {
             return Err(ku_steuer());
         }
-        let preis = e.preis_netto.or(produkt.as_ref().map(|p| p.preis_netto)).ok_or_else(|| {
-            validation(
-                format!("position {n} needs a net price"),
-                format!("Position {n} braucht einen Nettopreis."),
-            )
-        })?;
+        let preis = e
+            .preis_netto
+            .or(produkt.as_ref().map(|p| p.preis_netto))
+            .ok_or_else(|| {
+                validation(
+                    format!("position {n} needs a net price"),
+                    format!("Position {n} braucht einen Nettopreis."),
+                )
+            })?;
         if let Some(h) = hinweis_der_kategorie(&kname)
             && !hinweise.contains(&h)
         {
@@ -415,7 +429,11 @@ pub(crate) async fn behandeln(
             produkt_id: e.produkt_id,
             bezeichnung,
             menge: e.menge,
-            einheit: e.einheit.clone().or(produkt.as_ref().map(|p| p.einheit.clone())).unwrap_or_default(),
+            einheit: e
+                .einheit
+                .clone()
+                .or(produkt.as_ref().map(|p| p.einheit.clone()))
+                .unwrap_or_default(),
             preis_netto: preis,
             netto: rund(e.menge * preis),
             kategorie: kname.clone(),
@@ -522,7 +540,11 @@ fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool
     }
     if pos.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
         if leer(&k.ust_idnr) {
-            fehlt("kunde.ust_idnr".into(), "USt-IdNr. des Kunden".into(), "USt-IdNr. of the Kunde".into());
+            fehlt(
+                "kunde.ust_idnr".into(),
+                "USt-IdNr. des Kunden".into(),
+                "USt-IdNr. of the Kunde".into(),
+            );
         }
         if leer(&a.ust_idnr) {
             fehlt(
@@ -576,7 +598,8 @@ impl Roh {
     }
 }
 
-const ROH_SQL: &str = "select id, betrieb_id, art, quelle, nummer, rechnungsdatum, faellig_am, leistungsdatum, leistung_von,
+const ROH_SQL: &str =
+    "select id, betrieb_id, art, quelle, nummer, rechnungsdatum, faellig_am, leistungsdatum, leistung_von,
   leistung_bis, kunde_id, kunde, absender, positionen, text, zahlungsziel_tage, hinweise, storno_von, korrektur_von,
   angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von from rechnung";
 
@@ -759,7 +782,8 @@ impl Lage {
             "bezahlt"
         } else if zustellungen.last().is_some_and(|z| z.zustand == "zurueckgewiesen") {
             "nicht_zugestellt"
-        } else if gesendet && r.art != "storno" && r.faellig_am.is_some_and(|f| f < self.heute) && offen > Betrag::ZERO {
+        } else if gesendet && r.art != "storno" && r.faellig_am.is_some_and(|f| f < self.heute) && offen > Betrag::ZERO
+        {
             "ueberfaellig"
         } else if gezahlt > Betrag::ZERO {
             "teilweise_bezahlt"
@@ -797,7 +821,12 @@ pub(crate) async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Rechnungszeile>, Error> 
                     .kunde
                     .as_ref()
                     .map(|k| k.name.clone())
-                    .or_else(|| partner.iter().find(|p| p.geschaeftspartner_id == r.kunde_id).map(|p| p.name.clone()))
+                    .or_else(|| {
+                        partner
+                            .iter()
+                            .find(|p| p.geschaeftspartner_id == r.kunde_id)
+                            .map(|p| p.name.clone())
+                    })
                     .unwrap_or_default(),
                 rechnungsdatum: r.rechnungsdatum,
                 faellig_am: r.faellig_am,
@@ -838,7 +867,9 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         text: if en { en_t.into() } else { de_t.into() },
     };
     let naechster_schritt = match s.zustand {
-        "entwurf" if !fehlend_.is_empty() => schritt("ergaenzen", "Complete the missing data.", "Fehlende Angaben ergänzen."),
+        "entwurf" if !fehlend_.is_empty() => {
+            schritt("ergaenzen", "Complete the missing data.", "Fehlende Angaben ergänzen.")
+        }
         "entwurf" => schritt("ausstellen", "Issue the Rechnung.", "Rechnung ausstellen."),
         "ausgestellt" => schritt("senden", "Send the Rechnung.", "Rechnung senden."),
         "nicht_zugestellt" => schritt(
@@ -902,7 +933,9 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
 
 fn unveraenderlich(nummer: &str) -> Error {
     Error::new(Code::Conflict, format!("Rechnung {nummer} is issued and never changes"))
-        .de(format!("Die Rechnung {nummer} ist ausgestellt und lässt sich nicht mehr ändern."))
+        .de(format!(
+            "Die Rechnung {nummer} ist ausgestellt und lässt sich nicht mehr ändern."
+        ))
         .next("Create a Stornorechnung or Korrekturrechnung.")
         .next_de("Stornorechnung oder Korrekturrechnung erstellen")
 }
@@ -926,9 +959,15 @@ pub(crate) async fn entwurf_schreiben(
     if let Some(z) = e.leistungszeitraum
         && z.bis < z.von
     {
-        return Err(validation("the period ends before it begins", "Der Leistungszeitraum endet vor seinem Beginn."));
+        return Err(validation(
+            "the period ends before it begins",
+            "Der Leistungszeitraum endet vor seinem Beginn.",
+        ));
     }
-    let tag = e.leistungsdatum.or(e.leistungszeitraum.map(|z| z.bis)).unwrap_or_else(|| ctx.heute());
+    let tag = e
+        .leistungsdatum
+        .or(e.leistungszeitraum.map(|z| z.bis))
+        .unwrap_or_else(|| ctx.heute());
     let (positionen, hinweise) = behandeln(ctx, &kunde, &e.positionen, tag).await?;
     let (storno_von, korrektur_von, serie_id) = bezug;
     let id = e.rechnung_id.unwrap_or_else(Uuid::new_v4);
@@ -992,7 +1031,11 @@ pub(crate) fn kopf(d: &mut Dokument, a: &Absender, k: &Geschaeftspartner, rechts
     if !d.logo(RAND, RAND, 170.0, 60.0) {
         d.text(RAND, RAND + 18.0, 16.0, true, &name);
     }
-    let ort = format!("{} {}", a.plz.clone().unwrap_or_default(), a.ort.clone().unwrap_or_default());
+    let ort = format!(
+        "{} {}",
+        a.plz.clone().unwrap_or_default(),
+        a.ort.clone().unwrap_or_default()
+    );
     let zeile: Vec<String> = [Some(name), a.strasse.clone(), Some(ort)]
         .into_iter()
         .flatten()
@@ -1002,7 +1045,15 @@ pub(crate) fn kopf(d: &mut Dokument, a: &Absender, k: &Geschaeftspartner, rechts
     d.text(RAND, 150.0, 7.0, false, &zeile.join(" · "));
     let mut empf = vec![k.name.clone()];
     empf.extend(k.strasse.clone());
-    empf.push(format!("{} {}", k.plz.clone().unwrap_or_default(), k.ort.clone().unwrap_or_default()).trim().to_string());
+    empf.push(
+        format!(
+            "{} {}",
+            k.plz.clone().unwrap_or_default(),
+            k.ort.clone().unwrap_or_default()
+        )
+        .trim()
+        .to_string(),
+    );
     if k.land != "DE" {
         empf.push(k.land.clone());
     }
@@ -1018,14 +1069,21 @@ pub(crate) fn kopf(d: &mut Dokument, a: &Absender, k: &Geschaeftspartner, rechts
 }
 
 pub(crate) fn fuss(a: &Absender) -> Vec<String> {
-    let ort = format!("{} {}", a.plz.clone().unwrap_or_default(), a.ort.clone().unwrap_or_default());
+    let ort = format!(
+        "{} {}",
+        a.plz.clone().unwrap_or_default(),
+        a.ort.clone().unwrap_or_default()
+    );
     let z1 = vec![a.name.clone(), a.strasse.clone(), Some(ort)];
     let z2 = vec![
         a.steuernummer.as_ref().map(|s| format!("Steuernummer {s}")),
         a.ust_idnr.as_ref().map(|s| format!("USt-IdNr. {s}")),
         a.email.clone(),
     ];
-    let z3 = vec![a.iban.as_ref().map(|s| format!("IBAN {s}")), a.bic.as_ref().map(|s| format!("BIC {s}"))];
+    let z3 = vec![
+        a.iban.as_ref().map(|s| format!("IBAN {s}")),
+        a.bic.as_ref().map(|s| format!("BIC {s}")),
+    ];
     [z1, z2, z3]
         .into_iter()
         .map(|z| {
@@ -1103,7 +1161,10 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
                 "Stornierung der Rechnung {nr} vom {}; die Rechnung wird in voller Höhe storniert.",
                 datum_text(*datum)
             ),
-            _ => format!("Diese Rechnung korrigiert und ersetzt die Rechnung {nr} vom {}.", datum_text(*datum)),
+            _ => format!(
+                "Diese Rechnung korrigiert und ersetzt die Rechnung {nr} vom {}.",
+                datum_text(*datum)
+            ),
         };
         d.text(RAND, d.y, 9.0, false, &satz);
     }
@@ -1123,7 +1184,13 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
     for p in r.positionen {
         d.weiter(14.0, 80.0);
         d.text(RAND, d.y, 9.0, false, &p.pos.to_string());
-        d.rechts(x_menge, d.y, 9.0, false, &format!("{} {}", menge_text(p.menge), p.einheit));
+        d.rechts(
+            x_menge,
+            d.y,
+            9.0,
+            false,
+            &format!("{} {}", menge_text(p.menge), p.einheit),
+        );
         d.rechts(x_preis, d.y, 9.0, false, &betrag_text(p.preis_netto));
         if steuer_spalte && p.steuersatz > Betrag::ZERO {
             d.rechts(x_ust, d.y, 9.0, false, &format!("{} %", satz_text(Some(p.steuersatz))));
@@ -1149,7 +1216,11 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
         for st in &s.steuer {
             summe(
                 &mut d,
-                &format!("Umsatzsteuer {} % auf {}", satz_text(Some(st.satz)), betrag_text(st.netto)),
+                &format!(
+                    "Umsatzsteuer {} % auf {}",
+                    satz_text(Some(st.satz)),
+                    betrag_text(st.netto)
+                ),
                 st.steuer,
                 false,
             );
@@ -1204,10 +1275,12 @@ pub(crate) async fn ablegen(ctx: &mut Ctx, bytes: Vec<u8>) -> Result<Vec<u8>, Er
 }
 
 pub(crate) fn hash_hex(h: &str) -> Result<Vec<u8>, Error> {
-    hex::decode(h)
-        .ok()
-        .filter(|b| b.len() == 32)
-        .ok_or_else(|| validation("a file is a SHA-256 in hex", "Eine RechnungDatei ist ein SHA-256 in Hex."))
+    hex::decode(h).ok().filter(|b| b.len() == 32).ok_or_else(|| {
+        validation(
+            "a file is a SHA-256 in hex",
+            "Eine RechnungDatei ist ein SHA-256 in Hex.",
+        )
+    })
 }
 
 async fn zahlungsziel(ctx: &mut Ctx, k: &Geschaeftspartner, eigen: Option<i32>, betrieb: Uuid) -> Result<i32, Error> {
@@ -1251,7 +1324,9 @@ impl Command for EntwurfAendern {
     type Payload = RechnungEingabe;
     type Output = Rechnung;
     async fn handle(e: RechnungEingabe, ctx: &mut Ctx) -> Result<Rechnung, Error> {
-        let id = e.rechnung_id.ok_or_else(|| validation("rechnung_id is missing", "rechnung_id fehlt."))?;
+        let id = e
+            .rechnung_id
+            .ok_or_else(|| validation("rechnung_id is missing", "rechnung_id fehlt."))?;
         let r = roh(ctx, id).await?;
         if let Some(n) = &r.nummer {
             return Err(unveraenderlich(n));
@@ -1276,7 +1351,8 @@ pub struct EntwurfLoeschen;
 
 impl Command for EntwurfLoeschen {
     const NAME: &'static str = "rechnung.entwurf_loeschen";
-    const DESCRIPTION: &'static str = "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.";
+    const DESCRIPTION: &'static str =
+        "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungId;
     type Output = RechnungGeloescht;
@@ -1430,7 +1506,15 @@ async fn buchen_mit_beleg(
         })
 }
 
-async fn buchen(ctx: &mut Ctx, r: &Roh, kunde: &Geschaeftspartner, nummer: &str, datum: NaiveDate, seiten: &[Vec<u8>], korrektur: Option<Uuid>) -> Result<Uuid, Error> {
+async fn buchen(
+    ctx: &mut Ctx,
+    r: &Roh,
+    kunde: &Geschaeftspartner,
+    nummer: &str,
+    datum: NaiveDate,
+    seiten: &[Vec<u8>],
+    korrektur: Option<Uuid>,
+) -> Result<Uuid, Error> {
     let beleg = crate::journal::neuer_beleg(ctx, seiten, None, None, None, &[], None).await?;
     buchen_mit_beleg(ctx, r, kunde, nummer, datum, beleg, korrektur).await
 }
@@ -1445,10 +1529,12 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
     .fetch_one(ctx.db())
     .await?;
     if n > 0 {
-        return Err(Error::new(Code::Conflict, format!("payments are linked to Rechnung {nr}"))
-            .de(format!("Mit der Rechnung {nr} sind Zahlungen verbunden."))
-            .next("Reverse the payment first (buchung.stornieren or Zuordnung lösen).")
-            .next_de("Zahlung zuerst zurückbuchen"));
+        return Err(
+            Error::new(Code::Conflict, format!("payments are linked to Rechnung {nr}"))
+                .de(format!("Mit der Rechnung {nr} sind Zahlungen verbunden."))
+                .next("Reverse the payment first (buchung.stornieren or Zuordnung lösen).")
+                .next_de("Zahlung zuerst zurückbuchen"),
+        );
     }
     Ok(())
 }
@@ -1457,8 +1543,15 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
 /// E-Rechnung is due between businesses at home, not for a Kleinunternehmer (§ 34a Satz 4 UStDV)
 /// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE); until 2026 a PDF with consent, 2027
 /// depending on the Gesamtumsatz 2026, from 2028 always (§ 27 Abs. 38 UStG).
-fn e_rechnung(ctx: &mut Ctx, k: &Geschaeftspartner, leistung: NaiveDate, brutto: Betrag, ku: bool) -> Vec<RechnungHinweis> {
-    let pflicht = k.sitz == Sitz::Inland && k.kundenart == Some(Kundenart::Unternehmer) && !ku && brutto > Betrag::from(250);
+fn e_rechnung(
+    ctx: &mut Ctx,
+    k: &Geschaeftspartner,
+    leistung: NaiveDate,
+    brutto: Betrag,
+    ku: bool,
+) -> Vec<RechnungHinweis> {
+    let pflicht =
+        k.sitz == Sitz::Inland && k.kundenart == Some(Kundenart::Unternehmer) && !ku && brutto > Betrag::from(250);
     if !pflicht {
         return vec![];
     }
@@ -1509,7 +1602,13 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         })
         .collect();
     let (_, mut hinweise) = behandeln(ctx, &kunde, &eingabe, tag).await?;
-    let f = fehlend(&a, &kunde, &r.positionen, r.leistungstag().is_some(), ctx.sprache == Sprache::En);
+    let f = fehlend(
+        &a,
+        &kunde,
+        &r.positionen,
+        r.leistungstag().is_some(),
+        ctx.sprache == Sprache::En,
+    );
     if !f.is_empty() {
         let liste = f.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join("; ");
         return Err(validation(
@@ -1535,7 +1634,11 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     if r.positionen.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
         partner::warnen_ustid(ctx, &kunde);
     }
-    let gedruckt: Vec<RechnungHinweis> = hinweise.iter().filter(|h| h.code != "e_rechnung_zustimmung").cloned().collect();
+    let gedruckt: Vec<RechnungHinweis> = hinweise
+        .iter()
+        .filter(|h| h.code != "e_rechnung_zustimmung")
+        .cloned()
+        .collect();
     let logo = logo(ctx, r.betrieb_id).await?;
     let bytes = rendern(&Darstellung {
         art: &r.art,
@@ -1555,15 +1658,19 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let hash = ablegen(ctx, bytes).await?;
     let buchung_id = match (r.art.as_str(), &original) {
         ("storno", Some(o)) => {
-            let s = crate::journal::stornieren(ctx, o.buchung_id.ok_or_else(|| internal("original without Buchung"))?).await?;
-            let beleg = crate::journal::neuer_beleg(ctx, std::slice::from_ref(&hash), None, None, None, &[], None).await?;
-            sqlx::query("insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)")
-                .bind(ctx.target.id())
-                .bind(s.storno_id)
-                .bind(beleg)
-                .bind(ctx.now)
-                .execute(ctx.db())
+            let s = crate::journal::stornieren(ctx, o.buchung_id.ok_or_else(|| internal("original without Buchung"))?)
                 .await?;
+            let beleg =
+                crate::journal::neuer_beleg(ctx, std::slice::from_ref(&hash), None, None, None, &[], None).await?;
+            sqlx::query(
+                "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+            )
+            .bind(ctx.target.id())
+            .bind(s.storno_id)
+            .bind(beleg)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
             s.storno_id
         }
         ("korrektur", Some(o)) => {
@@ -1615,7 +1722,8 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
             .de("Ein Entwurf wird geändert oder gelöscht, nicht storniert.")
     })?;
     if o.art == "storno" {
-        return Err(Error::new(Code::Conflict, format!("{nr} is a Stornorechnung")).de(format!("{nr} ist eine Stornorechnung.")));
+        return Err(Error::new(Code::Conflict, format!("{nr} is a Stornorechnung"))
+            .de(format!("{nr} ist eine Stornorechnung.")));
     }
     let l = lage(ctx).await?;
     let s = l.stand(&o);
@@ -1624,8 +1732,11 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
         .iter()
         .find(|x| (x.storno_von == Some(id) || x.korrektur_von == Some(id)) && x.ausgestellt_am.is_none());
     if let Some(x) = s.storniert_durch.or(s.korrigiert_durch).or(wartend.map(|x| x.id)) {
-        return Err(Error::new(Code::Conflict, format!("Rechnung {nr} is reversed or corrected already ({x})"))
-            .de(format!("Die Rechnung {nr} ist schon storniert oder korrigiert ({x}).")));
+        return Err(Error::new(
+            Code::Conflict,
+            format!("Rechnung {nr} is reversed or corrected already ({x})"),
+        )
+        .de(format!("Die Rechnung {nr} ist schon storniert oder korrigiert ({x}).")));
     }
     ohne_zahlungen(ctx, &o).await?;
     let positionen = o
@@ -1652,7 +1763,11 @@ async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Er
         text: if art == "storno" { None } else { o.text.clone() },
         angebot_id: None,
     };
-    let bezug = if art == "storno" { (Some(id), None, None) } else { (None, Some(id), None) };
+    let bezug = if art == "storno" {
+        (Some(id), None, None)
+    } else {
+        (None, Some(id), None)
+    };
     let neu = entwurf_schreiben(ctx, e, art, bezug).await?;
     lesen(ctx, neu).await
 }
@@ -1761,7 +1876,10 @@ impl Command for Einliefern {
             }
         };
         let heute = ctx.heute();
-        if p.leistungsdatum.or(p.leistungszeitraum.map(|z| z.bis)).is_none_or(|t| t > heute) {
+        if p.leistungsdatum
+            .or(p.leistungszeitraum.map(|z| z.bis))
+            .is_none_or(|t| t > heute)
+        {
             ctx.warn(
                 "leistungsdatum_fehlt_oder_in_der_zukunft",
                 "The date of the service is missing or lies in the future; it decides the Meldezeitraum.",
@@ -1815,16 +1933,24 @@ impl Command for Einliefern {
         let a = absender(ctx, r.betrieb_id).await?;
         let ziel = zahlungsziel(ctx, &kunde, None, r.betrieb_id).await?;
         let faellig = p.faellig_am.unwrap_or(p.rechnungsdatum + Duration::days(ziel.into()));
-        let mut seiten: Vec<Vec<u8>> = p.seiten.iter().flatten().map(|h| hash_hex(h)).collect::<Result<_, _>>()?;
+        let mut seiten: Vec<Vec<u8>> = p
+            .seiten
+            .iter()
+            .flatten()
+            .map(|h| hash_hex(h))
+            .collect::<Result<_, _>>()?;
         for h in &seiten {
             let da: bool = sqlx::query_scalar("select exists(select 1 from datei where hash = $1)")
                 .bind(h)
                 .fetch_one(ctx.db())
                 .await?;
             if !da {
-                return Err(validation("no stored file with this hash", "Keine abgelegte RechnungDatei mit diesem Hash.")
-                    .next("Upload the file first (POST /v1/dateien).")
-                    .next_de("Lade die RechnungDatei zuerst hoch (POST /v1/dateien)."));
+                return Err(validation(
+                    "no stored file with this hash",
+                    "Keine abgelegte RechnungDatei mit diesem Hash.",
+                )
+                .next("Upload the file first (POST /v1/dateien).")
+                .next_de("Lade die RechnungDatei zuerst hoch (POST /v1/dateien)."));
             }
         }
         if seiten.is_empty() {
@@ -1872,7 +1998,8 @@ pub struct Lesen;
 
 impl Command for Lesen {
     const NAME: &'static str = "rechnung.lesen";
-    const DESCRIPTION: &'static str = "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.";
+    const DESCRIPTION: &'static str =
+        "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = RechnungId;
     type Output = Rechnung;
@@ -1980,7 +2107,8 @@ pub struct BetriebPayload {
 }
 
 async fn angaben(ctx: &mut Ctx, betrieb: Uuid) -> Result<Rechnungsangaben, Error> {
-    let row: Option<(Option<Vec<u8>>, String, i64, Option<i32>)> =
+    type Angaben = (Option<Vec<u8>>, String, i64, Option<i32>);
+    let row: Option<Angaben> =
         sqlx::query_as("select logo, muster, naechste, zahlungsziel_tage from rechnungsangaben where betrieb_id = $1")
             .bind(betrieb)
             .fetch_optional(ctx.db())
@@ -2067,7 +2195,9 @@ impl Command for AngabenSetzenCmd {
                     Code::Conflict,
                     "the Nummernkreis has issued Rechnungen; its pattern and next number stay (gapless)",
                 )
-                .de("Im Nummernkreis gibt es ausgestellte Rechnungen; Muster und nächste Nummer bleiben (lückenlos)."));
+                .de(
+                    "Im Nummernkreis gibt es ausgestellte Rechnungen; Muster und nächste Nummer bleiben (lückenlos).",
+                ));
             }
         }
         if let Some(m) = &p.muster
@@ -2079,7 +2209,10 @@ impl Command for AngabenSetzenCmd {
             ));
         }
         if p.naechste_nummer.is_some_and(|n| n < 1) {
-            return Err(validation("the next number is 1 or more", "Die nächste Nummer ist 1 oder größer."));
+            return Err(validation(
+                "the next number is 1 or more",
+                "Die nächste Nummer ist 1 oder größer.",
+            ));
         }
         let logo = match &p.logo {
             Some(Some(h)) => {
@@ -2168,7 +2301,11 @@ pub(crate) async fn zustellen(
     Ok(z)
 }
 
-pub(crate) async fn zustellung_schreiben(ctx: &mut Ctx, bezug: (Option<Uuid>, Option<Uuid>), z: &Zustellung) -> Result<(), Error> {
+pub(crate) async fn zustellung_schreiben(
+    ctx: &mut Ctx,
+    bezug: (Option<Uuid>, Option<Uuid>),
+    z: &Zustellung,
+) -> Result<(), Error> {
     sqlx::query(
         "insert into zustellung (mandant_id, id, rechnung_id, mahnung_id, weg, an, am, datum, zustand, grund, von)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
@@ -2217,9 +2354,12 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet,
         return Err(ohne_mailserver());
     }
     let an = p.an.clone().or(r.kunde.email_rechnung.clone()).ok_or_else(|| {
-        validation("the Kunde has no e-mail for invoices", "Der Kunde hat keine E-Mail-Adresse für Rechnungen.")
-            .next("Enter the e-mail address of the Kunde.")
-            .next_de("E-Mail-Adresse beim Kunden eintragen")
+        validation(
+            "the Kunde has no e-mail for invoices",
+            "Der Kunde hat keine E-Mail-Adresse für Rechnungen.",
+        )
+        .next("Enter the e-mail address of the Kunde.")
+        .next_de("E-Mail-Adresse beim Kunden eintragen")
     })?;
     let bytes = datei_lesen(ctx, &hash_hex(&r.dateien[0].hash)?).await?;
     let name = r.absender.name.clone().unwrap_or_default();
@@ -2286,7 +2426,12 @@ pub struct RechnungMarkieren {
     pub weg: AndererWeg,
 }
 
-pub(crate) fn anders_gesendet(ctx: &Ctx, datum: NaiveDate, weg: AndererWeg, frueheste: Option<NaiveDate>) -> Result<Zustellung, Error> {
+pub(crate) fn anders_gesendet(
+    ctx: &Ctx,
+    datum: NaiveDate,
+    weg: AndererWeg,
+    frueheste: Option<NaiveDate>,
+) -> Result<Zustellung, Error> {
     if datum > ctx.heute() || frueheste.is_some_and(|f| datum < f) {
         return Err(validation(
             "the day of sending lies before the document or after today",
@@ -2309,7 +2454,8 @@ pub struct AlsGesendetMarkieren;
 
 impl Command for AlsGesendetMarkieren {
     const NAME: &'static str = "rechnung.als_gesendet_markieren";
-    const DESCRIPTION: &'static str = "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).";
+    const DESCRIPTION: &'static str =
+        "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungMarkieren;
     type Output = Rechnung;

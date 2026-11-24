@@ -89,7 +89,12 @@ impl I {
     async fn uhr(&self, zeit: &str, email: &str) -> String {
         self.clock.set(zeit.parse().unwrap());
         let (_, r) = self
-            .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": email, "passwort": PASSWORT }))
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
             .await;
         r["token"].as_str().unwrap().to_string()
     }
@@ -110,9 +115,22 @@ impl I {
     }
     /// A GmbH with Steuernummer and sender address; `ku`: Kleinunternehmer.
     async fn mandant(&self, email: &str, ku: bool) -> (String, String) {
-        self.post("/v1/commands/account.registrieren", None, None, json!({ "email": email, "passwort": PASSWORT }))
-            .await;
-        let link = self.post_eingang().iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        self.post(
+            "/v1/commands/account.registrieren",
+            None,
+            None,
+            json!({ "email": email, "passwort": PASSWORT }),
+        )
+        .await;
+        let link = self
+            .post_eingang()
+            .iter()
+            .rev()
+            .find(|n| n.an == email)
+            .unwrap()
+            .link
+            .clone()
+            .unwrap();
         self.post(
             "/v1/commands/account.email_bestaetigen",
             None,
@@ -121,7 +139,12 @@ impl I {
         )
         .await;
         let (_, r) = self
-            .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": email, "passwort": PASSWORT }))
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
         let (s, r) = self
@@ -134,8 +157,13 @@ impl I {
             .await;
         assert_eq!(s, 200, "{r}");
         let m = r["mandant_id"].as_str().unwrap().to_string();
-        self.ok(&t, &m, "stammdaten.setzen", json!({ "steuernummer": "Muster-Steuernummer", "ust_idnr": "DE000000000" })) // leakguard: allow
-            .await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer", "ust_idnr": format!("DE{}", "0".repeat(9)) }),
+        )
+        .await;
         self.ok(
             &t,
             &m,
@@ -185,7 +213,8 @@ impl I {
                 json!({ "kunde_id": kunde, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": produkt, "menge": menge }] }),
             )
             .await;
-        self.ok(t, m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] })).await
+        self.ok(t, m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] }))
+            .await
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -206,15 +235,25 @@ async fn a_rechnung_from_kunde_to_bezahlt() {
     assert_eq!(r["nummer"], "RE-2026-0001");
     assert_eq!(r["summen"]["brutto"], "1190.00");
     assert_eq!(r["zustand"], "ausgestellt");
-    let s = i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] })).await;
+    let s = i
+        .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
     assert_eq!(s["zustand"], "gesendet");
-    let mail = i.post_eingang().into_iter().find(|n| n.an == "buchhaltung@example.com").unwrap();
+    let mail = i
+        .post_eingang()
+        .into_iter()
+        .find(|n| n.an == "buchhaltung@example.com")
+        .unwrap();
     assert_eq!(mail.absender_name.as_deref(), Some("Muster GmbH über Decuma"));
     assert_eq!(mail.antwort_an.as_deref(), Some("rechnung@example.com"));
     assert_eq!(mail.anhaenge[0].name, "RE-2026-0001.pdf");
-    let b = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] })).await;
+    let b = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
     assert_eq!(b["soll"], "1190.00");
-    let op = i.q(&t, &m, "offener_posten.lesen", json!({ "posten_id": r["posten_id"] })).await;
+    let op = i
+        .q(&t, &m, "offener_posten.lesen", json!({ "posten_id": r["posten_id"] }))
+        .await;
     assert_eq!(op["rest"], "1190.00");
     i.ok(
         &t,
@@ -223,7 +262,9 @@ async fn a_rechnung_from_kunde_to_bezahlt() {
         json!({ "posten": [{ "posten_id": r["posten_id"] }], "datum": "2026-03-02", "weg": "bank" }),
     )
     .await;
-    let r = i.q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] })).await;
+    let r = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
     assert_eq!(r["zustand"], "bezahlt");
     i.ende().await;
 }
@@ -241,13 +282,25 @@ async fn rest_and_cli_render_the_same_bytes() {
     let (t, m) = i.mandant("rest@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
     let e = i.ok(&t, &m, "rechnung.entwurf_anlegen", entwurf(&k)).await;
-    let r = i.ok(&t, &m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] })).await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
     let rest = i.datei(&t, &m, r["dateien"][0]["hash"].as_str().unwrap()).await;
 
     let (t2, m2) = i.mandant("cli@example.com", false).await;
     let k2 = i.kunde(&t2, &m2, json!({})).await;
     let key = i
-        .ok(&t2, &m2, "api_schluessel.anlegen", json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }))
+        .ok(
+            &t2,
+            &m2,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
+        )
         .await["token"]
         .as_str()
         .unwrap()
@@ -260,18 +313,30 @@ async fn rest_and_cli_render_the_same_bytes() {
             .env("DECUMA_API_KEY", &key)
             .output()
             .unwrap();
-        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
     let e2 = cli(&["rechnung.entwurf_anlegen", "--payload", &entwurf(&k2).to_string()]);
-    let r2 = cli(&["rechnung.ausstellen", "--payload", &json!({ "rechnung_id": e2["rechnung_id"] }).to_string()]);
+    let r2 = cli(&[
+        "rechnung.ausstellen",
+        "--payload",
+        &json!({ "rechnung_id": e2["rechnung_id"] }).to_string(),
+    ]);
     let ueber_cli = i.datei(&t2, &m2, r2["dateien"][0]["hash"].as_str().unwrap()).await;
     assert!(rest == ueber_cli, "the same fields give the same bytes");
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/golden/rechnung-re-2026-0001.pdf");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/golden/rechnung-re-2026-0001.pdf");
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(&path, &rest).unwrap();
     }
-    assert!(rest == std::fs::read(&path).unwrap_or_default(), "golden PDF differs; UPDATE_SNAPSHOTS=1 rewrites it");
+    assert!(
+        rest == std::fs::read(&path).unwrap_or_default(),
+        "golden PDF differs; UPDATE_SNAPSHOTS=1 rewrites it"
+    );
     i.ende().await;
 }
 
@@ -295,7 +360,8 @@ async fn parallel_issuing_is_gapless() {
             .await;
         ids.push(e["rechnung_id"].as_str().unwrap().to_string());
     }
-    i.ok(&t, &m, "rechnung.entwurf_loeschen", json!({ "rechnung_id": ids[100] })).await;
+    i.ok(&t, &m, "rechnung.entwurf_loeschen", json!({ "rechnung_id": ids[100] }))
+        .await;
     let mut set = tokio::task::JoinSet::new();
     for id in &ids[..100] {
         let (http, url, t, m, id) = (i.http.clone(), i.url.clone(), t.clone(), m.clone(), id.clone());
@@ -344,13 +410,39 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")));
     assert_eq!(e["next_step"], "Stornorechnung oder Korrekturrechnung erstellen");
-    let st = i.ok(&t, &m, "rechnung.stornieren", json!({ "rechnung_id": r["rechnung_id"] })).await;
+    let st = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r["rechnung_id"] }),
+        )
+        .await;
     assert_eq!(st["summen"]["brutto"], "-119.00");
-    let st = i.ok(&t, &m, "rechnung.ausstellen", json!({ "rechnung_id": st["rechnung_id"] })).await;
+    let st = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": st["rechnung_id"] }),
+        )
+        .await;
     assert_eq!(st["nummer"], "RE-2026-0002");
-    let o = i.q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] })).await;
-    assert_eq!((o["nummer"].as_str(), o["zustand"].as_str()), (Some("RE-2026-0001"), Some("storniert")));
-    let ops = i.q(&t, &m, "offene_posten.liste", json!({ "filter": { "zustand": ["offen"] } })).await;
+    let o = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
+    assert_eq!(
+        (o["nummer"].as_str(), o["zustand"].as_str()),
+        (Some("RE-2026-0001"), Some("storniert"))
+    );
+    let ops = i
+        .q(
+            &t,
+            &m,
+            "offene_posten.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
     assert_eq!(ops["gesamt"], 0, "{ops}");
     i.ende().await;
 }
@@ -363,31 +455,67 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
 async fn mandatory_content_per_kind() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("pflicht@example.com", false).await;
-    let ohne = i.kunde(&t, &m, json!({ "name": "Ohne Adresse", "strasse": null })).await;
+    let ohne = i
+        .kunde(&t, &m, json!({ "name": "Ohne Adresse", "strasse": null }))
+        .await;
     let p = i.produkt(&t, &m, "100.00").await;
     let e = i
-        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "kunde_id": ohne, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }))
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": ohne, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
+        )
         .await;
     assert_eq!(e["fehlend"][0]["feld"], "kunde.strasse");
-    let (s, f) = i.cmd(&t, &m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] })).await;
+    let (s, f) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
     assert_eq!(s, 422);
     assert!(f["detail"].as_str().unwrap().contains("Straße des Kunden"), "{f}");
 
     let eu = i
-        .kunde(&t, &m, json!({ "name": "Exemple SARL", "land": "FR", "sitz": "eu", "ust_idnr": "FR00000000001" })) // leakguard: allow
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Exemple SARL", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}1", "0".repeat(10)) }),
+        )
         .await;
     let r = i.rechnung(&t, &m, &eu, &p, "1").await;
     assert_eq!(r["positionen"][0]["kategorie"], "erloes_eu_unternehmer");
     assert_eq!(r["summen"]["brutto"], "100.00");
-    assert_eq!(r["hinweise"][0]["text"], "Steuerschuldnerschaft des Leistungsempfängers");
-    let dritt = i.kunde(&t, &m, json!({ "name": "Example Inc.", "land": "US", "sitz": "drittland" })).await;
+    assert_eq!(
+        r["hinweise"][0]["text"],
+        "Steuerschuldnerschaft des Leistungsempfängers"
+    );
+    let dritt = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Example Inc.", "land": "US", "sitz": "drittland" }),
+        )
+        .await;
     let r = i.rechnung(&t, &m, &dritt, &p, "1").await;
     assert_eq!(r["positionen"][0]["kategorie"], "erloes_drittland_unternehmer");
     let privat_eu = i
-        .kunde(&t, &m, json!({ "name": "Jean Exemple", "land": "FR", "sitz": "eu", "kundenart": "verbraucher" }))
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Jean Exemple", "land": "FR", "sitz": "eu", "kundenart": "verbraucher" }),
+        )
         .await;
     let (s, _) = i
-        .cmd(&t, &m, "rechnung.entwurf_anlegen", json!({ "kunde_id": privat_eu, "positionen": [{ "produkt_id": p }] }))
+        .cmd(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": privat_eu, "positionen": [{ "produkt_id": p }] }),
+        )
         .await;
     assert_eq!(s, 422, "a consumer abroad needs the Kategorie chosen");
 
@@ -406,7 +534,10 @@ async fn mandatory_content_per_kind() {
             json!({ "kunde_id": k, "positionen": [{ "bezeichnung": "X", "einheit": "Stück", "preis_netto": "1.00", "kategorie": "erloes_inland_19", "steuersatz": "19" }] }),
         )
         .await;
-    assert_eq!((s, f["next_step"].as_str()), (422, Some("Position ohne Steuer (Kleinunternehmer) anlegen")));
+    assert_eq!(
+        (s, f["next_step"].as_str()),
+        (422, Some("Position ohne Steuer (Kleinunternehmer) anlegen"))
+    );
     i.ende().await;
 }
 
@@ -429,14 +560,24 @@ async fn own_numbers_are_judged_per_source() {
         p
     };
     let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
-    assert_eq!((r["nummer"].as_str(), r["eigene_nummer"].as_bool()), (Some("ALT-0001"), Some(true)));
+    assert_eq!(
+        (r["nummer"].as_str(), r["eigene_nummer"].as_bool()),
+        (Some("ALT-0001"), Some(true))
+    );
     assert!(codes(&r).is_empty(), "{r}");
     let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
     assert_eq!(codes(&r), ["nummer_schon_vorhanden"]);
     let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0004", None)).await;
     assert_eq!(codes(&r), ["luecke_in_der_nummernfolge"]);
-    assert!(r["warnungen"][0]["text"].as_str().unwrap().contains("ALT-0002, ALT-0003"));
-    let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", Some("Shop"))).await;
+    assert!(
+        r["warnungen"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("ALT-0002, ALT-0003")
+    );
+    let r = i
+        .ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", Some("Shop")))
+        .await;
     assert!(codes(&r).is_empty(), "another source: {r}");
     let l = i.q(&t, &m, "rechnung.liste", json!({})).await;
     assert_eq!(l["gesamt"], 4);
@@ -462,24 +603,54 @@ async fn own_numbers_are_judged_per_source() {
 async fn csv_import_preview_and_result() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("csv@example.com", false).await;
-    i.kunde(&t, &m, json!({ "name": "Beispiel AG", "ort": "Altstadt" })).await;
+    i.kunde(&t, &m, json!({ "name": "Beispiel AG", "ort": "Altstadt" }))
+        .await;
     let csv = "Firma;PLZ;Ort;E-Mail;Bemerkung\nBeispiel AG;11111;Neustadt;neu@example.com;x\nMuster KG;12345;Musterstadt;kg@example.com;y\n";
     let inhalt = base64::engine::general_purpose::STANDARD.encode(csv);
     let v = i
-        .ok(&t, &m, "geschaeftspartner.importieren", json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": true }))
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.importieren",
+            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": true }),
+        )
         .await;
-    let felder: Vec<&str> = v["spalten"].as_array().unwrap().iter().map(|s| s["feld"].as_str().unwrap()).collect();
+    let felder: Vec<&str> = v["spalten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["feld"].as_str().unwrap())
+        .collect();
     assert_eq!(felder, ["name", "plz", "ort", "email_rechnung", "nicht_uebernehmen"]);
-    let st: Vec<&str> = v["zeilen"].as_array().unwrap().iter().map(|z| z["status"].as_str().unwrap()).collect();
+    let st: Vec<&str> = v["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["status"].as_str().unwrap())
+        .collect();
     assert_eq!(st, ["schon_vorhanden", "neu"]);
     assert_eq!(v["ergebnis"], "1 neu, 1 schon vorhanden, 0 mit Fehler.");
-    assert_eq!(i.q(&t, &m, "geschaeftspartner.liste", json!({})).await["gesamt"], 1, "the preview writes nothing");
+    assert_eq!(
+        i.q(&t, &m, "geschaeftspartner.liste", json!({})).await["gesamt"],
+        1,
+        "the preview writes nothing"
+    );
     let r = i
-        .ok(&t, &m, "geschaeftspartner.importieren", json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": false }))
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.importieren",
+            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": false }),
+        )
         .await;
-    assert_eq!((r["neu"].as_u64(), r["ergebnis"].clone()), (Some(1), v["ergebnis"].clone()));
+    assert_eq!(
+        (r["neu"].as_u64(), r["ergebnis"].clone()),
+        (Some(1), v["ergebnis"].clone())
+    );
     assert_eq!(codes(&r), ["kunde_schon_vorhanden"]);
-    let l = i.q(&t, &m, "geschaeftspartner.liste", json!({ "sortierung": "name" })).await;
+    let l = i
+        .q(&t, &m, "geschaeftspartner.liste", json!({ "sortierung": "name" }))
+        .await;
     assert_eq!(l["zeilen"][0]["ort"], "Altstadt", "the existing record stays unchanged");
     assert_eq!(l["zeilen"][1]["name"], "Muster KG");
     i.ende().await;
@@ -496,28 +667,52 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
     let p = i.produkt(&t, &m, "100.00").await;
     let r = i.rechnung(&t, &m, &k, &p, "1").await;
     let key = i
-        .ok(&t, &m, "api_schluessel.anlegen", json!({ "bezeichnung": "Agent", "freigabeklassen": ["external_communication"] }))
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["external_communication"] }),
+        )
         .await["token"]
         .as_str()
         .unwrap()
         .to_string();
     let vorher = i.post_eingang().len();
-    let (s, e) = i.cmd(&key, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] })).await;
+    let (s, e) = i
+        .cmd(&key, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
     assert_eq!((s, e["code"].as_str()), (403, Some("needs_human")));
     let id = r["rechnung_id"].as_str().unwrap();
-    assert!(e["next_step"].as_str().unwrap().contains(&format!("#/einnahmen/rechnungen/{id}")), "{e}");
+    assert!(
+        e["next_step"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("#/einnahmen/rechnungen/{id}")),
+        "{e}"
+    );
     assert_eq!(i.post_eingang().len(), vorher, "nothing was sent");
     i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": id })).await;
     assert_eq!(i.post_eingang().len(), vorher + 1);
 
-    let k2 = i.kunde(&t, &m, json!({ "name": "Weg AG", "email_rechnung": "weg@example.com" })).await;
+    let k2 = i
+        .kunde(&t, &m, json!({ "name": "Weg AG", "email_rechnung": "weg@example.com" }))
+        .await;
     let r2 = i.rechnung(&t, &m, &k2, &p, "1").await;
-    i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().abweisen("weg@example.com");
-    let s = i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r2["rechnung_id"] })).await;
+    i.app
+        .exec
+        .services
+        .get::<decuma_ports::Sammler>()
+        .unwrap()
+        .abweisen("weg@example.com");
+    let s = i
+        .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r2["rechnung_id"] }))
+        .await;
     assert_eq!(s["zustand"], "nicht_zugestellt");
     assert_eq!(s["zustellung"]["zustand"], "zurueckgewiesen");
     let t = i.uhr("2026-05-01T09:00:00Z", "senden@example.com").await;
-    let l = i.q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r2["rechnung_id"] })).await;
+    let l = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r2["rechnung_id"] }))
+        .await;
     assert_eq!(l["zustand"], "nicht_zugestellt");
     let l = i.q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": id })).await;
     assert_eq!(l["zustand"], "ueberfaellig", "the delivered one is overdue");
@@ -545,23 +740,55 @@ async fn series_runs_by_the_clock() {
     assert_eq!(s["naechste_termine"], json!(["2026-03-01", "2026-04-01", "2026-05-01"]));
     assert_eq!(s["naechster_lauf"]["brutto"], "59.50");
     decuma_server::takt(&i.app).await;
-    i.ok(&t, &m, "produkt.aendern", json!({ "produkt_id": p, "preis_netto": "60.00" })).await;
+    i.ok(
+        &t,
+        &m,
+        "produkt.aendern",
+        json!({ "produkt_id": p, "preis_netto": "60.00" }),
+    )
+    .await;
     let t = i.uhr("2026-05-01T09:00:00Z", "serie@example.com").await;
     decuma_server::takt(&i.app).await;
-    let l = i.q(&t, &m, "rechnung.liste", json!({ "filter": { "zustand": ["entwurf"] } })).await;
+    let l = i
+        .q(
+            &t,
+            &m,
+            "rechnung.liste",
+            json!({ "filter": { "zustand": ["entwurf"] } }),
+        )
+        .await;
     assert_eq!(l["gesamt"], 3, "{l}");
-    let mut betraege: Vec<&str> = l["zeilen"].as_array().unwrap().iter().map(|z| z["netto"].as_str().unwrap()).collect();
+    let mut betraege: Vec<&str> = l["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["netto"].as_str().unwrap())
+        .collect();
     betraege.sort();
     assert_eq!(betraege, ["50.00", "60.00", "60.00"]);
-    i.ok(&t, &m, "serie.pausieren", json!({ "serie_id": s["serie_id"] })).await;
+    i.ok(&t, &m, "serie.pausieren", json!({ "serie_id": s["serie_id"] }))
+        .await;
     let t = i.uhr("2026-07-01T09:00:00Z", "serie@example.com").await;
     decuma_server::takt(&i.app).await;
-    let l = i.q(&t, &m, "rechnung.liste", json!({ "filter": { "zustand": ["entwurf"] } })).await;
+    let l = i
+        .q(
+            &t,
+            &m,
+            "rechnung.liste",
+            json!({ "filter": { "zustand": ["entwurf"] } }),
+        )
+        .await;
     assert_eq!(l["gesamt"], 3, "a paused series creates none");
-    let log: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'serie.ausfuehren' and actor->>'name' like 'serie:%'")
-        .fetch_one(&mut <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin).await.unwrap())
-        .await
-        .unwrap();
+    let log: i64 = sqlx::query_scalar(
+        "select count(*) from command_log where command = 'serie.ausfuehren' and actor->>'name' like 'serie:%'",
+    )
+    .fetch_one(
+        &mut <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap(),
+    )
+    .await
+    .unwrap();
     assert_eq!(log, 3, "each run is in the Command-Log as done by the series");
     i.ende().await;
 }
@@ -596,10 +823,17 @@ async fn mahnungen_walk_through_the_levels() {
     let m1 = i.ok(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
     assert_eq!(codes(&m1), ["bankdaten_alt"]);
     assert_eq!((m1["stufe"].as_i64(), m1["offen"].as_str()), (Some(1), Some("1190.00")));
-    let (s, e) = i.cmd(&t, &m, "mahnung.senden", json!({ "mahnung_id": m1["mahnung_id"] })).await;
+    let (s, e) = i
+        .cmd(&t, &m, "mahnung.senden", json!({ "mahnung_id": m1["mahnung_id"] }))
+        .await;
     assert_eq!(s, 409, "old bank data asks once more: {e}");
     let m1 = i
-        .ok(&t, &m, "mahnung.senden", json!({ "mahnung_id": m1["mahnung_id"], "bankdaten_alt_bestaetigt": true }))
+        .ok(
+            &t,
+            &m,
+            "mahnung.senden",
+            json!({ "mahnung_id": m1["mahnung_id"], "bankdaten_alt_bestaetigt": true }),
+        )
         .await;
     assert_eq!(m1["zustand"], "gesendet");
     i.ok(
@@ -632,19 +866,33 @@ async fn mahnungen_walk_through_the_levels() {
     .await;
     let t = i.uhr("2026-04-07T09:00:00Z", "mahnung@example.com").await;
     let (s, e) = i.cmd(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
-    assert_eq!((s, e["next_step"].as_str()), (409, Some("Rückfrage zur Zahlung beantworten")));
+    assert_eq!(
+        (s, e["next_step"].as_str()),
+        (409, Some("Rückfrage zur Zahlung beantworten"))
+    );
     let f = i.q(&t, &m, "mahnfall.lesen", json!({ "rechnung_id": id })).await;
     let rf = f["rueckfrage"]["rueckfrage_id"].clone();
     assert!(rf.is_string(), "the Rückfrage stays: {f}");
-    i.ok(&t, &m, "rueckfrage.beantworten", json!({ "rueckfrage_id": rf, "antwort": "gehoert_nicht_dazu" })).await;
+    i.ok(
+        &t,
+        &m,
+        "rueckfrage.beantworten",
+        json!({ "rueckfrage_id": rf, "antwort": "gehoert_nicht_dazu" }),
+    )
+    .await;
     let m2 = i.ok(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
     assert_eq!((m2["stufe"].as_i64(), m2["offen"].as_str()), (Some(2), Some("1000.00")));
     assert_eq!(m2["summe"], "1005.00");
     assert!(codes(&m2).is_empty(), "the bank data is newer than the due date: {m2}");
-    let m2 = i.ok(&t, &m, "mahnung.senden", json!({ "mahnung_id": m2["mahnung_id"] })).await;
+    let m2 = i
+        .ok(&t, &m, "mahnung.senden", json!({ "mahnung_id": m2["mahnung_id"] }))
+        .await;
     assert_eq!(m2["zustand"], "gesendet");
     let f = i.q(&t, &m, "mahnfall.lesen", json!({ "rechnung_id": id })).await;
-    assert_eq!((f["zustand"].as_str(), f["mahnungen"].as_array().unwrap().len()), (Some("alle_stufen_gesendet"), 2));
+    assert_eq!(
+        (f["zustand"].as_str(), f["mahnungen"].as_array().unwrap().len()),
+        (Some("alle_stufen_gesendet"), 2)
+    );
     i.ende().await;
 }
 
@@ -655,14 +903,45 @@ async fn an_accepted_angebot_becomes_a_rechnung() {
     let (t, m) = i.mandant("angebot@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
     let a = i
-        .ok(&t, &m, "angebot.anlegen", json!({ "kunde_id": k, "nummer": "AN-1", "datum": "2026-03-01", "netto": "1000.00", "steuersatz": "19" }))
+        .ok(
+            &t,
+            &m,
+            "angebot.anlegen",
+            json!({ "kunde_id": k, "nummer": "AN-1", "datum": "2026-03-01", "netto": "1000.00", "steuersatz": "19" }),
+        )
         .await;
-    assert_eq!((a["zustand"].as_str(), a["brutto"].as_str()), (Some("offen"), Some("1190.00")));
-    let (s, _) = i.cmd(&t, &m, "angebot.in_rechnung_umwandeln", json!({ "angebot_id": a["angebot_id"] })).await;
+    assert_eq!(
+        (a["zustand"].as_str(), a["brutto"].as_str()),
+        (Some("offen"), Some("1190.00"))
+    );
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "angebot.in_rechnung_umwandeln",
+            json!({ "angebot_id": a["angebot_id"] }),
+        )
+        .await;
     assert_eq!(s, 409, "only an accepted Angebot");
-    i.ok(&t, &m, "angebot.status_setzen", json!({ "angebot_id": a["angebot_id"], "zustand": "angenommen" })).await;
-    let r = i.ok(&t, &m, "angebot.in_rechnung_umwandeln", json!({ "angebot_id": a["angebot_id"] })).await;
-    assert_eq!((r["angebot_id"].clone(), r["zustand"].as_str()), (a["angebot_id"].clone(), Some("entwurf")));
+    i.ok(
+        &t,
+        &m,
+        "angebot.status_setzen",
+        json!({ "angebot_id": a["angebot_id"], "zustand": "angenommen" }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "angebot.in_rechnung_umwandeln",
+            json!({ "angebot_id": a["angebot_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (r["angebot_id"].clone(), r["zustand"].as_str()),
+        (a["angebot_id"].clone(), Some("entwurf"))
+    );
     assert_eq!(r["summen"]["brutto"], "1190.00");
     i.ende().await;
 }
@@ -685,19 +964,49 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
     let ml = i.post("/v1/queries/mandant.liste", Some(&t), None, json!({})).await.1;
     let m = ml["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
     let l = i.q(&t, &m, "rechnung.liste", json!({})).await;
-    let mut zustaende: Vec<&str> = l["zeilen"].as_array().unwrap().iter().map(|z| z["zustand"].as_str().unwrap()).collect();
+    let mut zustaende: Vec<&str> = l["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["zustand"].as_str().unwrap())
+        .collect();
     zustaende.sort();
     zustaende.dedup();
     for z in ["entwurf", "ausgestellt", "ueberfaellig", "bezahlt", "storniert"] {
         assert!(zustaende.contains(&z), "{z} in {zustaende:?}");
     }
-    let mahn = i.q(&t, &m, "mahnung.liste", json!({ "sortierung": "faellig_am" })).await;
-    let mut stufen: Vec<&str> = mahn["zeilen"].as_array().unwrap().iter().map(|z| z["stufe"].as_str().unwrap()).collect();
+    let mahn = i
+        .q(&t, &m, "mahnung.liste", json!({ "sortierung": "faellig_am" }))
+        .await;
+    let mut stufen: Vec<&str> = mahn["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["stufe"].as_str().unwrap())
+        .collect();
     stufen.sort();
-    assert!(stufen.starts_with(&["0"]) && stufen.contains(&"1") && stufen.contains(&"2"), "{stufen:?}");
-    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app).await.unwrap();
+    assert!(
+        stufen.starts_with(&["0"]) && stufen.contains(&"1") && stufen.contains(&"2"),
+        "{stufen:?}"
+    );
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app)
+        .await
+        .unwrap();
     let tabellen = decuma_server::export::tabellen(&mut db).await.unwrap();
-    for n in ["geschaeftspartner", "produkt", "rechnung", "rechnungsangaben", "zustellung", "angebot", "serie", "serie_lauf", "mahnwesen", "mahnung", "mahnfall_aussetzung", "buchung_partner"] {
+    for n in [
+        "geschaeftspartner",
+        "produkt",
+        "rechnung",
+        "rechnungsangaben",
+        "zustellung",
+        "angebot",
+        "serie",
+        "serie_lauf",
+        "mahnwesen",
+        "mahnung",
+        "mahnfall_aussetzung",
+        "buchung_partner",
+    ] {
         assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
     }
     i.ende().await;

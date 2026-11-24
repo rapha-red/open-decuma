@@ -73,7 +73,10 @@ pub(crate) async fn einstellungen(ctx: &mut Ctx) -> Result<MahnEinstellungen, Er
     let v: Option<Value> = sqlx::query_scalar("select einstellungen from mahnwesen")
         .fetch_optional(ctx.db())
         .await?;
-    Ok(v.map(serde_json::from_value).transpose().map_err(internal)?.unwrap_or_default())
+    Ok(v.map(serde_json::from_value)
+        .transpose()
+        .map_err(internal)?
+        .unwrap_or_default())
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -200,7 +203,10 @@ impl Command for Einstellen {
                     if !PLATZHALTER.contains(&name) {
                         return Err(validation(
                             format!("unknown placeholder {{{name}}}; known: {}", PLATZHALTER.join(", ")),
-                            format!("Unbekannter Platzhalter {{{name}}}; bekannt: {}", PLATZHALTER.join(", ")),
+                            format!(
+                                "Unbekannter Platzhalter {{{name}}}; bekannt: {}",
+                                PLATZHALTER.join(", ")
+                            ),
                         ));
                     }
                 }
@@ -312,7 +318,12 @@ pub fn zinsen(
 ) -> Zinsaufstellung {
     let mut abschnitte = vec![];
     let mut von = ab;
-    let mut rest = grundlage - zahlungen.iter().filter(|(d, _)| *d < ab).map(|(_, b)| *b).sum::<Betrag>();
+    let mut rest = grundlage
+        - zahlungen
+            .iter()
+            .filter(|(d, _)| *d < ab)
+            .map(|(_, b)| *b)
+            .sum::<Betrag>();
     while von <= bis && rest > Betrag::ZERO {
         let halbjahr_ende = if von.month() <= 6 {
             NaiveDate::from_ymd_opt(von.year(), 6, 30)
@@ -320,10 +331,22 @@ pub fn zinsen(
             NaiveDate::from_ymd_opt(von.year(), 12, 31)
         }
         .expect("date");
-        let zahlung = zahlungen.iter().map(|(d, _)| *d).filter(|d| *d >= von && *d <= bis).min();
-        let ende = [Some(halbjahr_ende), Some(bis), zahlung].into_iter().flatten().min().expect("end");
+        let zahlung = zahlungen
+            .iter()
+            .map(|(d, _)| *d)
+            .filter(|d| *d >= von && *d <= bis)
+            .min();
+        let ende = [Some(halbjahr_ende), Some(bis), zahlung]
+            .into_iter()
+            .flatten()
+            .min()
+            .expect("end");
         let tage = (ende - von).num_days() + 1;
-        let jahrestage = if NaiveDate::from_ymd_opt(von.year(), 2, 29).is_some() { 366 } else { 365 };
+        let jahrestage = if NaiveDate::from_ymd_opt(von.year(), 2, 29).is_some() {
+            366
+        } else {
+            365
+        };
         let basis = daten.satz(von).map(|(_, s)| s);
         let satz = basis.map(|b| b + aufschlag);
         let betrag = satz.map(|s| {
@@ -340,13 +363,19 @@ pub fn zinsen(
             grundlage: rest,
             betrag,
         });
-        rest -= zahlungen.iter().filter(|(d, _)| *d == ende).map(|(_, b)| *b).sum::<Betrag>();
+        rest -= zahlungen
+            .iter()
+            .filter(|(d, _)| *d == ende)
+            .map(|(_, b)| *b)
+            .sum::<Betrag>();
         von = ende + Duration::days(1);
     }
     let betrag = abschnitte.iter().map(|a| a.betrag).sum::<Option<Betrag>>();
     Zinsaufstellung {
         hinweis: if betrag.is_none() {
-            format!("{ZINS_HINWEIS} Für einen Zeitraum liegt der Basiszinssatz noch nicht vor; diese Zinsen werden nach der Aktualisierung berechnet.")
+            format!(
+                "{ZINS_HINWEIS} Für einen Zeitraum liegt der Basiszinssatz noch nicht vor; diese Zinsen werden nach der Aktualisierung berechnet."
+            )
         } else {
             ZINS_HINWEIS.into()
         },
@@ -503,7 +532,11 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
     let heute = ctx.heute();
     let daten = zinsdaten(ctx, heute).await.ok();
     let mut out = vec![];
-    for r in lage.roh.iter().filter(|r| r.ausgestellt_am.is_some() && r.art != "storno") {
+    for r in lage
+        .roh
+        .iter()
+        .filter(|r| r.ausgestellt_am.is_some() && r.art != "storno")
+    {
         if nur.is_some_and(|n| n != r.id) {
             continue;
         }
@@ -557,7 +590,11 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
         };
         let rueckfrage = offene_rueckfrage(ctx, r.id).await?;
         out.push(Mahnfall {
-            rechnung: zeilen.iter().find(|z| z.rechnung_id == r.id).cloned().ok_or_else(|| internal("row"))?,
+            rechnung: zeilen
+                .iter()
+                .find(|z| z.rechnung_id == r.id)
+                .cloned()
+                .ok_or_else(|| internal("row"))?,
             zustand: zustand.into(),
             stufe,
             naechste_stufe,
@@ -654,17 +691,28 @@ fn zeile(f: &Mahnfall, heute: NaiveDate, en: bool) -> Mahnzeile {
     let t = |e: &str, d: &str| if en { e.to_string() } else { d.to_string() };
     let (code, text, datum) = match (f.zustand.as_str(), &f.rueckfrage, &f.entwurf, &f.naechste_stufe) {
         ("ausgesetzt", ..) => ("ausgesetzt", t("Suspended", "Ausgesetzt"), None),
-        ("alle_stufen_gesendet", ..) => ("alle_stufen_gesendet", t("All levels sent", "Alle Stufen gesendet"), None),
+        ("alle_stufen_gesendet", ..) => (
+            "alle_stufen_gesendet",
+            t("All levels sent", "Alle Stufen gesendet"),
+            None,
+        ),
         ("erledigt", ..) => ("keiner", t("Settled", "Erledigt"), None),
         (_, Some(_), ..) => (
             "rueckfrage",
-            t("A payment may belong: answer the Rückfrage", "Eine Zahlung könnte dazugehören: Rückfrage beantworten"),
+            t(
+                "A payment may belong: answer the Rückfrage",
+                "Eine Zahlung könnte dazugehören: Rückfrage beantworten",
+            ),
             None,
         ),
         (_, _, Some(_), _) => ("mahnung_senden", t("Send the Mahnung", "Mahnung senden"), None),
         (_, _, _, Some(n)) if n.faellig_ab <= heute => (
             "mahnung_erstellen",
-            if en { format!("Create level {}", n.stufe) } else { format!("Stufe {} erstellen", n.stufe) },
+            if en {
+                format!("Create level {}", n.stufe)
+            } else {
+                format!("Stufe {} erstellen", n.stufe)
+            },
             Some(n.faellig_ab),
         ),
         (_, _, _, Some(n)) => (
@@ -703,7 +751,17 @@ const MAHNLISTE: Spalten = Spalten {
     datum: Some("faellig_am"),
     kategorien: &["stufe", "kunde_id", "zustand"],
     sortierbar: &["faellig_am", "tage_ueberfaellig", "offen"],
-    csv: Some(&["nummer", "kunde", "faellig_am", "tage_ueberfaellig", "stufe", "zustand", "offen", "gebuehren", "zinsen"]),
+    csv: Some(&[
+        "nummer",
+        "kunde",
+        "faellig_am",
+        "tage_ueberfaellig",
+        "stufe",
+        "zustand",
+        "offen",
+        "gebuehren",
+        "zinsen",
+    ]),
 };
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -763,7 +821,8 @@ fn konflikt(en: String, de: String, rechnung: Uuid) -> Error {
 /// in the reference, or the Kunde's name as the other side. Those answered "gehört nicht dazu"
 /// for this Rechnung no longer hold it.
 async fn passende_zahlung(ctx: &mut Ctx, f: &Mahnfall) -> Result<Option<(Uuid, Betrag, NaiveDate, String)>, Error> {
-    let rows: Vec<(Uuid, Betrag, NaiveDate, Option<String>, Option<String>)> = sqlx::query_as(
+    type Umsatz = (Uuid, Betrag, NaiveDate, Option<String>, Option<String>);
+    let rows: Vec<Umsatz> = sqlx::query_as(
         "select u.id, u.betrag, u.buchungstag, u.name, u.verwendungszweck from bankumsatz u
          where u.betrag > 0
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id
@@ -775,7 +834,12 @@ async fn passende_zahlung(ctx: &mut Ctx, f: &Mahnfall) -> Result<Option<(Uuid, B
     .bind(f.rechnung.rechnung_id.to_string())
     .fetch_all(ctx.db())
     .await?;
-    let ohne = |s: &str| s.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let ohne = |s: &str| {
+        s.to_lowercase()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+    };
     let nummer = f.rechnung.nummer.as_deref().map(ohne).unwrap_or_default();
     let kunde = f.rechnung.kunde.to_lowercase();
     Ok(rows
@@ -789,10 +853,13 @@ async fn passende_zahlung(ctx: &mut Ctx, f: &Mahnfall) -> Result<Option<(Uuid, B
 }
 
 fn zahlung_wartet(vorgang: Uuid) -> Error {
-    Error::new(Code::Conflict, "a payment that may belong to this Rechnung waits; the Mahnung is held")
-        .de("Eine Zahlung, die zu dieser Rechnung gehören könnte, wartet; die Mahnung wird zurückgehalten.")
-        .next(format!("Answer the Rückfrage about the payment: #/eingang/{vorgang}"))
-        .next_de("Rückfrage zur Zahlung beantworten")
+    Error::new(
+        Code::Conflict,
+        "a payment that may belong to this Rechnung waits; the Mahnung is held",
+    )
+    .de("Eine Zahlung, die zu dieser Rechnung gehören könnte, wartet; die Mahnung wird zurückgehalten.")
+    .next(format!("Answer the Rückfrage about the payment: #/eingang/{vorgang}"))
+    .next_de("Rückfrage zur Zahlung beantworten")
 }
 
 /// Holds the Mahnung when a payment may belong: raises the Rückfrage `zahlung_vor_mahnung` in a
@@ -809,7 +876,11 @@ async fn zahlung_pruefen(ctx: &mut Ctx, f: &Mahnfall) -> Result<(), Error> {
         return Ok(());
     };
     let nummer = f.rechnung.nummer.clone().unwrap_or_default();
-    let betrieb = f.roh.as_ref().map(|r| r.betrieb_id).ok_or_else(|| internal("case without Rechnung"))?;
+    let betrieb = f
+        .roh
+        .as_ref()
+        .map(|r| r.betrieb_id)
+        .ok_or_else(|| internal("case without Rechnung"))?;
     let vorgang = Uuid::new_v4();
     let actor = actor_json(ctx)?;
     let m = ctx.target.id();
@@ -855,7 +926,9 @@ async fn zahlung_pruefen(ctx: &mut Ctx, f: &Mahnfall) -> Result<(), Error> {
 }
 
 fn einsetzen(t: &str, werte: &[(&str, String)]) -> String {
-    werte.iter().fold(t.to_string(), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
+    werte
+        .iter()
+        .fold(t.to_string(), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
 }
 
 pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnung, Error> {
@@ -870,7 +943,12 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
                 format!("Die Rechnung {nr} ist bezahlt oder storniert; keine Mahnung."),
             ));
         }
-        "ausgesetzt" => return Err(k(format!("the case of {nr} is suspended"), format!("Der Mahnfall {nr} ist ausgesetzt."))),
+        "ausgesetzt" => {
+            return Err(k(
+                format!("the case of {nr} is suspended"),
+                format!("Der Mahnfall {nr} ist ausgesetzt."),
+            ));
+        }
         "alle_stufen_gesendet" => return Err(k("every level is sent".into(), "Alle Stufen sind gesendet.".into())),
         _ => {}
     }
@@ -950,7 +1028,10 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
         zeile(&mut d, "Mahngebühren", f.gebuehren + gebuehr, false);
     }
     for ab in &f.zinsen.abschnitte {
-        let satz = ab.satz.map(|s| s.normalize().to_string().replace('.', ",")).unwrap_or_default();
+        let satz = ab
+            .satz
+            .map(|s| s.normalize().to_string().replace('.', ","))
+            .unwrap_or_default();
         zeile(
             &mut d,
             &format!(
@@ -1047,7 +1128,9 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: MahnungSenden) -> Result<Mahnung, E
         let d = f.bankdaten.stand.map(datum_text).unwrap_or_else(|| "keine".into());
         return Err(Error::new(
             Code::Conflict,
-            format!("the last bank data is from {d}, before the due date; confirm once more that no payment is missing"),
+            format!(
+                "the last bank data is from {d}, before the due date; confirm once more that no payment is missing"
+            ),
         )
         .de(format!(
             "Die letzten Bankdaten sind vom {d}, vor der Fälligkeit; bestätige noch einmal, dass keine Zahlung fehlt."
@@ -1061,9 +1144,12 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: MahnungSenden) -> Result<Mahnung, E
     let r = f.roh.as_ref().ok_or_else(|| internal("case without Rechnung"))?;
     let k = r.kunde.clone().ok_or_else(|| internal("issued without Kunde"))?;
     let an = k.email_rechnung.clone().ok_or_else(|| {
-        validation("the Kunde has no e-mail for invoices", "Der Kunde hat keine E-Mail-Adresse für Rechnungen.")
-            .next("Enter the e-mail address of the Kunde.")
-            .next_de("E-Mail-Adresse beim Kunden eintragen")
+        validation(
+            "the Kunde has no e-mail for invoices",
+            "Der Kunde hat keine E-Mail-Adresse für Rechnungen.",
+        )
+        .next("Enter the e-mail address of the Kunde.")
+        .next_de("E-Mail-Adresse beim Kunden eintragen")
     })?;
     let mut a = r.absender.clone().unwrap_or_default();
     let e = einstellungen(ctx).await?;
@@ -1194,11 +1280,15 @@ impl Command for Aussetzen {
     type Payload = AussetzenPayload;
     type Output = Mahnfall;
     async fn handle(p: AussetzenPayload, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
-        let grund = p.grund.map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).ok_or_else(|| {
-            validation("a suspension needs a reason", "Zum Aussetzen gehört ein Grund.")
-                .next("Give the reason (grund).")
-                .next_de("Grund angeben.")
-        })?;
+        let grund = p
+            .grund
+            .map(|g| g.trim().to_string())
+            .filter(|g| !g.is_empty())
+            .ok_or_else(|| {
+                validation("a suspension needs a reason", "Zum Aussetzen gehört ein Grund.")
+                    .next("Give the reason (grund).")
+                    .next_de("Grund angeben.")
+            })?;
         let f = fall(ctx, p.rechnung_id).await?;
         if f.aussetzung.is_none() {
             sqlx::query(
@@ -1226,11 +1316,13 @@ impl Command for Fortsetzen {
     type Payload = MahnfallId;
     type Output = Mahnfall;
     async fn handle(p: MahnfallId, ctx: &mut Ctx) -> Result<Mahnfall, Error> {
-        sqlx::query("update mahnfall_aussetzung set aufgehoben_am = $2 where rechnung_id = $1 and aufgehoben_am is null")
-            .bind(p.rechnung_id)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "update mahnfall_aussetzung set aufgehoben_am = $2 where rechnung_id = $1 and aufgehoben_am is null",
+        )
+        .bind(p.rechnung_id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         fall(ctx, p.rechnung_id).await
     }
 }
@@ -1246,7 +1338,12 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> 
     let ids = faelle(ctx, None)
         .await?
         .iter()
-        .filter(|f| f.zustand == "offen" && f.entwurf.is_none() && f.rueckfrage.is_none() && f.rechnung.zustand == "ueberfaellig")
+        .filter(|f| {
+            f.zustand == "offen"
+                && f.entwurf.is_none()
+                && f.rueckfrage.is_none()
+                && f.rechnung.zustand == "ueberfaellig"
+        })
         .filter(|f| f.naechste_stufe.as_ref().is_some_and(|n| n.faellig_ab <= heute))
         .map(|f| f.rechnung.rechnung_id)
         .collect();
@@ -1268,7 +1365,12 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|x| (x["schluessel"].as_str().unwrap().into(), x["satz"].as_str().unwrap().parse().unwrap()))
+            .map(|x| {
+                (
+                    x["schluessel"].as_str().unwrap().into(),
+                    x["satz"].as_str().unwrap().parse().unwrap(),
+                )
+            })
             .collect();
         let get = |k: &str| e.iter().find(|x| x.0 == k).unwrap().1;
         Zinsdaten {
@@ -1305,15 +1407,30 @@ mod tests {
             }
             let f: Fall = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
             assert!(!f.quelle.is_empty() && !f.norm.is_empty(), "{p:?} cites kb and norm");
-            let auf = if f.aufschlag == "verbraucher" { daten.aufschlag_verbraucher } else { daten.aufschlag_unternehmer };
+            let auf = if f.aufschlag == "verbraucher" {
+                daten.aufschlag_verbraucher
+            } else {
+                daten.aufschlag_unternehmer
+            };
             let z = zinsen(f.grundlage, &f.zahlungen, f.ab, f.bis, auf, &daten);
             let txt = |x: Option<Betrag>| x.map_or("-".to_string(), |b| b.normalize().to_string());
             let teile: Vec<String> = z
                 .abschnitte
                 .iter()
-                .map(|a| format!("{} {} {}", a.tage, txt(a.satz), a.betrag.map_or("-".into(), |b| b.to_string())))
+                .map(|a| {
+                    format!(
+                        "{} {} {}",
+                        a.tage,
+                        txt(a.satz),
+                        a.betrag.map_or("-".into(), |b| b.to_string())
+                    )
+                })
                 .collect();
-            assert_eq!((teile, z.betrag.map_or("-".into(), |b| b.to_string())), (f.abschnitte, f.betrag), "{p:?}");
+            assert_eq!(
+                (teile, z.betrag.map_or("-".into(), |b| b.to_string())),
+                (f.abschnitte, f.betrag),
+                "{p:?}"
+            );
             n += 1;
         }
         assert!(n >= 3, "{n} cases");

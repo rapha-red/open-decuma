@@ -394,7 +394,11 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
                 .with_state(sammler),
         );
     }
-    dev = dev.merge(Router::new().route("/dev/takt", post(takt_route)).with_state(app.clone()));
+    dev = dev.merge(
+        Router::new()
+            .route("/dev/takt", post(takt_route))
+            .with_state(app.clone()),
+    );
     if let Ok(fake) = app.exec.services.get::<LesungFake>() {
         dev = dev.merge(
             Router::new()
@@ -426,7 +430,10 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
 /// skipped; the clock never retries in a loop.
 pub async fn takt(app: &App) -> serde_json::Value {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt").fetch_all(&app.exec.pool).await.unwrap_or_default();
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
+        .fetch_all(&app.exec.pool)
+        .await
+        .unwrap_or_default();
     let (mut laeufe, mut mahnungen) = (0, 0);
     let call = |actor: Actor, m: Uuid, name: &str, payload: serde_json::Value| Call {
         actor,
@@ -451,7 +458,11 @@ pub async fn takt(app: &App) -> serde_json::Value {
         for l in f["laeufe"].as_array().into_iter().flatten() {
             let serie = l["serie_id"].as_str().unwrap_or_default().to_string();
             let p = serde_json::json!({ "serie_id": serie, "datum": l["datum"] });
-            let Ok(r) = app.exec.execute(call(system(&format!("serie:{serie}")), m, "serie.ausfuehren", p)).await else {
+            let Ok(r) = app
+                .exec
+                .execute(call(system(&format!("serie:{serie}")), m, "serie.ausfuehren", p))
+                .await
+            else {
                 continue;
             };
             laeufe += 1;
@@ -461,12 +472,22 @@ pub async fn takt(app: &App) -> serde_json::Value {
             if l["ausstellen"] == true {
                 let a = app
                     .exec
-                    .execute(call(Actor::Regel { id: regel }, m, "rechnung.ausstellen", serde_json::json!({ "rechnung_id": rechnung })))
+                    .execute(call(
+                        Actor::Regel { id: regel },
+                        m,
+                        "rechnung.ausstellen",
+                        serde_json::json!({ "rechnung_id": rechnung }),
+                    ))
                     .await;
                 if a.is_ok() && l["senden"] == true {
                     let _ = app
                         .exec
-                        .execute(call(Actor::Regel { id: regel }, m, "rechnung.senden", serde_json::json!({ "rechnung_id": rechnung })))
+                        .execute(call(
+                            Actor::Regel { id: regel },
+                            m,
+                            "rechnung.senden",
+                            serde_json::json!({ "rechnung_id": rechnung }),
+                        ))
                         .await;
                 }
             }
@@ -474,7 +495,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
         for r in f["mahnungen"].as_array().into_iter().flatten() {
             let Ok(neu) = app
                 .exec
-                .execute(call(system("mahnwesen"), m, "mahnung.erstellen", serde_json::json!({ "rechnung_id": r })))
+                .execute(call(
+                    system("mahnwesen"),
+                    m,
+                    "mahnung.erstellen",
+                    serde_json::json!({ "rechnung_id": r }),
+                ))
                 .await
             else {
                 continue;
@@ -483,7 +509,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
             if f["mahnungen_senden"] == true {
                 let _ = app
                     .exec
-                    .execute(call(system("mahnwesen"), m, "mahnung.senden", serde_json::json!({ "mahnung_id": neu["mahnung_id"] })))
+                    .execute(call(
+                        system("mahnwesen"),
+                        m,
+                        "mahnung.senden",
+                        serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
+                    ))
                     .await;
             }
         }

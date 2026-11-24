@@ -174,7 +174,11 @@ fn leer(s: Option<String>) -> Option<String> {
 }
 
 /// Merges the input into a record (new: `alt` None) and checks it.
-fn zusammen(alt: Option<Geschaeftspartner>, e: GeschaeftspartnerEingabe, now: DateTime<Utc>) -> Result<Geschaeftspartner, Error> {
+fn zusammen(
+    alt: Option<Geschaeftspartner>,
+    e: GeschaeftspartnerEingabe,
+    now: DateTime<Utc>,
+) -> Result<Geschaeftspartner, Error> {
     let neu = alt.is_none();
     let mut g = alt.unwrap_or(Geschaeftspartner {
         geschaeftspartner_id: Uuid::new_v4(),
@@ -407,7 +411,8 @@ pub struct Archivieren;
 
 impl Command for Archivieren {
     const NAME: &'static str = "geschaeftspartner.archivieren";
-    const DESCRIPTION: &'static str = "Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.";
+    const DESCRIPTION: &'static str =
+        "Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = PartnerId;
     type Output = Geschaeftspartner;
@@ -654,7 +659,11 @@ impl Command for Importieren {
             .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
         let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(&bytes));
         let kopf = text.lines().next().unwrap_or_default();
-        let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() { ';' } else { ',' };
+        let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
+            ';'
+        } else {
+            ','
+        };
         let saetze = crate::bankformat::datensaetze(&text, trenn);
         let Some((namen, daten)) = saetze.split_first() else {
             return Err(validation("the file is empty", "Die Datei ist leer."));
@@ -689,8 +698,11 @@ impl Command for Importieren {
                 feld: felder[i].clone(),
             })
             .collect();
-        let bestand: Vec<Geschaeftspartner> =
-            alle(ctx).await?.into_iter().filter(|g| g.rollen.contains(&p.rolle)).collect();
+        let bestand: Vec<Geschaeftspartner> = alle(ctx)
+            .await?
+            .into_iter()
+            .filter(|g| g.rollen.contains(&p.rolle))
+            .collect();
         let (mut zeilen, mut neu_n, mut da_n, mut fehler_n) = (vec![], 0, 0, 0);
         let mut gesehen: Vec<Geschaeftspartner> = vec![];
         for (i, d) in daten.iter().enumerate() {
@@ -917,17 +929,27 @@ async fn produkt_speichern(ctx: &mut Ctx, e: ProduktEingabe) -> Result<Produkt, 
         p.beschreibung = leer(e.beschreibung);
     }
     if p.name.is_empty() || p.einheit.is_empty() {
-        return Err(validation("a Produkt needs a name and a unit", "Ein Produkt braucht Namen und Einheit."));
+        return Err(validation(
+            "a Produkt needs a name and a unit",
+            "Ein Produkt braucht Namen und Einheit.",
+        ));
     }
     let heute = ctx.heute();
     let (_, kategorien) = crate::regeln::kategorien(ctx, heute).await?;
     let einnahmen: Vec<&crate::regeln::KategorieRegel> =
         kategorien.iter().filter(|k| k.richtung == "einnahme").collect();
-    let liste = einnahmen.iter().map(|k| k.schluessel.as_str()).collect::<Vec<_>>().join(", ");
+    let liste = einnahmen
+        .iter()
+        .map(|k| k.schluessel.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     let Some(k) = einnahmen.iter().find(|k| k.schluessel == p.kategorie) else {
         return Err(validation(
             format!("{:?} is no revenue Kategorie valid today; valid: {liste}", p.kategorie),
-            format!("{:?} ist heute keine Kategorie für Einnahmen; gültig: {liste}", p.kategorie),
+            format!(
+                "{:?} ist heute keine Kategorie für Einnahmen; gültig: {liste}",
+                p.kategorie
+            ),
         )
         .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
         .next_de("Wähle eine Kategorie aus kategorie.liste mit richtung einnahme."));
