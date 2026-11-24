@@ -520,10 +520,21 @@ async fn einzelveranlagung_has_two_meldungen() {
         &t,
         &m,
         "erklaerung.einstellen",
-        json!({ "jahr": 2025, "veranlagungsart": "einzelveranlagung_ehegatten" }),
+        json!({ "jahr": 2025, "veranlagungsart": "einzelveranlagung_ehegatten", "aufteilung_35a_a": "0.7" }),
     )
     .await;
     let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    // The notified § 35a split reads back, so the screen shows what was stated.
+    assert_eq!(n(&e["aufteilung_35a_a"]), "0.7", "{}", e["aufteilung_35a_a"]);
+    i.ok(
+        &t,
+        &m,
+        "erklaerung.einstellen",
+        json!({ "jahr": 2025, "aufteilung_35a_a": null }),
+    )
+    .await;
+    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    assert!(e["aufteilung_35a_a"].is_null());
     let namen: Vec<&str> = e["meldungen"]
         .as_array()
         .unwrap()

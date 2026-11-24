@@ -167,7 +167,7 @@
               <p class="small">{t('es.pe.keine')}</p>
               {#if e.gewaehlt === 'einzelveranlagung_ehegatten'}
                 <label class="field" for="split-35a"><span><span class="term" use:tip={t('es.pe.35a.tip')}>{t('es.pe.35a', { name: vorname(e.personen[0].name) })}</span></span>
-                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
+                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" value={e.aufteilung_35a_a == null ? '' : Math.round(Number(e.aufteilung_35a_a) * 100)} onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
                 </label>
                 <button type="button" class="link-btn" onclick={() => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
               {/if}

@@ -5366,6 +5366,15 @@
             },
             "type": "array"
           },
+          "aufteilung_35a_a": {
+            "description": "Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings (0 to 1) both\nnotified; none for the half each.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "ausserhalb": {
             "description": "The keys of `ausserhalb_fragen` answered with yes.",
             "items": {

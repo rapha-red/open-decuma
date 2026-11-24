@@ -5914,6 +5914,11 @@ export interface components {
         Erklaerung: {
             abschnitte: components["schemas"]["AbschnittStand"][];
             angaben: components["schemas"]["AngabeInfo"][];
+            /**
+             * @description Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings (0 to 1) both
+             *     notified; none for the half each.
+             */
+            aufteilung_35a_a?: string | number | null;
             /** @description The keys of `ausserhalb_fragen` answered with yes. */
             ausserhalb: string[];
             ausserhalb_fragen: components["schemas"]["EstFrage"][];

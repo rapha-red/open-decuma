@@ -54,7 +54,7 @@ impl Command for ErklaerungAnlegen {
 pub struct EinstellenPayload {
     pub jahr: i32,
     /// einzelveranlagung, zusammenveranlagung or einzelveranlagung_ehegatten; null: the statute's default.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "gesetzt")]
     pub veranlagungsart: Option<Option<Veranlagungsart>>,
     /// Übereinstimmender Antrag: joint costs half each under Einzelveranlagung (§ 26a Abs. 2 Satz 2 EStG).
     #[serde(default)]
@@ -63,12 +63,17 @@ pub struct EinstellenPayload {
     #[serde(default)]
     pub ausserhalb: Option<Vec<String>>,
     /// Correction of Person A of the form (a Person id); null: the rule of the form.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "gesetzt")]
     pub person_a: Option<Option<Uuid>>,
     /// Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
     /// both notify another split than half each; null: half each.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "gesetzt")]
     pub aufteilung_35a_a: Option<Option<Decimal>>,
+}
+
+/// A field that may be absent (unchanged) or null (reset): null is `Some(None)`, not `None`.
+fn gesetzt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1045,6 +1050,9 @@ pub struct Erklaerung {
     pub gewaehlt: Veranlagungsart,
     pub zusammen_moeglich: bool,
     pub haelftig: bool,
+    /// Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings (0 to 1) both
+    /// notified; none for the half each.
+    pub aufteilung_35a_a: Option<Decimal>,
     pub personen: Vec<PersonInfo>,
     pub stamm: Vec<Satz>,
     pub angaben: Vec<AngabeInfo>,
@@ -1202,6 +1210,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         gewaehlt: e.gewaehlt,
         zusammen_moeglich: v::zusammen_moeglich(&g.haushalt),
         haelftig: g.haelftig,
+        aufteilung_35a_a: g.haushalt.aufteilung_35a_a,
         abschnitte: relevant
             .iter()
             .map(|a| AbschnittStand {
