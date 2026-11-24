@@ -64,7 +64,7 @@ How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 car
 - **Rounding of full-euro fields.** The direction (commercial rounding or cutting the cents) and whether the tax is computed from the exact sum or from the full-euro base are not stated by the sources. The rule data use commercial rounding and the exact sum as named, versioned parameters; the worst case is a few cents, inside the interface's ratio band of 10 euros per pair. Pending the first official validation.
 - **Record order and formats** are checked by our own reading of the documentation (level 1); the official schema check runs only in local runs so far.
 - **Events the product does not take yet**, refused rather than guessed: changes of the base under § 17 UStG (Skonto, repayment, uncollectibility), Anzahlungen, tax shown without right (§ 14c), partly deductible input tax, Einfuhrumsatzsteuer, and the form lines listed in `docs/ustva-2026-nicht-unterstuetzt.md`. Their cases are in the catalog and listed as disagreements.
-- **Periods the sources leave open** (for example Kennzahl 45 and 60): the Meldung is blocked until the person clears it.
+- **Periods the sources leave open** (for example whether a payment before the performance moves a Kennzahl 60 turnover, or the date of Kennzahl 70 when supply and receipt of the crossing turnover differ): the Buchung is refused or the Meldung is blocked, with the next step.
 - **E-Bilanz, E-Rechnung, payroll**: no writer in this repository yet, so no oracle has run on one.
 
 The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.

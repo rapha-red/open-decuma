@@ -127,6 +127,10 @@ pub struct Eintrag {
     pub tage_nach_ablauf: Option<u64>,
     #[serde(default)]
     pub monate: Option<u32>,
+    /// Dauerfristverlängerung: the days the month runs from, as candidates while the rule is
+    /// unsettled: `unverschoben` (the end before § 108 Abs. 3 AO) and `verschoben` (after it).
+    #[serde(default)]
+    pub beginn: Vec<String>,
     #[serde(default)]
     pub norm: Option<String>,
     #[serde(default)]
@@ -225,21 +229,48 @@ pub fn berechnen(
     let dfv = eintrag(e, "dauerfristverlaengerung")?;
     let roh = |schluessel: &str| -> Result<NaiveDate, Error> {
         let tage = eintrag(e, schluessel)?.tage_nach_ablauf.unwrap_or_default();
-        let d = zeitraum.bis + Days::new(tage);
-        Ok(if dauerfristverlaengerung {
-            d + Months::new(dfv.monate.unwrap_or_default())
-        } else {
-            d
-        })
+        Ok(zeitraum.bis + Days::new(tage))
     };
-    let (abgabe_roh, zahlung_roh) = (roh("abgabe")?, roh("zahlung")?);
+    let (abgabe_ohne, zahlung_ohne) = (roh("abgabe")?, roh("zahlung")?);
+    let monate = Months::new(dfv.monate.unwrap_or_default());
     // Holidays count only where the Land is known and the holiday data cover the days.
     let kal = kalender
         .iter()
-        .find(|k| k.deckt(abgabe_roh) && k.deckt(zahlung_roh))
+        .find(|k| {
+            let bis = if dauerfristverlaengerung {
+                abgabe_ohne.max(zahlung_ohne) + monate
+            } else {
+                abgabe_ohne.max(zahlung_ohne)
+            };
+            k.deckt(if dauerfristverlaengerung {
+                abgabe_ohne.min(zahlung_ohne) + monate
+            } else {
+                abgabe_ohne.min(zahlung_ohne)
+            }) && k.deckt(bis)
+        })
         .zip(land);
-    let (abgabe_bis, verschoben) = verschieben(abgabe_roh, kal);
-    let (zahlung_bis, _) = verschieben(zahlung_roh, kal);
+    // The ends by each candidate start of the extension: the earlier tells the user when to act,
+    // the later judges lateness (ADR 0026, owner decision 2026-11-24).
+    let enden = |d: NaiveDate| -> (NaiveDate, NaiveDate, Vec<Verschiebung>) {
+        if !dauerfristverlaengerung {
+            let (x, v) = verschieben(d, kal);
+            return (x, x, v);
+        }
+        let mut c: Vec<(NaiveDate, Vec<Verschiebung>)> = dfv
+            .beginn
+            .iter()
+            .map(|b| if b == "verschoben" { verschieben(d, kal).0 } else { d })
+            .chain(dfv.beginn.is_empty().then_some(d))
+            .map(|start| verschieben(start + monate, kal))
+            .collect();
+        c.sort_by_key(|(x, _)| *x);
+        let spaet = c.last().map(|x| x.0).unwrap_or(d);
+        let (frueh, v) = c.swap_remove(0);
+        (frueh, spaet, v)
+    };
+    let (abgabe_bis, abgabe_spaet, verschoben) = enden(abgabe_ohne);
+    let (zahlung_bis, _, _) = enden(zahlung_ohne);
+    let abgabe_roh = verschoben.first().map_or(abgabe_bis, |v| v.datum);
     let kal = kal.filter(|(k, _)| k.deckt(abgabe_bis) && k.deckt(zahlung_bis));
     let (feiertagspruefung, hinweis) = match kal {
         Some((k, l)) => {
@@ -273,7 +304,7 @@ pub fn berechnen(
             .to_string(),
         ),
     };
-    let lage = match heute.cmp(&abgabe_bis) {
+    let lage = match heute.cmp(&abgabe_spaet) {
         std::cmp::Ordering::Less => Lage::Offen,
         std::cmp::Ordering::Equal => Lage::Heute,
         std::cmp::Ordering::Greater => Lage::Abgelaufen,
@@ -313,7 +344,11 @@ pub fn berechnen(
         feiertagspruefung,
         hinweis,
         lage,
-        tage: (abgabe_bis - heute).num_days(),
+        tage: if heute > abgabe_bis {
+            (abgabe_spaet - heute).num_days()
+        } else {
+            (abgabe_bis - heute).num_days()
+        },
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),

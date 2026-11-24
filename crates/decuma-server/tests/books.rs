@@ -1187,7 +1187,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
-    assert_eq!(codes(&r), ["meldezeitraum_offen"]);
+    // Kz 45 by the Leistungsausführung (ADR 0039): booked without a warning.
+    assert!(codes(&r).is_empty(), "{r}");
     i.ok(
         &t,
         &m,
@@ -1210,7 +1211,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         s, 200,
         "Books 2: taxed revenue under Ist is booked, due at payment: {r}"
     );
-    // Tax-free or non-taxable own turnover has no documented period under Ist: refused.
+    // Non-taxable own turnover without a period rule for Ist (Kz 45): refused; Kz 21 and 41 follow
+    // § 18b UStG under Ist too and are booked (cases ustva-ist-007, ustva-ist-008).
     let b = i.beleg(&t, &m, "Ist frei").await;
     let (s, r) = i
         .cmd(
@@ -1219,7 +1221,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "buchung.erfassen",
             json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "erloes_eu_unternehmer", "netto": "100.00" }] } }),
+            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");

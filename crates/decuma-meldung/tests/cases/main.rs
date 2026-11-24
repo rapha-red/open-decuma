@@ -435,6 +435,10 @@ fn main() {
         kat.abweichend.len(),
         kat.abweichend.join(", ")
     );
+    println!(
+        "rounding variants: {} runs under the other parameter settings, {} pass",
+        kat.varianten.0, kat.varianten.1
+    );
     for (d, k) in &weitere {
         println!(
             "oracle cases ({d}): {} ported, {} pass, {} disagree, of them {} without a rule or input in the product (others: {})",

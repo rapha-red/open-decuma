@@ -39,10 +39,10 @@ erwartet = { zeitraum = [{ zeitraum = "2026-12", vorgaenge = [], kennzahlen = [{
 
 [[fall]]
 id = "ustva-kor-ueberzahlung-001"
-quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 5 (Kunde zahlt 1.200,00 auf 1.190,00) und Abschnitt „Offene Punkte“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (belegt nur für die Istversteuerung)"
-norm = "Abschnitt 10.1 Abs. 3 Satz 6 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitte „Umsätze ohne Steuer, Überzahlung und Rückzahlung“ und „Anwendung“ (Beispiel Überzahlung, Sollversteuerung); kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 5"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6, Abschnitt 17.1 Abs. 2 Satz 1, 3 und 4 UStAE; § 17 Abs. 1 Satz 8 UStG; BFH, Urteil vom 19.07.2007, V R 11/05"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-02-10", brutto = "1200.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { variante_summe_centgenau = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "8", exakt = "8.40" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1.60" }, { kz = "83", zeile = 50, gemeldet = "1.60" }], ergebnis = "Zahllast" }] }, variante_volle_euro_basis = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "8", exakt = "8.40" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1.52" }, { kz = "83", zeile = 50, gemeldet = "1.52" }], ergebnis = "Zahllast" }] } }
 
 [[fall]]
 id = "ustva-kor-gutschrift-eu-001"
