@@ -1,0 +1,10 @@
+# A new section begins on 1 January even when the Basiszinssatz stays (1.27 on both sides).
+quelle = "kb buchfuehrung/mahnung-und-verzug.md, Formel für Verzugszinsen (Abschnitt)"
+norm = "§ 247 Abs. 1 BGB; § 288 Abs. 2 BGB"
+grundlage = "1000.00"
+ab = "2025-12-20"
+bis = "2026-01-10"
+aufschlag = "unternehmer"
+zahlungen = []
+abschnitte = ["12 10.27 3.38", "10 10.27 2.81"]
+betrag = "6.19"

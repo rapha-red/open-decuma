@@ -1,0 +1,5 @@
+# A taxable position at home shows rate and tax: no note.
+quelle = "kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Rechtsgrundlagen (§ 14 Abs. 4 Satz 1 Nr. 8)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG"
+kategorie = "erloes_inland_19"
+erwartet = "keiner"

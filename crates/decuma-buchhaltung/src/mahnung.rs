@@ -24,7 +24,7 @@ pub struct Stufe {
     pub tage: i32,
     pub betreff: String,
     pub text: String,
-    /// The Mandant's own amount; no built-in value (kb: the law names none).
+    /// The Mandant's own amount; the law names none, so there is no default.
     #[serde(default)]
     pub gebuehr: Option<Betrag>,
 }
@@ -211,6 +211,15 @@ impl Command for Einstellen {
                     }
                 }
             }
+        }
+        // Verzug arises by the first Mahnung (§ 286 Abs. 1 BGB, the only way this build uses):
+        // its own cost is incurred before Verzug and is no Verzugsschaden (§ 280 Abs. 2 BGB).
+        if e.stufen[0].gebuehr.is_some_and(|g| g > Betrag::ZERO) {
+            ctx.warn(
+                "gebuehr_vor_verzug",
+                "The first level carries a fee: Verzug begins with this Mahnung, so its cost is no damage from Verzug (§ 280 Abs. 2, § 286 Abs. 1 BGB).",
+                "Die erste Stufe hat eine Gebühr: der Verzug beginnt erst mit dieser Mahnung, ihre Kosten sind daher kein Verzugsschaden (§ 280 Abs. 2, § 286 Abs. 1 BGB).",
+            );
         }
         sqlx::query(
             "insert into mahnwesen (mandant_id, einstellungen) values ($1, $2)

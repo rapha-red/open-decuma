@@ -5740,7 +5740,7 @@ export interface components {
         Stufe: {
             betreff: string;
             /**
-             * @description The Mandant's own amount; no built-in value (kb: the law names none).
+             * @description The Mandant's own amount; the law names none, so there is no default.
              * @default null
              */
             gebuehr?: string | number | null;
