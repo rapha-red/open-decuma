@@ -470,3 +470,73 @@ Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kle
 ### Export and isolation
 
 The export of the Mandant contains the new tables (`zahlung`, `zuordnung`, `zuordnung_loesung`, `bankumsatz_vorgang`, `umsatz_ausnahme`) with Bankkonten, Bankumsätze and mapping profiles; the isolation suite covers them.
+
+## Privat 1: Einkommensteuererklärung
+
+The Einkommensteuererklärung of a household (issue #130, ADR 0037): the facts the household states are typed records of the Privatsphäre ("Angaben" per year, master records across years), changed only by Commands; a pure engine (crate `decuma-einkommensteuer`) computes from them and the rule data of the year (`regelwerk/einkommensteuer-veranlagung-2025-01-01.toml`) the whole scheme of R 2 EStR, for the Zusammenveranlagung and for each Person alone. Every Command and query is Mandant-scoped and only for a Mandant of the kind natürliche Person (else `not_allowed`). Veranlagungsjahr 2025 only: another year is `validation` ("Für dieses Jahr gibt es die Erklärung noch nicht"). Every computed tax reads as an estimate ("Schätzung nach der Formel des Gesetzes"); the Finanzamt computes. No text names the state of our sources (ADR 0039). Belege of a Privatperson, the reading port and the provider of Hinweise are in the last sections.
+
+### Records
+
+| Kind | Where | Fields (`werte`) |
+|---|---|---|
+| `person` (master, `bezug` = Person id) | `privat.stamm_setzen` | `{geburtsdatum?, land? ("BY", "NW", ...), kirchensteuerpflichtig, haushaltsgemeinschaft}` |
+| `ehe` (master, one per Mandant) | `privat.stamm_setzen` | `{verheiratet_am, dauernd_getrennt_seit?}` |
+| `kind` (master) | `privat.stamm_setzen` | `{name, geburtsdatum?, identifikationsnummer?, monate (Kindergeldanspruch in the year, default 12), zu_beiden, im_haushalt, uebertragung}` |
+| `mietobjekt` (master) | `privat.stamm_setzen` | `{bezeichnung, lage?, fertigstellung (year), kaufvertrag_am?, uebergang, vermietung_ende?, gebaeudeanteil, gebaeudeanteil_herkunft: "kaufvertrag" \| "arbeitshilfe", anteil_a_prozent, wohnflaeche?}` |
+| `rente` (master, `bezug` = Person) | `privat.stamm_setzen` | `{art: "basis" \| "privat", traeger?, beginn, steuerfreier_teil?, jahresbetrag_folgejahr?, folgerente, anders_geaendert}`; the steuerfreier Teil fixed in the year after the start is stored here and read by every later year |
+| `betrieb` (master, `bezug` = Betrieb id) | `privat.stamm_setzen` | `{einkunftsart: "gewerbebetrieb" \| "selbstaendige_arbeit"}`: asked once per Betrieb, never decided by the software |
+| `lohnsteuerbescheinigung` (`bezug` = Person) | `angabe.setzen` | numbers of the certificate: `{bruttoarbeitslohn (3), lohnsteuer (4), solidaritaetszuschlag (5), kirchensteuer (6), arbeitgeber_fahrten (17 + 18), rv_arbeitgeber (22a), rv_arbeitnehmer (23a), kv (25), pv (26), av (27), von?, bis?, steuerklasse?, faktor, freibetrag, vorsorgepauschale?}` |
+| `arbeit` (`bezug` = Person) | `angabe.setzen` | `{entfernung_km, arbeitstage, kraftwagen (default true), ticketkosten, tage_zu_hause, arbeitsmittel, fortbildung, kontofuehrung, weitere_werbungskosten}` |
+| `vorsorge` (`bezug` = Person) | `angabe.setzen` | `{basisrente, kv, krankengeldanspruch, pv, zuschuss?, ohne_eigene_beitraege, kirchensteuer_gezahlt, kirchensteuer_erstattet}` |
+| `aufwand` (household) | `angabe.setzen` | `{art: "kinderbetreuung" \| "spende" \| "krankheitskosten" \| "handwerker" \| "haushaltsnahe_dienstleistung" \| "minijob" \| "sonstige_vorsorge", betrag, getragen: "a" \| "b" \| "gemeinsam", ueberweisung, kind?}` |
+| `mietobjekt_jahr` (`bezug` = Mietobjekt) | `angabe.setzen` | `{miete, umlagen, nachzahlung (minus: refund), zinsen, erhaltung: [{leistung, netto, bezahlt, verteilung_jahre?, nicht_mitzuzaehlen}], umgelegte_kosten, nicht_umgelegte_kosten, sonstige_kosten, fahrten?: {anzahl, einfache_km, regelmaessig?}, vergleichsmiete?: {miete, umlagen, ortsuebliche_kaltmiete, umlagefaehige_kosten}}` |
+| `rente_jahr` (`bezug` = Rente) | `angabe.setzen` | `{jahresbetrag, anpassungsbetrag?}` |
+| `gewinn` (`bezug` = Betrieb) | `angabe.setzen` | `{gewinn, hebesatz?, messbetrag_bescheid?, gewerbesteuer_bescheid?}`: only for a Betrieb whose Gewinnermittlung is not in the product |
+
+Every record has `herkunft` (`getippt`, `beleg`, `hinweis`, `api`, `betrieb`) and `beleg_ids`. A Betrieb with Buchungen gets its profit from its Gewinnermittlung (year-end ticket); until that query exists Anlage S and G work with the recorded profit only.
+
+### Commands
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `erklaerung.anlegen` (idempotent) | `{jahr}` | `{jahr}`. `validation` for a year without rule data and forms |
+| `erklaerung.einstellen` | `{jahr, veranlagungsart?, haelftig?, ausserhalb?: [key]}` | `{jahr, veranlagungsart}`. `validation` when the Zusammenveranlagung is chosen and § 26 Abs. 1 EStG is not met (`detail` names the condition: two Personen, the marriage, not dauernd getrennt the whole year). `ausserhalb`: the answers "ja" of the first section, keys of `erklaerung.lesen.ausserhalb_fragen` |
+| `erklaerung.abschnitt` | `{jahr, abschnitt, erledigt}` | `{abschnitt, erledigt}`; sections `personen`, `arbeit`, `wege`, `arbeitsmittel`, `vorsorge`, `kinder`, `spenden`, `haushalt`, `agb`, `vermietung`, `renten`, `betriebe`, `pruefung` |
+| `privat.stamm_setzen` (idempotent) | `{id?, art, bezug?, werte}` | `{id}`: creates or replaces a master record |
+| `privat.stamm_entfernen` | `{id}` | `{id}` |
+| `angabe.setzen` (idempotent) | `{jahr, id?, art, bezug?, werte, herkunft?, beleg_ids?}` | `{id, warnungen}`: creates or replaces an Angabe; old and new value in the Command-Log |
+| `angabe.entfernen` | `{id}` | `{id}` |
+| `hinweis.erfassen` | `{jahr, titel, norm, vorschlag: {art, bezug?, werte}}` | `{id, wirkung}`: a Hinweis of the user's own agent (API); `wirkung` computed by the engine (result with the proposal minus without) |
+| `hinweis.uebernehmen` | `{id}` | `{angabe_id}`: writes the proposed Angabe with `herkunft: "hinweis"` |
+| `hinweis.beiseite` | `{id? , code?, zurueck?: bool}` | `{zustand}`: "Nicht relevant", can be taken back; `code` for a rule Hinweis |
+
+Refusals of the record Commands: an Angabe for a Person, master record or Betrieb that is not part of the Mandant, or for a year without an Erklärung, is `validation`; a value the rule cannot hold is `validation` naming the field (more Arbeitstage plus Homeoffice days than the year has, a Rente without `beginn`, `anteil_a_prozent` outside 0 to 100, a share of the building above the acquisition cost, a `verteilung_jahre` outside 2 to 5); a `gewinn` for a Betrieb with Buchungen is `conflict` (`next_step` "Gewinn in der Gewinnermittlung des Betriebs ändern").
+
+Warnings in `warnungen` (code and one plain line): `wirkt_sich_nicht_aus` (the entry lies below a Pauschbetrag or above a Höchstbetrag; the text names the amount from which it counts), `zahlungsweg_nicht_beguenstigt` (cash for Kinderbetreuung or § 35a costs), `pflichtveranlagung` (the entry makes the Erklärung a Pflicht, with the Frist), `fachlich_zu_beurteilen` (the entry touches a topic that depends on the facts of the case), `steuerfreier_teil_ersatzweise`, `gewerbesteuer_aus_hebesatz` (Gewerbesteuer computed from profit and Hebesatz until the Bescheide are recorded), `grenze_fast_erreicht` (15-Prozent-Regel while its period runs), `erklaerung_bereits_abgegeben` (a change after the Übermittlung; the Meldung shows transmitted and new value).
+
+### Queries
+
+| Name | Payload | Result |
+|---|---|---|
+| `erklaerung.lesen` | `{jahr}` | `Erklaerung` |
+| `erklaerung.wirkung` | `{jahr, abschnitt}` | `{abschnitt, mit, ohne, wirkung}`: the outcome (Erstattung positive) with and without the Angaben of the section, two full computations |
+| `est.meldung_lesen` | `{meldung}` | `EstMeldung` |
+| `est.eingabeblatt` | `{meldung}` | `EstEingabeblatt` of the newest Freigabe; `conflict` "erst freigeben" without one |
+| `formulardefinition.est` (public) | `{jahr}` | `{kennung, gueltig_ab, nicht_unterstuetzt: [{anlage, zeilen, grund}]}` |
+
+- `Erklaerung` = `{jahr, veranlagungsart, gewaehlt, zusammen_moeglich, haelftig, personen: [{id, name, stamm}], kinder, mietobjekte, renten, betriebe, angaben: [Angabe], abschnitte: [{abschnitt, erledigt, offen: [text]}], ergebnis: Ergebnis (the engine result as JSON: `zusammen`, `einzeln`, `anlagen_v`, `renten`, `betriebe`, `pflicht`, `unterschied`), einfach: Einfach, hinweise: [Hinweis], offene_punkte: [OffenerPunkt], unvollstaendig: bool, ausserhalb_fragen: [{key, frage}], meldungen: [{meldung, personen}], frist: {datum, art: "pflicht" | "antrag", fall, lage: "offen" | "heute" | "abgelaufen", text}}`.
+- `Einfach` = `{satz, betrag, richtung: "erstattung" | "nachzahlung" | "null", zeilen: [{label, betrag, teile: [{label, betrag}]}] (four lines: Einkünfte, Abzüge, Steuer, schon gezahlt), naechster_schritt: {code, text, href}, vergleich: string | null}`.
+- `Hinweis` = `{id | code, quelle: "regel" | "port" | "api", titel, text, norm, wirkung (euro, also 0.00), vorschlag?, zustand}`. Rule Hinweise: `vergleich_veranlagungsart` (wording of kb zusammenveranlagung.md, never a recommendation), `wirkt_sich_nicht_aus` (with the amount from which it counts), `grenze_15_prozent`, `miete_unter_quote`, `weitere_einkuenfte` (what the further Einkünfte cost), `pflicht_frist`, `gewerbesteuer_belastung`.
+- `OffenerPunkt` = `{code, text, sperrt, abschnitt}`: what is still to do (open sections, missing Belege, open Hinweise), then every point of the engine that the Angaben touch. `sperrt: true` blocks the Freigabe.
+- `EstMeldung` = `{meldung, bezeichnung, jahr, personen, zustand: "entwurf" | "freigegeben" | "uebermittelt", werte: [Formularwert], stand, stand_hash, schaetzung: {festzusetzende_einkommensteuer, solidaritaetszuschlag, kirchensteuer, erstattung, hinweis: "Schätzung nach der Formel des Gesetzes"}, offene_punkte, freigabe_fehlt: Schritt | null, freigabe: Freigabe | null, haftung: string | null (Zusammenveranlagung: "Beide schulden die gesamte Steuer (§ 44 Abs. 1 AO)."), anlage_euer: [{betrieb, text}], abweichungen: [{schluessel, uebermittelt, berechnet}]}`; `Formularwert` = `{schluessel, anlage, person, objekt, zeile, bezeichnung, wert, quelle}`.
+- Meldung names: `est-2025` for one Person or a Zusammenveranlagung; with Einzelveranlagung of spouses `est-2025-a` and `est-2025-b`, each with its own hash, Freigabe and input sheet.
+
+### Freigabe and Übermittlung
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `est.freigeben` (`filing`, human Inhaber only) | `{meldung, hash, offene_punkte_gelesen: true, fuer_beide?: true}` | `{freigabe_id, meldung, hash}`. Refusals in this order: `needs_human` for an API-Schlüssel, a Regel or the Agent (`next_step` `#/steuern/<meldung>/freigabe`); `conflict` for a case outside the scope (`next_step` "In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt"); `conflict` for an open point with `sperrt` (`detail` names it, `next_step` the section); `conflict` without an Identifikationsnummer of the Personen or without a Steuernummer when the household has Gewinneinkünfte; `conflict` when `hash` is not the hash computed now; `conflict` when this version is already übermittelt; `validation` without `offene_punkte_gelesen` ("Ich habe die offenen Punkte gelesen und gebe trotzdem frei") or, for a Zusammenveranlagung, without `fuer_beide` (the confirmation for both Personen; both names are stored with the Freigabe). |
+| `est.uebermitteln` (`filing`) | `{meldung}` | `{uebermittlung_id, eingabeblatt}`: way "Von Hand in Mein ELSTER" only |
+| `est.als_uebermittelt_vermerken` (`filing`) | `{meldung, transferticket}` | `{uebermittlung_id, uebermittelt_am}`; `conflict` when a value changed since the Freigabe |
+
+The Meldungsstand is `{v: 1, meldungsart: "einkommensteuer", formular: {kennung: "est", gueltig_ab: "2025-01-01"}, steuernummer, zeitraum: "2025", personen: ["a"] | ["a", "b"], version: 1, werte: {schluessel: wert}}`, hashed as `docs/meldungsstand-format.md`. The computed tax is not part of it. A changed Angabe that changes a form value makes the Freigabe `verfallen` and the input sheet outdated; one that leaves every value equal does not. Frist from the rule data: Pflicht 31.07.2026, Antrag 31.12.2029; on or after it one line says so, nothing is blocked. The Eingabeblatt lists the values in the order of the forms; for a Mandant with a Betrieb it states that the Anlage EÜR is an own filing.
