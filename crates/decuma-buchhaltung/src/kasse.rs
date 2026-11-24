@@ -381,6 +381,9 @@ pub struct EintragNeu {
     pub beleg_id: Option<Uuid>,
     #[serde(default)]
     pub eigenbeleg: Option<EigenbelegEingabe>,
+    /// Personengesellschaft: the Gesellschafter of a Privateinlage or Privatentnahme.
+    #[serde(default)]
+    pub gesellschafter_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
@@ -495,6 +498,8 @@ impl Command for Eintragen {
                     text: Some(format!("Tagesabschluss {}", t.nummer)),
                     geschaeftspartner_id: None,
                     bewirtung: None,
+                    gesellschafter_id: None,
+                    erstattet: None,
                 };
                 let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
                 let id = r.buchung_id.ok_or_else(|| validation("not booked", "Nicht gebucht."))?;
@@ -519,13 +524,16 @@ impl Command for Eintragen {
                     .next_de("Gib eigenbeleg mit begruendung, empfaenger und zweck an.")
                 })?;
                 let beleg = journal::eigenbeleg_anlegen(ctx, eb, p.datum, betrag, None).await?;
-                let (soll, haben) = if p.art == Art::Privateinlage {
-                    (
-                        k.konto.clone(),
-                        zahlung::rollen_konto(ctx, p.datum, "privateinlage").await?,
-                    )
+                let einlage = p.art == Art::Privateinlage;
+                let privat = match crate::gesellschafter::privatkonto(ctx, p.gesellschafter_id, einlage).await? {
+                    Some(x) => x,
+                    None if einlage => zahlung::rollen_konto(ctx, p.datum, "privateinlage").await?,
+                    None => zahlung::regel_konto(ctx, p.datum, "2101").await?,
+                };
+                let (soll, haben) = if einlage {
+                    (k.konto.clone(), privat)
                 } else {
-                    (zahlung::regel_konto(ctx, p.datum, "2101").await?, k.konto.clone())
+                    (privat, k.konto.clone())
                 };
                 let zeilen = vec![linie(&soll, Seite::Soll, betrag), linie(&haben, Seite::Haben, betrag)];
                 buchen(ctx, b, p.datum, text.clone(), zeilen, beleg).await?

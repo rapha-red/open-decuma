@@ -324,12 +324,12 @@ herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Ye
 [[abweichung]]
 id = "ja-bilanz-025"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built for Kommanditisten: the Vollhafter Konten 2100/2180 (SKR03 1800/1890) per Gesellschafter and the refusal of 2101/2181 are built and checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten); the Kommanditist Konten 2500/2580/9400/9490 are not in the rule data because a Kommanditist is refused until the Gesellschaftsvertrag classification is stored (verdict 11)."
 
 [[abweichung]]
 id = "ja-bilanz-026"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the three refusals (no Gesellschafter named, Kommanditist, reimbursed outlay) are checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten)."
 
 [[abweichung]]
 id = "ja-bilanz-027"

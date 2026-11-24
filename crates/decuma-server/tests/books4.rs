@@ -981,3 +981,127 @@ async fn wrong_recipient_rueckfrage() {
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("380.00"));
     i.ende().await;
 }
+
+/// Personengesellschaft (verdict 11; catalog ja-bilanz-025, -026 and op-zahlstand-010): each
+/// Vollhafter gets own Konten of the blocks 2100 / 2180; a private booking without a named
+/// Gesellschafter, a Kommanditist and a reimbursed outlay are refused; "privat ausgelegt, nein,
+/// Einlage" books the gross amount on the Gesellschafter's Einlage Konto with the Vorsteuer of the
+/// invoice; the Einzelunternehmen Konten 2101 / 2181 are never used.
+#[tokio::test(flavor = "multi_thread")]
+async fn personengesellschaft_privatkonten() {
+    let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ohg@example.org", "personengesellschaft", "soll", false)
+        .await;
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Kommanditist B", "haftung": "kommanditist" }),
+        )
+        .await;
+    assert_eq!(s, 422, "Kommanditist refused");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Gesellschafterin A", "haftung": "vollhafter" }),
+        )
+        .await;
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Gesellschafter C", "haftung": "vollhafter" }),
+        )
+        .await;
+    assert_eq!(
+        (&a["entnahme_konto"], &a["einlage_konto"]),
+        (&json!("2100"), &json!("2180"))
+    );
+    assert_eq!(
+        (&c["entnahme_konto"], &c["einlage_konto"]),
+        (&json!("2102"), &json!("2182"))
+    );
+    let auslage = |nr: &str, beleg: &Value, extra: Value| {
+        let mut p = json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "privat_ausgelegt", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Bürobedarf {nr}"), "belegdatum": "2027-01-12",
+            "leistungsdatum": "2027-01-12", "rechnungsnummer": nr, "rechnung_erhalten_am": "2027-01-12",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } });
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    for (nr, extra) in [
+        ("A-1", json!({})),
+        ("A-2", json!({ "gesellschafter_id": a["gesellschafter_id"] })),
+        (
+            "A-3",
+            json!({ "gesellschafter_id": a["gesellschafter_id"], "erstattet": true }),
+        ),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let (s, r) = i.cmd(&t, &m, "buchung.erfassen", auslage(nr, &bel, extra)).await;
+        assert_eq!(s, 422, "{nr}: {r}");
+    }
+    let bel = i.beleg(&t, &m, "A-4").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            auslage(
+                "A-4",
+                &bel,
+                json!({ "gesellschafter_id": c["gesellschafter_id"], "erstattet": false }),
+            ),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let z = |k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == k)
+            .map(|z| dec(&z["betrag"]))
+    };
+    assert_eq!(
+        (z("2182"), z("1406"), z("2181")),
+        (Some(b("119.00")), Some(b("19.00")), None),
+        "{bu}"
+    );
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "kasse.anlegen",
+            json!({ "name": "Kasse", "anfangsbestand": "1000.00", "eroeffnet_am": "2027-01-01" }),
+        )
+        .await;
+    let eb = json!({ "begruendung": "Barentnahme", "empfaenger": "Gesellschafterin A", "zweck": "privat" });
+    let entnahme = json!({ "kasse_id": k["kasse_id"], "art": "privatentnahme", "datum": "2027-01-15", "betrag": "500.00", "eigenbeleg": eb });
+    let (s, _) = i.cmd(&t, &m, "kassenbuch.eintragen", entnahme.clone()).await;
+    assert_eq!(s, 422, "no Gesellschafter named");
+    let mut mit = entnahme;
+    mit["gesellschafter_id"] = a["gesellschafter_id"].clone();
+    let r = i.ok(&t, &m, "kassenbuch.eintragen", mit).await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert!(
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["konto"] == "2100" && z["seite"] == "soll"),
+        "{bu}"
+    );
+    i.ende().await;
+}

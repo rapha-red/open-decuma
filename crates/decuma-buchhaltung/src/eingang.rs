@@ -801,6 +801,8 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             text: None,
             geschaeftspartner_id: None,
             bewirtung: None,
+            gesellschafter_id: None,
+            erstattet: None,
         },
     })
 }

@@ -838,6 +838,12 @@ pub struct ZahlungEingabe {
     /// paid within their period; the Posten is settled and the Skonto booked with its tax.
     #[serde(default)]
     pub differenz: Option<crate::abgleich::Differenz>,
+    /// Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to "Wird der Betrag
+    /// erstattet?" (false: Einlage; true is refused).
+    #[serde(default)]
+    pub gesellschafter_id: Option<Uuid>,
+    #[serde(default)]
+    pub erstattet: Option<bool>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -974,8 +980,13 @@ impl Command for ZahlungErfassen {
                 ));
             }
             Weg::PrivatAusgelegt => {
-                let rolle = privat_rolle(ctx).await?;
-                (rollen_konto(ctx, p.datum, rolle).await?, None)
+                match crate::gesellschafter::auslage(ctx, p.gesellschafter_id, p.erstattet).await? {
+                    Some(k) => (k, None),
+                    None => {
+                        let rolle = privat_rolle(ctx).await?;
+                        (rollen_konto(ctx, p.datum, rolle).await?, None)
+                    }
+                }
             }
         };
         let mut extra = vec![];

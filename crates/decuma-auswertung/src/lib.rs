@@ -1092,7 +1092,11 @@ fn bilanz_spalte(
             continue;
         }
         let k = b.konto(&nr);
-        let Some(pos) = k.and_then(|k| k.position.clone()) else {
+        // A Konto reserved to a Personengesellschaft has no place in the Bilanz of an
+        // Einzelunternehmen (verdict 11; journal::konto_nur_fuer).
+        let fremd = b.einzelunternehmen
+            && decuma_buchhaltung::journal::konto_nur_fuer(&b.plan, &nr) == Some("personengesellschaft");
+        let Some(pos) = k.and_then(|k| k.position.clone()).filter(|_| !fremd) else {
             if !saldo.is_zero() {
                 ohne.push(nr);
             }

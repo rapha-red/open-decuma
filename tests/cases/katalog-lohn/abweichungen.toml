@@ -37,3 +37,8 @@ herleitung = "Not built: one lohnsteuerliche Betriebsstätte per Betrieb (owner 
 id = "lohn-lstav-005"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: the product has no Abrechnungskreise; every run of a Betrieb is one Abrechnungskreis, and its Anmeldung is the only one per period."
+
+[[abweichung]]
+id = "lohn-konten-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible in the payroll runner: the side of a Lohn Konto is decided by the Bilanz per Konto; checked in both charts by tests/cases/auswertung/bilanz-lohnkonten-soll-saldo-skr04.toml and -skr03.toml (Aktiva B.II.4 122.50, Passiva C.8 2154.32), run by crates/decuma-auswertung/tests/cases.rs."

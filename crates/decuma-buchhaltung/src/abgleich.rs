@@ -1464,6 +1464,8 @@ impl Command for Klaeren {
                     text: None,
                     geschaeftspartner_id: None,
                     bewirtung: None,
+                    gesellschafter_id: None,
+                    erstattet: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

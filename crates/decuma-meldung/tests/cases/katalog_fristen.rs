@@ -260,6 +260,69 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     let g = f.get("gegeben")?;
     let e = f.get("erwartet");
     let status = s(f, "erwartet_status");
+    // A bank statement of a Bankkonto (verdict 6): read by the bank file reader. An account in a
+    // foreign currency is refused; a EUR account with a movement of foreign origin is read at its
+    // euro amount.
+    if let Some(a) = g.get("auszug") {
+        let ccy = s(a, "kontowaehrung")?;
+        let tag = format!("{}-12-31", a.get("jahr")?.as_integer()?);
+        let bal = |cd: &str, b: decuma_core::Betrag| {
+            format!(
+                r#"<Bal><Tp><CdOrPrtry><Cd>{cd}</Cd></CdOrPrtry></Tp><Amt Ccy="{ccy}">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>"#,
+                b.abs(),
+                if b < decuma_core::Betrag::ZERO { "DBIT" } else { "CRDT" }
+            )
+        };
+        let mut ntry = String::new();
+        for u in a.get("umsaetze")?.as_array()? {
+            let ind = if s(u, "richtung")? == "Soll" { "DBIT" } else { "CRDT" };
+            let ursprung = match (s(u, "ursprungsbetrag"), s(u, "ursprungswaehrung")) {
+                (Some(x), Some(w)) => format!(r#"<AmtDtls><InstdAmt><Amt Ccy="{w}">{x}</Amt></InstdAmt></AmtDtls>"#),
+                _ => String::new(),
+            };
+            ntry += &format!(
+                r#"<Ntry><Amt Ccy="{w}">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>{d}</Dt></BookgDt><NtryDtls><TxDtls><Amt Ccy="{w}">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd>{ursprung}<RmtInf><Ustrd>Umsatz</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"#,
+                w = s(u, "waehrung")?,
+                b = s(u, "betrag")?,
+                d = s(u, "buchungsdatum")?
+            );
+        }
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>{}</Id><Acct><Ccy>{ccy}</Ccy></Acct>{}{}{ntry}</Stmt></BkToCstmrStmt></Document>"#,
+            decuma_buchhaltung::bankformat::CAMT_053_08,
+            a.get("nummer")?.as_integer()?,
+            bal("OPBD", b(a, "anfangssaldo")?),
+            bal("CLBD", b(a, "endsaldo")?)
+        );
+        let r = decuma_buchhaltung::bankformat::lesen(xml.as_bytes(), None);
+        if f.get("erwartet_ablehnung").is_some() {
+            return Some(match r {
+                Err(x) if x.message.contains(ccy) => Ok(()),
+                x => Err(format!(
+                    "expected a refusal naming {ccy}: {:?}",
+                    x.map(|a| a.zeilen.len())
+                )),
+            });
+        }
+        let auszug = match r {
+            Ok(x) => x,
+            Err(x) => return Some(Err(format!("refused: {}", x.message))),
+        };
+        let summe: decuma_core::Betrag = auszug.zeilen.iter().map(|z| z.betrag).sum();
+        let betrag = auszug.zeilen.first().map(|z| z.betrag.abs());
+        return Some(
+            if auszug.anfang.betrag + summe == auszug.ende.betrag
+                && betrag == e.and_then(|e| b(e, "betrag_des_bankumsatzes_eur"))
+            {
+                Ok(())
+            } else {
+                Err(format!(
+                    "read {betrag:?}, balance {} + {summe} vs {}",
+                    auszug.anfang.betrag, auszug.ende.betrag
+                ))
+            },
+        );
+    }
     if id.starts_with("op-waehrung") {
         let beleg = g.get("beleg")?;
         let ist = g

@@ -169,6 +169,12 @@ pub struct Erfassung {
     /// Satz 2 und 3 EStG); stored with the Buchung.
     #[serde(default)]
     pub bewirtung: Option<Bewirtung>,
+    /// Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird
+    /// der Betrag erstattet?" (false: Einlage; true is refused).
+    #[serde(default)]
+    pub gesellschafter_id: Option<Uuid>,
+    #[serde(default)]
+    pub erstattet: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -509,12 +515,16 @@ pub(crate) async fn erfassen(
                 .fetch_one(ctx.db())
                 .await?;
             // kb buchfuehrung/zahlungsstand-eines-belegs.md: a Gesellschafter of a GmbH is owed the
-            // refund (SKR04 3510); the Einzelunternehmer makes a Privateinlage (2181).
-            plan.konto_der_rolle(if art == "juristische_person" {
-                "gesellschafter"
-            } else {
-                "privateinlage"
-            })?
+            // refund (SKR04 3510); the Einzelunternehmer makes a Privateinlage (2181); the
+            // Gesellschafter of a Personengesellschaft an Einlage on their own Konto (verdict 11).
+            match crate::gesellschafter::auslage(ctx, e.gesellschafter_id, e.erstattet).await? {
+                Some(k) => k,
+                None => plan.konto_der_rolle(if art == "juristische_person" {
+                    "gesellschafter"
+                } else {
+                    "privateinlage"
+                })?,
+            }
         }
     };
     if e.bezahlt.is_none() {
