@@ -625,6 +625,8 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     // The seed books against the rule data of this build; loading is idempotent.
     decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
     let mut exec = app.exec.clone();
+    // The seed is the installation: it registers its persons whatever the policy says.
+    exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
     let clock = Arc::new(SettableClock::new(seed.zeit));
     exec.clock = clock.clone();
     // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
