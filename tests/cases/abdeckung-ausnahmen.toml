@@ -4,3 +4,23 @@
 [[ausnahme]]
 item = "feiertage.bund"
 grund = "3 October falls on a Saturday in 2026 and a Sunday in 2027: the weekend moves the day first, so the entry cannot change a Frist within the range of the holiday data"
+
+[[ausnahme]]
+item = "lohn.lohnsteuer.versorgungsbezuege"
+grund = "open point without an input in the product (case lohn-offen-018, recorded as not expressible)"
+
+[[ausnahme]]
+item = "lohn.lohnsteuer.zuschuss_gf_steuerfrei"
+grund = "open point without an input in the product (case lohn-offen-016, recorded as not expressible)"
+
+[[ausnahme]]
+item = "lohn.sv.faelligkeit_einmalzahlung_spaet"
+grund = "open point without an input in the product (case lohn-offen-017, recorded as not expressible)"
+
+[[ausnahme]]
+item = "lohn.sv.jahresarbeitsentgeltgrenze_pruefung"
+grund = "open point without an input in the product (case lohn-offen-015, recorded as not expressible)"
+
+[[ausnahme]]
+item = "lohn.sv.zuschuss_ueber_hoechstbetrag"
+grund = "open point without an input in the product (case lohn-offen-012, recorded as not expressible)"

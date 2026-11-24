@@ -1,0 +1,157 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/sozialversicherung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-sv-001"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Anwendung“, Beispiel 1"
+norm = "§§ 1, 2 BVV; § 249 SGB V; § 58 SGB XI; § 168 SGB VI; § 346 SGB III; § 7 AAG; § 360 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "5000.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "365.00", arbeitgeber = "365.00" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "5000.00", arbeitnehmer = "72.50", arbeitgeber = "72.50" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "465.00", arbeitgeber = "465.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "65.00", arbeitgeber = "65.00" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "90.00", arbeitgeber = "90.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "5000.00", arbeitnehmer = "30.00", arbeitgeber = "0.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "100.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "25.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "7.50" }], summe_arbeitnehmer = "1087.50", summe_arbeitgeber_beitraege = "1057.50", summe_umlagen = "132.50", an_die_einzugsstelle = "2277.50" }
+
+[[fall]]
+id = "lohn-sv-002"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Anwendung“, Beispiel 2"
+norm = "§ 1 BVV; § 223 Abs. 3 SGB V; § 55 Abs. 2 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "5812.50", arbeitnehmer = "424.31", arbeitgeber = "424.31" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "5812.50", arbeitnehmer = "84.28", arbeitgeber = "84.28" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "5812.50", arbeitnehmer = "104.63", arbeitgeber = "104.63" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "5812.50", arbeitnehmer = "34.88", arbeitgeber = "0.00" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "7000.00", arbeitnehmer = "651.00", arbeitgeber = "651.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "7000.00", arbeitnehmer = "91.00", arbeitgeber = "91.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "140.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "35.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "10.50" }] }
+
+[[fall]]
+id = "lohn-sv-003"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Pflegeversicherung“, Tabelle Arbeitnehmeranteil nach Kinderzahl"
+norm = "§ 55 Abs. 3 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 1 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "4000.00" } }
+erwartet = { beitraege = [{ zweig = "Pflegeversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "72.00", arbeitgeber = "72.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "4000.00", arbeitnehmer = "0.00", arbeitgeber = "0.00" }] }
+
+[[fall]]
+id = "lohn-sv-004"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Pflegeversicherung“, Tabelle Arbeitnehmeranteil nach Kinderzahl"
+norm = "§ 55 Abs. 3 Satz 4 SGB XI; § 2 Abs. 1 Satz 4 BVV"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 3 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "4000.00" } }
+erwartet = { beitraege = [{ zweig = "Pflegeversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "52.00", arbeitgeber = "72.00" }] }
+
+[[fall]]
+id = "lohn-sv-005"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Pflegeversicherung“, Tabelle Arbeitnehmeranteil nach Kinderzahl"
+norm = "§ 55 Abs. 3 Satz 4 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 6 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "4000.00" } }
+erwartet = { beitraege = [{ zweig = "Pflegeversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "32.00", arbeitgeber = "72.00" }] }
+
+[[fall]]
+id = "lohn-sv-006"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Pflegeversicherung“ (Sachsen)"
+norm = "§ 58 Abs. 3 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = true }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "4000.00" } }
+erwartet = { beitraege = [{ zweig = "Pflegeversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "92.00", arbeitgeber = "52.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "4000.00", arbeitnehmer = "24.00", arbeitgeber = "0.00" }] }
+
+[[fall]]
+id = "lohn-sv-007"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Umlagen“"
+norm = "§ 1 Abs. 1, § 3 Abs. 1 AAG; § 358 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = false, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "5000.00" } }
+erwartet = { beitraege = [{ zweig = "Umlage U1", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "0.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "25.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "7.50" }] }
+
+[[fall]]
+id = "lohn-sv-008"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Rechnen und runden“ (Zusatzbeitrag getrennt)"
+norm = "§ 2 Abs. 1 BVV; § 242 Abs. 1 SGB V; GKV-Spitzenverband, Rundschreiben RS 2014/254 vom 19.06.2014"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "3333.33" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "3333.33", arbeitnehmer = "243.33", arbeitgeber = "243.33" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "3333.33", arbeitnehmer = "48.33", arbeitgeber = "48.33" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "3333.33", arbeitnehmer = "310.00", arbeitgeber = "310.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "3333.33", arbeitnehmer = "43.33", arbeitgeber = "43.33" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "3333.33", arbeitnehmer = "60.00", arbeitgeber = "60.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "3333.33", arbeitnehmer = "20.00", arbeitgeber = "0.00" }], krankenversicherung_und_zusatzbeitrag_je_seite = "291.66" }
+
+[[fall]]
+id = "lohn-sv-009"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Sozialversicherungstage und anteilige Beitragsbemessungsgrenze“, Zählbeispiele"
+norm = "§ 1 Abs. 1 BVV; Anweisungen der Deutschen Rentenversicherung zu § 23a SGB IV, Beispiel 7"
+gegeben = { jahr = 2026, zeitraeume = [{ von = "2026-11-16", bis = "2026-11-30" }, { von = "2026-10-16", bis = "2026-10-31" }, { von = "2026-02-01", bis = "2026-02-10" }, { von = "2026-03-02", bis = "2026-03-31" }, { von = "2026-02-01", bis = "2026-02-28" }, { von = "2026-07-01", bis = "2026-07-31" }, { von = "2026-01-16", bis = "2026-01-31" }] }
+erwartet = { sozialversicherungstage = [15, 16, 10, 30, 30, 30, 16] }
+
+[[fall]]
+id = "lohn-sv-010"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Sozialversicherungstage und anteilige Beitragsbemessungsgrenze“, Tabelle"
+norm = "§ 1 BVV; § 223 Abs. 3 SGB V; § 341 Abs. 3 SGB III"
+gegeben = { jahr = 2026, sozialversicherungstage = [1, 15, 16, 30] }
+erwartet = { grenzen = [{ tage = 1, kranken_pflege = "193.75", renten_arbeitslosen = "281.67" }, { tage = 15, kranken_pflege = "2906.25", renten_arbeitslosen = "4225.00" }, { tage = 16, kranken_pflege = "3100.00", renten_arbeitslosen = "4506.67" }, { tage = 30, kranken_pflege = "5812.50", renten_arbeitslosen = "8450.00" }] }
+
+[[fall]]
+id = "lohn-sv-011"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Beispiel 1, Abwandlung der Muster GmbH“"
+norm = "§ 1 BVV"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-11", beschaeftigung_von = "2026-11-16", beschaeftigung_bis = "2026-11-30", sozialversicherungstage = 15, arbeitsentgelt = "2500.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "2500.00", arbeitnehmer = "182.50", arbeitgeber = "182.50" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "2500.00", arbeitnehmer = "36.25", arbeitgeber = "36.25" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "2500.00", arbeitnehmer = "232.50", arbeitgeber = "232.50" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "2500.00", arbeitnehmer = "32.50", arbeitgeber = "32.50" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "2500.00", arbeitnehmer = "45.00", arbeitgeber = "45.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "2500.00", arbeitnehmer = "15.00", arbeitgeber = "0.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "2500.00", arbeitnehmer = "0.00", arbeitgeber = "50.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "2500.00", arbeitnehmer = "0.00", arbeitgeber = "12.50" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "2500.00", arbeitnehmer = "0.00", arbeitgeber = "3.75" }], summe_arbeitnehmer = "543.75", summe_arbeitgeber_beitraege = "528.75", summe_umlagen = "66.25" }
+
+[[fall]]
+id = "lohn-sv-012"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Beispiel 2: die anteilige Grenze greift“"
+norm = "§ 1 BVV; § 223 Abs. 3 SGB V"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-11", beschaeftigung_von = "2026-11-16", beschaeftigung_bis = "2026-11-30", sozialversicherungstage = 15, arbeitsentgelt = "3200.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "2906.25", arbeitnehmer = "212.16", arbeitgeber = "212.16" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "2906.25", arbeitnehmer = "42.14", arbeitgeber = "42.14" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "2906.25", arbeitnehmer = "52.31", arbeitgeber = "52.31" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "2906.25", arbeitnehmer = "17.44", arbeitgeber = "0.00" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "3200.00", arbeitnehmer = "297.60", arbeitgeber = "297.60" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "3200.00", arbeitnehmer = "41.60", arbeitgeber = "41.60" }] }
+
+[[fall]]
+id = "lohn-sv-013"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Sozialversicherungstage und anteilige Beitragsbemessungsgrenze“"
+norm = "§ 1 BVV; § 7 Abs. 2 AAG; § 358 Abs. 2 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-10", beschaeftigung_von = "2026-10-16", beschaeftigung_bis = "2026-10-31", sozialversicherungstage = 16, arbeitsentgelt = "5000.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "3100.00", arbeitnehmer = "226.30", arbeitgeber = "226.30" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "3100.00", arbeitnehmer = "44.95", arbeitgeber = "44.95" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "3100.00", arbeitnehmer = "55.80", arbeitgeber = "55.80" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "3100.00", arbeitnehmer = "18.60", arbeitgeber = "0.00" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "4506.67", arbeitnehmer = "419.12", arbeitgeber = "419.12" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "4506.67", arbeitnehmer = "58.59", arbeitgeber = "58.59" }, { zweig = "Umlage U1", bemessungsgrundlage = "4506.67", arbeitnehmer = "0.00", arbeitgeber = "90.13" }, { zweig = "Umlage U2", bemessungsgrundlage = "4506.67", arbeitnehmer = "0.00", arbeitgeber = "22.53" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "4506.67", arbeitnehmer = "0.00", arbeitgeber = "6.76" }] }
+
+[[fall]]
+id = "lohn-sv-014"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Beispiel 1, Abwandlung der Muster GmbH: Weihnachtsgeld im November 2026“"
+norm = "§ 23a Abs. 1 und 3 SGB IV; § 7 Abs. 2 Satz 2 AAG; § 358 Abs. 2 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-11", beschaeftigt_seit = "2026-01-01", sozialversicherungstage_im_jahr = 330, laufendes_entgelt_monat = "5000.00", bisher_beitragspflichtig_kranken_pflege = "55000.00", bisher_beitragspflichtig_renten_arbeitslosen = "55000.00", einmalzahlung = "5000.00" } }
+erwartet = { zuordnung = "2026-11", anteilige_jahresgrenze_kranken_pflege = "63937.50", anteilige_jahresgrenze_renten_arbeitslosen = "92950.00", einmalzahlung_beitragspflichtig_kranken_pflege = "5000.00", einmalzahlung_beitragspflichtig_renten_arbeitslosen = "5000.00", beitraege_auf_die_einmalzahlung = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "365.00", arbeitgeber = "365.00" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "5000.00", arbeitnehmer = "72.50", arbeitgeber = "72.50" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "465.00", arbeitgeber = "465.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "65.00", arbeitgeber = "65.00" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "90.00", arbeitgeber = "90.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "5000.00", arbeitnehmer = "30.00", arbeitgeber = "0.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "0.00", arbeitnehmer = "0.00", arbeitgeber = "0.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "25.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "7.50" }] }
+
+[[fall]]
+id = "lohn-sv-015"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Beispiel 2: die anteilige Jahresgrenze kappt“"
+norm = "§ 23a Abs. 3 SGB IV"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-11", beschaeftigt_seit = "2026-01-01", sozialversicherungstage_im_jahr = 330, laufendes_entgelt_monat = "5500.00", bisher_beitragspflichtig_kranken_pflege = "60500.00", bisher_beitragspflichtig_renten_arbeitslosen = "60500.00", einmalzahlung = "6000.00" } }
+erwartet = { zuordnung = "2026-11", einmalzahlung_beitragspflichtig_kranken_pflege = "3437.50", einmalzahlung_beitragsfrei_kranken_pflege = "2562.50", einmalzahlung_beitragspflichtig_renten_arbeitslosen = "6000.00", beitraege_auf_die_einmalzahlung = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "3437.50", arbeitnehmer = "250.94", arbeitgeber = "250.94" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "3437.50", arbeitnehmer = "49.84", arbeitgeber = "49.84" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "3437.50", arbeitnehmer = "61.88", arbeitgeber = "61.88" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "3437.50", arbeitnehmer = "20.63", arbeitgeber = "0.00" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "6000.00", arbeitnehmer = "558.00", arbeitgeber = "558.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "6000.00", arbeitnehmer = "78.00", arbeitgeber = "78.00" }] }
+
+[[fall]]
+id = "lohn-sv-016"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Beispiel 3: Märzklausel“"
+norm = "§ 23a Abs. 4 und 5 SGB IV"
+gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-02", beschaeftigt_seit = "2025-01-01", laufendes_entgelt_monat = "5500.00", einmalzahlung = "3000.00", vorjahr_beitragspflichtig_kranken_pflege = "66000.00", vorjahr_beitragspflichtig_renten_arbeitslosen = "66000.00", vorjahr_jahresgrenze_kranken_pflege = "66150.00", vorjahr_jahresgrenze_renten_arbeitslosen = "96600.00" } }
+erwartet = { anteilige_jahresgrenze_kranken_pflege_bis_februar = "11625.00", differenz_im_laufenden_jahr = "625.00", zuordnung = "2025-12", meldung_abgabegrund = "54", einmalzahlung_beitragspflichtig_kranken_pflege = "150.00", einmalzahlung_beitragspflichtig_renten_arbeitslosen = "3000.00" }
+
+[[fall]]
+id = "lohn-sv-017"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Beispiel 3: Märzklausel“, Gegenbeispiel"
+norm = "§ 23a Abs. 1 Satz 3, Abs. 4 SGB IV"
+gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-02", beschaeftigt_seit = "2025-01-01", laufendes_entgelt_monat = "5000.00", einmalzahlung = "1500.00" } }
+erwartet = { differenz_im_laufenden_jahr = "1625.00", zuordnung = "2026-02", einmalzahlung_beitragspflichtig_kranken_pflege = "1500.00", einmalzahlung_beitragspflichtig_renten_arbeitslosen = "1500.00" }
+
+[[fall]]
+id = "lohn-sv-018"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Zuschuss für freiwillig gesetzlich Versicherte“, „Variante A“ und „Höchstbeträge 2026“"
+norm = "§ 257 Abs. 1 SGB V; § 61 Abs. 1 SGB XI; § 3 Nr. 62 EStG; § 9 Abs. 1 und 1a Beitragsverfahrensgrundsätze Selbstzahler; § 2 Abs. 1 BVV"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, freiwillig versichert, Firmenzahler", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" } }
+erwartet = { beitragsgruppe = "9-1-1-1", zuschuss_krankenversicherung = "424.31", zuschuss_zusatzbeitrag = "84.28", zuschuss_pflegeversicherung = "104.63", zuschuss_gesamt = "613.22", zuschuss_steuerfrei = true, beitraege = [{ zweig = "Rentenversicherung", bemessungsgrundlage = "7000.00", arbeitnehmer = "651.00", arbeitgeber = "651.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "7000.00", arbeitnehmer = "91.00", arbeitgeber = "91.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "140.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "35.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "7000.00", arbeitnehmer = "0.00", arbeitgeber = "10.50" }], beitrag_des_mitglieds = { krankenversicherung = "848.63", zusatzbeitrag = "168.56", pflegeversicherung_mit_zuschlag = "244.13", gesamt = "1261.32" }, verbleibt_beim_arbeitnehmer = "648.10", lohnsteuerbescheinigung = { nr_24a = "Zuschuss Krankenversicherung einschließlich Zusatzbeitrag", nr_24c = "Zuschuss Pflegeversicherung", nr_25 = "gesamter Beitrag einschließlich Zusatzbeitrag", nr_26 = "gesamter Beitrag" } }
+
+[[fall]]
+id = "lohn-sv-019"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Firmenzahler und Selbstzahler“ und „Lohnsteuerbescheinigung 2026“"
+norm = "§ 257 Abs. 1 SGB V; Rundschreiben Meldeverfahren Anlage 1 Fußnote 2; BMF-Schreiben vom 05.09.2024"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, freiwillig versichert, Selbstzahler", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" } }
+erwartet = { beitragsgruppe = "0-1-1-1", zuschuss_gesamt = "613.22", zuschuss_auszahlung_mit_dem_lohn = true, lohnsteuerbescheinigung = { nr_24a = "Zuschuss Krankenversicherung einschließlich Zusatzbeitrag", nr_24c = "Zuschuss Pflegeversicherung", nr_25 = "keine Eintragung", nr_26 = "keine Eintragung" } }
+
+[[fall]]
+id = "lohn-sv-020"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Variante B: privat versichert“ und „Höchstbeträge 2026“"
+norm = "§ 257 Abs. 2 SGB V; § 61 Abs. 2 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "privat", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0, beitrag_private_krankenversicherung = "620.00", beitrag_private_pflegeversicherung = "80.00", bescheinigung_des_versicherers = true }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" } }
+erwartet = { beitragsgruppe = "0-1-1-0", hoechstzuschuss_krankenversicherung = "508.59", hoechstzuschuss_pflegeversicherung = "104.63", zuschuss_krankenversicherung = "310.00", zuschuss_pflegeversicherung = "40.00", zuschuss_gesamt = "350.00", lohnsteuerbescheinigung = { nr_24b = "Zuschuss Krankenversicherung", nr_24c = "Zuschuss Pflegeversicherung", nr_25 = "keine Eintragung", nr_26 = "keine Eintragung" } }
+
+[[fall]]
+id = "lohn-sv-021"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Zuschuss für privat Versicherte“ und „Höchstbeträge 2026“"
+norm = "§ 257 Abs. 2 Satz 2 SGB V; § 61 Abs. 2 Satz 2 SGB XI"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "privat", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0, beitrag_private_krankenversicherung = "1200.00", beitrag_private_pflegeversicherung = "250.00", bescheinigung_des_versicherers = true }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" } }
+erwartet = { zuschuss_krankenversicherung = "508.59", zuschuss_pflegeversicherung = "104.63", zuschuss_gesamt = "613.22" }
+
+[[fall]]
+id = "lohn-sv-022"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Mitglieder berufsständischer Versorgungseinrichtungen“"
+norm = "§ 6 Abs. 1 Satz 1 Nr. 1, § 172a SGB VI; § 3 Nr. 62 Satz 2 und 3 EStG; § 39b Abs. 2 Satz 5 Nr. 3 Buchst. a EStG; § 7 Abs. 2 AAG; § 358 Abs. 2 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = "befreit nach § 6 Abs. 1 Satz 1 Nr. 1 SGB VI, Mitglied einer berufsständischen Versorgungseinrichtung", arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0, beitrag_an_die_versorgungseinrichtung = "930.00", steuerklasse = 1, kirchensteuermerkmal = "keines" }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "5000.00" } }
+erwartet = { beitragsgruppe = "1-0-1-1", rentenversicherung_beitrag = "0.00", zuschuss_versorgungseinrichtung = "465.00", zuschuss_steuerfrei = "465.00", pap_KRV = 0, lohnsteuer = "782.41", beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "365.00", arbeitgeber = "365.00" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "5000.00", arbeitnehmer = "72.50", arbeitgeber = "72.50" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "65.00", arbeitgeber = "65.00" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "5000.00", arbeitnehmer = "90.00", arbeitgeber = "90.00" }, { zweig = "Zuschlag für Kinderlose", bemessungsgrundlage = "5000.00", arbeitnehmer = "30.00", arbeitgeber = "0.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "100.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "25.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "5000.00", arbeitnehmer = "0.00", arbeitgeber = "7.50" }], lohnsteuerbescheinigung = { firmenzahler = "Nr. 22 b Zuschuss, Nr. 23 b Arbeitnehmeranteil", selbstzahler = "Nr. 22 b Zuschuss, Nr. 23 b keine Eintragung" } }

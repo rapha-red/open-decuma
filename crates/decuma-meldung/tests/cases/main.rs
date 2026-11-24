@@ -13,6 +13,7 @@ mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_fristen;
+mod katalog_lohn;
 mod kategorien;
 mod regeln;
 mod struktur;
@@ -284,8 +285,9 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
 // einnahmen first: its writer cases produce the files the oracle checks (target/orakel/).
-const DOMAENEN: [(&str, Runner); 4] = [
+const DOMAENEN: [(&str, Runner); 5] = [
     ("einnahmen", einnahmen::fall),
+    ("lohn", katalog_lohn::eigener_fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
     ("kleinunternehmer", grenze::fall),
@@ -392,10 +394,15 @@ fn main() {
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
-    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten"]
+    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten", "katalog-lohn"]
         .into_iter()
         .map(|d| (d, katalog_fristen::alle(&r, d)))
         .collect();
+    for (_, k) in &weitere {
+        for (i, f) in &k.gedeckt {
+            gedeckt.entry(i.clone()).or_default().extend(f.iter().cloned());
+        }
+    }
     for (d, k) in &weitere {
         bestanden += k.bestanden;
         durchgefallen += k.fehler.len();

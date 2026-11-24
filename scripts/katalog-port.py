@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Ports the case catalogs of the knowledge base into tests/cases/katalog*/, deterministically.
 
-Usage: katalog-port.py <commit> [<checkout of the knowledge-base repository>]
-The checkout defaults to $DECUMA_KATALOG_REPO. Given facts and expected values are copied
+Usage: katalog-port.py <commit> [<checkout of the knowledge-base repository> [<catalog> ...]]
+The checkout defaults to $DECUMA_KATALOG_REPO; without catalog names every catalog is ported. Given facts and expected values are copied
 unchanged, ids kept; prose (class sentence, reasons, steps, calendar sentences, remarks) is not
-ported. The commit is recorded in tests/cases/katalog/QUELLE; `abweichungen.toml` files are kept.
+ported. The commit is recorded in `QUELLE` of each target folder (a folder without one was ported
+at the commit of tests/cases/katalog/QUELLE); `abweichungen.toml` files are kept.
 """
 import json, os, subprocess, sys, tomllib
 
-KATALOGE = {"umsatzsteuer-voranmeldung": "katalog", "fristen": "katalog-fristen", "offene-posten": "katalog-offene-posten"}
+KATALOGE = {"umsatzsteuer-voranmeldung": "katalog", "fristen": "katalog-fristen", "offene-posten": "katalog-offene-posten", "lohn": "katalog-lohn"}
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
@@ -25,6 +26,10 @@ def ohne_prosa(v):
     return v
 
 
+def schluessel(k):
+    return k if k.replace("_", "").replace("-", "").isascii() and k.replace("_", "").replace("-", "").isalnum() else json.dumps(k, ensure_ascii=False)
+
+
 def toml_wert(v):
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -37,7 +42,7 @@ def toml_wert(v):
     if isinstance(v, list):
         return "[" + ", ".join(toml_wert(x) for x in v) + "]"
     if isinstance(v, dict):
-        return "{ " + ", ".join(f"{k} = {toml_wert(x)}" for k, x in v.items()) + " }"
+        return "{ " + ", ".join(f"{schluessel(k)} = {toml_wert(x)}" for k, x in v.items()) + " }"
     raise TypeError(type(v))
 
 
@@ -49,7 +54,10 @@ def main():
     if not repo:
         sys.exit("give the checkout as second argument or in DECUMA_KATALOG_REPO")
     commit = git(repo, "rev-parse", "--verify", commit + "^{commit}").decode().strip()
+    nur = sys.argv[3:] or list(KATALOGE)
     for name, ziel in KATALOGE.items():
+        if name not in nur:
+            continue
         dst = os.path.join(ROOT, "tests/cases", ziel)
         os.makedirs(dst, exist_ok=True)
         for alt in os.listdir(dst):
@@ -59,7 +67,7 @@ def main():
         n = 0
         for pfad in sorted(p for p in dateien if p.endswith(".toml")):
             daten = tomllib.loads(git(repo, "show", f"{commit}:{pfad}").decode())
-            out = [f"# Ported by scripts/katalog-port.py from `{pfad}` of the knowledge base (commit in", "# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is", "# not ported, read it in the catalog by id.", ""]
+            out = [f"# Ported by scripts/katalog-port.py from `{pfad}` of the knowledge base (commit in", "# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is", "# not ported, read it in the catalog by id.", ""]
             for fall in daten["fall"]:
                 n += 1
                 out.append("[[fall]]")
@@ -68,9 +76,9 @@ def main():
                 out.append("")
             with open(os.path.join(dst, os.path.basename(pfad)), "w") as f:
                 f.write("\n".join(out))
+        with open(os.path.join(dst, "QUELLE"), "w") as f:
+            f.write(commit + "  # git commit of the knowledge base, not a tax id (leakguard: allow)\n")
         print(f"{name}: {n} cases -> tests/cases/{ziel}")
-    with open(os.path.join(ROOT, "tests/cases/katalog/QUELLE"), "w") as f:
-        f.write(commit + "\n")
 
 
 main()

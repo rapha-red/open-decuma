@@ -761,6 +761,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-lohn"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-buchhaltung",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-regelwerk",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+]
+
+[[package]]
 name = "decuma-mandant"
 version = "0.1.0"
 dependencies = [
@@ -805,6 +822,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-lohn",
  "decuma-mandant",
  "decuma-ports",
  "decuma-regelwerk",
@@ -884,6 +902,7 @@ dependencies = [
  "decuma-cli",
  "decuma-commands",
  "decuma-core",
+ "decuma-lohn",
  "decuma-mandant",
  "decuma-mcp",
  "decuma-meldung",

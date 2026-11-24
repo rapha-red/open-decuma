@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/minijob-midijob.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-mini-001"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“, Beispiel Minijob und Buchungssätze"
+norm = "§ 249b SGB V; § 168 Abs. 1 Nr. 1b SGB VI; § 40a Abs. 2 und 6 EStG; § 7 AAG; § 360 SGB III"
+gegeben = { jahr = 2026, arbeitgeber = { art = "gewerblicher Arbeitgeber", u1_pflichtig = true, pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "gesetzlich", von_rentenversicherungspflicht_befreit = false }, abrechnung = { zeitraum = "2026-11", arbeitsentgelt = "500.00" } }
+erwartet = { krankenversicherung_pauschal = "65.00", rentenversicherung_arbeitgeber = "75.00", rentenversicherung_arbeitnehmer = "18.00", umlage_u1 = "4.00", umlage_u2 = "1.10", insolvenzgeldumlage = "0.75", pauschsteuer = "10.00", summe_arbeitgeber = "155.85", auszahlung = "482.00", an_die_minijob_zentrale = "173.85", gesamtkosten = "655.85", beitragsgruppe = "6-1-0-0", personengruppe = "109", lohnsteuer_anmeldung = "keine Zeile für die Pauschsteuer", faelligkeit_abgaben = "2026-11-26", beitragsnachweis_bis = "2026-11-23", buchungen = [{ nr = 1, soll = "Löhne für geringfügig Beschäftigte", haben = "Verbindlichkeiten im Rahmen der sozialen Sicherheit", betrag = "18.00" }, { nr = 1, soll = "Löhne für geringfügig Beschäftigte", haben = "Verbindlichkeiten aus Lohn und Gehalt", betrag = "482.00" }, { nr = 2, soll = "Gesetzliche soziale Aufwendungen", haben = "Verbindlichkeiten im Rahmen der sozialen Sicherheit", betrag = "145.85" }, { nr = 3, soll = "Pauschale Lohnsteuer für geringfügig Beschäftigte (Aufwand)", haben = "Verbindlichkeiten im Rahmen der sozialen Sicherheit", betrag = "10.00" }, { nr = 4, soll = "Verbindlichkeiten im Rahmen der sozialen Sicherheit", haben = "Bank", betrag = "173.85" }, { nr = 5, soll = "Verbindlichkeiten aus Lohn und Gehalt", haben = "Bank", betrag = "482.00" }], salden_nach_zahlung = { "Verbindlichkeiten im Rahmen der sozialen Sicherheit" = "0.00", "Verbindlichkeiten aus Lohn und Gehalt" = "0.00" } }
+
+[[fall]]
+id = "lohn-mini-002"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Rentenversicherungspflicht und Befreiung“ und Buchungssätze (Variante mit Befreiung)"
+norm = "§ 6 Abs. 1b, § 172 Abs. 3 SGB VI"
+gegeben = { jahr = 2026, arbeitgeber = { art = "gewerblicher Arbeitgeber", u1_pflichtig = true, pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "gesetzlich", von_rentenversicherungspflicht_befreit = true }, abrechnung = { zeitraum = "2026-11", arbeitsentgelt = "500.00" } }
+erwartet = { krankenversicherung_pauschal = "65.00", rentenversicherung_arbeitgeber = "75.00", rentenversicherung_arbeitnehmer = "0.00", umlage_u1 = "4.00", umlage_u2 = "1.10", insolvenzgeldumlage = "0.75", pauschsteuer = "10.00", auszahlung = "500.00", an_die_minijob_zentrale = "155.85", beitragsgruppe = "6-5-0-0" }
+
+[[fall]]
+id = "lohn-mini-003"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“ (Vergleich an der Grenze)"
+norm = "§ 8 Abs. 1a SGB IV; § 1 Abs. 2 BVV"
+gegeben = { jahr = 2026, arbeitgeber = { art = "gewerblicher Arbeitgeber", u1_pflichtig = true, pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "gesetzlich", von_rentenversicherungspflicht_befreit = false }, abrechnung = { zeitraum = "2026-11", arbeitsentgelt = "603.00" } }
+erwartet = { krankenversicherung_pauschal = "78.39", rentenversicherung_arbeitgeber = "90.45", rentenversicherung_arbeitnehmer = "21.71", umlage_u1 = "4.82", umlage_u2 = "1.33", insolvenzgeldumlage = "0.90", pauschsteuer = "12.06" }
+
+[[fall]]
+id = "lohn-mini-004"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Rentenversicherungspflicht und Befreiung“ (Mindestbemessung)"
+norm = "§ 163 Abs. 8 SGB VI; § 2 Abs. 1 Satz 5 BVV"
+gegeben = { jahr = 2026, arbeitgeber = { art = "gewerblicher Arbeitgeber", u1_pflichtig = true, pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "gesetzlich", von_rentenversicherungspflicht_befreit = false }, abrechnung = { zeitraum = "2026-11", arbeitsentgelt = "100.00" } }
+erwartet = { rentenversicherung_gesamt = "32.55", rentenversicherung_arbeitgeber = "15.00", rentenversicherung_arbeitnehmer = "17.55", krankenversicherung_pauschal = "13.00", pauschsteuer = "2.00" }
+
+[[fall]]
+id = "lohn-mini-005"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Abgaben des Arbeitgebers im gewerblichen Minijob 2026“"
+norm = "§ 249b Satz 1 SGB V"
+gegeben = { jahr = 2026, arbeitgeber = { art = "gewerblicher Arbeitgeber", u1_pflichtig = true, pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "privat", von_rentenversicherungspflicht_befreit = false }, abrechnung = { zeitraum = "2026-11", arbeitsentgelt = "500.00" } }
+erwartet = { krankenversicherung_pauschal = "0.00", rentenversicherung_arbeitgeber = "75.00", rentenversicherung_arbeitnehmer = "18.00", beitragsgruppe = "0-1-0-0" }
+
+[[fall]]
+id = "lohn-midi-001"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Tabelle der Deutschen Rentenversicherung für 2026"
+norm = "§ 20 Abs. 2 und 2a SGB IV; Faktor F 2026 = 0,6619"
+gegeben = { jahr = 2026, arbeitsentgelte = ["603.01", "1000.00", "2000.00"] }
+erwartet = { einnahmen = [{ arbeitsentgelt = "603.01", gesamtbeitrag = "399.14", arbeitnehmeranteil = "0.01" }, { arbeitsentgelt = "1000.00", gesamtbeitrag = "854.06", arbeitnehmeranteil = "568.36" }, { arbeitsentgelt = "2000.00", gesamtbeitrag = "2000.00", arbeitnehmeranteil = "2000.00" }] }
+
+[[fall]]
+id = "lohn-midi-002"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“, Beispiel Midijob, und „Offene Punkte“"
+norm = "§ 2 Abs. 2 BVV; GKV-Spitzenverband, Rundschreiben RS 2014/254"
+gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 1 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "1000.00" } }
+erwartet = { einnahme_gesamtbeitrag = "854.06", einnahme_arbeitnehmeranteil = "568.36", beitraege = [{ zweig = "Rentenversicherung", gesamt = "158.86", arbeitnehmer = "52.86", arbeitgeber = "106.00" }, { zweig = "Arbeitslosenversicherung", gesamt = "22.20", arbeitnehmer = "7.39", arbeitgeber = "14.81" }, { zweig = "Pflegeversicherung", gesamt = "30.74", arbeitnehmer = "10.23", arbeitgeber = "20.51" }, { zweig = "Krankenversicherung", gesamt = "124.70", arbeitnehmer = "41.49", arbeitgeber = "83.21" }, { zweig = "Zusatzbeitrag", gesamt = "24.76", arbeitnehmer = "8.24", arbeitgeber = "16.52" }] }
+
+[[fall]]
+id = "lohn-midi-003"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 5, und „Anwendung“ (Monat bis zur Geringfügigkeitsgrenze)"
+norm = "§ 2 Abs. 2 Satz 2, 5 und 6 BVV; § 20 Abs. 2a SGB IV; Gemeinsames Rundschreiben zum Übergangsbereich vom 20.12.2022, Ziffer 4.3.3.2, Beispiele 17 und 18"
+gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "500.00", regelmaessiges_entgelt_im_uebergangsbereich = true } }
+erwartet = { einnahme_gesamtbeitrag = "330.95", beitraege = [{ zweig = "Krankenversicherung", gesamt = "48.32", arbeitnehmer = "0.00", arbeitgeber = "48.32" }, { zweig = "Zusatzbeitrag", gesamt = "9.60", arbeitnehmer = "0.00", arbeitgeber = "9.60" }, { zweig = "Rentenversicherung", gesamt = "61.56", arbeitnehmer = "0.00", arbeitgeber = "61.56" }, { zweig = "Arbeitslosenversicherung", gesamt = "8.60", arbeitnehmer = "0.00", arbeitgeber = "8.60" }, { zweig = "Pflegeversicherung", gesamt = "11.92", arbeitnehmer = "0.00", arbeitgeber = "11.92" }, { zweig = "Zuschlag für Kinderlose", gesamt = "1.99", arbeitnehmer = "1.99", arbeitgeber = "0.00" }], summe_arbeitnehmer = "1.99", summe_arbeitgeber = "140.00" }
+
+[[fall]]
+id = "lohn-midi-004"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 6"
+norm = "§ 20 Abs. 2 SGB IV"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "2400.00", regelmaessiges_entgelt_im_uebergangsbereich = true } }
+erwartet = { einnahme_gesamtbeitrag = "2400.00", einnahme_arbeitnehmeranteil = "2400.00" }
+
+[[fall]]
+id = "lohn-midi-005"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“"
+norm = "§ 20 Abs. 2a letzter Satz SGB IV"
+gegeben = { jahr = 2026, arbeitnehmer = { zur_berufsausbildung_beschaeftigt = true }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "1000.00" } }
+erwartet = { uebergangsbereich_anzuwenden = false, einnahme_gesamtbeitrag = "1000.00" }
+
+[[fall]]
+id = "lohn-midi-006"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 8, und „Anwendung“"
+norm = "§ 7 Abs. 2 AAG; § 358 Abs. 2 SGB III; § 163 Abs. 7 SGB VI; Gemeinsames Rundschreiben zum Übergangsbereich vom 20.12.2022, Ziffern 4.3.8 und 4.3.9"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, monate = [{ arbeitsentgelt = "1000.00" }, { arbeitsentgelt = "500.00" }] }
+erwartet = { monate = [{ arbeitsentgelt = "1000.00", bemessungsgrundlage_umlagen = "854.06", umlage_u1 = "17.08", umlage_u2 = "4.27", insolvenzgeldumlage = "1.28" }, { arbeitsentgelt = "500.00", bemessungsgrundlage_umlagen = "330.95", umlage_u1 = "6.62", umlage_u2 = "1.65", insolvenzgeldumlage = "0.50" }] }

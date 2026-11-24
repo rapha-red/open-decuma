@@ -1,0 +1,87 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/lohnsteuer-zeitraum.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-lzz-001"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall T1"
+norm = "§ 39b Abs. 2 Satz 2, 9, 10 EStG; PAP 2026 MRE4JL, UPANTEIL"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, RE4 = 16666, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "26.07", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "26.07", kirchensteuer_8_prozent = "2.08", kirchensteuer_9_prozent = "2.34" }
+
+[[fall]]
+id = "lohn-lzz-002"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall T2"
+norm = "§ 39b Abs. 2 Satz 10 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, RE4 = 16667, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "26.08", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "26.08", kirchensteuer_8_prozent = "2.08", kirchensteuer_9_prozent = "2.34" }
+
+[[fall]]
+id = "lohn-lzz-003"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall T3"
+norm = "§ 39b Abs. 2 Satz 7 und 9 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, RE4 = 10000, STKL = 5, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "20.85", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "20.85", kirchensteuer_8_prozent = "1.66", kirchensteuer_9_prozent = "1.87" }
+
+[[fall]]
+id = "lohn-lzz-004"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall T4"
+norm = "§ 51a Abs. 2a EStG; PAP 2026 MSOLZ"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, RE4 = 16666, STKL = 1, ZKF = "1.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "26.41", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "17.63", kirchensteuer_8_prozent = "1.41", kirchensteuer_9_prozent = "1.58" }
+
+[[fall]]
+id = "lohn-lzz-005"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X5"
+norm = "§ 39b Abs. 2 Satz 4 EStG; PAP 2026 MRE4JL"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 16666, LZZFREIB = 1666 } }
+erwartet = { lohnsteuer = "20.59", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "20.59", kirchensteuer_8_prozent = "1.64", kirchensteuer_9_prozent = "1.85" }
+
+[[fall]]
+id = "lohn-lzz-006"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X7"
+norm = "§ 3 Abs. 4 SolZG; PAP 2026 MSOLZ, UPANTEIL"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 4, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 40000 } }
+erwartet = { lohnsteuer = "115.75", solidaritaetszuschlag = "6.36", bemessungsgrundlage_kirchensteuer = "115.75", kirchensteuer_8_prozent = "9.26", kirchensteuer_9_prozent = "10.41" }
+
+[[fall]]
+id = "lohn-lzz-007"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X1"
+norm = "§ 39b Abs. 2 Satz 2 und 9 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 3, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 116666 } }
+erwartet = { lohnsteuer = "182.54", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "182.54", kirchensteuer_8_prozent = "14.60", kirchensteuer_9_prozent = "16.42" }
+
+[[fall]]
+id = "lohn-lzz-008"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X3"
+norm = "§ 39b Abs. 2 Satz 7 und 9 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 3, STKL = 5, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 50000 } }
+erwartet = { lohnsteuer = "80.69", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "80.69", kirchensteuer_8_prozent = "6.45", kirchensteuer_9_prozent = "7.26" }
+
+[[fall]]
+id = "lohn-lzz-009"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X4"
+norm = "§ 51a Abs. 2a EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 3, STKL = 1, ZKF = "1.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 116667 } }
+erwartet = { lohnsteuer = "184.93", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "123.49", kirchensteuer_8_prozent = "9.87", kirchensteuer_9_prozent = "11.11" }
+
+[[fall]]
+id = "lohn-lzz-010"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Amtliche Testfälle für die Tageslohnsteuer“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall X8"
+norm = "§ 3 Abs. 4 SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 3, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 280000 } }
+erwartet = { lohnsteuer = "810.30", solidaritaetszuschlag = "44.56", bemessungsgrundlage_kirchensteuer = "810.30", kirchensteuer_8_prozent = "64.82", kirchensteuer_9_prozent = "72.92" }
+
+[[fall]]
+id = "lohn-lzz-011"
+quelle_kb = "kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Prüftabellen des PAP 2026“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall J1"
+norm = "§ 39b Abs. 2 EStG; PAP 2026 Prüftabelle allgemeine Lohnsteuer"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 1, RE4 = 6000000, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "9389.00", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "9389.00", kirchensteuer_8_prozent = "751.12", kirchensteuer_9_prozent = "845.01" }
+
+[[fall]]
+id = "lohn-lzz-012"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Jahreslohnsteuer aus dem Lohnsteuerrechner des BMF“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall J10"
+norm = "§ 4 SolZG; PAP 2026 MSOLZ"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 1, RE4 = 9400000, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, PKPV = 0, PKPVAGZ = 0, LZZFREIB = 0, LZZHINZU = 0, af = 0, f = "1.0" } }
+erwartet = { lohnsteuer = "20962.00", solidaritaetszuschlag = "72.82", bemessungsgrundlage_kirchensteuer = "20962.00", kirchensteuer_8_prozent = "1676.96", kirchensteuer_9_prozent = "1886.58" }

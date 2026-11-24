@@ -28,6 +28,8 @@ pub enum Art {
     Grenze,
     Gliederung,
     Bwa,
+    /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
+    Lohn,
     /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
     Zins,
     /// Versions and identifiers of the e-invoice formats (Books 3).
@@ -48,6 +50,7 @@ impl Art {
             Art::Grenze => "grenze",
             Art::Gliederung => "gliederung",
             Art::Bwa => "bwa",
+            Art::Lohn => "lohn",
             Art::Zins => "zins",
             Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",

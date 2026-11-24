@@ -292,79 +292,9 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
-id = "fristen-lsta-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
-id = "fristen-lsta-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
-id = "fristen-lsta-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
-id = "fristen-lsta-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
 id = "fristen-lsta-005"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Lohnsteuerbescheinigung\"."
-
-[[abweichung]]
-id = "fristen-sv-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-014"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
-
-[[abweichung]]
-id = "fristen-sv-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Beitragsnachweis\"."
-
-[[abweichung]]
-id = "fristen-sv-009"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge, Restbeitrag\"."
 
 [[abweichung]]
 id = "fristen-sv-010"

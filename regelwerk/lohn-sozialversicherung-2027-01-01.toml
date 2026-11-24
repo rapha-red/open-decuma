@@ -1,0 +1,122 @@
+# Sozialversicherung 2027.
+# kb lohn/werte-2027.md ("Stand aller Angaben: 24.11.2026"), status per value: endgueltig, entwurf
+# or nicht_veroeffentlicht. A calculation reads only final values (crates/decuma-lohn werte::Werte::d),
+# so a month of 2027 is refused, naming the value, while any value it needs is not final. A value
+# that becomes final is a new version of this file.
+art = "lohn"
+kennung = "sozialversicherung"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__23.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "sv.bbg_rv_alv_jahr"
+wert = "106200"
+status = "entwurf"
+norm = "Verordnung vom 07.10.2026, Zustimmung des Bundesrates 20.11.2026, nicht verkündet"
+
+[[eintrag]]
+schluessel = "sv.bbg_kv_pv_jahr"
+status = "entwurf"
+norm = "Krankenversicherung 76.500, Pflegeversicherung offen (Pflegeneuordnungsgesetz)"
+
+[[eintrag]]
+schluessel = "sv.versicherungspflichtgrenze_jahr"
+wert = "84150"
+status = "entwurf"
+norm = "Rechengrößen-Verordnung 2027, nicht verkündet"
+
+[[eintrag]]
+schluessel = "sv.kv_satz"
+wert = "14.6"
+status = "endgueltig"
+norm = "§ 241 SGB V"
+
+[[eintrag]]
+schluessel = "sv.durchschnittlicher_zusatzbeitragssatz"
+wert = "2.9"
+status = "endgueltig"
+norm = "§ 242a SGB V, Festlegung vom 30.10.2026"
+
+[[eintrag]]
+schluessel = "sv.pv_satz"
+wert = "3.6"
+status = "endgueltig"
+norm = "PBAV 2025"
+
+[[eintrag]]
+schluessel = "sv.pv_zuschlag"
+wert = "0.9"
+status = "entwurf"
+norm = "Regierungsentwurf Pflegeneuordnungsgesetz; geltend 0,6"
+
+[[eintrag]]
+schluessel = "sv.pv_abschlag"
+wert = "0.25"
+status = "endgueltig"
+norm = "§ 55 Abs. 3 Satz 4 SGB XI"
+
+[[eintrag]]
+schluessel = "sv.rv_satz"
+wert = "18.6"
+status = "entwurf"
+norm = "PAP-Entwurf 2027; Bekanntmachung nach § 158 SGB VI nicht abgerufen"
+
+[[eintrag]]
+schluessel = "sv.alv_satz"
+wert = "2.6"
+status = "endgueltig"
+norm = "§ 341 Abs. 2 SGB III"
+
+[[eintrag]]
+schluessel = "sv.insolvenzgeld_satz"
+wert = "0.15"
+status = "endgueltig"
+norm = "§ 360 SGB III"
+
+[[eintrag]]
+schluessel = "minijob.geringfuegigkeitsgrenze"
+wert = "633"
+status = "endgueltig"
+norm = "§ 8 Abs. 1a SGB IV; Mindestlohn 14,60 Euro"
+
+[[eintrag]]
+schluessel = "minijob.kv_pauschal"
+wert = "17.5"
+status = "endgueltig"
+norm = "§ 249b SGB V in der ab 01.01.2027 geltenden Fassung"
+
+[[eintrag]]
+schluessel = "minijob.pauschsteuer"
+wert = "5"
+status = "entwurf"
+norm = "Regierungsentwurf Einkommensteuerreformgesetz 2027; geltend 2"
+
+[[eintrag]]
+schluessel = "minijob.u1"
+status = "nicht_veroeffentlicht"
+norm = "Minijob-Zentrale"
+
+[[eintrag]]
+schluessel = "minijob.u2"
+status = "nicht_veroeffentlicht"
+norm = "Minijob-Zentrale"
+
+[[eintrag]]
+schluessel = "midijob.obergrenze"
+wert = "2000"
+status = "endgueltig"
+norm = "§ 20 Abs. 2 SGB IV"
+
+[[eintrag]]
+schluessel = "midijob.faktor_f"
+status = "nicht_veroeffentlicht"
+norm = "§ 20 Abs. 2a SGB IV; Bekanntmachung bis 31.12.2026"

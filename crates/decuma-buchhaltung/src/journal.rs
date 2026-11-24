@@ -657,7 +657,7 @@ pub struct Neu {
 /// Posts a Buchung: every Konto in the Kontenplan, Soll equals Haben, at least one Beleg or
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
-pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
+pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.zeilen.len() < 2 {
         return Err(validation(
             "a Buchung has at least two lines",
@@ -886,7 +886,7 @@ pub(crate) fn eigenbeleg_pruefen(plan: &Plan, key: &str) -> Result<(), Error> {
 
 /// Writes an Eigenbeleg as a Beleg without pages, with the fields the GoBD name: a number assigned
 /// here, date, amount, recipient, purpose, author and why no document from outside exists.
-pub(crate) async fn eigenbeleg_anlegen(
+pub async fn eigenbeleg_anlegen(
     ctx: &mut Ctx,
     e: &EigenbelegEingabe,
     datum: NaiveDate,
@@ -1245,7 +1245,7 @@ pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
         .collect()
 }
 
-pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
     stornieren_am(ctx, id, None).await
 }
 

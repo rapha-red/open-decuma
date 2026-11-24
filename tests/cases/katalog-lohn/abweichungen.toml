@@ -1,0 +1,29 @@
+# Cases of the ported payroll catalog the engine disagrees with or cannot take: verdict and our
+# derivation (ADR 0038). The expectation stays as the catalog states it. An entry whose case passes
+# fails the run. The five disagreements of the first port were settled at the source
+# (knowledge base d1a6ba3); none is open.
+
+[[abweichung]]
+id = "lohn-offen-012"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for a Zuschuss paid above the statutory maximum (the run computes the Zuschuss; there is no input for a higher one); the check exists in the rule data (status offen) and is wired when the input is built."
+
+[[abweichung]]
+id = "lohn-offen-015"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for a promised one-off payment for the Jahresarbeitsentgeltgrenze (one-off payments are not an input of a run); the check exists in the rule data (status offen) and is wired when the input is built."
+
+[[abweichung]]
+id = "lohn-offen-016"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for a Zuschuss to a Geschäftsführer without SV duty (no Zuschuss input for him); the check exists in the rule data (status offen) and is wired when the input is built."
+
+[[abweichung]]
+id = "lohn-offen-017"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for a one-off payment paid after the due day (one-off payments are not an input of a run); the check exists in the rule data (status offen) and is wired when the input is built."
+
+[[abweichung]]
+id = "lohn-offen-018"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for Versorgungsbezüge (no input of an Arbeitnehmer carries them; the PAP computes them, lohn-lst-041/042); the check exists in the rule data (status offen) and is wired when the input is built."

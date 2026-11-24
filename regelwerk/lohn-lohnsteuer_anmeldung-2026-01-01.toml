@@ -1,0 +1,31 @@
+# Limits of the Lohnsteuer-Anmeldungszeitraum (§ 41a Abs. 2 EStG), read by the proposal
+# (crates/decuma-lohn monat::anmeldungszeitraum): the Lohnsteuer of the previous calendar year
+# (Lohnsteuer only, R 41a.1 Abs. 3 LStR) above `grenze_monat` gives the Kalendermonat, above
+# `grenze_jahr` up to `grenze_monat` the Kalendervierteljahr, otherwise the Kalenderjahr; a
+# Betriebsstätte that existed only part of the previous year converts it to a year (Satz 3), a new
+# one takes the first full calendar month times twelve (Satz 4). kb lohn/lohnsteuer-anmeldung-und-
+# bescheinigungen.md, "Anmeldung und Abführung". Open-ended: valid until the statute changes.
+art = "lohn"
+kennung = "lohnsteuer_anmeldung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__41a.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "lohnsteuer_anmeldung.grenze_monat"
+wert = "5000"
+status = "endgueltig"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+
+[[eintrag]]
+schluessel = "lohnsteuer_anmeldung.grenze_jahr"
+wert = "1080"
+status = "endgueltig"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
