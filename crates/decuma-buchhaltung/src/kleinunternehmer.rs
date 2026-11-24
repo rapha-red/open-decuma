@@ -171,7 +171,9 @@ pub fn vereinnahmt(zahlungen: &[(NaiveDate, Betrag)]) -> Result<std::collections
 /// The limit of the running year: the lower one in the year of foundation (Abschnitt 19.1 Abs. 3 UStAE).
 async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
     let g = grenzen(ctx, jahr).await?;
-    let gruendung = crate::taetigkeit_ab(ctx).await?.is_some_and(|d| d.year() == jahr);
+    // The stated Beginn only: the year of foundation decides whether a turnover is taxable, so it
+    // is never taken from the first Buchung (ADR 0039 gate; KU keeps ADR 0028).
+    let gruendung = crate::taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
     let (betrag, art) = g.werte.des_jahres(gruendung);
     Ok((betrag, art, g))
 }
@@ -643,8 +645,8 @@ impl Command for Status {
         ];
         if beginn.is_none() {
             folgen.push(f(
-                "The day the business began is missing in the master data; the business counts from the year of its first Buchung. Enter the Beginn der Tätigkeit of the Betrieb.",
-                "Der Beginn der Tätigkeit fehlt in den Stammdaten; der Betrieb zählt ab dem Jahr seiner ersten Buchung. Trag den Beginn der Tätigkeit des Betriebs ein.",
+                "The day the business began is missing in the master data; the year is checked against the limit of a year that is not the year of foundation.",
+                "Der Beginn der Tätigkeit fehlt in den Stammdaten; geprüft wird gegen die Grenze eines Jahres, das nicht das Gründungsjahr ist.",
                 "Abschnitt 19.1 Abs. 3 UStAE",
             ));
         }

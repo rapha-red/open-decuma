@@ -820,6 +820,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/betrieb.taetigkeit_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing. */
+        post: operations["betrieb.taetigkeit_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/buchung.buchen": {
         parameters: {
             query?: never;
@@ -2614,7 +2631,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records the Sondervorauszahlung of a year as anmeldet in the portal (full euros). It is deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer. */
+        /** Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer. */
         post: operations["sondervorauszahlung.erfassen"];
         delete?: never;
         options?: never;
@@ -6168,6 +6185,13 @@ export interface components {
             id: string;
             /** Format: uuid */
             person_id?: string | null;
+            /**
+             * Format: date
+             * @description Beginn der Tätigkeit; none: not stated (the Betrieb counts from the year of its first Buchung).
+             */
+            taetigkeit_beginn?: string | null;
+            /** Format: date */
+            taetigkeit_ende?: string | null;
         };
         BetriebNeu: {
             bezeichnung: string;
@@ -11356,8 +11380,12 @@ export interface components {
         SvzPayload: {
             /** Format: date */
             angemeldet_am: string;
-            /** @description Full euros as anmeldet (Kennzahl 38). */
-            betrag: string | number;
+            /**
+             * @description Full euros as anmeldet (Kennzahl 38). Absent: computed, one eleventh of the recorded
+             *     Voranmeldungen of the previous year (§ 47 Abs. 1 Satz 2 UStDV).
+             * @default null
+             */
+            betrag?: string | number | null;
             /** Format: int32 */
             jahr: number;
             /**
@@ -11384,6 +11412,32 @@ export interface components {
             zellen: {
                 [key: string]: components["schemas"]["Zelle"];
             };
+        };
+        Taetigkeit: {
+            /** Format: date */
+            beginn?: string | null;
+            /** Format: uuid */
+            betrieb_id: string;
+            /** Format: date */
+            ende?: string | null;
+            /** @description One neutral line when an Ende is recorded. */
+            hinweis?: string | null;
+        };
+        TaetigkeitPayload: {
+            /**
+             * Format: date
+             * @description Beginn der Tätigkeit; null: not known.
+             * @default null
+             */
+            beginn?: string | null;
+            /** Format: uuid */
+            betrieb_id: string;
+            /**
+             * Format: date
+             * @description Ende der Tätigkeit, optional.
+             * @default null
+             */
+            ende?: string | null;
         };
         Tagesabschluss: {
             /** Format: uuid */
@@ -14523,6 +14577,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Id"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "betrieb.taetigkeit_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["TaetigkeitPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Taetigkeit"];
                 };
             };
             /** @description Problem */

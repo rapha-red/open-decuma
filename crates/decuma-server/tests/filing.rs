@@ -1524,34 +1524,66 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
 
 /// Beginn and Ende der Tätigkeit are Stammdaten of the Betrieb (orchestrator 2026-11-24), one
 /// field for the Kleinunternehmer status and the founders' rule (§ 18 Abs. 2 Satz 4 UStG, R15):
-/// a stated Beginn decides; without one the Betrieb counts from the year of its first Buchung;
-/// recording an Ende computes nothing and says so in one line.
+/// a stated Beginn decides both; without one the founders' rule counts from the year of the first
+/// Buchung (a Rückfrage), the Kleinunternehmer year of foundation is never guessed; recording an
+/// Ende computes nothing and says so in one line.
 #[tokio::test]
 async fn the_taetigkeit_of_the_betrieb_is_one_field() {
     let i = start("2027-03-01T10:00:00Z", None).await;
     let (t, m) = i.gmbh_mit("taetigkeit@example.com", "quartal").await;
     let b = i.q(&t, &m, "mandant.lesen", json!({})).await["betriebe"][0]["id"].clone();
     let setzen = |beginn: Value, ende: Value| json!({ "betrieb_id": b, "beginn": beginn, "ende": ende });
-    i.rechnung(&t, &m, "AR-1", "2027-02-10", "erloes_inland_19", "100.00").await;
+    i.rechnung(&t, &m, "AR-1", "2027-02-10", "erloes_inland_19", "100.00")
+        .await;
     let pruefen = || i.ok(&t, &m, "voranmeldungszeitraum.pruefen", json!({}));
     let ku = || i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2027 }));
 
     // Stated Beginn 2020: an older business; the first Buchung of 2027 does not make it a founder.
-    i.ok(&t, &m, "betrieb.taetigkeit_setzen", setzen(json!("2020-01-01"), Value::Null)).await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.taetigkeit_setzen",
+        setzen(json!("2020-01-01"), Value::Null),
+    )
+    .await;
     assert!(pruefen().await["rueckfrage_id"].is_null());
     assert_eq!(ku().await["gruendungsjahr"], false);
-    // Without a Beginn: from the year of the first Buchung, a founder of 2027 files monthly.
-    i.ok(&t, &m, "betrieb.taetigkeit_setzen", setzen(Value::Null, Value::Null)).await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.taetigkeit_setzen",
+        setzen(json!("2027-02-01"), Value::Null),
+    )
+    .await;
     assert_eq!(ku().await["gruendungsjahr"], true, "the same field decides the limit");
-    assert!(pruefen().await["rueckfrage_id"].is_string(), "quarterly against the founders' rule");
+    // Without a Beginn: the founders' rule counts from the first Buchung (2027, monthly); the
+    // Kleinunternehmer limit does not guess a year of foundation.
+    i.ok(&t, &m, "betrieb.taetigkeit_setzen", setzen(Value::Null, Value::Null))
+        .await;
+    assert_eq!(ku().await["gruendungsjahr"], false);
+    assert!(
+        pruefen().await["rueckfrage_id"].is_string(),
+        "quarterly against the founders' rule"
+    );
     // An Ende is stored and computes nothing.
     let r = i
-        .ok(&t, &m, "betrieb.taetigkeit_setzen", setzen(json!("2020-01-01"), json!("2027-06-30")))
+        .ok(
+            &t,
+            &m,
+            "betrieb.taetigkeit_setzen",
+            setzen(json!("2020-01-01"), json!("2027-06-30")),
+        )
         .await;
-    assert_eq!(r["hinweis"], "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung.");
+    assert_eq!(
+        r["hinweis"],
+        "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung."
+    );
     let l = i.q(&t, &m, "mandant.lesen", json!({})).await;
     assert_eq!(
-        (&l["betriebe"][0]["taetigkeit_beginn"], &l["betriebe"][0]["taetigkeit_ende"]),
+        (
+            &l["betriebe"][0]["taetigkeit_beginn"],
+            &l["betriebe"][0]["taetigkeit_ende"]
+        ),
         (&json!("2020-01-01"), &json!("2027-06-30"))
     );
     assert_eq!(ku().await["gruendungsjahr"], false);

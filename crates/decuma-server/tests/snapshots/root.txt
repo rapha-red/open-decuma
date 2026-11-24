@@ -171,6 +171,8 @@ Commands:
           Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
   betrieb.anlegen
           Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
+  betrieb.taetigkeit_setzen
+          Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.
   buchung.buchen
           Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.
   buchung.erfassen
@@ -526,7 +528,7 @@ Commands:
   sitzung.liste
           List the open sessions of your Account: filter, sort, page; no CSV export.
   sondervorauszahlung.erfassen
-          Records the Sondervorauszahlung of a year as anmeldet in the portal (full euros). It is deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.
+          Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.
   stammdaten.ab_setzen
           Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
   stammdaten.gueltig

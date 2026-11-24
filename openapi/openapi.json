@@ -4029,6 +4029,21 @@
               "string",
               "null"
             ]
+          },
+          "taetigkeit_beginn": {
+            "description": "Beginn der Tätigkeit; none: not stated (the Betrieb counts from the year of its first Buchung).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taetigkeit_ende": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -20965,11 +20980,13 @@
             "type": "string"
           },
           "betrag": {
-            "description": "Full euros as anmeldet (Kennzahl 38).",
+            "default": null,
+            "description": "Full euros as anmeldet (Kennzahl 38). Absent: computed, one eleventh of the recorded\nVoranmeldungen of the previous year (§ 47 Abs. 1 Satz 2 UStDV).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ]
           },
           "jahr": {
@@ -20987,7 +21004,6 @@
         },
         "required": [
           "jahr",
-          "betrag",
           "angemeldet_am"
         ],
         "type": "object"
@@ -21055,6 +21071,70 @@
         "required": [
           "freigabeklasse",
           "zellen"
+        ],
+        "type": "object"
+      },
+      "Taetigkeit": {
+        "properties": {
+          "beginn": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ende": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinweis": {
+            "description": "One neutral line when an Ende is recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
+        ],
+        "type": "object"
+      },
+      "TaetigkeitPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beginn": {
+            "default": null,
+            "description": "Beginn der Tätigkeit; null: not known.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ende": {
+            "default": null,
+            "description": "Ende der Tätigkeit, optional.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
         ],
         "type": "object"
       },
@@ -28859,6 +28939,86 @@
           }
         ],
         "summary": "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/betrieb.taetigkeit_setzen": {
+      "post": {
+        "operationId": "betrieb.taetigkeit_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/TaetigkeitPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Taetigkeit"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.",
         "tags": [
           "betrieb"
         ],
@@ -37375,7 +37535,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records the Sondervorauszahlung of a year as anmeldet in the portal (full euros). It is deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.",
+        "summary": "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.",
         "tags": [
           "sondervorauszahlung"
         ],

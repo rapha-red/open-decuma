@@ -415,13 +415,15 @@ impl Command for Lesen {
                 .collect(),
             betriebe: betriebe
                 .into_iter()
-                .map(|(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende)| BetriebInfo {
-                    id,
-                    bezeichnung,
-                    person_id,
-                    taetigkeit_beginn,
-                    taetigkeit_ende,
-                })
+                .map(
+                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende)| BetriebInfo {
+                        id,
+                        bezeichnung,
+                        person_id,
+                        taetigkeit_beginn,
+                        taetigkeit_ende,
+                    },
+                )
                 .collect(),
         })
     }
@@ -596,11 +598,9 @@ impl Command for StammdatenAbSetzen {
         // [nicht verifiziert]).
         let ab_beginn = p.kleinunternehmer_verzicht == Some(true)
             && (p.taetigkeit_beginn == Some(true)
-                || sqlx::query_scalar::<_, Option<NaiveDate>>(
-                    "select min(taetigkeit_beginn) from betrieb",
-                )
-                .fetch_one(ctx.db())
-                .await?
+                || sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                    .fetch_one(ctx.db())
+                    .await?
                     == Some(p.gueltig_ab));
         if p.kleinunternehmer_verzicht == Some(true) {
             if (p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1) && !ab_beginn {
@@ -650,11 +650,11 @@ impl Command for StammdatenAbSetzen {
         {
             let beginn = match p.taetigkeit_beginn {
                 Some(true) => Some(p.gueltig_ab),
-                _ => sqlx::query_scalar::<_, Option<NaiveDate>>(
-                    "select min(taetigkeit_beginn) from betrieb",
-                )
-                .fetch_one(ctx.db())
-                .await?,
+                _ => {
+                    sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                        .fetch_one(ctx.db())
+                        .await?
+                }
             };
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
@@ -683,11 +683,9 @@ impl Command for StammdatenAbSetzen {
             .fetch_one(ctx.db())
             .await?
         {
-            let beginn = sqlx::query_scalar::<_, Option<NaiveDate>>(
-                "select min(taetigkeit_beginn) from betrieb",
-            )
-            .fetch_one(ctx.db())
-            .await?;
+            let beginn = sqlx::query_scalar::<_, Option<NaiveDate>>("select min(taetigkeit_beginn) from betrieb")
+                .fetch_one(ctx.db())
+                .await?;
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             vaz_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
@@ -1048,8 +1046,9 @@ impl Command for TaetigkeitSetzen {
         if let (Some(b), Some(e)) = (p.beginn, p.ende)
             && e < b
         {
-            return Err(Error::new(Code::Validation, "the Ende lies before the Beginn")
-                .de("Das Ende liegt vor dem Beginn."));
+            return Err(
+                Error::new(Code::Validation, "the Ende lies before the Beginn").de("Das Ende liegt vor dem Beginn.")
+            );
         }
         let n = sqlx::query("update betrieb set taetigkeit_beginn = $2, taetigkeit_ende = $3 where id = $1")
             .bind(p.betrieb_id)
