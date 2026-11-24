@@ -21,7 +21,7 @@ Open points (also in the report):
 
 1. The technical e-invoice document is missing: no ZUGFeRD or XRechnung, no validator in CI.
 2. Formats of the USt-IdNr. per country and the official confirmation service are not in the kb: no offline check, the port has only the fake; without it every check is `nicht_moeglich` with its consequence.
-3. A service over a period is dated at the end of the period for the Meldezeitraum [nicht verifiziert]; the kb names no rule for a Leistungszeitraum.
+3. A service over a period is dated at its end only when the period lies in one Voranmeldungszeitraum; over more it is refused, because Teilleistungen with prices of their own move the tax to each part's period (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG, Abschnitt 13.1 Abs. 3 und 4 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Splitting a Rechnung by Teilleistung is not built.
 4. The note for a service to a business outside the EU is the product's own wording [nicht verifiziert]; the kb names none, and whether German invoice rules apply there at all is open.
 5. The tax period of a Storno or Korrektur beyond the wrongly addressed case (§ 17 UStG) is not in the kb: the reversal follows `buchung.stornieren` (lines on the original deciding days).
 6. Verzug from a Kalendertermin (§ 286 Abs. 2 Nr. 1 BGB) or the 30-day rule is not used; the Pauschale of § 288 Abs. 5 BGB is not offered; the allocation of a partial payment to costs and interest first (§ 367 BGB) is not built (payments lower the main claim).
