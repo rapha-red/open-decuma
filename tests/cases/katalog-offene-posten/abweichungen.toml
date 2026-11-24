@@ -157,11 +157,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
-id = "op-ausgleich-012"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
-
-[[abweichung]]
 id = "op-ausgleich-013"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
@@ -387,3 +382,8 @@ herleitung = "Not expressible without the database runner: the answer to Wie bez
 id = "op-zahlstand-010"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: privat ausgelegt by a Gesellschafter of a Personengesellschaft with the answer nein, Einlage, booked on the Gesellschafter's Einlage Konto (2180 block) with the Vorsteuer, never 2181, is checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten)."
+
+[[abweichung]]
+id = "op-ausgleich-018"
+urteil = "produktentscheidung"
+herleitung = "The requirements session's follow-up to verdict 5b: the Kleindifferenz parameter (2.00, rule data grenze kleindifferenz) only decides when the Abgleich offers to waive the rest; a released rule of the user never clears a rest by itself. The engine leaves 1.19 open after the payment and books the waiver (1.00 Erlösschmälerung, 0.19 Umsatzsteuer) only with posten.rest_erlassen, in the period of its day."

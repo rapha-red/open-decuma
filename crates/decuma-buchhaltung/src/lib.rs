@@ -70,6 +70,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<kasse::Eintragen>(),
         entry::<gesellschafter::GesellschafterAnlegen>(),
         entry::<gesellschafter::GesellschafterListe>(),
+        entry::<ausfall::RestErlassen>(),
         entry::<kasse::Stornieren>(),
         entry::<kasse::KassensturzErfassen>(),
         entry::<kasse::Lesen>(),

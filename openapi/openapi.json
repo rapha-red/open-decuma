@@ -5102,11 +5102,6 @@
             "const": "skonto",
             "description": "The difference is the Skonto the Beleg's terms allow, paid within their period.",
             "type": "string"
-          },
-          {
-            "const": "kleindifferenz",
-            "description": "The rest is waived for good: up to the product's limit, a change of the base in the month\nof the payment (own Forderung: Erlösschmälerungen; Verbindlichkeit: the supplier's waiver,\nNachlässe). Without this answer the rest stays open.",
-            "type": "string"
           }
         ]
       },
@@ -7149,6 +7144,30 @@
           "frist",
           "schaetzung",
           "belege_hinweis"
+        ],
+        "type": "object"
+      },
+      "ErlassenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "description": "The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.",
+            "format": "date",
+            "type": "string"
+          },
+          "lieferant_verzichtet": {
+            "default": false,
+            "description": "Verbindlichkeit: the person confirms that the supplier waived the rest.",
+            "type": "boolean"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "datum"
         ],
         "type": "object"
       },
@@ -15356,11 +15375,23 @@
           "mandantenart": {
             "$ref": "#/components/schemas/Mandantenart"
           },
+          "ort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "personen": {
             "items": {
               "$ref": "#/components/schemas/PersonInfo"
             },
             "type": "array"
+          },
+          "plz": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "registergericht": {
             "type": [
@@ -15375,6 +15406,12 @@
             ]
           },
           "steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strasse": {
             "type": [
               "string",
               "null"
@@ -20275,6 +20312,20 @@
               "null"
             ]
           },
+          "ort": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plz": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "registergericht": {
             "default": null,
             "type": [
@@ -20291,6 +20342,14 @@
           },
           "steuernummer": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strasse": {
+            "default": null,
+            "description": "The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).",
             "type": [
               "string",
               "null"
@@ -34637,6 +34696,95 @@
         }
       }
     },
+    "/v1/commands/posten.rest_erlassen": {
+      "post": {
+        "operationId": "posten.rest_erlassen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErlassenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).",
+        "tags": [
+          "posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/privat.stamm_entfernen": {
       "post": {
         "operationId": "privat.stamm_entfernen",
@@ -37713,7 +37861,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
+        "summary": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
         "tags": [
           "stammdaten"
         ],

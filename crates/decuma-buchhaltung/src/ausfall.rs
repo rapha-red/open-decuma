@@ -226,3 +226,159 @@ pub(crate) async fn nachzahlung(
     .await?;
     Ok((id, nummer))
 }
+
+/// The Kleindifferenz parameter of the day (rule data `grenze` `kleindifferenz`, entry `angebot`):
+/// up to it the Abgleich offers `posten.rest_erlassen`; it never clears anything by itself.
+pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Result<Betrag, Error> {
+    let v = crate::regeln::version(ctx, "grenze", "kleindifferenz", tag).await?;
+    v.inhalt
+        .iter()
+        .find(|e| e["schluessel"] == "angebot")
+        .and_then(|e| e["betrag"].as_str()?.parse().ok())
+        .ok_or_else(|| crate::internal("grenze kleindifferenz angebot"))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ErlassenPayload {
+    pub posten_id: Uuid,
+    /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
+    pub datum: NaiveDate,
+    /// Verbindlichkeit: the person confirms that the supplier waived the rest.
+    #[serde(default)]
+    pub lieferant_verzichtet: bool,
+}
+
+/// `posten.rest_erlassen`.
+pub struct RestErlassen;
+
+impl Command for RestErlassen {
+    const NAME: &'static str = "posten.rest_erlassen";
+    const DESCRIPTION: &'static str = "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = ErlassenPayload;
+    type Output = Ausgebucht;
+    async fn handle(p: ErlassenPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {
+        let b = betrieb(ctx, None).await?;
+        let begruendung = ctx.begruendung().map(str::trim).unwrap_or_default().to_string();
+        if begruendung.is_empty() {
+            return Err(validation(
+                "waiving a rest needs a Begründung",
+                "Einen Rest zu erlassen braucht eine Begründung.",
+            )
+            .next("Give the reason (begruendung), for example the agreement with the other side.")
+            .next_de("Gib die Begründung an (begruendung), etwa die Vereinbarung mit der Gegenseite."));
+        }
+        let op = zahlung::einer(ctx, p.posten_id).await?;
+        if op.ausfall.is_some() || op.rest <= Betrag::ZERO {
+            return Err(zahlung::schon_ausgeglichen(&op));
+        }
+        if op.art == Art::Verbindlichkeit && !p.lieferant_verzichtet {
+            return Err(validation(
+                "a rest of a Verbindlichkeit is waived only by the supplier",
+                "Den Rest einer Verbindlichkeit erlässt nur der Lieferant.",
+            )
+            .next("Confirm that the supplier waived the rest (lieferant_verzichtet), or leave it open.")
+            .next_de("Bestätige, dass der Lieferant auf den Rest verzichtet hat (lieferant_verzichtet), oder lass ihn offen."));
+        }
+        if p.datum > ctx.heute() || p.datum < op.datum {
+            return Err(validation(
+                format!("the day of the waiver lies between {} and today", op.datum),
+                format!("Der Tag des Erlasses liegt zwischen dem {} und heute.", op.datum),
+            ));
+        }
+        if op.art == Art::Forderung && crate::regeln::status(ctx, p.datum).await?.ist {
+            return Err(validation(
+                "a waived rest of own revenue under Istversteuerung is not booked by this product",
+                "Einen erlassenen Rest auf eigene Umsätze bei Istversteuerung bucht dieses Produkt nicht.",
+            )
+            .next("Leave the rest open and clarify it with your Steuerberater.")
+            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
+        }
+        if let Some((meldung, _)) = journal::festgeschrieben(ctx, &[p.datum]).await?.into_iter().next() {
+            return Err(Error::new(
+                Code::Conflict,
+                format!("the waiver counts in the period of its day, and {meldung} is already filed"),
+            )
+            .de(format!(
+                "Der Erlass zählt im Zeitraum seines Tages, und {meldung} ist schon übermittelt."
+            ))
+            .next("Name the day the waiver was agreed if it lies in an open period; otherwise the filed Meldung needs a Berichtigung first.")
+            .next_de("Nenne den Tag, an dem der Erlass vereinbart wurde, wenn er in einem offenen Zeitraum liegt; sonst braucht die übermittelte Meldung zuerst eine Berichtigung."));
+        }
+        let art = op.art;
+        let mut zeilen = korrektur(
+            ctx,
+            &op,
+            op.rest,
+            p.datum,
+            if art == Art::Forderung {
+                Seite::Soll
+            } else {
+                Seite::Haben
+            },
+            &["VST_19", "VST_7", "UST_19", "UST_7"],
+            |key, konto| {
+                match (art, key) {
+                    // § 255 Abs. 1 Satz 3 HGB: a reduction of the price of an asset reduces its cost.
+                    (Art::Verbindlichkeit, _) if konto.starts_with('0') => konto.to_string(),
+                    (Art::Verbindlichkeit, "VST_7") => "5710".into(),
+                    (Art::Verbindlichkeit, _) => "5720".into(),
+                    (Art::Forderung, "UST_7") => "4710".into(),
+                    (Art::Forderung, _) => "4720".into(),
+                }
+            },
+        )
+        .await?;
+        let plan = journal::plan(ctx, b, p.datum, true).await?;
+        let konto = plan.konto_der_rolle(art.rolle())?;
+        zeilen.push(geld(
+            &konto,
+            if art == Art::Forderung {
+                Seite::Haben
+            } else {
+                Seite::Soll
+            },
+            op.rest,
+        ));
+        let (buchung_id, nummer) = journal::buchen(
+            ctx,
+            &plan,
+            Neu {
+                betrieb: b,
+                datum: p.datum,
+                text: format!("Rest erlassen {}", op.text),
+                zeilen,
+                belege: op.beleg_ids.clone(),
+                vorgang: None,
+                storno_von: None,
+                korrektur_von: None,
+                erfassung: None,
+            },
+        )
+        .await?;
+        // The waived rest settles the Posten like a payment of the way `erlass`; a Storno of the
+        // Buchung reopens it.
+        sqlx::query(
+            "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, 'erlass', $8, null, $9)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(buchung_id)
+        .bind(op.posten_id)
+        .bind(art.as_str())
+        .bind(op.rest)
+        .bind(p.datum)
+        .bind(&konto)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Ausgebucht {
+            buchung_id,
+            nummer,
+            posten_id: op.posten_id,
+        })
+    }
+}

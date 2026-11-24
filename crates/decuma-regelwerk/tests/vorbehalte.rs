@@ -11,6 +11,10 @@ use std::collections::BTreeSet;
 /// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "grenze-kleindifferenz-2026-01-01",
+        "product value: only decides when the Abgleich offers posten.rest_erlassen; nothing is booked without a person's answer, so it never decides whether or where an amount is declared",
+    ),
+    (
         "bwa-standard-2026-01-01",
         "report: rows of a management report (no filing value) by the ranges documented for 2021 (SKR04, SKR03); the last row equals the GuV result",
     ),

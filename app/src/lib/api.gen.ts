@@ -2010,6 +2010,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/posten.rest_erlassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen). */
+        post: operations["posten.rest_erlassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/privat.stamm_entfernen": {
         parameters: {
             query?: never;
@@ -2665,7 +2682,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
+        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
         post: operations["stammdaten.setzen"];
         delete?: never;
         options?: never;
@@ -6495,7 +6512,7 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
-        Differenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto" | "kleindifferenz";
+        Differenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
         Durchsucht: {
@@ -7166,6 +7183,20 @@ export interface components {
             unvollstaendig: boolean;
             veranlagungsart?: components["schemas"]["Veranlagungsart"] | null;
             zusammen_moeglich: boolean;
+        };
+        ErlassenPayload: {
+            /**
+             * Format: date
+             * @description The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
+             */
+            datum: string;
+            /**
+             * @description Verbindlichkeit: the person confirms that the supplier waived the rest.
+             * @default false
+             */
+            lieferant_verzichtet?: boolean;
+            /** Format: uuid */
+            posten_id: string;
         };
         ErledigenPayload: {
             /**
@@ -9628,10 +9659,13 @@ export interface components {
             /** Format: uuid */
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];
+            ort?: string | null;
             personen: components["schemas"]["PersonInfo"][];
+            plz?: string | null;
             registergericht?: string | null;
             registernummer?: string | null;
             steuernummer?: string | null;
+            strasse?: string | null;
             ust_idnr?: string | null;
         };
         MandantKurz: {
@@ -11148,11 +11182,20 @@ export interface components {
             /** @default null */
             finanzamt?: string | null;
             /** @default null */
+            ort?: string | null;
+            /** @default null */
+            plz?: string | null;
+            /** @default null */
             registergericht?: string | null;
             /** @default null */
             registernummer?: string | null;
             /** @default null */
             steuernummer?: string | null;
+            /**
+             * @description The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
+             * @default null
+             */
+            strasse?: string | null;
             /** @default null */
             ust_idnr?: string | null;
         };
@@ -17411,6 +17454,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Id"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "posten.rest_erlassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ErlassenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ausgebucht"];
                 };
             };
             /** @description Problem */

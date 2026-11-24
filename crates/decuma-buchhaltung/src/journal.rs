@@ -921,7 +921,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
 
 /// The festgeschriebenen Meldezeiträume (Filing 1: an accepted Übermittlung) that contain one of
 /// the days, with the Transferticket of their newest transmitted version.
-async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
+pub(crate) async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
     if tage.is_empty() {
         return Ok(vec![]);
     }

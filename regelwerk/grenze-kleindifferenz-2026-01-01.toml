@@ -1,0 +1,23 @@
+# Kleindifferenz (verdict 5b and its follow-up of the requirements session): a product parameter, no
+# statute or administrative instruction gives a limit (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md,
+# "Folgen für die Software", Kleindifferenzen). It decides only when the Abgleich OFFERS to waive the
+# rest of a Posten (posten.rest_erlassen); nothing is ever cleared by it. Read by
+# decuma-buchhaltung::ausfall::kleindifferenz_grenze. Reservation list of ADR 0031.
+art = "grenze"
+kennung = "kleindifferenz"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = false # product value, not a legal limit
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "angebot"
+betrag = "2.00"
+norm = "§ 17 Abs. 1 UStG (the waiver itself); the amount is a product value"
+hinweis = "Bis zu diesem Rest bietet der Abgleich an, den Rest zu erlassen; gebucht wird nur auf Antwort einer Person."

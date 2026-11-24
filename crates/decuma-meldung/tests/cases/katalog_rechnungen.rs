@@ -1033,15 +1033,24 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 ),
             )
         }
-        // Wrong or inaccurate recipient (verdict 7a): whether the Mandant is clearly identifiable
-        // is the person's answer to the Rückfrage `empfaenger_weicht_ab`; its effect is the
-        // engine's. The catalog's warning wording follows its finding per invoice, which is the
-        // person's statement: compared is the effect (Vorsteuer, Rückfrage), not the wording.
+        // Wrong or inaccurate recipient (verdict 7a and its follow-up): the product compares name
+        // and address with the Mandant's master data; an inaccurate name or address that still
+        // names the Mandant is Vorsteuer with a warning, another person is the Rückfrage, whose
+        // answer (whether the Mandant is clearly identifiable) is the person's.
         "re-eingang-017" => {
+            let m = g.get("mandant").ok_or("mandant")?;
+            let namen = [s(m, "name").unwrap_or_default()];
             for x in liste(g, "rechnungen") {
                 let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
-                let antwort = (x.get("eindeutig_feststellbar").and_then(Value::as_bool) == Some(true))
-                    .then_some(EmpfaengerAntwort::WirSindGemeint);
+                let empf = s(x, "empfaenger").unwrap_or_default();
+                let empf = empf.split(';').next().unwrap_or_default();
+                let (name, anschrift) = empf.split_once(", ").unwrap_or((empf, ""));
+                let befund = rp::empfaenger_befund(name, Some(anschrift), &namen, s(m, "anschrift"));
+                let eindeutig = x.get("eindeutig_feststellbar").and_then(Value::as_bool) == Some(true);
+                let antwort = match befund {
+                    rp::EmpfaengerBefund::AndererEmpfaenger => eindeutig.then_some(EmpfaengerAntwort::WirSindGemeint),
+                    _ => Some(EmpfaengerAntwort::WirSindGemeint),
+                };
                 let vst = match antwort.map(rp::empfaenger_wirkung) {
                     Some(EmpfaengerWirkung::MitVorsteuer) => Some(Betrag::from(190)),
                     _ => None,
@@ -1049,16 +1058,19 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 let soll_n = nr(e, n)?;
                 soll(
                     &format!("nr {n}"),
-                    (vst.is_some(), vst.unwrap_or_default(), antwort.is_none()),
+                    (
+                        vst.is_some(),
+                        vst.unwrap_or_default(),
+                        antwort.is_none(),
+                        befund != rp::EmpfaengerBefund::Passt,
+                    ),
                     (
                         soll_n.get("vorsteuerabzug").and_then(Value::as_bool) == Some(true),
                         betrag(s(soll_n, "vorsteuer").unwrap_or_default()),
                         soll_n.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                        s(soll_n, "warnung").is_some(),
                     ),
                 )?;
-                if s(soll_n, "warnung").is_none() {
-                    return Err(format!("nr {n}: the engine warns, the catalog names no warning"));
-                }
             }
             Ok(())
         }

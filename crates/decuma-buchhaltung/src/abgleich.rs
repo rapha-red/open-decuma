@@ -600,10 +600,6 @@ pub enum Differenz {
     Kursdifferenz,
     /// The difference is the Skonto the Beleg's terms allow, paid within their period.
     Skonto,
-    /// The rest is waived for good: up to the product's limit, a change of the base in the month
-    /// of the payment (own Forderung: Erlösschmälerungen; Verbindlichkeit: the supplier's waiver,
-    /// Nachlässe). Without this answer the rest stays open.
-    Kleindifferenz,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -792,12 +788,7 @@ async fn an_posten(
             let x = if i + 1 == n {
                 if matches!(
                     differenz,
-                    Some(
-                        Differenz::Bankgebuehr
-                            | Differenz::Kursdifferenz
-                            | Differenz::Skonto
-                            | Differenz::Kleindifferenz
-                    )
+                    Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz | Differenz::Skonto)
                 ) {
                     p.rest
                 } else {
@@ -820,15 +811,7 @@ async fn an_posten(
                 };
                 extra = crate::skonto::pruefen_und_zeilen(ctx, p, betrag, u.buchungstag).await?;
             }
-            Some(Differenz::Kleindifferenz) => {
-                let [p] = posten.as_slice() else {
-                    return Err(validation(
-                        "a Kleindifferenz applies to one Posten",
-                        "Eine Kleindifferenz gilt für einen Posten.",
-                    ));
-                };
-                extra = crate::skonto::kleindifferenz(ctx, p, betrag, u.buchungstag).await?;
-            }
+
             _ if !diff.is_zero()
                 && posten.len() == 1
                 && crate::skonto::ausserhalb(ctx, &posten[0], betrag, u.buchungstag).await? => {}
@@ -906,10 +889,15 @@ async fn an_posten(
             }
             _ if !diff.is_zero() => {
                 let (en, de) = if diff > Betrag::ZERO {
-                    let (klein_en, klein_de) = if diff <= crate::ausgaben::KLEINDIFFERENZ_GRENZE && posten.len() == 1 {
+                    // Up to the Kleindifferenz parameter the waiver of the rest is offered; it is
+                    // never booked by itself (posten.rest_erlassen).
+                    let angebot = crate::ausfall::kleindifferenz_grenze(ctx, u.buchungstag).await?;
+                    let (klein_en, klein_de) = if posten.len() == 1
+                        && crate::ausgaben::rest_erlassen_anbieten(diff, angebot)
+                    {
                         (
-                            ", or kleindifferenz when the rest is waived for good",
-                            ", oder Kleindifferenz, wenn auf den Rest endgültig verzichtet wird",
+                            ", or posten.rest_erlassen when the rest is waived for good",
+                            ", oder Rest erlassen (posten.rest_erlassen), wenn auf den Rest endgültig verzichtet wird",
                         )
                     } else {
                         ("", "")

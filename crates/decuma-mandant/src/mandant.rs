@@ -350,6 +350,9 @@ pub struct MandantInfo {
     pub finanzamt: Option<String>,
     pub registergericht: Option<String>,
     pub registernummer: Option<String>,
+    pub strasse: Option<String>,
+    pub plz: Option<String>,
+    pub ort: Option<String>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
     /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
@@ -359,6 +362,9 @@ pub struct MandantInfo {
 type MandantRow = (
     String,
     String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
@@ -376,9 +382,9 @@ impl Command for Lesen {
     type Output = MandantInfo;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<MandantInfo, Error> {
         let id = ctx.target.id();
-        let (anzeigename, art, steuernummer, ust_idnr, finanzamt, registergericht, registernummer): MandantRow =
+        let (anzeigename, art, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort): MandantRow =
             sqlx::query_as(
-                "select anzeigename, mandantenart, steuernummer, ust_idnr, finanzamt, registergericht, registernummer
+                "select anzeigename, mandantenart, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort
                  from mandant where mandant_id = $1",
             )
             .bind(id)
@@ -404,6 +410,9 @@ impl Command for Lesen {
             finanzamt,
             registergericht,
             registernummer,
+            strasse,
+            plz,
+            ort,
             personen: personen
                 .into_iter()
                 .map(|(id, vorname, nachname)| PersonInfo { id, vorname, nachname })
@@ -438,20 +447,28 @@ pub struct StammdatenPayload {
     pub registergericht: Option<String>,
     #[serde(default)]
     pub registernummer: Option<String>,
+    /// The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
+    #[serde(default)]
+    pub strasse: Option<String>,
+    #[serde(default)]
+    pub plz: Option<String>,
+    #[serde(default)]
+    pub ort: Option<String>,
 }
 
 pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "stammdaten.setzen";
-    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.";
+    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.";
     type Payload = StammdatenPayload;
     type Output = StammdatenPayload;
     async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenPayload, Error> {
         sqlx::query(
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
-               registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer)
+               registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer),
+               strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort)
              where mandant_id = $1",
         )
         .bind(ctx.target.id())
@@ -461,6 +478,9 @@ impl Command for StammdatenSetzen {
         .bind(&p.finanzamt)
         .bind(&p.registergericht)
         .bind(&p.registernummer)
+        .bind(&p.strasse)
+        .bind(&p.plz)
+        .bind(&p.ort)
         .execute(ctx.db())
         .await?;
         ctx.emit("stammdaten.geaendert", json!({}));

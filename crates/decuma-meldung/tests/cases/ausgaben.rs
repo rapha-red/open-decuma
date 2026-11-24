@@ -62,7 +62,39 @@ pub fn wahl(s: &str) -> Option<Wahl> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rest {
+    rest: Betrag,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Angebot {
+    angebot: bool,
+}
+
+fn kleindifferenz(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    let g: Rest = crate::gegeben(f)?;
+    let e: Angebot = crate::erwartet(f)?;
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::Grenze && k == "kleindifferenz")
+        .ok_or("grenze kleindifferenz")?;
+    let grenze: Betrag = v[0]["betrag"].as_str().ok_or("betrag")?.parse().map_err(|_| "betrag")?;
+    let ist = decuma_buchhaltung::ausgaben::rest_erlassen_anbieten(g.rest, grenze);
+    if ist == e.angebot {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("offer {ist}, expected {}", e.angebot))
+    }
+}
+
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    if f.id.starts_with("ausgaben.kleindifferenz.") {
+        return kleindifferenz(f, r);
+    }
     let g: Gegeben = crate::gegeben(f)?;
     let e: Erwartet = crate::erwartet(f)?;
     let gr = grenzen(r);

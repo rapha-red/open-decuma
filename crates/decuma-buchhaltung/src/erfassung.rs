@@ -262,10 +262,13 @@ pub(crate) async fn erfassen(
         Umgerechnet::KursFehlt(x) => return Ok(x),
     };
     // An invoice made out to someone other than the Mandant (verdict 7a): asked, never decided.
-    let weicht_ab = match d.empfaenger.as_deref().filter(|x| !x.trim().is_empty()) {
-        Some(x) if e.eigenbeleg.is_none() => !empfaenger_ist_mandant(ctx, betrieb, x).await?,
-        _ => false,
+    let befund = match d.empfaenger.as_deref().filter(|x| !x.trim().is_empty()) {
+        Some(x) if e.eigenbeleg.is_none() => {
+            empfaenger_befund(ctx, betrieb, x, d.empfaenger_anschrift.as_deref()).await?
+        }
+        _ => crate::rechnungspruefung::EmpfaengerBefund::Passt,
     };
+    let weicht_ab = befund == crate::rechnungspruefung::EmpfaengerBefund::AndererEmpfaenger;
     let empfaenger_antwort = if weicht_ab {
         empfaenger_antwort(ctx, &e).await?
     } else {
@@ -674,6 +677,23 @@ pub(crate) async fn erfassen(
         });
     }
 
+    if vorsteuer_aus_rechnung {
+        use crate::rechnungspruefung::EmpfaengerBefund as B;
+        let wer = d.empfaenger.clone().unwrap_or_default();
+        match befund {
+            B::AnschriftWeichtAb => ctx.warn(
+                "empfaenger_ungenau",
+                &format!("The address of the recipient \"{wer}\" differs from yours; the invoice still names you, Vorsteuer is taken."),
+                &format!("Die Anschrift des Empfängers „{wer}“ weicht von deiner ab; die Rechnung nennt dich trotzdem, die Vorsteuer wird abgezogen."),
+            ),
+            B::NameUngenau => ctx.warn(
+                "empfaenger_ungenau",
+                &format!("The name of the recipient \"{wer}\" is incomplete; at your address it names you, Vorsteuer is taken."),
+                &format!("Der Name des Empfängers „{wer}“ ist unvollständig; mit deiner Anschrift nennt er dich, die Vorsteuer wird abgezogen."),
+            ),
+            _ => {}
+        }
+    }
     if weicht_ab {
         use crate::rechnungspruefung::{EMPFAENGER_RUECKFRAGE, EmpfaengerAntwort as A};
         let wer = d.empfaenger.clone().unwrap_or_default();
@@ -826,15 +846,28 @@ pub(crate) async fn erfassen(
     })
 }
 
-/// Whether the recipient named on the invoice is the Mandant or its Betrieb by name.
-async fn empfaenger_ist_mandant(ctx: &mut Ctx, betrieb: Uuid, empfaenger: &str) -> Result<bool, Error> {
-    let (a, b): (String, String) = sqlx::query_as(
-        "select m.anzeigename, b.bezeichnung from mandant m join betrieb b on b.mandant_id = m.mandant_id where b.id = $1",
+/// The recipient named on the invoice against the Mandant's or the Betrieb's name and the
+/// Mandant's Anschrift of the master data.
+async fn empfaenger_befund(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    empfaenger: &str,
+    anschrift: Option<&str>,
+) -> Result<crate::rechnungspruefung::EmpfaengerBefund, Error> {
+    type Row = (String, String, Option<String>, Option<String>, Option<String>);
+    let (a, b, strasse, plz, ort): Row = sqlx::query_as(
+        "select m.anzeigename, b.bezeichnung, m.strasse, m.plz, m.ort from mandant m join betrieb b on b.mandant_id = m.mandant_id where b.id = $1",
     )
     .bind(betrieb)
     .fetch_one(ctx.db())
     .await?;
-    Ok(crate::rechnungspruefung::empfaenger_ist(empfaenger, &[&a, &b]))
+    let eigene = [strasse, plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    Ok(crate::rechnungspruefung::empfaenger_befund(
+        empfaenger,
+        anschrift,
+        &[&a, &b],
+        Some(eigene.as_str()),
+    ))
 }
 
 /// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.

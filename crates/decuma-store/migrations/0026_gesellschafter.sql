@@ -1,5 +1,5 @@
--- Books 4 block 3 (verdict 11 of the requirements session): the Gesellschafter of a
--- Personengesellschaft, each with an Entnahme and an Einlage Konto of the Vollhafter blocks
+-- Books 4 block 3: the Gesellschafter of a Personengesellschaft (verdict 11) and the waived rest
+-- of a Posten. The Gesellschafter of a Personengesellschaft, each with an Entnahme and an Einlage Konto of the Vollhafter blocks
 -- (kb jahresabschluss/gliederung-bilanz-und-guv.md). Insert-only.
 create table gesellschafter (
   mandant_id uuid not null references mandant,
@@ -15,3 +15,11 @@ create table gesellschafter (
 );
 select decuma_mandant_table('gesellschafter');
 select decuma_insert_only('gesellschafter');
+
+-- posten.rest_erlassen: a waived rest settles its Posten as a payment of the way 'erlass'.
+alter table zahlung drop constraint zahlung_weg_check;
+alter table zahlung add constraint zahlung_weg_check check (weg in ('bank', 'bar', 'privat_ausgelegt', 'erlass'));
+
+-- The Anschrift of the Mandant as master data (§ 14 Abs. 4 Satz 1 Nr. 1 UStG: on outgoing invoices,
+-- and compared with the recipient of incoming ones).
+alter table mandant add column strasse text, add column plz text, add column ort text;

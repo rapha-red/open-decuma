@@ -200,16 +200,56 @@ pub fn empfaenger_wirkung(a: EmpfaengerAntwort) -> EmpfaengerWirkung {
     }
 }
 
-/// Whether the recipient of the invoice is one of the Mandant's names, letters and digits only
-/// and without case; anything else is asked.
-pub fn empfaenger_ist(empfaenger: &str, namen: &[&str]) -> bool {
+/// The recipient of an incoming invoice against the Mandant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmpfaengerBefund {
+    Passt,
+    /// The Mandant's name with another address: Vorsteuer with a warning.
+    AnschriftWeichtAb,
+    /// A shortened name (for example without the Rechtsform) at the Mandant's address: Vorsteuer
+    /// with a warning.
+    NameUngenau,
+    /// Another person: the Rückfrage `empfaenger_weicht_ab`.
+    AndererEmpfaenger,
+}
+
+/// Compares name and address, letters and digits only and without case (an inaccurate name or
+/// address that still identifies the Mandant is never refused, Abschnitt 15.2a Abs. 3 UStAE). An
+/// address is compared only when both are known.
+pub fn empfaenger_befund(
+    name: &str,
+    anschrift: Option<&str>,
+    namen: &[&str],
+    mandant_anschrift: Option<&str>,
+) -> EmpfaengerBefund {
     let n = |s: &str| {
         s.chars()
             .filter(|c| c.is_alphanumeric())
             .flat_map(char::to_lowercase)
             .collect::<String>()
     };
-    namen.iter().any(|x| !n(x).is_empty() && n(x) == n(empfaenger))
+    let name = n(name);
+    let namen: Vec<String> = namen.iter().map(|x| n(x)).filter(|x| !x.is_empty()).collect();
+    let adresse = match (
+        anschrift.map(n).filter(|x| !x.is_empty()),
+        mandant_anschrift.map(n).filter(|x| !x.is_empty()),
+    ) {
+        (Some(a), Some(b)) => Some(a == b),
+        _ => None,
+    };
+    if namen.contains(&name) {
+        return if adresse == Some(false) {
+            EmpfaengerBefund::AnschriftWeichtAb
+        } else {
+            EmpfaengerBefund::Passt
+        };
+    }
+    let teil = !name.is_empty() && namen.iter().any(|x| x.contains(&name) || name.contains(x.as_str()));
+    if teil && adresse == Some(true) {
+        EmpfaengerBefund::NameUngenau
+    } else {
+        EmpfaengerBefund::AndererEmpfaenger
+    }
 }
 
 /// After a corrected invoice from the same issuer referring to the original: the period of the

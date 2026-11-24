@@ -473,8 +473,10 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             Err(format!("{abzug} {en} {st}, expected {x:?}"))
         });
     }
-    // Kleindifferenz (verdict 5b): a rest up to the limit is cleared only with a confirmed waiver,
-    // as a change of the base split into Entgelt and tax in the month of the payment.
+    // Kleindifferenz (verdict 5b and its follow-up): the parameter only decides whether the
+    // waiver is offered; a payment never clears a rest by itself. A later answer that the rest is
+    // waived books the change of the base in the period of the day of that answer
+    // (posten.rest_erlassen), split by the rates of the Rechnung.
     if let Some(zahlung) = g
         .get("ereignisse")
         .and_then(Value::as_array)
@@ -482,29 +484,21 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     {
         let p = erste_rechnung(g)?;
         let forderung = s(&p, "art") == Some("Forderung");
-        let regel = zahlung.get("regel_fuer_kleindifferenzen")?;
         let rest = b(&p, "offen")? - b(zahlung, "betrag")?;
-        let monat_der_zahlung = s(zahlung, "datum")?.get(..7)?.to_string();
         let mut diff = vec![];
         for n in e?.get("nach_ereignis")?.as_array()? {
             let nr = n.get("ereignis")?.as_integer()?;
-            // Own Forderung: the released rule is the person's waiver; Verbindlichkeit: only the
-            // person's later answer that the supplier waived the rest.
-            let verzicht = if forderung {
-                regel.get("freigegeben").and_then(Value::as_bool) == Some(true)
-            } else {
-                g.get("ereignisse")?.as_array()?.iter().any(|x| {
-                    x.get("nr").and_then(Value::as_integer) == Some(nr)
-                        && s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
-                })
-            };
-            let weg = a::kleindifferenz(rest, b(regel, "grenze_je_posten")?, verzicht);
+            let antwort = g.get("ereignisse")?.as_array()?.iter().find(|x| {
+                x.get("nr").and_then(Value::as_integer) == Some(nr)
+                    && s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
+            });
             let offen = b(n.get("posten")?.as_array()?.first()?, "offen")?;
             let ust = n.get("umsatzsteuer")?.as_array()?;
-            match weg {
+            match antwort {
                 None if offen == rest && ust.is_empty() => {}
                 Some(x) if offen.is_zero() => {
-                    let (en, st) = split(x, b(&p, "netto")?, b(&p, "steuer")?);
+                    let monat = s(x, "datum")?.get(..7)?.to_string();
+                    let (en, st) = split(rest, b(&p, "netto")?, b(&p, "steuer")?);
                     let soll: Vec<Value> = ust
                         .iter()
                         .map(|u| {
@@ -522,13 +516,13 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
                         format!(r#"[{{ kennzahl = "66", vorsteuer = "{}" }}]"#, -st)
                     };
                     let ist: Value = toml::from_str::<toml::Table>(&format!("x = {ist}")).ok()?["x"].clone();
-                    if Value::Array(soll) != ist || ust.iter().any(|u| s(u, "zeitraum") != Some(&monat_der_zahlung)) {
-                        diff.push(format!(
-                            "event {nr}: engine {ist} in {monat_der_zahlung}, expected {ust:?}"
-                        ));
+                    if Value::Array(soll) != ist || ust.iter().any(|u| s(u, "zeitraum") != Some(&monat)) {
+                        diff.push(format!("event {nr}: engine {ist} in {monat}, expected {ust:?}"));
                     }
                 }
-                w => diff.push(format!("event {nr}: engine {w:?}, expected open {offen}")),
+                _ => diff.push(format!(
+                    "event {nr}: the engine leaves {rest} open until a person waives it, expected open {offen}"
+                )),
             }
         }
         return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });

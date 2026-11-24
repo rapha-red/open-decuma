@@ -721,9 +721,18 @@ pub(crate) async fn absender(ctx: &mut Ctx, betrieb: Uuid) -> Result<Absender, E
         .transpose()
         .map_err(internal)?
         .unwrap_or_default();
-    type Stamm = (String, Option<String>, Option<String>, Option<String>, Option<String>);
-    let (name, stnr, ustid, gericht, nummer): Stamm = sqlx::query_as(
-        "select anzeigename, steuernummer, ust_idnr, registergericht, registernummer from mandant where mandant_id = $1",
+    type Stamm = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let (name, stnr, ustid, gericht, nummer, strasse, plz, ort): Stamm = sqlx::query_as(
+        "select anzeigename, steuernummer, ust_idnr, registergericht, registernummer, strasse, plz, ort from mandant where mandant_id = $1",
     )
     .bind(ctx.target.id())
     .fetch_one(ctx.db())
@@ -731,6 +740,10 @@ pub(crate) async fn absender(ctx: &mut Ctx, betrieb: Uuid) -> Result<Absender, E
     a.name = a.name.filter(|s| !s.is_empty()).or(Some(name));
     a.steuernummer = a.steuernummer.filter(|s| !s.is_empty()).or(stnr);
     a.ust_idnr = a.ust_idnr.filter(|s| !s.is_empty()).or(ustid);
+    // The Anschrift of the master data, unless the Rechnungsangaben give their own.
+    a.strasse = a.strasse.filter(|s| !s.is_empty()).or(strasse);
+    a.plz = a.plz.filter(|s| !s.is_empty()).or(plz);
+    a.ort = a.ort.filter(|s| !s.is_empty()).or(ort);
     // BT-30 from the register entry of the master data ("Amtsgericht Musterstadt HRB 12345").
     let register = match (gericht, nummer) {
         (Some(g), Some(n)) if !n.trim().is_empty() => Some(format!("{} {}", g.trim(), n.trim()).trim().to_string()),
