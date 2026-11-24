@@ -131,3 +131,16 @@ format = "xrechnung"
 datei = "target/orakel/xrechnung-steuer-falsch-cii.xml"
 [fall.erwartet]
 regel = "BR-CO-17"
+
+[[fall]]
+id = "einnahmen.format.standard_zugferd_pdf"
+titel = "ZUGFeRD PDF/A-3: von Mustang und veraPDF angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.3 PDF/A"
+norm = "§ 14 Abs. 1 Satz 6 UStG; ZUGFeRD 2.5.2; ISO 19005-3"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "zugferd"
+datei = "target/orakel/zugferd-standard.pdf"
+[fall.erwartet]
+gueltig = true

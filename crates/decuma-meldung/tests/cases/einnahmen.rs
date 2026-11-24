@@ -233,6 +233,13 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             }
             let g: G = gegeben(f)?;
             let e: E = erwartet(f)?;
+            if g.syntax == "zugferd_pdf" {
+                // The PDF/A-3 with the XML embedded; its notes as the Rechnung prints them.
+                let h: Vec<rechnung::RechnungHinweis> = vec![];
+                let (pdf, _) = rechnung::zugferd(&g.beleg, &formate(r), &h, None, None).map_err(|x| x.message)?;
+                golden_datei(&g.datei, &pdf)?;
+                return Ok(Gedeckt::new());
+            }
             let syntax = match g.syntax.as_str() {
                 "xrechnung_ubl" => erechnung::Syntax::XrechnungUbl,
                 "xrechnung_cii" => erechnung::Syntax::XrechnungCii,

@@ -1144,11 +1144,14 @@ pub(crate) struct Darstellung<'a> {
     pub hinweise: &'a [RechnungHinweis],
     pub text: Option<&'a str>,
     pub logo: Option<pdf::Bild>,
+    /// ZUGFeRD: the invoice XML the PDF/A-3 embeds.
+    pub anhang: Option<pdf::Anhang>,
 }
 
 /// The one template: the same fields always give the same bytes.
 pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
     let mut d = Dokument::neu(r.logo.clone(), fuss(r.absender));
+    d.pdfa = r.anhang.is_some();
     let mut rechts = vec![
         ("Rechnungsnummer".to_string(), r.nummer.to_string()),
         ("Rechnungsdatum".into(), datum_text(r.rechnungsdatum)),
@@ -1269,7 +1272,89 @@ pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
         d.weiter(10.0, 60.0);
         freitext(&mut d, t);
     }
-    d.fertig()
+    match &r.anhang {
+        Some(a) => d.fertig_pdfa(a),
+        None => d.fertig(),
+    }
+}
+
+/// The ZUGFeRD file of a Beleg: the XML of the profile EN 16931 and the PDF/A-3 drawn from the same
+/// values with that XML embedded (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md, 5.3).
+pub fn zugferd(
+    b: &crate::erechnung::Beleg,
+    formate: &[crate::erechnung::Format],
+    hinweise: &[RechnungHinweis],
+    text: Option<&str>,
+    logo: Option<pdf::Bild>,
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    let xml = crate::erechnung::schreiben(b, formate, crate::erechnung::Syntax::Zugferd)?.into_bytes();
+    let k = &b.kaeufer;
+    let kunde = Geschaeftspartner {
+        geschaeftspartner_id: Uuid::nil(),
+        rollen: vec![partner::PartnerRolle::Kunde],
+        name: k.name.clone(),
+        nummer: k.referenz.clone(),
+        strasse: k.strasse.clone(),
+        plz: k.plz.clone(),
+        ort: k.ort.clone(),
+        land: k.land.clone(),
+        sitz: if k.land == "DE" { Sitz::Inland } else { Sitz::Eu },
+        email_rechnung: k.email.clone(),
+        ust_idnr: k.ust_idnr.clone(),
+        steuernummer: None,
+        zahlungsziel_tage: None,
+        kundenart: Some(Kundenart::Unternehmer),
+        ustid_pruefung: None,
+        leitweg_id: None,
+        e_rechnung: None,
+        erstellt_am: chrono::DateTime::UNIX_EPOCH,
+        archiviert_am: None,
+    };
+    let positionen: Vec<Position> = b
+        .zeilen
+        .iter()
+        .enumerate()
+        .map(|(i, z)| Position {
+            pos: i as u32 + 1,
+            produkt_id: None,
+            bezeichnung: z.bezeichnung.clone(),
+            menge: z.menge,
+            einheit: z.einheit.clone(),
+            preis_netto: z.preis_netto,
+            netto: rund(z.menge * z.preis_netto),
+            kategorie: String::new(),
+            steuersatz: z.steuersatz,
+            steuerschluessel: z.steuerschluessel.clone(),
+            behandlung: String::new(),
+        })
+        .collect();
+    let art = match b.typ.as_str() {
+        "384" if b.bezug.is_some() && positionen.iter().all(|p| p.menge < Betrag::ZERO) => "storno",
+        "384" => "korrektur",
+        _ => "rechnung",
+    };
+    let pdf = rendern(&Darstellung {
+        art,
+        nummer: &b.nummer,
+        rechnungsdatum: b.rechnungsdatum,
+        faellig_am: b.faellig_am,
+        leistungsdatum: b.leistungsdatum,
+        leistungszeitraum: b.leistungszeitraum.map(|(von, bis)| Leistungszeitraum { von, bis }),
+        bezug: b.bezug.clone(),
+        absender: &b.absender,
+        kunde: &kunde,
+        positionen: &positionen,
+        hinweise,
+        text,
+        logo,
+        anhang: Some(pdf::Anhang {
+            xml: xml.clone(),
+            datum: b.rechnungsdatum,
+            profil: "EN 16931".into(),
+            titel: format!("Rechnung {}", b.nummer),
+        }),
+    });
+    Ok((pdf, xml))
 }
 
 pub(crate) async fn logo(ctx: &mut Ctx, betrieb: Uuid) -> Result<Option<pdf::Bild>, Error> {
@@ -1432,6 +1517,7 @@ impl Command for Vorschau {
                     hinweise: &r.hinweise,
                     text: r.text.as_deref(),
                     logo,
+                    anhang: None,
                 })
             }
         };
@@ -1795,6 +1881,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         hinweise: &gedruckt,
         text: r.text.as_deref(),
         logo,
+        anhang: None,
     });
     let hash = ablegen(ctx, bytes).await?;
     let buchung_id = match (r.art.as_str(), &original) {
@@ -2110,6 +2197,7 @@ impl Command for Einliefern {
                 hinweise: &r.hinweise,
                 text: r.text.as_deref(),
                 logo,
+                anhang: None,
             });
             seiten.push(ablegen(ctx, bytes).await?);
         }

@@ -156,6 +156,8 @@ pub fn umbrechen(s: &str, groesse: f32, fett: bool, max: f32) -> Vec<String> {
 
 /// A document under construction: pages of drawing operations, a cursor `y` from the top.
 pub struct Dokument {
+    /// PDF/A-3 with the embedded font (ZUGFeRD); bold is drawn by stroking the outline.
+    pub pdfa: bool,
     seiten: Vec<String>,
     pub y: f32,
     bild: Option<Bild>,
@@ -165,6 +167,7 @@ pub struct Dokument {
 impl Dokument {
     pub fn neu(bild: Option<Bild>, fuss: Vec<String>) -> Self {
         Self {
+            pdfa: false,
             seiten: vec![String::new()],
             y: HOEHE - RAND,
             bild,
@@ -177,7 +180,17 @@ impl Dokument {
     /// Text at `x`, the baseline `y` points from the top of the page.
     pub fn text(&mut self, x: f32, y: f32, groesse: f32, fett: bool, s: &str) {
         let f = if fett { "F2" } else { "F1" };
-        let op = format!("BT /{f} {groesse} Tf {x:.2} {:.2} Td {} Tj ET\n", HOEHE - y, literal(s));
+        // Tr is text state and outlives ET: set it on every text object.
+        let stark = match (self.pdfa, fett) {
+            (true, true) => "2 Tr 0.35 w ",
+            (true, false) => "0 Tr ",
+            _ => "",
+        };
+        let op = format!(
+            "BT /{f} {groesse} Tf {stark}{x:.2} {:.2} Td {} Tj ET\n",
+            HOEHE - y,
+            literal(s)
+        );
         self.ops().push_str(&op);
     }
     /// Text that ends at `x`.
@@ -206,7 +219,18 @@ impl Dokument {
         }
     }
     /// The PDF file.
-    pub fn fertig(mut self) -> Vec<u8> {
+    pub fn fertig(self) -> Vec<u8> {
+        self.schreiben(None)
+    }
+
+    /// PDF/A-3 (level B) with the invoice XML embedded as `factur-x.xml` (ZUGFeRD; kb
+    /// e-rechnung-erzeugen-xrechnung-und-zugferd.md, 5.1 and 5.2).
+    pub fn fertig_pdfa(mut self, a: &Anhang) -> Vec<u8> {
+        self.pdfa = true;
+        self.schreiben(Some(a))
+    }
+
+    fn schreiben(mut self, pdfa: Option<&Anhang>) -> Vec<u8> {
         let n = self.seiten.len();
         let fuss = std::mem::take(&mut self.fuss);
         for (i, seite) in self.seiten.iter_mut().enumerate() {
@@ -232,12 +256,27 @@ impl Dokument {
         // page its content (7 + 2i) and the page (8 + 2i).
         let mut objekte: Vec<Vec<u8>> = Vec::new();
         let kinder: Vec<String> = (0..n).map(|i| format!("{} 0 R", 8 + 2 * i)).collect();
-        objekte.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
+        // PDF/A: the objects after the pages (font, metadata, output intent, attachment).
+        let basis = 7 + 2 * n;
+        let katalog = match pdfa {
+            None => "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            Some(_) => format!(
+                "<< /Type /Catalog /Pages 2 0 R /Metadata {} 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) /Info (sRGB) /DestOutputProfile {} 0 R >>] /AF [{} 0 R] /Names << /EmbeddedFiles << /Names [(factur-x.xml) {} 0 R] >> >> >>",
+                basis + 2,
+                basis + 3,
+                basis + 5,
+                basis + 5
+            ),
+        };
+        objekte.push(katalog.into_bytes());
         objekte.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kinder.join(" ")).into_bytes());
         for f in ["Helvetica", "Helvetica-Bold"] {
-            objekte.push(
-                format!("<< /Type /Font /Subtype /Type1 /BaseFont /{f} /Encoding /WinAnsiEncoding >>").into_bytes(),
-            );
+            objekte.push(match pdfa {
+                None => {
+                    format!("<< /Type /Font /Subtype /Type1 /BaseFont /{f} /Encoding /WinAnsiEncoding >>").into_bytes()
+                }
+                Some(_) => schrift_dict(basis).into_bytes(),
+            });
         }
         match &self.bild {
             Some(b) => {
@@ -265,7 +304,8 @@ impl Dokument {
         for (i, s) in self.seiten.iter().enumerate() {
             let mut o = format!("<< /Length {} >>\nstream\n", s.len()).into_bytes();
             o.extend_from_slice(s.as_bytes());
-            o.extend_from_slice(b"endstream");
+            // PDF/A: Length counts the bytes before the EOL that precedes endstream.
+            o.extend_from_slice(if pdfa.is_some() { b"\nendstream" } else { b"endstream" });
             objekte.push(o);
             objekte.push(
                 format!(
@@ -275,7 +315,14 @@ impl Dokument {
                 .into_bytes(),
             );
         }
-        let mut out = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
+        if let Some(a) = pdfa {
+            objekte.extend(pdfa_objekte(basis, a));
+        }
+        let mut out = if pdfa.is_some() {
+            b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec()
+        } else {
+            b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec()
+        };
         let mut lagen = Vec::new();
         for (i, o) in objekte.iter().enumerate() {
             lagen.push(out.len());
@@ -290,13 +337,255 @@ impl Dokument {
         }
         out.extend_from_slice(
             format!(
-                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
-                objekte.len() + 1
+                "trailer\n<< /Size {} /Root 1 0 R{} >>\nstartxref\n{xref}\n%%EOF\n",
+                objekte.len() + 1,
+                match pdfa {
+                    // The file identifier from the content: same fields, same bytes.
+                    Some(_) => {
+                        use sha2::Digest;
+                        let id = hex::encode(&sha2::Sha256::digest(&out)[..16]);
+                        format!(" /ID [<{id}> <{id}>]")
+                    }
+                    None => String::new(),
+                }
             )
             .as_bytes(),
         );
         out
     }
+}
+
+/// The invoice XML a PDF/A-3 carries and what its metadata state.
+pub struct Anhang {
+    pub xml: Vec<u8>,
+    /// The issue date, as the attachment's modification date (no wall clock in the file).
+    pub datum: chrono::NaiveDate,
+    /// fx:ConformanceLevel, matching BT-24 ("EN 16931").
+    pub profil: String,
+    pub titel: String,
+}
+
+static SCHRIFT: &[u8] = include_bytes!("../assets/LiberationSans-Regular.ttf");
+
+fn u16_at(d: &[u8], o: usize) -> u16 {
+    u16::from_be_bytes([d[o], d[o + 1]])
+}
+
+fn i16_at(d: &[u8], o: usize) -> i16 {
+    u16_at(d, o) as i16
+}
+
+fn tabelle(d: &[u8], name: &[u8; 4]) -> usize {
+    (0..u16_at(d, 4) as usize)
+        .map(|i| 12 + 16 * i)
+        .find(|&e| &d[e..e + 4] == name)
+        .map(|e| u32::from_be_bytes(d[e + 8..e + 12].try_into().expect("4 bytes")) as usize)
+        .expect("table of the embedded font")
+}
+
+/// The glyph of a Unicode character through the (3, 1) cmap of format 4.
+fn glyph(d: &[u8], c: u32) -> u16 {
+    let cmap = tabelle(d, b"cmap");
+    let sub = (0..u16_at(d, cmap + 2) as usize)
+        .map(|i| cmap + 4 + 8 * i)
+        .find(|&e| u16_at(d, e) == 3 && u16_at(d, e + 2) == 1)
+        .map(|e| cmap + u32::from_be_bytes(d[e + 4..e + 8].try_into().expect("4 bytes")) as usize)
+        .expect("a Unicode cmap");
+    let segs = u16_at(d, sub + 6) as usize / 2;
+    let (ende, start, delta, range) = (sub + 14, sub + 16 + 2 * segs, sub + 16 + 4 * segs, sub + 16 + 6 * segs);
+    for i in 0..segs {
+        let (e, s) = (u16_at(d, ende + 2 * i) as u32, u16_at(d, start + 2 * i) as u32);
+        if c <= e {
+            if c < s {
+                return 0;
+            }
+            let ro = u16_at(d, range + 2 * i) as usize;
+            if ro == 0 {
+                return (c as u16).wrapping_add(u16_at(d, delta + 2 * i));
+            }
+            let g = u16_at(d, range + 2 * i + ro + 2 * (c - s) as usize);
+            return if g == 0 {
+                0
+            } else {
+                g.wrapping_add(u16_at(d, delta + 2 * i))
+            };
+        }
+    }
+    0
+}
+
+/// WinAnsiEncoding code to Unicode (cp1252).
+fn winansi(b: u8) -> u32 {
+    const HOCH: [u32; 32] = [
+        0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D,
+        0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0,
+        0x017E, 0x0178,
+    ];
+    match b {
+        0x80..=0x9F => HOCH[(b - 0x80) as usize],
+        _ => b as u32,
+    }
+}
+
+/// The simple TrueType font with the widths of its own glyphs (PDF/A: widths must agree).
+fn schrift_dict(basis: usize) -> String {
+    let d = SCHRIFT;
+    let em = u16_at(d, tabelle(d, b"head") + 18) as i64;
+    let hhea = tabelle(d, b"hhea");
+    let metriken = u16_at(d, hhea + 34) as usize;
+    let hmtx = tabelle(d, b"hmtx");
+    let breiten: Vec<String> = (32u8..=255)
+        .map(|b| {
+            let g = (glyph(d, winansi(b)) as usize).min(metriken - 1);
+            (u16_at(d, hmtx + 4 * g) as i64 * 1000 / em).to_string()
+        })
+        .collect();
+    format!(
+        "<< /Type /Font /Subtype /TrueType /BaseFont /LiberationSans /FirstChar 32 /LastChar 255 /Widths [{}] /Encoding /WinAnsiEncoding /FontDescriptor {} 0 R >>",
+        breiten.join(" "),
+        basis
+    )
+}
+
+fn strom(kopf: &str, daten: &[u8]) -> Vec<u8> {
+    let mut o = format!("<< {kopf} /Length {} >>\nstream\n", daten.len()).into_bytes();
+    o.extend_from_slice(daten);
+    o.extend_from_slice(b"\nendstream");
+    o
+}
+
+fn deflate(b: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    e.write_all(b).expect("in memory");
+    e.finish().expect("in memory")
+}
+
+/// A small ICC v2 display profile with the sRGB primaries (D50) and gamma 2.2, written here so
+/// that no profile file is shipped.
+fn icc_srgb() -> Vec<u8> {
+    fn s15(x: f64) -> [u8; 4] {
+        ((x * 65536.0).round() as i32).to_be_bytes()
+    }
+    fn xyz(x: f64, y: f64, z: f64) -> Vec<u8> {
+        [
+            b"XYZ \0\0\0\0".to_vec(),
+            s15(x).to_vec(),
+            s15(y).to_vec(),
+            s15(z).to_vec(),
+        ]
+        .concat()
+    }
+    let mut desc = b"desc\0\0\0\0".to_vec();
+    let name = b"sRGB\0";
+    desc.extend_from_slice(&(name.len() as u32).to_be_bytes());
+    desc.extend_from_slice(name);
+    desc.extend_from_slice(&[0u8; 4 + 4 + 2 + 1 + 67]);
+    let cprt = b"text\0\0\0\0No copyright, use freely\0".to_vec();
+    let kurve = b"curv\0\0\0\0\0\0\0\x01\x02\x33".to_vec();
+    let tags: Vec<(&[u8; 4], Vec<u8>)> = vec![
+        (b"desc", desc),
+        (b"cprt", cprt),
+        (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
+        (b"rXYZ", xyz(0.4361, 0.2225, 0.0139)),
+        (b"gXYZ", xyz(0.3851, 0.7169, 0.0971)),
+        (b"bXYZ", xyz(0.1431, 0.0606, 0.7141)),
+        (b"rTRC", kurve.clone()),
+        (b"gTRC", kurve.clone()),
+        (b"bTRC", kurve),
+    ];
+    let mut tabelle = (tags.len() as u32).to_be_bytes().to_vec();
+    let mut daten = vec![];
+    let mut pos = 128 + 4 + 12 * tags.len();
+    for (sig, d) in &tags {
+        tabelle.extend_from_slice(*sig);
+        tabelle.extend_from_slice(&(pos as u32).to_be_bytes());
+        tabelle.extend_from_slice(&(d.len() as u32).to_be_bytes());
+        let mut d = d.clone();
+        while d.len() % 4 != 0 {
+            d.push(0);
+        }
+        pos += d.len();
+        daten.extend(d);
+    }
+    let groesse = 128 + tabelle.len() + daten.len();
+    let mut kopf = vec![0u8; 128];
+    kopf[0..4].copy_from_slice(&(groesse as u32).to_be_bytes());
+    kopf[8..12].copy_from_slice(&[2, 0x10, 0, 0]);
+    kopf[12..16].copy_from_slice(b"mntr");
+    kopf[16..20].copy_from_slice(b"RGB ");
+    kopf[20..24].copy_from_slice(b"XYZ ");
+    kopf[24..36].copy_from_slice(&[0x07, 0xEA, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]);
+    kopf[36..40].copy_from_slice(b"acsp");
+    kopf[68..80].copy_from_slice(&[s15(0.9642), s15(1.0), s15(0.8249)].concat());
+    [kopf, tabelle, daten].concat()
+}
+
+fn xmp(a: &Anhang) -> String {
+    let eigenschaft = |name: &str, text: &str| {
+        format!(
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>{name}</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>{text}</pdfaProperty:description></rdf:li>"
+        )
+    };
+    format!(
+        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>\
+<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title></rdf:Description>\
+<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>{}{}{}{}</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description>\
+<rdf:Description rdf:about=\"\" xmlns:fx=\"urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>{}</fx:ConformanceLevel></rdf:Description>\
+</rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>",
+        a.titel.replace('&', "&amp;").replace('<', "&lt;"),
+        eigenschaft("DocumentFileName", "The name of the embedded XML document"),
+        eigenschaft(
+            "DocumentType",
+            "The type of the hybrid document in capital letters, e.g. INVOICE or ORDER"
+        ),
+        eigenschaft(
+            "Version",
+            "The actual version of the standard applying to the embedded XML document"
+        ),
+        eigenschaft("ConformanceLevel", "The conformance level of the embedded XML document"),
+        a.profil
+    )
+}
+
+/// Objects `basis` and on: font descriptor, font file, metadata, output profile, embedded file,
+/// file specification.
+fn pdfa_objekte(basis: usize, a: &Anhang) -> Vec<Vec<u8>> {
+    let d = SCHRIFT;
+    let head = tabelle(d, b"head");
+    let hhea = tabelle(d, b"hhea");
+    let os2 = tabelle(d, b"OS/2");
+    let em = u16_at(d, head + 18) as i64;
+    let e = |v: i16| v as i64 * 1000 / em;
+    let bbox = [36, 38, 40, 42].map(|o| e(i16_at(d, head + o)).to_string()).join(" ");
+    let datum = format!("D:{}000000Z", a.datum.format("%Y%m%d"));
+    vec![
+        format!(
+            "<< /Type /FontDescriptor /FontName /LiberationSans /Flags 32 /FontBBox [{bbox}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>",
+            e(i16_at(d, hhea + 4)),
+            e(i16_at(d, hhea + 6)),
+            e(i16_at(d, os2 + 88)),
+            basis + 1
+        )
+        .into_bytes(),
+        strom(&format!("/Filter /FlateDecode /Length1 {}", d.len()), &deflate(d)),
+        strom("/Type /Metadata /Subtype /XML", xmp(a).as_bytes()),
+        strom("/N 3", &icc_srgb()),
+        strom(
+            &format!(
+                "/Type /EmbeddedFile /Subtype /text#2Fxml /Params << /ModDate ({datum}) /Size {} >>",
+                a.xml.len()
+            ),
+            &a.xml,
+        ),
+        format!(
+            "<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) /AFRelationship /Data /Desc (Factur-X Invoice) /EF << /F {} 0 R /UF {} 0 R >> >>",
+            basis + 4,
+            basis + 4
+        )
+        .into_bytes(),
+    ]
 }
 
 /// The free text in the safe subset of Markdown: `#` headings and `**bold**` lines become bold,

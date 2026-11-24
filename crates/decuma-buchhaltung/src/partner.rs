@@ -33,6 +33,14 @@ pub enum Kundenart {
     Verbraucher,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EFormat {
+    Zugferd,
+    Xrechnung,
+    Pdf,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeschaeftspartnerEingabe {
@@ -67,6 +75,10 @@ pub struct GeschaeftspartnerEingabe {
     pub zahlungsziel_tage: Option<i32>,
     #[serde(default)]
     pub kundenart: Option<Kundenart>,
+    #[serde(default)]
+    pub leitweg_id: Option<String>,
+    #[serde(default)]
+    pub e_rechnung: Option<EFormat>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -97,6 +109,12 @@ pub struct Geschaeftspartner {
     pub zahlungsziel_tage: Option<i32>,
     pub kundenart: Option<Kundenart>,
     pub ustid_pruefung: Option<UstIdErgebnis>,
+    /// BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+    #[serde(default)]
+    pub leitweg_id: Option<String>,
+    /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+    #[serde(default)]
+    pub e_rechnung: Option<EFormat>,
     pub erstellt_am: DateTime<Utc>,
     pub archiviert_am: Option<DateTime<Utc>>,
 }
@@ -126,7 +144,8 @@ pub(crate) fn aus_text<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, Err
 }
 
 const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr,
-  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am from geschaeftspartner";
+  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, erstellt_am, archiviert_am
+  from geschaeftspartner";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
     use sqlx::Row;
@@ -149,6 +168,12 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         zahlungsziel_tage: z.try_get("zahlungsziel_tage")?,
         kundenart: kundenart.as_deref().map(aus_text).transpose()?,
         ustid_pruefung: pruefung.map(serde_json::from_value).transpose().map_err(internal)?,
+        leitweg_id: z.try_get("leitweg_id")?,
+        e_rechnung: z
+            .try_get::<Option<String>, _>("e_rechnung")?
+            .as_deref()
+            .map(aus_text)
+            .transpose()?,
         erstellt_am: z.try_get("erstellt_am")?,
         archiviert_am: z.try_get("archiviert_am")?,
     })
@@ -196,6 +221,8 @@ fn zusammen(
         zahlungsziel_tage: None,
         kundenart: None,
         ustid_pruefung: None,
+        leitweg_id: None,
+        e_rechnung: None,
         erstellt_am: now,
         archiviert_am: None,
     });
@@ -209,7 +236,10 @@ fn zusammen(
     macro_rules! opt {
         ($($f:ident),*) => {$(if e.$f.is_some() { g.$f = leer(e.$f); })*};
     }
-    opt!(nummer, strasse, plz, ort, email_rechnung, steuernummer);
+    opt!(nummer, strasse, plz, ort, email_rechnung, steuernummer, leitweg_id);
+    if e.e_rechnung.is_some() {
+        g.e_rechnung = e.e_rechnung;
+    }
     if e.ust_idnr.is_some() {
         let n = leer(e.ust_idnr).map(|s| s.replace(' ', "").to_uppercase());
         if n != g.ust_idnr {
@@ -273,11 +303,12 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     let rollen: Vec<String> = g.rollen.iter().map(text_von).collect();
     sqlx::query(
         "insert into geschaeftspartner (mandant_id, id, rollen, name, nummer, strasse, plz, ort, land, sitz,
-           email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+           email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am,
+           leitweg_id, e_rechnung)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          on conflict (id) do update set rollen = $3, name = $4, nummer = $5, strasse = $6, plz = $7, ort = $8,
            land = $9, sitz = $10, email_rechnung = $11, ust_idnr = $12, steuernummer = $13, zahlungsziel_tage = $14,
-           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18",
+           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20",
     )
     .bind(ctx.target.id())
     .bind(g.geschaeftspartner_id)
@@ -297,6 +328,8 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     .bind(g.ustid_pruefung.as_ref().map(json).transpose()?)
     .bind(g.erstellt_am)
     .bind(g.archiviert_am)
+    .bind(&g.leitweg_id)
+    .bind(g.e_rechnung.as_ref().map(text_von))
     .execute(ctx.db())
     .await?;
     Ok(())

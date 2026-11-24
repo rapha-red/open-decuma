@@ -554,3 +554,55 @@ steuerschluessel = "UST_19"
 steuersatz = "19"
 [fall.erwartet]
 abgelehnt = "Leitweg-ID"
+
+[[fall]]
+id = "einnahmen.erechnung.standard_zugferd_pdf"
+titel = "Standardrechnung als ZUGFeRD (PDF/A-3 mit factur-x.xml)"
+klasse = "The hybrid file: PDF/A-3 drawn from the same values with the XML of the profile EN 16931 embedded as factur-x.xml, XMP with the Factur-X extension schema."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#5.2 Befund an den amtlichen Beispieldateien"
+norm = "§ 14 Abs. 1 Satz 6 UStG; ZUGFeRD 2.5.2 Profil EN 16931; ISO 19005-3"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "zugferd_pdf"
+datei = "zugferd-standard.pdf"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0001"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Einführung Buchhaltungssoftware"
+menge = "10"
+einheit = "Stunde"
+preis_netto = "100.00"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Softwarelizenz Monat November 2026"
+menge = "3"
+einheit = "Stück"
+preis_netto = "33.33"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[fall.erwartet]
+geschrieben = true
