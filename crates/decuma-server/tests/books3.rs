@@ -328,13 +328,16 @@ async fn rest_and_cli_render_the_same_bytes() {
     ]);
     let ueber_cli = i.datei(&t2, &m2, r2["dateien"][0]["hash"].as_str().unwrap()).await;
     assert!(rest == ueber_cli, "the same fields give the same bytes");
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/golden/rechnung-re-2026-0001.pdf");
+    // The golden is the SHA-256 of the PDF: leakguard keeps document files out of the repository.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/golden/rechnung-re-2026-0001.pdf.sha256");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&rest));
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-        std::fs::write(&path, &rest).unwrap();
+        std::fs::write(&path, format!("{hash}\n")).unwrap();
     }
-    assert!(
-        rest == std::fs::read(&path).unwrap_or_default(),
+    assert_eq!(
+        hash,
+        std::fs::read_to_string(&path).unwrap_or_default().trim(),
         "golden PDF differs; UPDATE_SNAPSHOTS=1 rewrites it"
     );
     i.ende().await;
