@@ -37,7 +37,9 @@ test('Einrichtungslink: Account ohne Bestätigungsmail, zweiter Faktor, Onboardi
   await page.getByRole('button', { name: 'Weiter' }).click()
   await expect(page).toHaveURL(/#\/start$/)
 
-  // The same link again: used.
+  // The same link again, in a fresh browser: used.
+  await page.context().clearCookies()
+  await page.goto('about:blank')
   await page.goto(ziel)
   await expect(page.getByRole('heading', { name: 'Dieser Einrichtungslink wurde schon verwendet' })).toBeVisible()
   await expect(page.getByText('docker compose exec decuma decuma einrichtungslink')).toBeVisible()
