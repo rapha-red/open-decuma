@@ -11,7 +11,7 @@ herleitung = "Waits for the requirements session: the Konten of an Einzelwertber
 [[abweichung]]
 id = "ja-anlage-024"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: anlage.nutzungsdauer_aendern is refused once an Abschreibung of the asset is posted (the kb has no rule for a changed useful life); checked by crates/decuma-server/tests/jahresabschluss.rs (useful_life_change_after_posted_abschreibung_is_refused)."
+herleitung = "Not expressible without the database runner: anlage.nutzungsdauer_aendern is refused once an Abschreibung of the asset is posted (the kb has no rule for a changed useful life); checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-anlage-025"
@@ -171,47 +171,47 @@ herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz
 [[abweichung]]
 id = "ja-wechsel-004"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (ergebnisverwendung_needs_the_resolution)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-007"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (opening_values_are_derived_not_typed)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-008"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (booking_in_the_new_year_before_the_close). The pure part (the provisional carry-forward of Konto 0690, 4.600,00 before and 3.300,00 after the Abschreibung) passes in this runner."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung). The pure part (the provisional carry-forward of Konto 0690, 4.600,00 before and 3.300,00 after the Abschreibung) passes in this runner."
 
 [[abweichung]]
 id = "ja-wechsel-009"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-010"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-011"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-012"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-013"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-014"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_lock_refuses_and_berichtigung_reopens)."
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-wechsel-015"

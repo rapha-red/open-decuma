@@ -98,7 +98,7 @@ id = "fristen-abschluss-007"
 quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Offene Punkte“; kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Folgen für die Software“ und „Offene Punkte“"
 norm = "§ 325 Abs. 1a Satz 1 HGB; § 193 BGB („eine Willenserklärung abzugeben oder eine Leistung zu bewirken“)"
 gegeben = { regel = "Jahresabschluss, Offenlegung", groessenklasse = "klein", kapitalmarktorientiert = false, abschlussstichtag = "2027-12-31" }
-erwartet = { datum = "2028-12-31", kennzeichnung = "ohne Wochenendverschiebung gerechnet" }
+erwartet = { datum = "2028-12-31", verschoben = false, merkmal = "verschiebung_nicht_angewandt", text_fuer_den_nutzer = false }
 
 [[fall]]
 id = "fristen-abschluss-008"

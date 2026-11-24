@@ -37,23 +37,26 @@ pub enum Lage {
     Berichtigung(Uuid),
 }
 
-/// The state of a Wirtschaftsjahr: the newer of its last lock and its last Berichtigung decides.
+/// The state of a Wirtschaftsjahr: a Berichtigung no lock row closes is open; else a lock row locks.
 pub async fn lage(ctx: &mut Ctx, betrieb: Uuid, jahr: i32) -> Result<Lage, Error> {
-    let r: Option<(String, Uuid)> = sqlx::query_as(
-        "select art, id from (
-           select 's' as art, id, gesperrt_am as am from jahressperre where betrieb_id = $1 and jahr = $2
-           union all select 'b', id, begonnen_am from berichtigung where betrieb_id = $1 and jahr = $2
-         ) x order by am desc limit 1",
+    let offen: Option<Uuid> = sqlx::query_scalar(
+        "select b.id from berichtigung b where b.betrieb_id = $1 and b.jahr = $2
+           and not exists (select 1 from jahressperre s where s.berichtigung_id = b.id) limit 1",
     )
     .bind(betrieb)
     .bind(jahr)
     .fetch_optional(ctx.db())
     .await?;
-    Ok(match r {
-        None => Lage::Offen,
-        Some((a, _)) if a == "s" => Lage::Gesperrt,
-        Some((_, id)) => Lage::Berichtigung(id),
-    })
+    if let Some(id) = offen {
+        return Ok(Lage::Berichtigung(id));
+    }
+    let gesperrt: bool =
+        sqlx::query_scalar("select exists(select 1 from jahressperre where betrieb_id = $1 and jahr = $2)")
+            .bind(betrieb)
+            .bind(jahr)
+            .fetch_one(ctx.db())
+            .await?;
+    Ok(if gesperrt { Lage::Gesperrt } else { Lage::Offen })
 }
 
 pub fn gesperrt(jahr: i32) -> Error {

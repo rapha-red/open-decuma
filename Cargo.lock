@@ -959,6 +959,7 @@ dependencies = [
  "reqwest",
  "schemars",
  "serde",
+ "serde_jcs",
  "serde_json",
  "sha2",
  "sqlx",

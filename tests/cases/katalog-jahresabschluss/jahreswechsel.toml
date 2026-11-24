@@ -4,10 +4,10 @@
 
 [[fall]]
 id = "ja-wechsel-001"
-quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Eröffnungswerte der Muster GmbH zum 01.01.2027 (synthetisch)“"
-norm = "§ 252 Abs. 1 Nr. 1 HGB"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Eröffnungswerte der Muster GmbH zum 01.01.2027 (synthetisch)“ und „Ergebnisvortrag bis zum Verwendungsbeschluss: Konten und Eröffnungsbuchung“"
+norm = "§ 252 Abs. 1 Nr. 1, § 266 Abs. 3 A.IV HGB; Kontenrahmenliste SKR04 2026, Seite 10 (Konto 2970)"
 gegeben = { basis = "Muster GmbH 2026 nach den zehn Abschlussbuchungen (ja-bilanz-001)" }
-erwartet = { vortrag = [{ konto = "0690", saldo = "3300.00" }, { konto = "1200", saldo = "28800.00" }, { konto = "1246", saldo = "-1000.00" }, { konto = "1800", saldo = "84050.32" }, { konto = "1900", saldo = "1800.00" }, { konto = "2900", saldo = "-25000.00" }, { konto = "2970", saldo = "-10000.00" }, { konto = "Ergebnisvortrag (Jahresüberschuss 2026)", saldo = "-42194.01" }, { konto = "3020", saldo = "-275.99" }, { konto = "3035", saldo = "-4412.00" }, { konto = "3040", saldo = "-5018.00" }, { konto = "3095", saldo = "-1500.00" }, { konto = "3300", saldo = "-2380.00" }, { konto = "3640", saldo = "-20600.00" }, { konto = "3730", saldo = "-2154.32" }, { konto = "3840", saldo = "-3416.00" }], summe_soll = "117950.32", summe_haben = "117950.32", ohne_vortrag = ["0670", "1406", "1407", "3806", "3820", "3837"], erfolgskonten_beginnen_mit = "0.00", probe_bilanzsumme = "116950.32", anmerkung_konto = "Auf welchem Konto das Vorjahresergebnis bis zum Beschluss steht, ist in der kb nicht verifiziert (Bereich 2970 bis 2979)." }
+erwartet = { vortrag = [{ konto = "0690", saldo = "3300.00" }, { konto = "1200", saldo = "28800.00" }, { konto = "1246", saldo = "-1000.00" }, { konto = "1800", saldo = "84050.32" }, { konto = "1900", saldo = "1800.00" }, { konto = "2900", saldo = "-25000.00" }, { konto = "2970", saldo = "-52194.01" }, { konto = "3020", saldo = "-275.99" }, { konto = "3035", saldo = "-4412.00" }, { konto = "3040", saldo = "-5018.00" }, { konto = "3095", saldo = "-1500.00" }, { konto = "3300", saldo = "-2380.00" }, { konto = "3640", saldo = "-20600.00" }, { konto = "3730", saldo = "-2154.32" }, { konto = "3840", saldo = "-3416.00" }], summe_soll = "117950.32", summe_haben = "117950.32", ohne_vortrag = ["0670", "1406", "1407", "3806", "3820", "3837"], erfolgskonten_beginnen_mit = "0.00", probe_bilanzsumme = "116950.32", davon_2970_vorjahresergebnis_ohne_beschluss = "42194.01", eroeffnungsbuchung_ergebnis = { soll = [{ konto = "9000", betrag = "42194.01" }], haben = [{ konto = "2970", betrag = "42194.01" }] }, posten_2970 = "Passiva A.IV" }
 
 [[fall]]
 id = "ja-wechsel-002"
@@ -120,3 +120,10 @@ quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, 
 norm = "§ 239 Abs. 2 HGB; § 146 Abs. 1 Satz 1 AO; Kontenrahmenlisten 2026, Seite 30"
 gegeben = { eingaben = [{ nr = 1, antwort = "Das Konto ist neu", anfangssaldo_auszug = "0.00" }, { nr = 2, antwort = "Das Konto ist neu", anfangssaldo_auszug = "12500.00" }, { nr = 3, gewuenscht = "Buchung Bank 12.500,00 an Saldenvortrag 12.500,00, sonst nichts" }, { nr = 4, antwort = "Ich übernehme die Salden zum Stichtag", summe_soll = "38450.00", summe_haben = "38400.00" }] }
 erwartet = { ergebnis = [{ nr = 1, buchung = "keine", hinweis_anfangssaldo = false }, { nr = 2, buchung = "keine", hinweis_anfangssaldo = true }, { nr = 3, eingabe = "abgelehnt" }, { nr = 4, eingabe = "abgelehnt" }] }
+
+[[fall]]
+id = "ja-wechsel-018"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Ergebnisvortrag bis zum Verwendungsbeschluss: Konten und Eröffnungsbuchung“"
+norm = "§ 252 Abs. 1 Nr. 1, § 266 Abs. 3 A.IV HGB; Kontenrahmenlisten 2026, SKR04 Seite 10 (2970, 2978), SKR03 Seite 4 (0860, 0868)"
+gegeben = { rechtsform = "GmbH", gewinnvortrag_aus_vorjahren = "10000.00", jahresfehlbetrag_vorjahr = "-15000.00", beschluss = "nicht erfasst" }
+erwartet = { eroeffnung_skr04 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "2970", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "2978", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], eroeffnung_skr03 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "0860", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "0868", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], posten_a_iv = "-5000.00", bezeichnung = "Verlustvortrag", nicht_verwendet = ["2975", "2977", "0865", "0867"] }

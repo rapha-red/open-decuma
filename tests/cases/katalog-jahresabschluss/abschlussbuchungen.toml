@@ -148,3 +148,45 @@ quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinwe
 norm = "§ 249 Abs. 1 Satz 1 HGB"
 erwartet_status = "nicht_berechenbar"
 gegeben = { basis = "Muster GmbH 2026" }
+
+[[fall]]
+id = "ja-abschluss-022"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „5. Forderungsbewertung“ (Endgültiger Ausfall einer Forderung, die eine Einzelwertberichtigung trägt); kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „4. Forderungsausfall“"
+norm = "§ 253 Abs. 4 HGB; § 17 Abs. 2 Nr. 1 Satz 1 UStG; Abschnitt 17.1 Abs. 16 UStAE; Kontenrahmenlisten 2026, SKR04 Seiten 3 und 25 (1246, 6936), SKR03 Seiten 5 und 15 (0998, 2406)"
+gegeben = { forderung = { brutto = "1190.00", netto = "1000.00", steuer = "190.00", steuersatz = "19", einzelwertberichtigung = "600.00", gebildet_zum = "2026-12-31" }, ereignis = { art = "Eröffnung des Insolvenzverfahrens über das Vermögen des Schuldners", datum = "2027-04-12" } }
+erwartet = { art = "berechnet", buchungen_skr04 = [{ text = "Ausbuchung", soll = [{ konto = "1246", betrag = "600.00" }, { konto = "6936", betrag = "400.00" }, { konto = "3806", betrag = "190.00" }], haben = [{ konto = "1200", betrag = "1190.00" }] }], buchungen_skr03 = [{ text = "Ausbuchung", soll = [{ konto = "0998", betrag = "600.00" }, { konto = "2406", betrag = "400.00" }, { konto = "1776", betrag = "190.00" }], haben = [{ konto = "1400", betrag = "1190.00" }] }], aufwand_2027 = "400.00", guv_posten_aufwand = "8", einzelwertberichtigung_danach = "0.00", umsatzsteuer = { zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" } }
+
+[[fall]]
+id = "ja-abschluss-023"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „5. Forderungsbewertung“ (Endgültiger Ausfall; Zahlung auf eine wertberichtigte Forderung)"
+norm = "§ 253 Abs. 4 HGB; § 17 Abs. 2 Nr. 1 Satz 1 UStG; Kontenrahmenlisten 2026, SKR04 Seiten 3 und 18 (1246, 4923), SKR03 Seiten 5 und 17 (0998, 2731)"
+gegeben = { forderung = { brutto = "1190.00", netto = "1000.00", steuer = "190.00", steuersatz = "19", einzelwertberichtigung = "1000.00", gebildet_zum = "2026-12-31" }, ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-10", betrag = "595.00" }, { nr = 2, art = "Eröffnung des Insolvenzverfahrens über das Vermögen des Schuldners", datum = "2027-04-12" }] }
+erwartet = { art = "berechnet", buchungen_skr04 = [{ ereignis = 1, text = "Zahlung", soll = [{ konto = "1800", betrag = "595.00" }], haben = [{ konto = "1200", betrag = "595.00" }] }, { ereignis = 2, text = "Ausbuchung des Rests", soll = [{ konto = "1246", betrag = "500.00" }, { konto = "3806", betrag = "95.00" }], haben = [{ konto = "1200", betrag = "595.00" }] }, { ereignis = 2, text = "Auflösung des Überhangs", soll = [{ konto = "1246", betrag = "500.00" }], haben = [{ konto = "4923", betrag = "500.00" }] }], buchungen_skr03 = [{ ereignis = 1, text = "Zahlung", soll = [{ konto = "1200", betrag = "595.00" }], haben = [{ konto = "1400", betrag = "595.00" }] }, { ereignis = 2, text = "Ausbuchung des Rests", soll = [{ konto = "0998", betrag = "500.00" }, { konto = "1776", betrag = "95.00" }], haben = [{ konto = "1400", betrag = "595.00" }] }, { ereignis = 2, text = "Auflösung des Überhangs", soll = [{ konto = "0998", betrag = "500.00" }], haben = [{ konto = "2731", betrag = "500.00" }] }], forderungsverlust_2027 = "0.00", ertrag_aus_herabsetzung_2027 = "500.00", guv_posten_ertrag = "4", einzelwertberichtigung_danach = "0.00", umsatzsteuer = { zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-500.00", steuer = "-95.00" }, umsatzsteuer_bei_zahlung = "keine Änderung" }
+
+[[fall]]
+id = "ja-abschluss-024"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnisvortrag und Eröffnungsbuchungen des Folgejahrs“ (UG, gesetzliche Rücklage); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinweise und offene Punkte“ (erster Punkt)"
+norm = "§ 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A.III.1, § 268 Abs. 1 Satz 2, § 270 Abs. 2, § 275 Abs. 4 HGB; Kontenrahmenlisten 2026, SKR04 Seiten 10 und 29 (2930, 2970, 7700, 7765), SKR03 Seiten 3, 4, 16 und 18 (0846, 0860, 2496, 2860)"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", jahresueberschuss = "42194.01", gewinnvortrag = "10000.00", verlustvortrag = "0.00" }
+erwartet = { art = "berechnet", bemessungsgrundlage = "42194.01", einstellung_gesetzliche_ruecklage = "10548.50", buchungen_skr04 = [{ text = "Gewinnvortrag umbuchen", soll = [{ konto = "2970", betrag = "10000.00" }], haben = [{ konto = "7700", betrag = "10000.00" }] }, { text = "Einstellung in die gesetzliche Rücklage", soll = [{ konto = "7765", betrag = "10548.50" }], haben = [{ konto = "2930", betrag = "10548.50" }] }], buchungen_skr03 = [{ text = "Gewinnvortrag umbuchen", soll = [{ konto = "0860", betrag = "10000.00" }], haben = [{ konto = "2860", betrag = "10000.00" }] }, { text = "Einstellung in die gesetzliche Rücklage", soll = [{ konto = "2496", betrag = "10548.50" }], haben = [{ konto = "0846", betrag = "10548.50" }] }], bilanz = { gesetzliche_ruecklage_a_iii_1 = "10548.50", bilanzgewinn = "41645.51", davon_gewinnvortrag = "10000.00", posten_a_iv_und_a_v = "entfallen" }, jahresueberschuss_unveraendert = "42194.01", steuerrueckstellungen_unveraendert = true }
+
+[[fall]]
+id = "ja-abschluss-025"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnisvortrag und Eröffnungsbuchungen des Folgejahrs“ (UG, Rundung)"
+norm = "§ 5a Abs. 3 Satz 1 GmbHG"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", jahresueberschuss = "10000.03", gewinnvortrag = "0.00", verlustvortrag = "0.00" }
+erwartet = { variante_kaufmaennisch = { einstellung_gesetzliche_ruecklage = "2500.01", bilanzgewinn = "7500.02" }, variante_abgeschnitten = { einstellung_gesetzliche_ruecklage = "2500.00", bilanzgewinn = "7500.03" } }
+
+[[fall]]
+id = "ja-abschluss-026"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnisvortrag und Eröffnungsbuchungen des Folgejahrs“ (UG, Bemessungsgrundlage)"
+norm = "§ 5a Abs. 3 Satz 1 und Satz 2 Nr. 3 GmbHG"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", eingaben = [{ nr = 1, jahresueberschuss = "42194.01", verlustvortrag = "50000.00" }, { nr = 2, jahresfehlbetrag = "-5000.00", verlustvortrag = "0.00" }] }
+erwartet = { ergebnis = [{ nr = 1, bemessungsgrundlage = "-7805.99", einstellung_gesetzliche_ruecklage = "0.00", buchung = false }, { nr = 2, einstellung_gesetzliche_ruecklage = "0.00", buchung = false }] }
+
+[[fall]]
+id = "ja-abschluss-027"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „7. Gesellschafterdarlehen und Verrechnungskonto Gesellschafter“ (Zinsen für einen Teil des Jahres, Automatik)"
+norm = "§ 488 Abs. 1 Satz 2 und Abs. 2, § 246 BGB; § 252 Abs. 1 Nr. 5 HGB"
+gegeben = { darlehen = { geber = "Gesellschafter", betrag = "20000.00", zins_prozent = "3", ausgezahlt_am = "2026-10-01", zaehlweise_im_vertrag = "keine", zinsen_ausgezahlt = false, konto = "3640" }, abschlussstichtag = "2026-12-31", eingabe = { zinsen_bis_zum_stichtag = "150.00" } }
+erwartet = { art = "gefragt", ohne_eingabe = "Rückfrage nach dem Zinsbetrag laut Vertrag oder Abrechnung oder nach der vereinbarten Zählweise; kein selbst gerechneter Betrag, keine Buchung", buchung = { soll = [{ konto = "7320", betrag = "150.00" }], haben = [{ konto = "3640", betrag = "150.00" }] }, markiert = ["Fremdüblichkeit von Zins und Bedingungen: StB-Frage (Risiko einer verdeckten Gewinnausschüttung)"] }

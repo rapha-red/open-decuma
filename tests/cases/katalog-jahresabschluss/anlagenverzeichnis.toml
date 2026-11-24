@@ -316,3 +316,10 @@ quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Folg
 norm = "§ 6 Abs. 2a Satz 2 EStG; R 6.13 Abs. 5 und 6 EStR (keine Rundungsvorgabe)"
 gegeben = { sammelposten = { jahr = 2026, wirtschaftsgueter = [{ anschaffungskosten = "333.33", lieferung = "2026-02-10" }, { anschaffungskosten = "400.00", lieferung = "2026-09-01" }], summe = "733.33" } }
 erwartet = { variante_kaufmaennisch = { aufloesung_2026 = "146.67", aufloesung_2027 = "146.67", aufloesung_2028 = "146.67", aufloesung_2029 = "146.67", aufloesung_2030 = "146.65", summe_aufloesung = "733.33" }, variante_abgeschnitten = { aufloesung_2026 = "146.66", aufloesung_2027 = "146.66", aufloesung_2028 = "146.66", aufloesung_2029 = "146.66", aufloesung_2030 = "146.69", summe_aufloesung = "733.33" } }
+
+[[fall]]
+id = "ja-anlage-046"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Abgang eines Anlageguts“ und „Folgen für die Software“ (Abgang im Lauf des Jahres mit Restbuchwert)"
+norm = "R 7.4 Abs. 8 Satz 1 EStR; § 7 Abs. 1 Satz 1 und 4 EStG"
+gegeben = { wirtschaftsgut = { beschreibung = "Maschine", anschaffungskosten = "3600.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3, buchwert_zum_2026_12_31 = "3000.00" }, abgang = { datum = "2027-05-20", art = "Verkauf", erloes_netto = "1400.00" }, einstellungen = ["Monate einschließlich Abgangsmonat", "Monate ohne Abgangsmonat"] }
+erwartet = { art = "gefragt", ohne_eingabe = "Rückfrage nach der Rechenweise; weder die AfA 2027 noch der Restbuchwert werden gebucht", ergebnis = [{ einstellung = "Monate einschließlich Abgangsmonat", monate = 5, afa_2027 = "500.00", restbuchwert_aufwand = "2500.00", ertrag = "1400.00" }, { einstellung = "Monate ohne Abgangsmonat", monate = 4, afa_2027 = "400.00", restbuchwert_aufwand = "2600.00", ertrag = "1400.00" }], summe_afa_und_restbuchwert = "3000.00", tag_des_abgangs = "2027-05-20" }

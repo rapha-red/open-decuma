@@ -54,7 +54,7 @@ pub fn soll(konto: &str, betrag: Betrag) -> Zeile {
     Zeile {
         konto: konto.into(),
         seite: "soll".into(),
-        betrag,
+        betrag: crate::zwei(betrag),
     }
 }
 
@@ -62,7 +62,7 @@ pub fn haben(konto: &str, betrag: Betrag) -> Zeile {
     Zeile {
         konto: konto.into(),
         seite: "haben".into(),
-        betrag,
+        betrag: crate::zwei(betrag),
     }
 }
 

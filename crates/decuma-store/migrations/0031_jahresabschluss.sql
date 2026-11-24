@@ -2,6 +2,12 @@
 -- Abschlussbuchungen, loans), the stored Jahresabschluss with Feststellung and Offenlegung, the
 -- year lock and its Berichtigung. Every table is insert-only: a change is a new row.
 
+-- The rule data of the year-end (art abschluss).
+alter table regelwerk_version drop constraint regelwerk_version_art_check;
+alter table regelwerk_version add constraint regelwerk_version_art_check
+  check (art in ('kontenrahmen', 'steuerschluessel', 'kategorie', 'formulardefinition', 'frist', 'grenze', 'zins',
+                 'e_rechnung', 'ustid', 'gliederung', 'bwa', 'einkommensteuer', 'lohn', 'kurs', 'storno', 'abschluss'));
+
 -- An Anlage, created from the Buchung of its purchase only.
 create table anlage (
   mandant_id uuid not null references mandant,

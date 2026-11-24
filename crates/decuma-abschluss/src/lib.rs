@@ -17,6 +17,16 @@ pub mod vortrag;
 use decuma_commands::Entry;
 use decuma_core::Betrag;
 
+/// An amount with exactly two places (and no negative zero), as results show it.
+pub fn zwei(b: Betrag) -> Betrag {
+    let mut x = b.round_dp(2);
+    if x.is_zero() {
+        x = Betrag::ZERO;
+    }
+    x.rescale(2);
+    x
+}
+
 /// An amount as German text with two places: 2.400,00.
 pub fn euro(b: Betrag) -> String {
     let mut b = b.round_dp(2);

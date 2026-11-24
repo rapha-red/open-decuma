@@ -1383,6 +1383,21 @@ pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
 /// A Storno whose lines decide on `am` instead of the original's days: a change of the base
 /// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
 pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
+    stornieren_mit(ctx, id, am, None).await
+}
+
+/// A Storno dated on `datum` instead of today: the Anpassung of an Abschlussbuchung and the
+/// replaced Saldenvortrag belong to the year of what they reverse (Year-end 1).
+pub async fn stornieren_zum(ctx: &mut Ctx, id: Uuid, datum: NaiveDate) -> Result<Storniert, Error> {
+    stornieren_mit(ctx, id, None, Some(datum)).await
+}
+
+async fn stornieren_mit(
+    ctx: &mut Ctx,
+    id: Uuid,
+    am: Option<NaiveDate>,
+    datum: Option<NaiveDate>,
+) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1450,7 +1465,7 @@ pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>
         &plan,
         Neu {
             betrieb,
-            datum: heute,
+            datum: datum.unwrap_or(heute),
             text: format!("Storno von Buchung {nummer}"),
             zeilen,
             belege,
