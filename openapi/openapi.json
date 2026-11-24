@@ -5102,6 +5102,11 @@
             "const": "skonto",
             "description": "The difference is the Skonto the Beleg's terms allow, paid within their period.",
             "type": "string"
+          },
+          {
+            "const": "kleindifferenz",
+            "description": "The rest is waived for good: up to the product's limit, a change of the base in the month\nof the payment (own Forderung: Erlösschmälerungen; Verbindlichkeit: the supplier's waiver,\nNachlässe). Without this answer the rest stays open.",
+            "type": "string"
           }
         ]
       },
@@ -6387,6 +6392,15 @@
             "default": null,
             "description": "Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid \"bar\"."
           },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft: the Gesellschafter of a Privateinlage or Privatentnahme.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kasse_id": {
             "format": "uuid",
             "type": "string"
@@ -6816,6 +6830,13 @@
             ],
             "default": null
           },
+          "erstattet": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "erstattung": {
             "default": false,
             "description": "Money back from the issuer: the Buchung has the opposite sign.",
@@ -6824,6 +6845,15 @@
           "geschaeftspartner_id": {
             "default": null,
             "description": "The Kunde or Lieferant of the Buchung (Books 3), optional.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to \"Wird\nder Betrag erstattet?\" (false: Einlage; true is refused).",
             "format": "uuid",
             "type": [
               "string",
@@ -9823,6 +9853,46 @@
         },
         "type": "object"
       },
+      "Gesellschafter": {
+        "properties": {
+          "einlage_konto": {
+            "type": "string"
+          },
+          "entnahme_konto": {
+            "type": "string"
+          },
+          "gesellschafter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gesellschafter_id",
+          "name",
+          "entnahme_konto",
+          "einlage_konto"
+        ],
+        "type": "object"
+      },
+      "GesellschafterNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "haftung": {
+            "$ref": "#/components/schemas/Haftung"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "haftung"
+        ],
+        "type": "object"
+      },
       "Gesendet": {
         "properties": {
           "rechnung_id": {
@@ -10374,6 +10444,14 @@
           "nicht_zugeordnet"
         ],
         "type": "object"
+      },
+      "Haftung": {
+        "description": "persönlich haftend (GbR, OHG, PartG, Komplementär) or Kommanditist.",
+        "enum": [
+          "vollhafter",
+          "kommanditist"
+        ],
+        "type": "string"
       },
       "HashPayload": {
         "additionalProperties": false,
@@ -12801,6 +12879,10 @@
         "type": "object"
       },
       "Leer17": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer18": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -23627,6 +23709,22 @@
             "default": null,
             "description": "`skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,\npaid within their period; the Posten is settled and the Skonto booked with its tax."
           },
+          "erstattet": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to \"Wird der Betrag\nerstattet?\" (false: Einlage; true is refused).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "posten": {
             "items": {
               "$ref": "#/components/schemas/PostenBetrag"
@@ -31324,6 +31422,86 @@
         }
       }
     },
+    "/v1/commands/gesellschafter.anlegen": {
+      "post": {
+        "operationId": "gesellschafter.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GesellschafterNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gesellschafter"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.",
+        "tags": [
+          "gesellschafter"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/hinweis.beiseite": {
       "post": {
         "operationId": "hinweis.beiseite",
@@ -31579,7 +31757,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -37656,7 +37834,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -42604,6 +42782,89 @@
         }
       }
     },
+    "/v1/queries/gesellschafter.liste": {
+      "post": {
+        "operationId": "gesellschafter.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer10"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Gesellschafter"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.",
+        "tags": [
+          "gesellschafter"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/installation.einrichtungscode_lesen": {
       "post": {
         "operationId": "installation.einrichtungscode_lesen",
@@ -42762,7 +43023,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -42923,7 +43184,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -44362,7 +44623,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -44445,7 +44706,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46190,7 +46451,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -46725,7 +46986,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46808,7 +47069,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -47518,7 +47779,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -47844,7 +48105,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"

@@ -279,6 +279,10 @@ Commands:
           One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
   geschaeftspartner.liste
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
+  gesellschafter.anlegen
+          Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
+  gesellschafter.liste
+          The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
   hinweis.beiseite
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
   hinweis.erfassen
