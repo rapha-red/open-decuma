@@ -185,11 +185,47 @@ struct Stand {
     def: Formular,
     kennzahlen: Vec<Kennzahl>,
     steuernummer: Option<String>,
+    finanzamt: Option<String>,
     stand: Value,
     hash: Vec<u8>,
     f: Fakten,
     journal_stimmt: bool,
     frist: Option<Frist>,
+    zahl: Kz86,
+}
+
+/// Kennzahl 86 of a period from the persons with wages settled in each month (months without
+/// wages left out): determined while every such month counts the same persons; otherwise the
+/// number of distinct persons is a proposal the person confirms or corrects once before the
+/// Freigabe (owner decision 2026-11-24, kb d5231bb: the form names no reference day or period).
+#[derive(Debug, PartialEq)]
+pub enum Zahl {
+    Bestimmt(u32),
+    Vorschlag(u32),
+}
+
+pub fn zahl_der_arbeitnehmer(monate: &[BTreeSet<u32>]) -> Zahl {
+    let alle: BTreeSet<u32> = monate.iter().flatten().copied().collect();
+    if monate.windows(2).all(|w| w[0] == w[1]) {
+        Zahl::Bestimmt(alle.len() as u32)
+    } else {
+        Zahl::Vorschlag(alle.len() as u32)
+    }
+}
+
+struct Kz86 {
+    anzahl: u32,
+    rueckfrage: Option<Rueckfrage>,
+}
+
+/// The Rückfrage on Kennzahl 86 of a period whose staff changed.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LstaRueckfrageKz86")]
+pub struct Rueckfrage {
+    /// The number of distinct persons with wages settled in the period.
+    pub vorschlag: u32,
+    /// The number the person confirmed, while it answers this proposal.
+    pub bestaetigt: Option<u32>,
 }
 
 impl Stand {
@@ -269,45 +305,65 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
     // The settled runs of every month of the period.
     let mut laeufe = vec![];
     for m in p.monate() {
-        let (_, ergebnis, buchungen) = aktiver_lauf(ctx, b, m).await?.ok_or_else(|| {
-            let monat = m.format("%Y-%m");
-            Error::new(Code::NotFound, format!("{monat} has no settled run"))
-                .de(format!("{monat} ist nicht abgerechnet."))
-                .next("Settle the month first (lohnlauf.abrechnen).")
-                .next_de("Zuerst den Monat abrechnen")
-        })?;
-        laeufe.push((m.format("%Y-%m").to_string(), ergebnis, buchungen));
+        let monat = m.format("%Y-%m").to_string();
+        match aktiver_lauf(ctx, b, m).await? {
+            Some((_, ergebnis, buchungen)) => laeufe.push((monat, ergebnis, buchungen)),
+            // A month in which nobody was employed has no wages and adds nothing (owner decision
+            // 2026-11-24); it does not count as a change of the Arbeitnehmer below.
+            None if crate::befehle::niemand_beschaeftigt(ctx, b, &monat).await => {}
+            None => {
+                return Err(Error::new(Code::NotFound, format!("{monat} has no settled run"))
+                    .de(format!("{monat} ist nicht abgerechnet."))
+                    .next("Settle the month first (lohnlauf.abrechnen).")
+                    .next_de("Zuerst den Monat abrechnen"));
+            }
+        }
     }
-    // Kennzahl 86 of a period of several months: computed only while every month counts the same
-    // persons. How the number is counted when it changes within the period the kb does not state
-    // (lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Hinweis 11 quoted for one month only); it
-    // decides a value of the form, so it is gated (ADR 0039).
-    let personen = |l: &Value| -> BTreeSet<u64> {
+    let personen = |l: &Value| -> BTreeSet<u32> {
         l["abrechnungen"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|a| a["nr"].as_u64())
+            .filter_map(|a| a["nr"].as_u64().map(|n| n as u32))
             .collect()
     };
-    if laeufe.windows(2).any(|w| personen(&w[0].1) != personen(&w[1].1)) {
-        return Err(validation(
-            "the Arbeitnehmer change within this Anmeldungszeitraum; such an Anmeldung is not supported yet",
-            "Die Arbeitnehmer wechseln innerhalb dieses Anmeldungszeitraums; eine solche Anmeldung wird noch nicht unterstützt.",
-        )
-        .next("File this Anmeldung in Mein ELSTER directly.")
-        .next_de("Diese Anmeldung direkt in Mein ELSTER abgeben"));
-    }
-    let mut summen: BTreeMap<String, Decimal> = BTreeMap::new();
+    let meldung = meldung_name(&p, b);
+    let zahl = match zahl_der_arbeitnehmer(&laeufe.iter().map(|l| personen(&l.1)).collect::<Vec<_>>()) {
+        Zahl::Bestimmt(n) => Kz86 {
+            anzahl: n,
+            rueckfrage: None,
+        },
+        Zahl::Vorschlag(v) => {
+            let bestaetigt: Option<i32> = sqlx::query_scalar(
+                "select anzahl from lsta_zahl_arbeitnehmer where meldung = $1 and vorschlag = $2
+                  order by erfasst_am desc, id desc limit 1",
+            )
+            .bind(&meldung)
+            .bind(v as i32)
+            .fetch_optional(ctx.db())
+            .await?;
+            Kz86 {
+                anzahl: bestaetigt.map_or(v, |n| n as u32),
+                rueckfrage: Some(Rueckfrage {
+                    vorschlag: v,
+                    bestaetigt: bestaetigt.map(|n| n as u32),
+                }),
+            }
+        }
+    };
+    // Every Kennzahl the product fills, zero without wages (a Meldung with zeros, #133).
+    let mut summen: BTreeMap<String, Decimal> = def
+        .felder()
+        .filter(|f| f.schluessel != "10")
+        .map(|f| (f.schluessel.clone(), Decimal::ZERO))
+        .collect();
     for (_, l, _) in &laeufe {
         let kz: Vec<(String, Decimal)> = serde_json::from_value(l["lohnsteuer_anmeldung"].clone()).map_err(internal)?;
         for (k, w) in kz {
             *summen.entry(k).or_default() += w;
         }
     }
-    if let (Some(n), Some((_, l, _))) = (summen.get_mut("86"), laeufe.last()) {
-        *n = Decimal::from(personen(l).len());
-    }
+    summen.insert("86".into(), Decimal::from(zahl.anzahl));
     let herkunft = |feld: &str, konfession: Option<&str>| -> Vec<Herkunft> {
         laeufe
             .iter()
@@ -336,16 +392,23 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
                 "49" => herkunft("solidaritaetszuschlag", None),
                 "61" => herkunft("kirchensteuer", Some("ev")),
                 "62" => herkunft("kirchensteuer", Some("rk")),
-                "86" => laeufe.last().map_or(vec![], |(monat, l, _)| {
-                    personen(l)
+                // Every person with wages settled in the period, at the last month with wages.
+                "86" => {
+                    let mut letzte: BTreeMap<u32, String> = BTreeMap::new();
+                    for (monat, l, _) in &laeufe {
+                        for nr in personen(l) {
+                            letzte.insert(nr, monat.clone());
+                        }
+                    }
+                    letzte
                         .into_iter()
-                        .map(|nr| Herkunft {
-                            monat: monat.clone(),
-                            personalnummer: nr as u32,
+                        .map(|(nr, monat)| Herkunft {
+                            monat,
+                            personalnummer: nr,
                             betrag: Decimal::ONE,
                         })
                         .collect()
-                }),
+                }
                 _ => vec![],
             };
             Some(Kennzahl {
@@ -366,18 +429,20 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             (k.kz.clone(), w)
         })
         .collect();
-    let meldung = meldung_name(&p, b);
     let gesendet = angaben::gesendet(ctx, &meldung).await?;
     let version = angaben::version(&gesendet, &json!(werte));
     // A Berichtigung sends every value again with Kennzahl 10 (kb, Hinweis 13).
     if version > 1 {
         werte.insert("10".into(), "1".into());
     }
-    let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
+    // The Steuernummer of the lohnsteuerliche Betriebsstätte, by default the Mandant's.
+    let mandant: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
         .fetch_optional(ctx.db())
         .await?
         .flatten();
-    let steuernummer = steuernummer.filter(|s| !s.trim().is_empty());
+    let leer = |s: Option<String>| s.filter(|s| !s.trim().is_empty());
+    let steuernummer = leer(e.as_ref().and_then(|e| e.lohnsteuer_steuernummer.clone())).or(leer(mandant));
+    let finanzamt = leer(e.as_ref().and_then(|e| e.lohnsteuer_finanzamt.clone()));
     let stand = json!({
         "v": 1,
         "meldungsart": MELDUNGSART,
@@ -392,16 +457,20 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
     let f = Fakten::laden(ctx, &meldung, gesendet, version, &hash).await?;
     // The Gesamtbetrag against what the runs posted to the liability Konto of the Lohnsteuer.
     let w = crate::befehle::werte(ctx, p.bis).await?;
-    let plan = journal::plan(ctx, b, p.bis, false).await?;
-    let konto = konten(&w, &plan, &[Funktion::VerbindlichkeitenLohnsteuer])?.remove(0).1;
     let buchungen: Vec<Uuid> = laeufe.iter().flat_map(|l| l.2.clone()).collect();
-    let gebucht: Option<Decimal> = sqlx::query_scalar(
-        "select sum(betrag) from buchungszeile where buchung_id = any($1) and konto = $2 and seite = 'haben'",
-    )
-    .bind(&buchungen)
-    .bind(&konto)
-    .fetch_one(ctx.db())
-    .await?;
+    let gebucht: Option<Decimal> = if buchungen.is_empty() {
+        None
+    } else {
+        let plan = journal::plan(ctx, b, p.bis, false).await?;
+        let konto = konten(&w, &plan, &[Funktion::VerbindlichkeitenLohnsteuer])?.remove(0).1;
+        sqlx::query_scalar(
+            "select sum(betrag) from buchungszeile where buchung_id = any($1) and konto = $2 and seite = 'haben'",
+        )
+        .bind(&buchungen)
+        .bind(&konto)
+        .fetch_one(ctx.db())
+        .await?
+    };
     let gesamt = summen.get("83").copied().unwrap_or_default();
     let land = e.and_then(|e| serde_json::from_value(Value::String(e.land)).ok());
     let frist = fristen::frist_mit_land(ctx, MELDUNGSART, fristen::Zeitraum { von: p.von, bis: p.bis }, land)
@@ -414,11 +483,13 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
         def,
         kennzahlen,
         steuernummer,
+        finanzamt,
         stand,
         hash,
         f,
         journal_stimmt: gebucht.unwrap_or_default() == gesamt,
         frist,
+        zahl,
     })
 }
 
@@ -451,6 +522,27 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
                 "Diese Anmeldung ist schon übermittelt; es folgt nur eine Berichtigung.",
                 "A Berichtigung follows when a Lohnlauf of the period is corrected.",
                 "Eine Berichtigung folgt, wenn ein Lohnlauf des Zeitraums korrigiert wird",
+            ),
+        ));
+    }
+    if let Some(r) = s.zahl.rueckfrage.as_ref().filter(|r| r.bestaetigt.is_none()) {
+        let (en, de) = (
+            format!(
+                "The Arbeitnehmer changed within the period: confirm or correct the number of Arbeitnehmer (proposal: {}).",
+                r.vorschlag
+            ),
+            format!(
+                "Die Arbeitnehmer haben im Zeitraum gewechselt: Zahl der Arbeitnehmer bestätigen oder korrigieren (Vorschlag: {}).",
+                r.vorschlag
+            ),
+        );
+        return Some((
+            schritt("zahl_arbeitnehmer_bestaetigen", sp, en.clone(), de.clone()),
+            conflict(
+                en,
+                de,
+                "Confirm it with lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen.",
+                "Zahl der Arbeitnehmer bestätigen",
             ),
         ));
     }
@@ -586,6 +678,8 @@ pub struct Anmeldung {
     /// Gesamtbetrag against what the runs posted to the liability Konto of the Lohnsteuer; a
     /// difference blocks the Freigabe.
     pub journal_stimmt: bool,
+    /// Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number.
+    pub rueckfrage_zahl_arbeitnehmer: Option<Rueckfrage>,
     pub freigabe: Option<FreigabeInfo>,
     /// What keeps the Freigabe, or none.
     pub freigabe_fehlt: Option<Schritt>,
@@ -633,6 +727,7 @@ impl Command for Lesen {
             frist: s.frist.as_ref().map(|f| f.abgabe_bis),
             zahlung_bis: s.frist.as_ref().and_then(|f| f.zahlung_bis),
             journal_stimmt: s.journal_stimmt,
+            rueckfrage_zahl_arbeitnehmer: s.zahl.rueckfrage.clone(),
             freigabe: s.f.freigabe.as_ref().map(|x| FreigabeInfo {
                 freigabe_id: x.id,
                 version: x.version,
@@ -664,6 +759,66 @@ impl Command for Lesen {
                     grund: e.grund.clone().unwrap_or_default(),
                 })
                 .collect(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "LstaZahlPayload")]
+pub struct ZahlPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub zeitraum: String,
+    /// The number of Arbeitnehmer of the period as the person confirms or corrects it.
+    pub anzahl: u32,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LstaZahlBestaetigt")]
+pub struct ZahlBestaetigt {
+    pub meldung: String,
+    pub vorschlag: u32,
+    pub anzahl: u32,
+}
+
+pub struct ZahlBestaetigen;
+
+impl Command for ZahlBestaetigen {
+    const NAME: &'static str = "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen";
+    const DESCRIPTION: &'static str = "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZahlPayload;
+    type Output = ZahlBestaetigt;
+    async fn handle(p: ZahlPayload, ctx: &mut Ctx) -> Result<ZahlBestaetigt, Error> {
+        let s = stand(ctx, p.betrieb_id, &p.zeitraum).await?;
+        let Some(r) = s.zahl.rueckfrage else {
+            return Err(validation(
+                "the number of Arbeitnehmer of this period follows from the Abrechnungen; there is nothing to confirm",
+                "Die Zahl der Arbeitnehmer dieses Zeitraums ergibt sich aus den Abrechnungen; es gibt nichts zu bestätigen.",
+            ));
+        };
+        if s.f.bereits_uebermittelt() {
+            return Err(schon_uebermittelt());
+        }
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into lsta_zahl_arbeitnehmer (mandant_id, id, meldung, vorschlag, anzahl, actor, erfasst_am)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(&s.meldung)
+        .bind(r.vorschlag as i32)
+        .bind(p.anzahl as i32)
+        .bind(actor)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(ZahlBestaetigt {
+            meldung: s.meldung,
+            vorschlag: r.vorschlag,
+            anzahl: p.anzahl,
         })
     }
 }
@@ -724,7 +879,7 @@ impl Command for Freigeben {
                 werte: serde_json::to_value(&s.kennzahlen).map_err(internal)?,
                 formular: FORMULAR,
                 formular_ab: s.def.gueltig_ab,
-                stammdaten: json!({ "betrieb_id": s.betrieb, "anmeldungszeitraum": s.p.art }),
+                stammdaten: json!({ "betrieb_id": s.betrieb, "anmeldungszeitraum": s.p.art, "finanzamt": s.finanzamt }),
             },
         )
         .await?;
@@ -769,7 +924,18 @@ pub struct LstaEingabeblatt {
 /// The input sheet of a Freigabe: the values it released, in the order of the form.
 fn blatt(s: &Stand, f: &angaben::Freigabe) -> LstaEingabeblatt {
     let w = &f.stand["werte"];
-    let mut zeilen = vec![
+    let kopf = |bezeichnung: &str, wert: String| Blattzeile {
+        zeile: None,
+        kennzahl: None,
+        bezeichnung: bezeichnung.into(),
+        wert,
+    };
+    let mut zeilen: Vec<Blattzeile> = f.stammdaten["finanzamt"]
+        .as_str()
+        .map(|fa| kopf("Finanzamt", fa.into()))
+        .into_iter()
+        .collect();
+    zeilen.extend([
         Blattzeile {
             zeile: None,
             kennzahl: None,
@@ -782,7 +948,7 @@ fn blatt(s: &Stand, f: &angaben::Freigabe) -> LstaEingabeblatt {
             bezeichnung: "Anmeldungszeitraum".into(),
             wert: s.def.code(&s.p),
         },
-    ];
+    ]);
     zeilen.extend(s.def.felder().filter_map(|e| {
         Some(Blattzeile {
             zeile: e.zeile,
@@ -1078,30 +1244,10 @@ pub async fn steuerzahlungen(
     von: NaiveDate,
     bis: NaiveDate,
 ) -> Result<Vec<Steuerzahlung>, Error> {
-    let laeufe: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
-        "select distinct l.betrieb_id, l.monat from lohnlauf l where l.betrieb_id = $1
-           and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by 1, 2",
-    )
-    .bind(betrieb)
-    .fetch_all(ctx.db())
-    .await?;
-    let mut perioden: Vec<(Uuid, String)> = vec![];
-    for (b, m) in laeufe {
-        let Some(art) = einstellungen(ctx, b, monatsende(m))
-            .await?
-            .and_then(|e| e.anmeldungszeitraum)
-        else {
-            continue;
-        };
-        let k = (b, Periode::von_monat(art, m));
-        if !perioden.contains(&k) {
-            perioden.push(k);
-        }
-    }
     let mut out = vec![];
-    for (b, z) in perioden {
+    for z in perioden(ctx, betrieb).await? {
         // A period that cannot be computed yet (a month not settled) owes nothing known yet.
-        let Ok(s) = stand(ctx, Some(b), &z).await else {
+        let Ok(s) = stand(ctx, Some(betrieb), &z).await else {
             continue;
         };
         let betrag = s.betrag();
@@ -1120,6 +1266,107 @@ pub async fn steuerzahlungen(
         }
     }
     Ok(out)
+}
+
+/// The Anmeldungszeiträume of a Betrieb that hold a settled run, oldest first.
+async fn perioden(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<String>, Error> {
+    let monate: Vec<NaiveDate> = sqlx::query_scalar(
+        "select distinct l.monat from lohnlauf l where l.betrieb_id = $1
+           and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by 1",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out: Vec<String> = vec![];
+    for m in monate {
+        if let Some(art) = einstellungen(ctx, betrieb, monatsende(m))
+            .await?
+            .and_then(|e| e.anmeldungszeitraum)
+        {
+            let z = Periode::von_monat(art, m);
+            if !out.contains(&z) {
+                out.push(z);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "LstaListePayload")]
+pub struct ListePayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LstaZeile")]
+pub struct Zeile {
+    pub meldung: Option<String>,
+    pub zeitraum: String,
+    /// entwurf, freigegeben, uebermittelt, berichtigung_noetig; `offen` while the Anmeldung
+    /// cannot be computed (the next step says why).
+    pub zustand: String,
+    pub version: Option<i32>,
+    /// Kennzahl 83 (as transmitted once transmitted).
+    pub betrag: Option<Decimal>,
+    pub frist: Option<NaiveDate>,
+    pub zahlung_bis: Option<NaiveDate>,
+    pub naechster_schritt: Schritt,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LstaListe")]
+pub struct Liste {
+    /// Newest period first.
+    pub zeilen: Vec<Zeile>,
+}
+
+pub struct ListeLesen;
+
+impl Command for ListeLesen {
+    const NAME: &'static str = "lohnsteuer_anmeldung.liste";
+    const DESCRIPTION: &'static str = "Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = ListePayload;
+    type Output = Liste;
+    async fn handle(p: ListePayload, ctx: &mut Ctx) -> Result<Liste, Error> {
+        let sp = ctx.sprache;
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        let mut zeilen = vec![];
+        for z in perioden(ctx, b).await?.into_iter().rev() {
+            zeilen.push(match stand(ctx, Some(b), &z).await {
+                Ok(s) => Zeile {
+                    meldung: Some(s.meldung.clone()),
+                    zeitraum: z,
+                    zustand: s.zustand().into(),
+                    version: Some(s.f.version),
+                    betrag: Some(s.betrag()),
+                    frist: s.frist.as_ref().map(|f| f.abgabe_bis),
+                    zahlung_bis: s.frist.as_ref().and_then(|f| f.zahlung_bis),
+                    naechster_schritt: naechster_schritt(&s, sp),
+                },
+                Err(e) => Zeile {
+                    meldung: None,
+                    zeitraum: z,
+                    zustand: "offen".into(),
+                    version: None,
+                    betrag: None,
+                    frist: None,
+                    zahlung_bis: None,
+                    naechster_schritt: Schritt {
+                        code: "offen".into(),
+                        text: match sp {
+                            Sprache::De => e.next_step_de.or(e.message_de).unwrap_or(e.message),
+                            Sprache::En => e.next_step.unwrap_or(e.message),
+                        },
+                    },
+                },
+            });
+        }
+        Ok(Liste { zeilen })
+    }
 }
 
 #[cfg(test)]

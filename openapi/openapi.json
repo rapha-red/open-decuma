@@ -1644,6 +1644,17 @@
             },
             "type": "array"
           },
+          "rueckfrage_zahl_arbeitnehmer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LstaRueckfrageKz86"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number."
+          },
           "stand": {
             "description": "The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md)."
           },
@@ -5687,6 +5698,21 @@
           "land": {
             "description": "Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.",
             "type": "string"
+          },
+          "lohnsteuer_finanzamt": {
+            "default": null,
+            "description": "Finanzamt and Steuernummer of the lohnsteuerliche Betriebsstätte (one per Betrieb); the\nLohnsteuer-Anmeldung uses them, the Mandant's Steuernummer when none is set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lohnsteuer_steuernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "u1_pflichtig": {
             "description": "The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).",
@@ -13027,6 +13053,35 @@
         ],
         "type": "object"
       },
+      "LstaListe": {
+        "properties": {
+          "zeilen": {
+            "description": "Newest period first.",
+            "items": {
+              "$ref": "#/components/schemas/LstaZeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen"
+        ],
+        "type": "object"
+      },
+      "LstaListePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "LstaNichtUnterstuetzt": {
         "properties": {
           "grund": {
@@ -13039,6 +13094,30 @@
         "required": [
           "kennzahl",
           "grund"
+        ],
+        "type": "object"
+      },
+      "LstaRueckfrageKz86": {
+        "description": "The Rückfrage on Kennzahl 86 of a period whose staff changed.",
+        "properties": {
+          "bestaetigt": {
+            "description": "The number the person confirmed, while it answers this proposal.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "vorschlag": {
+            "description": "The number of distinct persons with wages settled in the period.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vorschlag"
         ],
         "type": "object"
       },
@@ -13139,6 +13218,112 @@
         "required": [
           "version",
           "weg"
+        ],
+        "type": "object"
+      },
+      "LstaZahlBestaetigt": {
+        "properties": {
+          "anzahl": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "vorschlag": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meldung",
+          "vorschlag",
+          "anzahl"
+        ],
+        "type": "object"
+      },
+      "LstaZahlPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anzahl": {
+            "description": "The number of Arbeitnehmer of the period as the person confirms or corrects it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum",
+          "anzahl"
+        ],
+        "type": "object"
+      },
+      "LstaZeile": {
+        "properties": {
+          "betrag": {
+            "description": "Kennzahl 83 (as transmitted once transmitted).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "frist": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meldung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "naechster_schritt": {
+            "$ref": "#/components/schemas/LstaSchritt"
+          },
+          "version": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zahlung_bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "type": "string"
+          },
+          "zustand": {
+            "description": "entwurf, freigegeben, uebermittelt, berichtigung_noetig; `offen` while the Anmeldung\ncannot be computed (the next step says why).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum",
+          "zustand",
+          "naechster_schritt"
         ],
         "type": "object"
       },
@@ -30214,6 +30399,86 @@
         }
       }
     },
+    "/v1/commands/lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LstaZahlPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaZahlBestaetigt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/mahnfall.aussetzen": {
       "post": {
         "operationId": "mahnfall.aussetzen",
@@ -40301,6 +40566,86 @@
           }
         ],
         "summary": "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/lohnsteuer_anmeldung.liste": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LstaListePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaListe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step.",
         "tags": [
           "lohnsteuer_anmeldung"
         ],

@@ -795,6 +795,18 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target);
         Box::pin(async { Ok(false) })
     }
+    /// Whether the Actor may run a query: the capabilities a team member's Zugriff holds (payroll
+    /// queries need "Sieht Lohn"). Queries are never asked or logged; a missing right refuses.
+    fn abfrage_erlaubt<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let _ = (db, actor, target, entry);
+        Box::pin(async { Ok(()) })
+    }
     /// Whether the Actor could ever execute the entry on the target; a Command that only needs
     /// a human's confirmation stays visible. Filters the MCP tools.
     fn visible<'a>(
@@ -1094,6 +1106,9 @@ impl Executor {
         let mut tx = begin(&self.pool, call.target).await?;
         sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        self.policy
+            .abfrage_erlaubt(&mut tx, &call.actor, call.target, entry)
+            .await?;
         (entry.validate)(&call.payload)?;
         let mut ctx = Ctx {
             tx,

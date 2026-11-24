@@ -85,25 +85,28 @@ pub fn ist_lohn(name: &str) -> bool {
     name.starts_with("lohn") || name.starts_with("krankenkasse.") || name.starts_with("arbeitnehmer.")
 }
 
-/// The capability an entry needs from a team member (none for a query): `freigabe` for the
-/// class filing, `verwalten` for administration, `bearbeiten` (the books) for everything else.
-/// What stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
-pub fn recht_fuer(entry: &Entry) -> Option<&'static str> {
-    // Payroll, Commands and queries alike, needs "Sieht Lohn" (D-267; Lohn 1, ADR 0040).
+/// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
+/// every payroll entry, Commands and queries alike (D-267; Lohn 1, ADR 0040), and for a Command the
+/// right of its class: `freigabe` for the class filing, `verwalten` for administration,
+/// `bearbeiten` (the books) for everything else. The rights combine; none decides alone. What
+/// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
+pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
+    let mut r = vec![];
     if ist_lohn(entry.name) {
-        return Some("lohn");
+        r.push("lohn");
     }
     if entry.kind == Kind::Query {
-        return None;
+        return r;
     }
-    Some(match entry.freigabeklasse {
-        Some(Freigabeklasse::Filing) => "freigabe",
-        Some(_) => "bearbeiten",
+    match entry.freigabeklasse {
+        Some(Freigabeklasse::Filing) => r.push("freigabe"),
+        Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
-        None if entry.name.contains("export") => "bearbeiten",
-        None if entry.fuer_team => return None,
-        None => "verwalten",
-    })
+        None if entry.name.contains("export") => r.push("bearbeiten"),
+        None if entry.fuer_team => {}
+        None => r.push("verwalten"),
+    }
+    r
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect).
@@ -150,9 +153,8 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
 
 /// A team member may run the entry with these rights (`not_allowed` naming the capability).
 fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
-    match recht_fuer(entry) {
+    match rechte_fuer(entry).into_iter().find(|r| !rechte.hat(r)) {
         None => Ok(()),
-        Some(r) if rechte.hat(r) => Ok(()),
         Some(r) => Err(recht_fehlt(entry, Some(r))),
     }
 }
@@ -244,6 +246,40 @@ impl Policy for Richtlinie {
                 (Actor::Anonymous, Target::Account(_) | Target::Installation) => Ok(Access::Other),
                 (_, Target::Installation) => Ok(Access::Other),
                 _ => Err(not_found()),
+            }
+        })
+    }
+
+    fn abfrage_erlaubt<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            let Target::Mandant(m) = target else {
+                return Ok(());
+            };
+            // The Account whose Zugriff limits the query: a team member, or the member who created
+            // the API-Schlüssel.
+            let account = match actor {
+                Actor::Human { account_id } => Some(account_id.0),
+                Actor::ApiSchluessel { id } => {
+                    sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                        .bind(id)
+                        .fetch_optional(&mut *db)
+                        .await?
+                        .flatten()
+                }
+                _ => None,
+            };
+            match account {
+                Some(a) if !ist_inhaber(db, m.0, a).await? => {
+                    let rechte = zugriff_rechte(db, a).await?.unwrap_or_default();
+                    recht_pruefen(entry, &rechte)
+                }
+                _ => Ok(()),
             }
         })
     }

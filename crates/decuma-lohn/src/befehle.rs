@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 16] = [
+pub const NAMEN: [&str; 18] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -33,6 +33,8 @@ pub const NAMEN: [&str; 16] = [
     "lohnsteuer_anmeldung.uebermitteln",
     "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
     "lohnsteuer_anmeldung.extern_erfassen",
+    "lohnsteuer_anmeldung.liste",
+    "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -58,6 +60,8 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<crate::anmeldung::Uebermitteln>(),
         entry::<crate::anmeldung::Vermerken>(),
         entry::<crate::anmeldung::ExternErfassen>(),
+        entry::<crate::anmeldung::ListeLesen>(),
+        entry::<crate::anmeldung::ZahlBestaetigen>(),
     ]
 }
 
@@ -435,6 +439,12 @@ pub struct Einstellungen {
     /// vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
     #[serde(default)]
     pub anmeldungszeitraum: Option<Anmeldungszeitraum>,
+    /// Finanzamt and Steuernummer of the lohnsteuerliche Betriebsstätte (one per Betrieb); the
+    /// Lohnsteuer-Anmeldung uses them, the Mandant's Steuernummer when none is set.
+    #[serde(default)]
+    pub lohnsteuer_finanzamt: Option<String>,
+    #[serde(default)]
+    pub lohnsteuer_steuernummer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -705,6 +715,14 @@ impl Command for Vorschau {
             ergebnis,
         })
     }
+}
+
+/// Nobody of the Betrieb is employed in the month (a month without wages); false when the month
+/// cannot be read.
+pub(crate) async fn niemand_beschaeftigt(ctx: &mut Ctx, betrieb: Uuid, monat: &str) -> bool {
+    daten(ctx, Some(betrieb), monat)
+        .await
+        .is_ok_and(|d| d.personen.is_empty())
 }
 
 pub(crate) async fn aktiver_lauf(
@@ -1011,7 +1029,11 @@ mod tests {
         let namen: Vec<&str> = super::commands().iter().map(|e| e.name).collect();
         assert_eq!(namen, super::NAMEN);
         for e in super::commands() {
-            assert_eq!(decuma_mandant::richtlinie::recht_fuer(&e), Some("lohn"), "{}", e.name);
+            assert!(
+                decuma_mandant::richtlinie::rechte_fuer(&e).contains(&"lohn"),
+                "{}",
+                e.name
+            );
             // With the flag `eric` off no payroll surface mentions a certificate (#133).
             assert!(!e.description.contains("Zertifikat"), "{}", e.name);
         }

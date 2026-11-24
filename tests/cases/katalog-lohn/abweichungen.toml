@@ -27,3 +27,13 @@ herleitung = "Not expressible: the product has no input for a one-off payment pa
 id = "lohn-offen-018"
 urteil = "nicht_gebaut"
 herleitung = "Not expressible: the product has no input for Versorgungsbezüge (no input of an Arbeitnehmer carries them; the PAP computes them, lohn-lst-041/042); the check exists in the rule data (status offen) and is wired when the input is built."
+
+[[abweichung]]
+id = "lohn-lstav-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built: one lohnsteuerliche Betriebsstätte per Betrieb (owner decision 2026-11-24); a Betrieb with several Betriebsstätten and their own Anmeldungen has no input yet."
+
+[[abweichung]]
+id = "lohn-lstav-005"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no Abrechnungskreise; every run of a Betrieb is one Abrechnungskreis, and its Anmeldung is the only one per period."

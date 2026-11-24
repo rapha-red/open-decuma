@@ -6,13 +6,13 @@
 # settled Abrechnungen of the period (`decuma_lohn::monat`), summed over its months.
 #
 # Entries by `typ`:
-# - feld: a Kennzahl the product fills, in the order of the form; `zeile` (absent where the kb finds
-#   the line number of the layout and the form's notes disagree, lines 13 to 16: the Kennzahl is
-#   what counts for the data set), `bezeichnung` (official wording).
+# - feld: a Kennzahl the product fills, in the order of the form; `zeile` (lines 13 to 16 by the
+#   front of the form, not by its notes 4 and 11: kb d5231bb), `bezeichnung` (official wording).
 # - zeitraum: the code of the Anmeldungszeitraum in the head of the form (`monat`: "26" and the
 #   month, `vierteljahr`: "26 41" to "26 44", `jahr`: "26 19").
-# - nicht_unterstuetzt: a Kennzahl of the form the product leaves empty, with the reason; listed by
-#   `lohnsteuer_anmeldung.lesen` as the generated list of unsupported cases.
+# - nicht_unterstuetzt: a Kennzahl of the form the product leaves empty, with `zeile`,
+#   `bezeichnung` and the reason; listed by `lohnsteuer_anmeldung.lesen` as the generated list of
+#   unsupported cases. Line 34 (Kennzahl 29) has no number: it is not in the text layer of the form.
 art = "formulardefinition"
 kennung = "lsta"
 gueltig_ab = 2026-01-01
@@ -37,11 +37,13 @@ jahr = "26 19"
 [[eintrag]]
 schluessel = "10"
 typ = "feld"
+zeile = 13
 bezeichnung = "Berichtigte Anmeldung"
 
 [[eintrag]]
 schluessel = "86"
 typ = "feld"
+zeile = 14
 bezeichnung = "Zahl der Arbeitnehmer (einschl. Aushilfs- und Teilzeitkräfte)"
 
 [[eintrag]]
@@ -83,54 +85,74 @@ bezeichnung = "Gesamtbetrag"
 [[eintrag]]
 schluessel = "90"
 typ = "nicht_unterstuetzt"
+zeile = 15
+bezeichnung = "zu Zeile 22: Zahl der Arbeitnehmer mit BAV-Förderbetrag"
 grund = "BAV-Förderbetrag (§ 100 EStG) wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "92"
 typ = "nicht_unterstuetzt"
+zeile = 16
+bezeichnung = "Negativer Gesamtbetrag aufgrund Lohnsteuerjahresausgleich"
 grund = "Lohnsteuer-Jahresausgleich durch den Arbeitgeber wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "41"
 typ = "nicht_unterstuetzt"
+zeile = 19
+bezeichnung = "Summe der pauschalen Lohnsteuer - ohne § 37b EStG -"
 grund = "pauschale Lohnsteuer (§§ 37a, 40 bis 40b EStG) wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "44"
 typ = "nicht_unterstuetzt"
+zeile = 20
+bezeichnung = "Summe der pauschalen Lohnsteuer nach § 37b EStG"
 grund = "pauschale Lohnsteuer nach § 37b EStG wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "33"
 typ = "nicht_unterstuetzt"
-grund = "Kürzungsbetrag für Besatzungsmitglieder von Handelsschiffen"
+zeile = 21
+bezeichnung = "abzüglich Kürzungsbetrag für Besatzungsmitglieder von Handelsschiffen"
+grund = "Kürzungsbetrag für Besatzungsmitglieder von Handelsschiffen wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "45"
 typ = "nicht_unterstuetzt"
+zeile = 22
+bezeichnung = "abzüglich Förderbetrag zur betrieblichen Altersversorgung nach § 100 EStG (BAV-Förderbetrag)"
 grund = "BAV-Förderbetrag (§ 100 EStG) wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "47"
 typ = "nicht_unterstuetzt"
+zeile = 25
+bezeichnung = "pauschale Kirchensteuer im vereinfachten Verfahren"
 grund = "pauschale Kirchensteuer im vereinfachten Verfahren wird nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "laenderwerte"
 typ = "nicht_unterstuetzt"
-grund = "Kirchensteuer weiterer Religionsgemeinschaften und länderunterschiedliche Werte (Zeilen 28 bis 32) werden nicht abgerechnet"
+bezeichnung = "länderunterschiedliche Werte (Zeilen 28 bis 32)"
+grund = "Kirchensteuer weiterer Religionsgemeinschaften und länderunterschiedliche Werte werden nicht abgerechnet"
 
 [[eintrag]]
 schluessel = "29"
 typ = "nicht_unterstuetzt"
+bezeichnung = "Verrechnung des Erstattungsbetrags erwünscht / Erstattungsbetrag ist abgetreten"
 grund = "Verrechnung oder Abtretung eines Erstattungsbetrags trägst du im Portal ein"
 
 [[eintrag]]
 schluessel = "26"
 typ = "nicht_unterstuetzt"
+zeile = 36
+bezeichnung = "Das SEPA-Lastschriftmandat wird ausnahmsweise für diesen Anmeldungszeitraum widerrufen"
 grund = "Widerruf eines SEPA-Lastschriftmandats trägst du im Portal ein"
 
 [[eintrag]]
 schluessel = "23"
 typ = "nicht_unterstuetzt"
+zeile = 37
+bezeichnung = "weitere oder abweichende Angaben oder Sachverhalte"
 grund = "Ergänzende Angaben zur Steueranmeldung trägst du im Portal ein"

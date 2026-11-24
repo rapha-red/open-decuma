@@ -1771,3 +1771,87 @@ async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
     assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen).await.0, 200);
     i.ende().await;
 }
+
+/// Payroll Commands of the class filing need both rights, as the Voranmeldung's: "Sieht Lohn" and
+/// "Darf Meldungen freigeben". A member with only one of them is refused for every such Command;
+/// with "Sieht Lohn" alone the payroll queries stay readable; the Inhaber passes the check (the
+/// Command itself then answers about its data). No other right decides alone over a payroll entry.
+#[tokio::test]
+async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
+    let i = start().await;
+    let (t, m) = i.gmbh("lohnchef@example.com").await;
+    let (nur_lohn, _) = i
+        .mitglied(&t, &m, "lohn@example.com", json!({ "verwalten": true, "lohn": true }))
+        .await;
+    let (nur_freigabe, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "freigabe@example.com",
+            json!({ "verwalten": true, "freigabe": true }),
+        )
+        .await;
+    // Both have the second factor, so a refusal is about the rights.
+    i.faktor("lohn@example.com", &nur_lohn).await;
+    i.faktor("freigabe@example.com", &nur_freigabe).await;
+    let z = json!({ "zeitraum": "2026-01" });
+    let filing = [
+        (
+            "lohnsteuer_anmeldung.freigeben",
+            json!({ "zeitraum": "2026-01", "hash": "00", "geprueft": true }),
+        ),
+        ("lohnsteuer_anmeldung.uebermitteln", z.clone()),
+        (
+            "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+            json!({ "zeitraum": "2026-01", "transferticket": "TT" }),
+        ),
+        (
+            "lohnsteuer_anmeldung.extern_erfassen",
+            json!({ "zeitraum": "2026-01", "uebermittelt_am": "2026-01-01", "transferticket": "TT", "werte": {} }),
+        ),
+    ];
+    for (name, p) in &filing {
+        for tm in [&nur_lohn, &nur_freigabe] {
+            let (s, r) = i.cmd(tm, &m, name, p.clone()).await;
+            assert_eq!(s, 403, "{name}: {r}");
+            assert!(
+                matches!(r["code"].as_str(), Some("not_allowed" | "needs_human")),
+                "{name}: {r}"
+            );
+        }
+        let (s, r) = i.cmd(&t, &m, name, p.clone()).await;
+        assert!(s != 403, "the Inhaber passes {name}: {r}");
+    }
+    let (s, r) = i
+        .post(
+            "/v1/queries/lohnsteuer_anmeldung.lesen",
+            &nur_lohn,
+            Some(&m),
+            json!({ "payload": z }),
+        )
+        .await;
+    assert!(s != 403, "{r}");
+    let (s, _) = i
+        .post(
+            "/v1/queries/lohnsteuer_anmeldung.lesen",
+            &nur_freigabe,
+            Some(&m),
+            json!({ "payload": z }),
+        )
+        .await;
+    assert_eq!(s, 403);
+    // Every payroll entry needs "Sieht Lohn", and every Command also the right of its class.
+    for e in i.app.exec.registry.iter() {
+        let r = decuma_mandant::richtlinie::rechte_fuer(e);
+        assert_eq!(
+            decuma_mandant::richtlinie::ist_lohn(e.name),
+            r.contains(&"lohn"),
+            "{}",
+            e.name
+        );
+        if e.freigabeklasse == Some(decuma_commands::Freigabeklasse::Filing) {
+            assert!(r.contains(&"freigabe"), "{}", e.name);
+        }
+    }
+    i.ende().await;
+}
