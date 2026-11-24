@@ -75,7 +75,7 @@ pub const DEFAULT_RICHTLINIE: &[(&str, &str, &str)] = &[
     ("api_schluessel", "ledger_write", "allow"),
     ("api_schluessel", "filing", "allow"),
     ("api_schluessel", "money", "allow"),
-    ("api_schluessel", "external_communication", "allow"),
+    ("api_schluessel", "external_communication", "ask"),
     ("regel", "ledger_write", "allow"),
     ("regel", "filing", "ask"),
     ("regel", "money", "ask"),
