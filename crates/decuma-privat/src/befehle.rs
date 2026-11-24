@@ -457,10 +457,47 @@ impl Command for AngabeSetzen {
         let vorher = berechnen(ctx, p.jahr).await.ok().map(|x| x.1);
         let herkunft = p.herkunft.clone().unwrap_or_else(|| "getippt".into());
         let id = angabe_schreiben(ctx, &p, &herkunft).await?;
+        if p.art == "rente_jahr" {
+            steuerfreien_teil_festschreiben(ctx, &p).await?;
+        }
         let (g, nachher, par) = berechnen(ctx, p.jahr).await?;
         warnungen(ctx, &p, &g, vorher.as_ref(), &nachher, &par).await?;
         Ok(AngabeOut { id })
     }
+}
+
+/// In the year after the start of a Basisrente the steuerfreier Teil is fixed for the whole term
+/// (§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 5 EStG): stored on the master record, read by
+/// every later year.
+async fn steuerfreien_teil_festschreiben(ctx: &mut Ctx, p: &AngabePayload) -> Result<(), Error> {
+    let werte: Option<Value> = sqlx::query_scalar("select werte from est_stamm where id = $1 and art = 'rente'")
+        .bind(p.bezug)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(werte) = werte else { return Ok(()) };
+    let r: RenteStamm = serde_json::from_value(werte).map_err(internal)?;
+    if r.art != RentenArt::Basis || r.steuerfreier_teil.is_some() || chrono::Datelike::year(&r.beginn) + 1 != p.jahr {
+        return Ok(());
+    }
+    let j: RenteJahr = serde_json::from_value(p.werte.clone()).map_err(internal)?;
+    let par = parameter(ctx, p.jahr).await?;
+    let b = decuma_einkommensteuer::anlagen::Basisrente {
+        beginn: r.beginn,
+        jahresbetrag: j.jahresbetrag,
+        ..Default::default()
+    };
+    if let Ok(Ok(e)) = decuma_einkommensteuer::anlagen::basisrente(&par, p.jahr, &b)
+        && let Some(f) = e.steuerfreier_teil
+    {
+        sqlx::query(
+            "update est_stamm set werte = jsonb_set(werte, '{steuerfreier_teil}', to_jsonb($2::text)) where id = $1",
+        )
+        .bind(p.bezug)
+        .bind(f.to_string())
+        .execute(ctx.db())
+        .await?;
+    }
+    Ok(())
 }
 
 /// The warnings of `angabe.setzen`, from the engine before and after the change.

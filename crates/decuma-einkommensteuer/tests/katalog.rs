@@ -1414,6 +1414,52 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
             }
         }
     }
+    // Several Betriebe (kb legal/unternehmer-mehrere-betriebe.md): two of Person A (a Gewerbe with
+    // a profit, a second Gewerbe with a loss, a freiberufliche Tätigkeit), one Gewerbe of Person B.
+    // Each profit lands on its Person and Anlage; the loss is netted inside A's Einkunftsart for the
+    // Höchstbetrag of § 35 EStG, never against B (BMF vom 03.11.2016 Rn. 16).
+    let mut h = einfacher_haushalt(2025, vec![Person::default(), Person::default()]);
+    let gew = |g: i64, hs: i64| Betrieb {
+        hebesatz: Some(Decimal::from(hs)),
+        ..betrieb(Einkunftsart::Gewerbebetrieb, Decimal::from(g))
+    };
+    h.personen[0].betriebe = vec![
+        gew(60_000, 400),
+        gew(-5_000, 400),
+        betrieb(Einkunftsart::SelbstaendigeArbeit, Decimal::from(12_000)),
+    ];
+    h.personen[1].betriebe = vec![gew(30_000, 400)];
+    let erg = veranlagen(&p, &h).unwrap();
+    let z = erg.zusammen.as_ref().unwrap();
+    let e35 = z.ermaessigung_35.as_ref().unwrap();
+    let w = decuma_einkommensteuer::formular::werte(&h, &erg);
+    let wert = |k: &str| w.iter().find(|x| x.schluessel == k).map(|x| x.wert.clone());
+    let erwartet_h =
+        decuma_einkommensteuer::cent_ab(z.tarifliche_einkommensteuer * Decimal::from(85_000) / Decimal::from(97_000));
+    for (ok, was) in [
+        (
+            z.einkuenfte[0].gewerbe == Decimal::from(55_000)
+                && z.einkuenfte[0].selbstaendig == Decimal::from(12_000)
+                && z.einkuenfte[1].gewerbe == Decimal::from(30_000),
+            "profits on the right Person and Einkunftsart",
+        ),
+        (
+            wert("s.a.z6").as_deref() == Some("12000")
+                && wert("g.a.z6").as_deref() == Some("60000")
+                && wert("g.a.z10").as_deref() == Some("-5000")
+                && wert("g.b.z6").as_deref() == Some("30000"),
+            "Anlage S and G lines per Person",
+        ),
+        (
+            e35.hoechstbetrag == erwartet_h,
+            "loss netted inside the Einkunftsart for the Höchstbetrag",
+        ),
+    ] {
+        n += 1;
+        if !ok {
+            fehler.push(format!("mehrere Betriebe: {was}"));
+        }
+    }
     (n, fehler)
 }
 

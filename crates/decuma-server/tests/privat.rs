@@ -716,6 +716,44 @@ async fn refusals_warnings_and_hinweise() {
     )
     .await;
 
+    // A Rente in its second year fixes the steuerfreier Teil on the master record; a later Rente
+    // without it is computed with the Rentenanpassungsbetrag and says so.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "privat.stamm_setzen",
+            json!({ "art": "rente", "bezug": p[0], "werte": { "art": "basis", "beginn": "2024-07-01" } }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "angabe.setzen",
+        json!({ "jahr": 2025, "art": "rente_jahr", "bezug": r["id"], "werte": { "jahresbetrag": "12000.00" } }),
+    )
+    .await;
+    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let stamm = e["stamm"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == r["id"])
+        .unwrap();
+    assert_eq!(n(&stamm["werte"]["steuerfreier_teil"]), "2040", "{stamm}");
+    let r2 = i
+        .ok(
+            &t,
+            &m,
+            "privat.stamm_setzen",
+            json!({ "art": "rente", "bezug": p[1], "werte": { "art": "basis", "beginn": "2020-01-01" } }),
+        )
+        .await;
+    let w = i
+        .ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "rente_jahr", "bezug": r2["id"], "werte": { "jahresbetrag": "15000.00", "anpassungsbetrag": "1500.00" } }))
+        .await;
+    assert!(codes(&w).contains(&"steuerfreier_teil_ersatzweise".to_string()), "{w}");
+
     // A case outside the scope: the estimate is incomplete, the Freigabe refused, the sheet readable.
     i.ok(
         &t,
