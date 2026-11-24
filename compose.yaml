@@ -1,7 +1,9 @@
-# A self-hosted installation: PostgreSQL 16 and decuma, Belege on a local volume.
-# Put the three passwords into .env next to this file (see docs/self-hosting.md), then:
+# A self-hosted installation: PostgreSQL 16 and decuma, Belege on a local volume or in S3.
+# `sh deploy/setup.sh` writes .env next to this file and starts it (docs/self-hosting.md); by hand:
 #   docker compose up -d --build
-# The app listens on 127.0.0.1:8080; put a TLS reverse proxy in front of it.
+# The app listens on 127.0.0.1:8080 (DECUMA_BIND, DECUMA_PORT); put a TLS reverse proxy in front of it.
+# A variable listed without a value below is passed only when .env (or the shell) sets it.
+name: decuma
 services:
   db:
     image: postgres:16
@@ -23,7 +25,10 @@ services:
 
   migrate:
     image: decuma:local
-    build: .
+    build: &build
+      context: .
+      args:
+        JOBS: ${DECUMA_BUILD_JOBS:-}
     command: ["migrate"]
     environment:
       DECUMA_OWNER_DATABASE_URL: postgres://decuma_owner:${DECUMA_OWNER_PASSWORD}@db/decuma
@@ -32,20 +37,33 @@ services:
 
   decuma:
     image: decuma:local
-    build: .
+    build: *build
     environment:
-      DECUMA_DATABASE_URL: postgres://decuma_app:${DECUMA_APP_PASSWORD}@db/decuma
-      DECUMA_PUBLIC_URL: ${DECUMA_PUBLIC_URL:-http://127.0.0.1:8080}
-      DECUMA_SMTP_HOST: ${DECUMA_SMTP_HOST:-}
-      DECUMA_SMTP_PORT: ${DECUMA_SMTP_PORT:-}
-      DECUMA_SMTP_ENCRYPTION: ${DECUMA_SMTP_ENCRYPTION:-}
-      DECUMA_SMTP_USER: ${DECUMA_SMTP_USER:-}
-      DECUMA_SMTP_PASSWORD: ${DECUMA_SMTP_PASSWORD:-}
-      DECUMA_SMTP_FROM: ${DECUMA_SMTP_FROM:-}
+      - DECUMA_DATABASE_URL=postgres://decuma_app:${DECUMA_APP_PASSWORD}@db/decuma
+      - DECUMA_PUBLIC_URL=${DECUMA_PUBLIC_URL:-http://127.0.0.1:8080}
+      - DECUMA_ABLAGE=${DECUMA_ABLAGE:-file:/var/lib/decuma/ablage}
+      - DECUMA_ZEITZONE
+      - DECUMA_REGISTRIERUNG
+      - DECUMA_FLAGS
+      - DECUMA_LINK_AGB
+      - DECUMA_LINK_DATENSCHUTZ
+      - DECUMA_LINK_IMPRESSUM
+      - DECUMA_SMTP_HOST
+      - DECUMA_SMTP_PORT
+      - DECUMA_SMTP_ENCRYPTION
+      - DECUMA_SMTP_USER
+      - DECUMA_SMTP_PASSWORD
+      - DECUMA_SMTP_FROM
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_REGION
+      - AWS_ENDPOINT_URL
+      - AWS_ALLOW_HTTP
+      - AWS_VIRTUAL_HOSTED_STYLE_REQUEST
     volumes:
       - ablage:/var/lib/decuma/ablage
     ports:
-      - "127.0.0.1:${DECUMA_PORT:-8080}:8080"
+      - "${DECUMA_BIND:-127.0.0.1}:${DECUMA_PORT:-8080}:8080"
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

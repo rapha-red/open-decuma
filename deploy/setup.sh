@@ -40,6 +40,7 @@ settings() {
   SMTP_FROM=""
   FAILED=0
   DOCKER_READY=""
+  MEMORY_MB=""
 }
 
 say() { printf '%s\n' "$*"; }
@@ -245,6 +246,7 @@ check_memory() {
   else
     ok "memory: $((memory_mb / 1024)) GB"
   fi
+  MEMORY_MB=$memory_mb
 }
 
 ours_on_port() { # true when this install's server already holds the port
@@ -430,6 +432,10 @@ ENV
   set_env DECUMA_BIND "$BIND"
   set_env DECUMA_PORT "$PORT"
   set_env DECUMA_ZEITZONE "$ZEITZONE"
+  # A machine with less than 8 GB builds with two compile jobs, so the build does not run out of memory.
+  if [ -n "$MEMORY_MB" ] && [ "$MEMORY_MB" -lt 8000 ] && [ -z "$(env_value DECUMA_BUILD_JOBS)" ]; then
+    set_env DECUMA_BUILD_JOBS 2
+  fi
   if [ "$ABLAGE" = s3 ]; then
     set_env DECUMA_ABLAGE "s3://$S3_BUCKET"
     set_env AWS_ENDPOINT_URL "$S3_ENDPOINT"
