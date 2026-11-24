@@ -1254,7 +1254,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the Entwurf of a Korrekturrechnung that names an issued Rechnung; issuing it reverses the original Buchung and books the corrected one; the Offener Posten follows the corrected amount. */
+        /** Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step. */
         post: operations["rechnung.korrigieren"];
         delete?: never;
         options?: never;
@@ -1288,7 +1288,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated); issuing it reverses the original Buchung and closes the Offener Posten. The original keeps its number. */
+        /** Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten. */
         post: operations["rechnung.stornieren"];
         delete?: never;
         options?: never;
@@ -2900,6 +2900,15 @@ export interface components {
             email: string;
             passwort: string;
         };
+        /** @description One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim. */
+        Anrechnung: {
+            /** Format: date */
+            datum: string;
+            hauptforderung: string | number;
+            kosten: string | number;
+            zahlung: string | number;
+            zinsen: string | number;
+        };
         /** @enum {string} */
         Antwort: "beleg_folgt" | "kein_beleg" | "privat";
         AntwortPayload: {
@@ -2910,7 +2919,7 @@ export interface components {
         };
         /** @enum {string} */
         Art: "forderung" | "verbindlichkeit";
-        Art2: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins";
+        Art2: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid";
         AusfuehrenPayload: {
             /** Format: date */
             datum: string;
@@ -3457,6 +3466,8 @@ export interface components {
         Differenz: "rest_offen" | "bankgebuehr";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
+        /** @enum {string} */
+        EFormat: "zugferd" | "xrechnung" | "pdf";
         EigenbelegEingabe: {
             /** @description Why no document from outside exists. */
             begruendung: string;
@@ -3580,7 +3591,7 @@ export interface components {
              * @description Why it is closed without a Buchung; required.
              * @default null
              */
-            grund?: components["schemas"]["Grund2"] | null;
+            grund?: components["schemas"]["Grund3"] | null;
             /**
              * @description Required with grund sonstiges.
              * @default null
@@ -3848,6 +3859,11 @@ export interface components {
         Geschaeftspartner: {
             /** Format: date-time */
             archiviert_am?: string | null;
+            /**
+             * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+             * @default null
+             */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
             email_rechnung?: string | null;
             /** Format: date-time */
             erstellt_am: string;
@@ -3855,6 +3871,11 @@ export interface components {
             geschaeftspartner_id: string;
             kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
+            /**
+             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @default null
+             */
+            leitweg_id?: string | null;
             name: string;
             nummer?: string | null;
             ort?: string | null;
@@ -3870,6 +3891,8 @@ export interface components {
         };
         GeschaeftspartnerEingabe: {
             /** @default null */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
+            /** @default null */
             email_rechnung?: string | null;
             /**
              * Format: uuid
@@ -3884,6 +3907,8 @@ export interface components {
              * @default null
              */
             land?: string | null;
+            /** @default null */
+            leitweg_id?: string | null;
             /** @default null */
             name?: string | null;
             /** @default null */
@@ -3933,8 +3958,13 @@ export interface components {
             code: string;
             text: string;
         };
+        /**
+         * @description Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
+         *     "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
+         */
+        Grund2: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
-        Grund2: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        Grund3: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -4013,6 +4043,12 @@ export interface components {
         ImportPayload: {
             /** @description The CSV file, base64 (not written to the Command-Log). */
             inhalt: string;
+            /**
+             * @description For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
+             *     an error (no silent default).
+             * @default null
+             */
+            kundenart?: components["schemas"]["Kundenart"] | null;
             rolle: components["schemas"]["PartnerRolle"];
             vorschau: boolean;
             /**
@@ -4151,6 +4187,12 @@ export interface components {
             /** Format: date */
             abgerufen_am: string;
             konto: string;
+            /**
+             * @description The question a capture must answer before it books (whether and what tax the Beleg
+             *     shows): no rate is taken by default, not even the only one.
+             * @default null
+             */
+            nachfrage?: string | null;
             quelle?: components["schemas"]["Quelle"] | null;
             quelle_url: string;
             /** @description ausgabe or einnahme. */
@@ -4161,6 +4203,11 @@ export interface components {
             steuerschluessel: {
                 [key: string]: string;
             };
+            /**
+             * @description The rate a capture form preselects for such a Kategorie (never booked without the answer).
+             * @default null
+             */
+            vorschlag?: string | null;
         };
         KategorienPayload: {
             /** Format: date */
@@ -4579,9 +4626,35 @@ export interface components {
             /** @default null */
             absender_email?: string | null;
             automatisch_erstellen: boolean;
+            /**
+             * @description Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).
+             * @default false
+             */
+            hinweis_30_tage?: boolean;
+            /**
+             * @description 365 days also in a leap year (default: 366 in a leap year).
+             * @default false
+             */
+            jahr_365?: boolean;
+            /**
+             * @description The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.
+             * @default true
+             */
+            pauschale_als_kosten?: boolean;
+            /**
+             * @description Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
+             * @default false
+             */
+            pauschale_fordern?: boolean;
             stufen: components["schemas"]["Stufe"][];
             verzugszinsen: boolean;
             vor_dem_senden_bestaetigen: boolean;
+            /**
+             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
+             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @default false
+             */
+            zinsbeginn_am_zugangstag?: boolean;
         };
         /** @description One page of a list. */
         MahnListe: {
@@ -4618,13 +4691,19 @@ export interface components {
             bankdaten: components["schemas"]["Bankdaten"];
             entwurf?: components["schemas"]["Mahnung"] | null;
             gebuehren: string | number;
+            /** @description Costs still open after the allocation (fees, the lump sum where claimed as costs). */
+            kosten_offen: string | number;
             mahnungen: components["schemas"]["Mahnung"][];
             naechste_stufe?: components["schemas"]["NaechsteStufe"] | null;
             offen: string | number;
+            /** @description § 288 Abs. 5 BGB for a debtor who is no consumer, once in Verzug: a proposal. */
+            pauschale?: string | number | null;
             rechnung: components["schemas"]["Rechnungszeile"];
             rueckfrage?: components["schemas"]["Rueckfrage"] | null;
             /** Format: int32 */
             stufe: number;
+            /** @description Since when and why the Kunde is in Verzug; null while not. */
+            verzug?: components["schemas"]["Verzug"] | null;
             zinsen: components["schemas"]["Zinsaufstellung"];
             zustand: string;
         };
@@ -4681,11 +4760,37 @@ export interface components {
             automatisch_erstellen: boolean;
             basiszins?: components["schemas"]["Basiszins"] | null;
             beispiele: components["schemas"]["Beispiele"];
+            /**
+             * @description Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).
+             * @default false
+             */
+            hinweis_30_tage?: boolean;
             hinweise: components["schemas"]["HinweisNorm"][];
+            /**
+             * @description 365 days also in a leap year (default: 366 in a leap year).
+             * @default false
+             */
+            jahr_365?: boolean;
+            /**
+             * @description The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.
+             * @default true
+             */
+            pauschale_als_kosten?: boolean;
+            /**
+             * @description Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
+             * @default false
+             */
+            pauschale_fordern?: boolean;
             platzhalter: string[];
             stufen: components["schemas"]["Stufe"][];
             verzugszinsen: boolean;
             vor_dem_senden_bestaetigen: boolean;
+            /**
+             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
+             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @default false
+             */
+            zinsbeginn_am_zugangstag?: boolean;
         };
         Mahnzeile: {
             /** Format: date */
@@ -4934,6 +5039,11 @@ export interface components {
             /** Format: date-time */
             archiviert_am?: string | null;
             buchungen: components["schemas"]["PartnerBuchung"][];
+            /**
+             * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+             * @default null
+             */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
             email_rechnung?: string | null;
             /** Format: date-time */
             erstellt_am: string;
@@ -4941,6 +5051,11 @@ export interface components {
             geschaeftspartner_id: string;
             kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
+            /**
+             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @default null
+             */
+            leitweg_id?: string | null;
             name: string;
             nummer?: string | null;
             offene_posten: components["schemas"]["OffenerPosten"][];
@@ -5209,7 +5324,11 @@ export interface components {
             /** Format: date */
             faellig_am?: string | null;
             fehlend: components["schemas"]["FehlendeAngabe"][];
+            /** @description pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get). */
+            format: components["schemas"]["EFormat"];
             gezahlt: string | number;
+            /** @description Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day. */
+            grund?: string | null;
             hinweise: components["schemas"]["RechnungHinweis"][];
             /** Format: uuid */
             korrektur_von?: string | null;
@@ -5237,7 +5356,11 @@ export interface components {
             /** Format: uuid */
             storno_von?: string | null;
             summen: components["schemas"]["Summen"];
+            teilleistungen: boolean;
             text?: string | null;
+            /** Format: date */
+            wirksam_am?: string | null;
+            zahlungstermin_vereinbart: boolean;
             /** Format: int32 */
             zahlungsziel_tage?: number | null;
             zustand: string;
@@ -5277,10 +5400,21 @@ export interface components {
              */
             rechnung_id?: string | null;
             /**
+             * @description The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
+             *     executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
+             * @default false
+             */
+            teilleistungen?: boolean;
+            /**
              * @description Markdown: paragraphs, # headings, - lists, **bold**; no HTML, nothing fetched.
              * @default null
              */
             text?: string | null;
+            /**
+             * @description The due date is agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB): Verzug from the day after.
+             * @default false
+             */
+            zahlungstermin_vereinbart?: boolean;
             /**
              * Format: int32
              * @default null
@@ -5737,6 +5871,18 @@ export interface components {
             vorgang_id?: string | null;
             vorgang_zustand?: string | null;
         };
+        StornoPayload: {
+            /**
+             * Format: date
+             * @description entgelt_geaendert: the day of the change (or of the repayment).
+             * @default null
+             */
+            datum?: string | null;
+            /** @description Warum wird die Rechnung storniert? Required. */
+            grund: components["schemas"]["Grund2"];
+            /** Format: uuid */
+            rechnung_id: string;
+        };
         Stufe: {
             betreff: string;
             /**
@@ -5911,13 +6057,41 @@ export interface components {
             zustand: string;
         };
         UstIdErgebnis: {
+            /**
+             * @description Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
+             *     asked, D not given by the member state.
+             * @default {}
+             */
+            abgleich?: {
+                [key: string]: string;
+            };
+            /**
+             * @description einfach, qualifiziert or format.
+             * @default null
+             */
+            art?: string | null;
             /** @description bestaetigt, ungueltig or nicht_moeglich. */
             ergebnis: string;
             folge?: string | null;
+            /**
+             * @description The offline format check against the table per member state (no check digit exists).
+             * @default null
+             */
+            format_gueltig?: boolean | null;
             /** Format: date-time */
             geprueft_am: string;
-            /** @description fake (decuma dev) or nicht_verfuegbar (no connection to the official service in this build). */
+            /** @default null */
+            id?: string | null;
+            /**
+             * @description fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
+             *     own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
+             */
             quelle: string;
+            /**
+             * @description The service's status code (evatr-0000 ...) and its record id.
+             * @default null
+             */
+            status?: string | null;
             ust_idnr: string;
         };
         Verification: {
@@ -6007,6 +6181,15 @@ export interface components {
             ab_jahr: number;
             /** Format: int32 */
             widerruf_ab_jahr: number;
+        };
+        Verzug: {
+            /**
+             * Format: date
+             * @description The first day of Verzug and interest.
+             */
+            ab: string;
+            /** @description kalendertermin, dreissig_tage or mahnung (§ 286 Abs. 2 Nr. 1, Abs. 3, Abs. 1 BGB). */
+            grund: string;
         };
         /**
          * @description Kalendermonat or Kalendervierteljahr, or befreit by the Finanzamt, § 18 Abs. 2 UStG
@@ -6190,6 +6373,13 @@ export interface components {
             brutto?: string | number | null;
             /** @default null */
             kategorie?: string | null;
+            /**
+             * Format: date
+             * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+             *     Leistungsdatum of the Beleg.
+             * @default null
+             */
+            leistungsdatum?: string | null;
             /** @default null */
             netto?: string | number | null;
             /**
@@ -6234,9 +6424,24 @@ export interface components {
             /** Format: date */
             ab?: string | null;
             abschnitte: components["schemas"]["Abschnitt"][];
+            /**
+             * @description The payments in Verzug as allocated (a proposal; § 366 Abs. 1 BGB: a payment the payer
+             *     assigned to this Rechnung).
+             * @default []
+             */
+            anrechnung?: components["schemas"]["Anrechnung"][];
             /** @description None when a section has no Basiszinssatz in the rule data. */
             betrag?: string | number | null;
+            /**
+             * @description What remains open after the allocation: main claim, interest, costs.
+             * @default null
+             */
+            hauptforderung?: string | number | null;
             hinweis: string;
+            /** @default 0 */
+            kosten_offen?: string | number;
+            /** @default null */
+            zinsen_offen?: string | number | null;
         };
         Zugeordnet: {
             /** Format: uuid */
@@ -9271,7 +9476,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["RechnungId"];
+                    payload?: components["schemas"]["StornoPayload"];
                 };
             };
         };
@@ -9351,7 +9556,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["RechnungId"];
+                    payload?: components["schemas"]["StornoPayload"];
                 };
             };
         };

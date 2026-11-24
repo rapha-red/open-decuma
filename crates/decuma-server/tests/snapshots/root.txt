@@ -256,7 +256,7 @@ Commands:
   rechnung.entwurf_loeschen
           Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.
   rechnung.korrigieren
-          Create the Entwurf of a Korrekturrechnung that names an issued Rechnung; issuing it reverses the original Buchung and books the corrected one; the Offener Posten follows the corrected amount.
+          Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.
   rechnung.lesen
           One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
   rechnung.liste
@@ -264,7 +264,7 @@ Commands:
   rechnung.senden
           Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.
   rechnung.stornieren
-          Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated); issuing it reverses the original Buchung and closes the Offener Posten. The original keeps its number.
+          Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.
   rechnung.vorschau
           The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
   rechnungsangaben.lesen
