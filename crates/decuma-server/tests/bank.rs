@@ -633,6 +633,67 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     assert!(a["warnungen"][0]["text"].as_str().unwrap().contains("5000.00"), "{a}");
     let b = i.ok(&t, &m, "bankkonto.anlegen", neu(2)).await;
     assert_eq!(codes(&b), ["anfangssaldo_nicht_gebucht", "konto_geteilt"]);
+    // Answer 3 of the requirements session: a neutral fact, the reason, the next step as an offer.
+    let geteilt = b["warnungen"][1]["text"].as_str().unwrap();
+    assert!(
+        geteilt.contains("nicht mehr mit einem einzelnen Kontoauszug vergleichen")
+            && geteilt.contains("Wenn du möchtest: eigenes Konto je Bankkonto anlegen"),
+        "{geteilt}"
+    );
+    // ja-wechsel-015: the GmbH is asked how its books start, three answers; nothing is booked.
+    let e = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let zeile = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["zustand"] == "rueckfrage")
+        .unwrap()
+        .clone();
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": zeile["vorgang_id"] }))
+        .await;
+    let rf = &v["rueckfragen"][0];
+    let antworten: Vec<&str> = rf["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        (rf["art"].as_str(), antworten),
+        (
+            Some("anfangssaldo"),
+            vec!["konto_neu", "jahr_ab_beginn", "salden_uebernehmen"]
+        )
+    );
+    // ja-wechsel-017 nr 2: "new account" with 5000.00 is refused, the Rückfrage stays open.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": rf["rueckfrage_id"], "antwort": "konto_neu" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    // ja-wechsel-017 nr 3: the Bankkonto alone against the Saldenvortrag is refused.
+    let eb = json!({ "begruendung": "Saldenliste der bisherigen Buchführung", "empfaenger": "Muster GmbH", "zweck": "Übernahme" });
+    let (s, r) = i.cmd(&t, &m, "buchung.buchen", json!({ "datum": "2026-10-31", "text": "Vortrag", "eigenbeleg": eb,
+        "zeilen": [{ "konto": a["konto"], "seite": "soll", "betrag": "5000.00" }, { "konto": "9000", "seite": "haben", "betrag": "5000.00" }] })).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Vortragskonto"), "{r}");
+    // ja-wechsel-016 (shape): all balances at the cut-off date against 9000 in one Buchung are taken.
+    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-10-31", "text": "Übernahme der Salden", "eigenbeleg": eb, "zeilen": [
+        { "konto": a["konto"], "seite": "soll", "betrag": "5000.00" }, { "konto": "6300", "seite": "soll", "betrag": "20000.00" },
+        { "konto": "9000", "seite": "haben", "betrag": "25000.00" }, { "konto": "9000", "seite": "soll", "betrag": "25000.00" },
+        { "konto": "2900", "seite": "haben", "betrag": "25000.00" }] })).await;
+    i.ok(
+        &t,
+        &m,
+        "rueckfrage.beantworten",
+        json!({ "rueckfrage_id": rf["rueckfrage_id"], "antwort": "salden_uebernehmen" }),
+    )
+    .await;
 
     let mut profil = i.q(&t, &m, "bankprofil.liste", json!({})).await[0]["profil"].clone();
     profil["datumsformat"] = json!("TT_MM_JJJJ");

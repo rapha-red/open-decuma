@@ -4,7 +4,7 @@
 //! shows that money moved, never why; linking it to what it pays is the Abgleich (later block).
 
 use base64::Engine;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_belege::Ablage;
 use decuma_commands::liste::Spalten;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
@@ -20,7 +20,7 @@ use crate::{betrieb, internal, json, not_found, sha256, validation};
 pub const BEISPIEL_ID: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_b001);
 const BEISPIEL: &str = include_str!("beispielprofil.json");
 
-fn beispiel() -> Profil {
+pub(crate) fn beispiel() -> Profil {
     serde_json::from_str(BEISPIEL).expect("the example profile parses")
 }
 
@@ -248,6 +248,28 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
                 "Der Anfangssaldo {anfangssaldo} ist nicht gebucht: Konto {konto} steht vor dem {eroeffnet_am} bei {gebucht}, {differenz} Abstand zur Bank. Bis die Eröffnungswerte der Bücher übernommen sind, weicht das Konto um diesen Betrag vom Banksaldo ab."
             ),
         );
+        // ja-wechsel-015: nothing is booked on its own; a Bilanz asks how the books start (kb
+        // jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, "Einstieg während des
+        // Geschäftsjahrs: Anfangssaldo eines Bankkontos", Folgen für die Software). A Mandant with
+        // Einnahmenüberschussrechnung keeps the warning only, and so does a Bankkonto opened on
+        // 1 January (its opening value comes with the Eröffnungsbuchungen of the year).
+        // ponytail: calendar year; use the Wirtschaftsjahr once a Bankkonto knows it.
+        if eroeffnet_am.ordinal() != 1 && bilanz(ctx, eroeffnet_am).await? {
+            let v = crate::eingang::vorgang_anlegen(ctx, betrieb).await?;
+            crate::eingang::rueckfrage_anlegen(
+                ctx,
+                v,
+                "anfangssaldo",
+                &["konto_neu", "jahr_ab_beginn", "salden_uebernehmen"],
+                serde_json::json!({
+                    "bankkonto_id": id, "konto": konto, "differenz": differenz,
+                    "frage_de": format!("Wie beginnen die Bücher für Konto {konto}? Der Anfangssaldo {anfangssaldo} am {eroeffnet_am} ist nicht gebucht."),
+                    "frage_en": format!("How do the books start for Konto {konto}? The opening balance {anfangssaldo} on {eroeffnet_am} is not booked."),
+                    "zeile": format!("Anfangssaldo Konto {konto}"), "betrag": differenz,
+                }),
+            )
+            .await?;
+        }
     }
     let andere: Vec<String> = sqlx::query_scalar(
         "select name from bankkonto where betrieb_id = $1 and konto = $2 and id <> $3 and geschlossen_am is null order by name",
@@ -261,11 +283,25 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
         let namen = andere.join(", ");
         ctx.warn(
             "konto_geteilt",
-            &format!("Konto {konto} is the Konto of the Bankkonto {namen} too: its balance mixes both accounts, and neither can be reconciled with its statement on the Konto. Give each Bankkonto a Konto of its own (konto.anlegen, then bankkonto.aendern)."),
-            &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}: sein Saldo mischt beide Konten, keines lässt sich am Konto mit seinem Auszug abstimmen. Gib jedem Bankkonto ein eigenes Konto (konto.anlegen, dann bankkonto.aendern)."),
+            &format!("Konto {konto} is also the Konto of the Bankkonto {namen}. Its balance can therefore no longer be compared with one statement. If you like: create an own Konto per Bankkonto (konto.anlegen, then bankkonto.aendern)."),
+            &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}. Sein Saldo lässt sich deshalb nicht mehr mit einem einzelnen Kontoauszug vergleichen. Wenn du möchtest: eigenes Konto je Bankkonto anlegen (konto.anlegen, dann bankkonto.aendern)."),
         );
     }
     Ok(())
+}
+
+/// Whether the Mandant draws up a Bilanz on `tag`: always a juristische Person, else the master
+/// data (as decuma_mandant::mandant::gewinnermittlung).
+async fn bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select (select mandantenart from mandant where mandant_id = $1) = 'juristische_person'
+             or coalesce((select wert #>> '{}' from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $2
+                          order by gueltig_ab desc limit 1) = 'bilanz', false)",
+    )
+    .bind(ctx.target.id())
+    .bind(tag)
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

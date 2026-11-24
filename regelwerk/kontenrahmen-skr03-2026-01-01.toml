@@ -1591,3 +1591,167 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
+
+# Completed on 2026-11-24 from kb accounting/konten-je-funktion-skr03-skr04.md (decuma-plugin e1384eb,
+# case ja-bilanz-024): the SKR03 counterparts of the Konten of Skonto, Forderungsausfall, the
+# income from written-off receivables, other income and Aufmerksamkeiten, each with the position of its SKR04 counterpart.
+
+[[eintrag]]
+schluessel = "8730"
+bezeichnung = "Gewährte Skonti ohne Umsatzsteuer"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB"
+skr04 = "4730"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "8731"
+bezeichnung = "Gewährte Skonti, 7 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_7"
+skr04 = "4731"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "8736"
+bezeichnung = "Gewährte Skonti, 19 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+skr04 = "4736"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3731"
+bezeichnung = "Erhaltene Skonti, 7 Prozent Vorsteuer"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_7"
+skr04 = "5731"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3736"
+bezeichnung = "Erhaltene Skonti, 19 Prozent Vorsteuer"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_19"
+skr04 = "5736"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2400"
+bezeichnung = "Forderungsverluste ohne Umsatzsteuer"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 253 Abs. 4 HGB"
+skr04 = "6930"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2401"
+bezeichnung = "Forderungsverluste, 7 Prozent"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_7"
+skr04 = "6931"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2406"
+bezeichnung = "Forderungsverluste, 19 Prozent"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_19"
+skr04 = "6936"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2732"
+bezeichnung = "Erträge aus abgeschriebenen Forderungen"
+klasse = 2
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 17 Abs. 2 Nr. 1 Satz 2 UStG"
+skr04 = "4925"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "8603"
+bezeichnung = "Sonstige betriebliche Erträge"
+klasse = 8
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+skr04 = "4830"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4653"
+bezeichnung = "Aufmerksamkeiten bei Besprechungen"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6643"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24

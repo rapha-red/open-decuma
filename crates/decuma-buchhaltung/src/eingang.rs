@@ -1153,6 +1153,15 @@ pub struct Rueckfrage {
 fn antwort_text(code: &str, s: Sprache) -> String {
     match code {
         "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
+        "konto_neu" => s.pick("The account is new", "Das Konto ist neu"),
+        "jahr_ab_beginn" => s.pick(
+            "I record the year from its start (opening values from the Schlussbilanz, then every statement since January)",
+            "Ich erfasse das Jahr ab Beginn (Eröffnungswerte aus der Schlussbilanz, danach alle Auszüge seit Jahresbeginn)",
+        ),
+        "salden_uebernehmen" => s.pick(
+            "I take over the balances at the cut-off date from my previous books",
+            "Ich übernehme die Salden zum Stichtag aus meiner bisherigen Buchführung",
+        ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
         "kein_beleg" => s.pick(
@@ -1875,6 +1884,22 @@ impl Command for RueckfrageBeantworten {
                 .next_de("Löse die Zuordnung (bankumsatz.loesen) und ordne nur den offenen Betrag zu, oder gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
             }
         }
+        // ja-wechsel-017 nr 2: a new account starts at 0.00; the difference stays open.
+        if art == "anfangssaldo" && p.antwort == "konto_neu" {
+            let differenz: Option<Betrag> =
+                sqlx::query_scalar("select (bezug->>'differenz')::numeric from rueckfrage where id = $1")
+                    .bind(p.rueckfrage_id)
+                    .fetch_one(ctx.db())
+                    .await?;
+            if differenz.is_some_and(|d| !d.is_zero()) {
+                return Err(validation(
+                    "a new account starts at 0.00; the difference to the statement stays open",
+                    "Ein neues Konto beginnt mit 0,00; die Differenz zum Auszug bleibt offen.",
+                )
+                .next("Correct the opening balance (bankkonto.aendern) or choose another answer.")
+                .next_de("Anfangssaldo korrigieren (bankkonto.aendern) oder eine andere Antwort wählen"));
+            }
+        }
         sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
             .bind(p.rueckfrage_id)
             .bind(&p.antwort)
@@ -1889,6 +1914,7 @@ impl Command for RueckfrageBeantworten {
             || art == "voranmeldungszeitraum"
             || art == "serie_unvollstaendig"
             || art == "zahlung_vor_mahnung"
+            || art == "anfangssaldo"
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {

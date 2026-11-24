@@ -746,6 +746,30 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
         .next(format!("Add {} on the {kurz_en} side or correct a line.", d.abs()))
         .next_de(format!("Ergänze {} im {kurz_de} oder korrigiere eine Zeile.", d.abs())));
     }
+    // ja-wechsel-017 nr 3: a Saldenvortrag (9000 ff., no position) is the counter Konto of a
+    // complete opening, never the balance of one Bankkonto alone (kb jahresabschluss/
+    // jahreswechsel-eroeffnung-und-festschreibung.md, "Einstieg während des Geschäftsjahrs").
+    let vortrag = |z: &Zeile| plan.konten.get(&z.konto).is_some_and(|k| k.art == "vortrag");
+    if neu.storno_von.is_none() && neu.zeilen.iter().any(vortrag) {
+        let bank: Vec<String> = sqlx::query_scalar("select konto from bankkonto where betrieb_id = $1")
+            .bind(neu.betrieb)
+            .fetch_all(ctx.db())
+            .await?;
+        let rolle = plan.konto_der_rolle("bank").ok();
+        if neu
+            .zeilen
+            .iter()
+            .filter(|z| !vortrag(z))
+            .all(|z| bank.contains(&z.konto) || rolle.as_ref() == Some(&z.konto))
+        {
+            return Err(validation(
+                "a Saldenvortrag of the Bankkonto alone leaves a balance on the Vortragskonto that no position shows",
+                "Ein Vortrag nur des Bankkontos ließe auf dem Vortragskonto einen Saldo stehen, der in keinem Posten erscheint.",
+            )
+            .next("Take over all balances at the cut-off date against the Vortragskonto in one Buchung, or record the year from its start.")
+            .next_de("Alle Salden zum Stichtag in einer Buchung gegen das Vortragskonto übernehmen oder das Jahr ab Beginn erfassen"));
+        }
+    }
     if neu.belege.is_empty() {
         return Err(ohne_beleg());
     }

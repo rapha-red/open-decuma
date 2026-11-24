@@ -1042,5 +1042,11 @@ mod tests {
         }
         let e = serde_json::from_value::<Datumsformat>(serde_json::json!("TT_MM_JJJJ")).unwrap_err();
         assert!(e.to_string().contains("expected one of `TT.MM.JJJJ`"), "{e}");
+        // Answer 4 of the requirements session: MM/TT/JJJJ only when a profile names it; a profile
+        // never comes without a named date format (nothing is detected or defaulted).
+        let mut p = serde_json::to_value(crate::bank::beispiel()).unwrap();
+        assert_ne!(p["datumsformat"], "MM/TT/JJJJ");
+        p.as_object_mut().unwrap().remove("datumsformat");
+        assert!(serde_json::from_value::<Profil>(p).is_err());
     }
 }

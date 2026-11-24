@@ -99,6 +99,14 @@ fn every_konto_of_a_key_kategorie_or_role_has_its_skr03_counterpart() {
         noetig.extend([&s.konto_steuer, &s.konto_vorsteuer].into_iter().flatten().cloned());
     }
     noetig.extend(kategorien.iter().map(|k| k.konto.clone()));
+    // Konten the code names in SKR04: Skonto, Forderungsausfall and its reversal, Kassendifferenz,
+    // Bewirtung (verdict 12 of decuma-plugin e1384eb, case ja-bilanz-024).
+    noetig.extend(
+        [
+            "4730", "4731", "4736", "5731", "5736", "6930", "6931", "6936", "4925", "4830", "6643", "6644",
+        ]
+        .map(String::from),
+    );
     let fehlt: Vec<_> = noetig
         .iter()
         .filter(|n| !skr03.iter().any(|k| k.skr04.as_deref() == Some(n.as_str())))
