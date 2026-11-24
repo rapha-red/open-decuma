@@ -475,18 +475,57 @@ pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: De
     out
 }
 
-/// The Anmeldungszeitraum § 41a Abs. 2 EStG gives from the Lohnsteuer of the previous year: above
-/// `lohnsteuer_anmeldung.grenze_monat` monthly, above `.grenze_jahr` quarterly, else yearly. The
-/// limits are rule data; until they are final the proposal is refused.
-pub fn anmeldungszeitraum(w: &Werte, lohnsteuer_vorjahr: Decimal) -> Result<crate::befehle::Anmeldungszeitraum, Error> {
+/// What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG).
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Grundlage {
+    /// The Betriebsstätte existed in the previous year: its Lohnsteuer and the number of months it
+    /// existed then (12 for the whole year; fewer: converted to a year, Satz 3).
+    Vorjahr { lohnsteuer: Decimal, monate: u32 },
+    /// Opened in the current year: the Lohnsteuer of the first full calendar month times twelve
+    /// (Satz 4); None while that month is not settled yet.
+    Neu {
+        lohnsteuer_erster_voller_monat: Option<Decimal>,
+    },
+}
+
+/// The maßgebende Lohnsteuer of the year and the Anmeldungszeitraum it gives: above
+/// `lohnsteuer_anmeldung.grenze_monat` monthly, above `.grenze_jahr` quarterly, else yearly. Only
+/// Lohnsteuer counts (R 41a.1 Abs. 3 LStR), never Kirchensteuer or Solidaritätszuschlag.
+pub fn anmeldungszeitraum(w: &Werte, g: &Grundlage) -> Result<(Decimal, crate::befehle::Anmeldungszeitraum), Error> {
     use crate::befehle::Anmeldungszeitraum as A;
+    let massgebend = match g {
+        Grundlage::Vorjahr { lohnsteuer, monate } if (1..=12).contains(monate) => {
+            (*lohnsteuer * Decimal::from(12) / Decimal::from(*monate)).round_dp(2)
+        }
+        Grundlage::Vorjahr { .. } => {
+            return Err(Error::new(Code::Validation, "monate is 1 to 12").de("monate ist 1 bis 12."));
+        }
+        Grundlage::Neu {
+            lohnsteuer_erster_voller_monat: Some(l),
+        } => *l * Decimal::from(12),
+        Grundlage::Neu {
+            lohnsteuer_erster_voller_monat: None,
+        } => {
+            return Err(Error::new(
+                Code::Validation,
+                "For a Betriebsstätte opened this year the Anmeldungszeitraum follows from the first full calendar month, which is not settled yet; until then ask the Finanzamt which period applies.",
+            )
+            .de("Für eine in diesem Jahr eröffnete Betriebsstätte ergibt sich der Anmeldungszeitraum aus dem ersten vollen Kalendermonat, der noch nicht abgerechnet ist; bis dahin beim Finanzamt nachfragen, welcher Zeitraum gilt.")
+            .next("Ask the Finanzamt, or settle the first full calendar month first.")
+            .next_de("beim Finanzamt nachfragen oder zuerst den ersten vollen Kalendermonat abrechnen"));
+        }
+    };
     let monat = w.d("lohnsteuer_anmeldung.grenze_monat")?;
     let jahr = w.d("lohnsteuer_anmeldung.grenze_jahr")?;
-    Ok(if lohnsteuer_vorjahr > monat {
-        A::Monat
-    } else if lohnsteuer_vorjahr > jahr {
-        A::Vierteljahr
-    } else {
-        A::Jahr
-    })
+    Ok((
+        massgebend,
+        if massgebend > monat {
+            A::Monat
+        } else if massgebend > jahr {
+            A::Vierteljahr
+        } else {
+            A::Jahr
+        },
+    ))
 }

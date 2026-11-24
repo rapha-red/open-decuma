@@ -172,16 +172,15 @@ pub fn altersentlastung(w: &Werte, geburtsdatum: Option<NaiveDate>, jahr: i32) -
     let Some(g) = geburtsdatum else {
         return Ok((0, 0));
     };
-    // Born on 1 January: both ALTER1 and AJAHR depend on the day the year is completed.
-    if g.month() == 1 && g.day() == 1 && g.year() + 64 <= jahr {
-        w.offen(
-            "lohnsteuer.altersentlastung_geburt_1_januar",
-            "The Altersentlastungsbetrag for a birthday on 1 January is not supported yet.",
-            "Der Altersentlastungsbetrag bei Geburt am 1. Januar wird noch nicht unterstützt.",
-        )?;
-    }
-    Ok(if g.year() + 64 < jahr {
-        (1, g.year() + 65)
+    // The 64th year is completed at the end of the day before the 64th birthday (§ 108 Abs. 1 AO,
+    // § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB; kb lohnsteuer-steuerklassen-kinder-freibetraege.md):
+    // born on 1 January 1962, it is completed on 31 December 2025.
+    let _ = w;
+    let geburtstag = NaiveDate::from_ymd_opt(g.year() + 64, g.month(), g.day())
+        .unwrap_or_else(|| NaiveDate::from_ymd_opt(g.year() + 64, 3, 1).unwrap());
+    let vollendet = geburtstag.pred_opt().unwrap();
+    Ok(if vollendet.year() < jahr {
+        (1, vollendet.year() + 1)
     } else {
         (0, 0)
     })

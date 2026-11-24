@@ -516,10 +516,19 @@ async fn minijob_lauf() {
             &t,
             &m,
             "lohnsteuer_anmeldung.zeitraum_vorschlag",
-            json!({ "jahr": 2026, "lohnsteuer_vorjahr": "18000.00" }),
+            json!({ "jahr": 2026, "grundlage": { "vorjahr": { "lohnsteuer": "18000.00", "monate": 12 } } }),
         )
         .await;
-    assert_eq!(s, 409, "{r}");
+    assert_eq!((s, r["vorschlag"].as_str()), (200, Some("monat")), "{r}");
+    let (s, r) = i
+        .q(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.zeitraum_vorschlag",
+            json!({ "jahr": 2026, "grundlage": { "neu": { "lohnsteuer_erster_voller_monat": null } } }),
+        )
+        .await;
+    assert_eq!(s, 422, "a Rückfrage: {r}");
     assert!(
         !r["detail"]
             .as_str()

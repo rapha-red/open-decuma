@@ -32,10 +32,10 @@ gegeben = { jahr = 2026, abrechnung = { tage = 15, monatsfreibetrag = "500.00" }
 
 [[fall]]
 id = "lohn-offen-005"
-quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Offene Punkte“"
-norm = "§ 24a Satz 3 EStG"
-erwartet_status = "nicht_berechenbar"
-gegeben = { jahr = 2026, arbeitnehmer = { geburtsdatum = "1962-01-01" }, abrechnung = { zeitraum = "2026-01" } }
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Altersentlastungsbetrag“ (Vollendung des Lebensjahres)"
+norm = "§ 24a Satz 3 EStG; § 108 Abs. 1 AO; § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-01" }, arbeitnehmer = [{ nr = 1, geburtsdatum = "1962-01-01" }, { nr = 2, geburtsdatum = "1962-01-02" }, { nr = 3, geburtsdatum = "1961-12-31" }] }
+erwartet = { je_arbeitnehmer = [{ nr = 1, lebensjahr_64_vollendet_am = "2025-12-31", ALTER1 = 1, AJAHR = 2026, prozentsatz = "12.8", hoechstbetrag = "608" }, { nr = 2, lebensjahr_64_vollendet_am = "2026-01-01", ALTER1 = 0 }, { nr = 3, lebensjahr_64_vollendet_am = "2025-12-30", ALTER1 = 1, AJAHR = 2026, prozentsatz = "12.8", hoechstbetrag = "608" }] }
 
 [[fall]]
 id = "lohn-offen-006"

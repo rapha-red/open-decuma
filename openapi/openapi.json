@@ -2210,6 +2210,31 @@
                 "type": "null"
               }
             ]
+          },
+          "zuschuss_versorgung": {
+            "description": "Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear\nunder pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the\ncontribution).",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            ],
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6325,6 +6350,65 @@
         ],
         "type": "string"
       },
+      "Grundlage": {
+        "description": "What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG).",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The Betriebsstätte existed in the previous year: its Lohnsteuer and the number of months it\nexisted then (12 for the whole year; fewer: converted to a year, Satz 3).",
+            "properties": {
+              "vorjahr": {
+                "properties": {
+                  "lohnsteuer": {
+                    "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "monate": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "lohnsteuer",
+                  "monate"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "vorjahr"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Opened in the current year: the Lohnsteuer of the first full calendar month times twelve\n(Satz 4); None while that month is not settled yet.",
+            "properties": {
+              "neu": {
+                "properties": {
+                  "lohnsteuer_erster_voller_monat": {
+                    "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "neu"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Gueltig": {
         "properties": {
           "eintraege": {
@@ -10071,6 +10155,15 @@
           },
           "beitrag_private_pv": {
             "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beitrag_versorgungseinrichtung": {
+            "default": "0",
+            "description": "Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -15419,11 +15512,19 @@
       },
       "Vorschlag": {
         "properties": {
+          "massgebende_lohnsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "vorschlag": {
             "$ref": "#/components/schemas/Anmeldungszeitraum"
           }
         },
         "required": [
+          "massgebende_lohnsteuer",
           "vorschlag"
         ],
         "type": "object"
@@ -15468,23 +15569,18 @@
       "VorschlagPayload": {
         "additionalProperties": false,
         "properties": {
+          "grundlage": {
+            "$ref": "#/components/schemas/Grundlage"
+          },
           "jahr": {
             "description": "The calendar year the Anmeldungszeitraum is for.",
             "format": "int32",
             "type": "integer"
-          },
-          "lohnsteuer_vorjahr": {
-            "description": "The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG).",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
           }
         },
         "required": [
           "jahr",
-          "lohnsteuer_vorjahr"
+          "grundlage"
         ],
         "type": "object"
       },

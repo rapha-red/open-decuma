@@ -1093,12 +1093,12 @@ impl Command for AnmeldungLesen {
 pub struct VorschlagPayload {
     /// The calendar year the Anmeldungszeitraum is for.
     pub jahr: i32,
-    /// The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG).
-    pub lohnsteuer_vorjahr: Decimal,
+    pub grundlage: crate::monat::Grundlage,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorschlag {
+    pub massgebende_lohnsteuer: Decimal,
     pub vorschlag: Anmeldungszeitraum,
 }
 
@@ -1112,8 +1112,10 @@ impl Command for ZeitraumVorschlag {
     type Output = Vorschlag;
     async fn handle(p: VorschlagPayload, ctx: &mut Ctx) -> Result<Vorschlag, Error> {
         let w = werte(ctx, NaiveDate::from_ymd_opt(p.jahr, 1, 1).unwrap()).await?;
+        let (massgebende_lohnsteuer, vorschlag) = crate::monat::anmeldungszeitraum(&w, &p.grundlage)?;
         Ok(Vorschlag {
-            vorschlag: crate::monat::anmeldungszeitraum(&w, p.lohnsteuer_vorjahr)?,
+            massgebende_lohnsteuer,
+            vorschlag,
         })
     }
 }

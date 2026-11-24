@@ -151,28 +151,26 @@ pub fn midijob_beitraege(w: &Werte, m: &sv::Merkmale, be: Decimal, be_an: Decima
     zweig(sv::Zweig::Rentenversicherung, rv, rv / Decimal::TWO);
     let alv = w.d("sv.alv_satz")?;
     zweig(sv::Zweig::Arbeitslosenversicherung, alv, alv / Decimal::TWO);
-    if m.sachsen || m.pv_abschlaege() > 0 {
+    if m.pv_abschlaege() > 0 {
         return Err(Error::new(
             Code::Validation,
-            "A Midijob with Beschäftigungsort in Sachsen or with Beitragsabschläge for children is not supported yet.",
+            "A Midijob with Beitragsabschläge for children is not supported yet.",
         )
-        .de("Ein Midijob mit Beschäftigungsort in Sachsen oder mit Beitragsabschlägen für Kinder wird noch nicht unterstützt.")
+        .de("Ein Midijob mit Beitragsabschlägen für Kinder wird noch nicht unterstützt.")
         .next("Settle this Beschäftigung outside the product for now.")
         .next_de("Diese Beschäftigung vorerst außerhalb des Produkts abrechnen"));
     }
     let pv = w.d("sv.pv_satz")?;
-    zweig(sv::Zweig::Pflegeversicherung, pv, pv / Decimal::TWO);
-    if be_an.is_zero() && m.kinderlos_ueber_23 {
-        return Err(Error::new(
-            Code::Validation,
-            "The Zuschlag für Kinderlose in a Midijob month at or below the Geringfügigkeitsgrenze is not supported yet.",
-        )
-        .de("Der Zuschlag für Kinderlose in einem Midijob-Monat bis zur Geringfügigkeitsgrenze wird noch nicht unterstützt.")
-        .next("Settle this month outside the product for now.")
-        .next_de("Diesen Monat vorerst außerhalb des Produkts abrechnen"));
-    }
-    // The Zuschlag on BE, borne by the employee alone. The Umlagen of a Midijob (their base) are
-    // not computed here: refused by the run, which settles no Midijob yet.
+    // Sachsen: the employee's share in the Übergangsbereich is the half rate plus 0.5 points on
+    // BE_AN (kb minijob-und-midijob.md, Aufteilung Nr. 9; § 58 Abs. 3 SGB XI).
+    let pv_an = if m.sachsen {
+        pv / Decimal::TWO + "0.5".parse::<Decimal>().unwrap()
+    } else {
+        pv / Decimal::TWO
+    };
+    zweig(sv::Zweig::Pflegeversicherung, pv, pv_an);
+    // The Zuschlag on BE, borne by the employee alone, also in a month at or below the
+    // Geringfügigkeitsgrenze (BE = F x pay, the employer bears everything else; Nr. 5).
     if m.kinderlos_ueber_23 {
         let z = runden(be * pz(w.d("sv.pv_zuschlag")?));
         out.push(MidiZeile {
@@ -183,4 +181,19 @@ pub fn midijob_beitraege(w: &Werte, m: &sv::Merkmale, be: Decimal, be_an: Decima
         });
     }
     Ok(out)
+}
+
+/// Umlagen U1, U2 and Insolvenzgeldumlage of a Midijob on the reduced beitragspflichtige Einnahme
+/// BE (§ 7 Abs. 2 AAG, § 358 Abs. 2 SGB III, § 163 Abs. 7 SGB VI; kb Aufteilung Nr. 8).
+pub fn midijob_umlagen(w: &Werte, u: &sv::Umlagen, be: Decimal) -> Result<(Decimal, Decimal, Decimal), Error> {
+    let u1 = if u.u1_pflichtig {
+        runden(be * pz(u.satz_u1))
+    } else {
+        Decimal::ZERO
+    };
+    Ok((
+        u1,
+        runden(be * pz(u.satz_u2)),
+        runden(be * pz(w.d("sv.insolvenzgeld_satz")?)),
+    ))
 }

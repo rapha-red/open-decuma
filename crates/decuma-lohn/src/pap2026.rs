@@ -882,3 +882,15 @@ impl Pap {
         self.ST *= n(self.KZTAB as i64);
     }
 }
+
+/// Prozentsatz (percent) and Höchstbetrag (euro) of the Altersentlastungsbetrag for AJAHR (TAB4, TAB5).
+pub fn altersentlastung_satz(ajahr: i32) -> (Decimal, Decimal) {
+    let k = if ajahr < 2006 {
+        1
+    } else if ajahr < 2058 {
+        ajahr - 2004
+    } else {
+        54
+    };
+    (tab1(k) * n(100), tab5(k))
+}

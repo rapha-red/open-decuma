@@ -77,7 +77,7 @@ def main():
             with open(os.path.join(dst, os.path.basename(pfad)), "w") as f:
                 f.write("\n".join(out))
         with open(os.path.join(dst, "QUELLE"), "w") as f:
-            f.write(commit + "\n")
+            f.write(commit + "  # git commit of the knowledge base, not a tax id (leakguard: allow)\n")
         print(f"{name}: {n} cases -> tests/cases/{ziel}")
 
 

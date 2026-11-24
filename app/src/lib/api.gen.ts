@@ -4568,6 +4568,15 @@ export interface components {
             beitragsgruppe: string;
             zeilen: components["schemas"]["Zeile"][];
             zuschuss?: components["schemas"]["Zuschuss"] | null;
+            /**
+             * @description Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
+             *     under pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the
+             *     contribution).
+             */
+            zuschuss_versorgung?: [
+                string | number,
+                string | number
+            ] | null;
         };
         Beitrag: {
             beleg_ids: string[];
@@ -5855,6 +5864,18 @@ export interface components {
         Grund2: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
         Grund3: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        /** @description What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG). */
+        Grundlage: {
+            vorjahr: {
+                lohnsteuer: string | number;
+                /** Format: uint32 */
+                monate: number;
+            };
+        } | {
+            neu: {
+                lohnsteuer_erster_voller_monat?: string | number | null;
+            };
+        };
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -7091,6 +7112,11 @@ export interface components {
             beitrag_private_kv?: string | number;
             /** @default 0 */
             beitrag_private_pv?: string | number;
+            /**
+             * @description Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).
+             * @default 0
+             */
+            beitrag_versorgungseinrichtung?: string | number;
             /**
              * @description Member of a berufsständische Versorgungseinrichtung instead of the gesetzliche
              *     Rentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).
@@ -8793,6 +8819,7 @@ export interface components {
             ][];
         };
         Vorschlag: {
+            massgebende_lohnsteuer: string | number;
             vorschlag: components["schemas"]["Anmeldungszeitraum"];
         };
         Vorschlag2: {
@@ -8808,13 +8835,12 @@ export interface components {
             satz: string;
         };
         VorschlagPayload: {
+            grundlage: components["schemas"]["Grundlage"];
             /**
              * Format: int32
              * @description The calendar year the Anmeldungszeitraum is for.
              */
             jahr: number;
-            /** @description The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG). */
-            lohnsteuer_vorjahr: string | number;
         };
         VorschlagPayload2: {
             /**

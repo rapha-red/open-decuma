@@ -24,11 +24,3 @@ grund = "open point without an input in the product (case lohn-offen-015, record
 [[ausnahme]]
 item = "lohn.sv.zuschuss_ueber_hoechstbetrag"
 grund = "open point without an input in the product (case lohn-offen-012, recorded as not expressible)"
-
-[[ausnahme]]
-item = "lohn.lohnsteuer_anmeldung.grenze_monat"
-grund = "limit of § 41a Abs. 2 EStG without a value until the kb wording arrives; the proposal is refused (crates/decuma-server/tests/lohn.rs, minijob_lauf)"
-
-[[ausnahme]]
-item = "lohn.lohnsteuer_anmeldung.grenze_jahr"
-grund = "limit of § 41a Abs. 2 EStG without a value until the kb wording arrives; the proposal is refused (crates/decuma-server/tests/lohn.rs, minijob_lauf)"

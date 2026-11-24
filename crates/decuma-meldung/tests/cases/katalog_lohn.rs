@@ -61,6 +61,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "muster" => muster_fall(r, id, g, f.get("erwartet").ok_or("erwartet")?),
         "offen" => offen_fall(r, id, g, f),
         "konten" => konten_fall(r, id, f),
+        "lsta" => lsta_fall(r, g, f),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -98,6 +99,7 @@ fn lohnsteuer_fall(w: &Werte, g: &Value, e: &Value) -> Result<(), String> {
 }
 
 pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
+    let berufsstaendisch = s(a, "rentenversicherung").is_some_and(|x| x.contains("berufsständisch"));
     let kv = match s(a, "krankenversicherung").unwrap_or_default() {
         "privat" => Krankenversicherung::Privat,
         k if k.contains("Firmenzahler") => Krankenversicherung::FreiwilligFirmenzahler,
@@ -107,7 +109,10 @@ pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
     };
     sv::Merkmale {
         krankenversicherung: kv,
-        rentenversicherung: a.get("rentenversicherung").and_then(Value::as_bool).unwrap_or(true),
+        rentenversicherung: a
+            .get("rentenversicherung")
+            .and_then(Value::as_bool)
+            .unwrap_or(!berufsstaendisch),
         arbeitslosenversicherung: a
             .get("arbeitslosenversicherung")
             .and_then(Value::as_bool)
@@ -120,7 +125,8 @@ pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
         beitrag_private_pv: dz(a, "beitrag_private_pflegeversicherung").unwrap_or_default(),
         geschaeftsfuehrer: false,
         beschaeftigter: None,
-        berufsstaendisch: false,
+        berufsstaendisch,
+        beitrag_versorgungseinrichtung: dz(a, "beitrag_an_die_versorgungseinrichtung").unwrap_or_default(),
     }
 }
 
@@ -322,6 +328,26 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
             res.beitragsgruppe
         ));
     }
+    if let Some((z, frei)) = res.zuschuss_versorgung {
+        vergleich(&mut diff, e, "zuschuss_versorgungseinrichtung", z);
+        vergleich(&mut diff, e, "zuschuss_steuerfrei", frei);
+        vergleich(&mut diff, e, "rentenversicherung_beitrag", Decimal::ZERO);
+        let v = lohnsteuer::vorsorge(w, &m, entgelt).map_err(|x| x.message)?;
+        let ein = lohnsteuer::eingabe_monat(
+            &Merkmale {
+                steuerklasse: 1,
+                ..Default::default()
+            },
+            &v,
+            entgelt,
+            (0, 0),
+        );
+        if e.get("pap_KRV").and_then(Value::as_integer) != Some(ein.KRV as i64) {
+            diff.push(format!("pap_KRV: engine {}", ein.KRV));
+        }
+        let a = lohnsteuer::pap(w, &ein).map_err(|x| x.message)?;
+        vergleich(&mut diff, e, "lohnsteuer", lohnsteuer::euro(a.LSTLZZ));
+    }
     if let Some(z) = &res.zuschuss {
         vergleich(&mut diff, e, "zuschuss_krankenversicherung", z.krankenversicherung);
         vergleich(&mut diff, e, "zuschuss_zusatzbeitrag", z.zusatzbeitrag);
@@ -449,6 +475,22 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         }
         return ergebnis(diff);
     }
+    if let Some(liste) = g.get("monate").and_then(Value::as_array) {
+        let (u, _) = umlagen(g.get("arbeitgeber"));
+        for (mo, soll) in liste
+            .iter()
+            .zip(e.get("monate").and_then(Value::as_array).ok_or("monate")?)
+        {
+            let ae = dz(mo, "arbeitsentgelt").unwrap();
+            let (be, _, _) = minijob::uebergangsbereich(w, ae, false).map_err(|x| x.message)?;
+            let (u1, u2, ins) = minijob::midijob_umlagen(w, &u, be).map_err(|x| x.message)?;
+            vergleich(&mut diff, soll, "bemessungsgrundlage_umlagen", be);
+            vergleich(&mut diff, soll, "umlage_u1", u1);
+            vergleich(&mut diff, soll, "umlage_u2", u2);
+            vergleich(&mut diff, soll, "insolvenzgeldumlage", ins);
+        }
+        return ergebnis(diff);
+    }
     if let Some(liste) = g.get("arbeitsentgelte").and_then(Value::as_array) {
         for (ae, soll) in liste
             .iter()
@@ -496,6 +538,18 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             vergleich(&mut diff, z, "arbeitnehmer", i.arbeitnehmer);
             vergleich(&mut diff, z, "arbeitgeber", i.arbeitgeber);
         }
+        vergleich(
+            &mut diff,
+            e,
+            "summe_arbeitnehmer",
+            ist.iter().map(|x| x.arbeitnehmer).sum(),
+        );
+        vergleich(
+            &mut diff,
+            e,
+            "summe_arbeitgeber",
+            ist.iter().map(|x| x.arbeitgeber).sum(),
+        );
     }
     ergebnis(diff)
 }
@@ -788,7 +842,28 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
             &decuma_lohn::teilmonat::Fall::Tagesfreibetrag,
         )),
         "lohn-offen-005" => {
-            abgelehnt(lohnsteuer::altersentlastung(w, Some(tag(s(&an, "geburtsdatum").unwrap())), 2026).map(|_| ()))
+            let e = f.get("erwartet").ok_or("erwartet")?;
+            let mut diff = vec![];
+            for (p, soll) in g["arbeitnehmer"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(e["je_arbeitnehmer"].as_array().unwrap())
+            {
+                let (a1, aj) = lohnsteuer::altersentlastung(w, Some(tag(s(p, "geburtsdatum").unwrap())), 2026)
+                    .map_err(|x| x.message)?;
+                if soll["ALTER1"].as_integer() != Some(a1 as i64)
+                    || soll.get("AJAHR").is_some_and(|x| x.as_integer() != Some(aj as i64))
+                {
+                    diff.push(format!("{}: ALTER1 {a1}, AJAHR {aj}", s(p, "geburtsdatum").unwrap()));
+                }
+                if a1 == 1 {
+                    let (pz, hb) = decuma_lohn::pap2026::altersentlastung_satz(aj);
+                    vergleich(&mut diff, soll, "prozentsatz", pz.normalize());
+                    vergleich(&mut diff, soll, "hoechstbetrag", hb);
+                }
+            }
+            ergebnis(diff)
         }
         "lohn-offen-006" | "lohn-offen-007" | "lohn-offen-008" | "lohn-offen-009" => {
             let m = Merkmale {
@@ -818,6 +893,7 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
                 geschaeftsfuehrer: true,
                 beschaeftigter: an.get("beschaeftigter_im_sinne_des_7_sgb_iv").and_then(Value::as_bool),
                 berufsstaendisch: false,
+                beitrag_versorgungseinrichtung: Decimal::ZERO,
             };
             let res = sv::beitraege(w, &m, &u, dz(&an, "arbeitslohn").unwrap_or_default(), 30);
             if id == "lohn-offen-021" {
@@ -1050,5 +1126,48 @@ fn konten_fall(r: &Regeln, id: &str, f: &Value) -> Result<(), String> {
     let su = |f: fn(&monat::Abrechnung) -> Decimal| m.abrechnungen.iter().map(f).sum::<Decimal>();
     vergleich(&mut diff, e, "summe_guv_6a", su(|a| a.brutto));
     vergleich(&mut diff, e, "summe_guv_6b", su(|a| a.arbeitgeberanteil + a.umlagen));
+    ergebnis(diff)
+}
+
+/// The Lohnsteuer-Anmeldungszeitraum of a year (§ 41a Abs. 2 EStG).
+fn lsta_fall(r: &Regeln, g: &Value, f: &Value) -> Result<(), String> {
+    use decuma_lohn::monat::Grundlage;
+    let grundlage = if g
+        .get("betriebsstaette_bestand_im_ganzen_vorjahr")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        Grundlage::Vorjahr {
+            lohnsteuer: dz(g, "lohnsteuer_vorjahr").unwrap(),
+            monate: 12,
+        }
+    } else if let Some(m) = g.get("monate_des_bestehens_im_vorjahr").and_then(Value::as_integer) {
+        Grundlage::Vorjahr {
+            lohnsteuer: dz(g, "lohnsteuer_vorjahr").unwrap(),
+            monate: m as u32,
+        }
+    } else {
+        Grundlage::Neu {
+            lohnsteuer_erster_voller_monat: dz(g, "lohnsteuer_erster_voller_kalendermonat"),
+        }
+    };
+    let res = decuma_lohn::monat::anmeldungszeitraum(&r.lohn, &grundlage);
+    let Some(e) = f.get("erwartet") else {
+        return match res {
+            Err(_) => Ok(()),
+            Ok(x) => Err(format!("computed {x:?} instead of asking")),
+        };
+    };
+    let (massgebend, z) = res.map_err(|x| x.message)?;
+    let mut diff = vec![];
+    vergleich(&mut diff, e, "massgebende_lohnsteuer", massgebend);
+    let name = match z {
+        decuma_lohn::befehle::Anmeldungszeitraum::Monat => "Kalendermonat",
+        decuma_lohn::befehle::Anmeldungszeitraum::Vierteljahr => "Kalendervierteljahr",
+        decuma_lohn::befehle::Anmeldungszeitraum::Jahr => "Kalenderjahr",
+    };
+    if s(e, "anmeldungszeitraum") != Some(name) {
+        diff.push(format!("anmeldungszeitraum: engine {name}"));
+    }
     ergebnis(diff)
 }

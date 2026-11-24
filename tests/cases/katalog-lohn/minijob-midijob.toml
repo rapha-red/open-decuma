@@ -53,10 +53,10 @@ erwartet = { einnahme_gesamtbeitrag = "854.06", einnahme_arbeitnehmeranteil = "5
 
 [[fall]]
 id = "lohn-midi-003"
-quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 5"
-norm = "§ 2 Abs. 2 BVV; § 20 Abs. 2a SGB IV"
-gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "500.00", regelmaessiges_entgelt_im_uebergangsbereich = true } }
-erwartet = { einnahme_gesamtbeitrag = "330.95", arbeitnehmeranteil = "0.00", arbeitgeber_traegt = "den gesamten Beitrag" }
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 5, und „Anwendung“ (Monat bis zur Geringfügigkeitsgrenze)"
+norm = "§ 2 Abs. 2 Satz 2, 5 und 6 BVV; § 20 Abs. 2a SGB IV; Gemeinsames Rundschreiben zum Übergangsbereich vom 20.12.2022, Ziffer 4.3.3.2, Beispiele 17 und 18"
+gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "500.00", regelmaessiges_entgelt_im_uebergangsbereich = true } }
+erwartet = { einnahme_gesamtbeitrag = "330.95", beitraege = [{ zweig = "Krankenversicherung", gesamt = "48.32", arbeitnehmer = "0.00", arbeitgeber = "48.32" }, { zweig = "Zusatzbeitrag", gesamt = "9.60", arbeitnehmer = "0.00", arbeitgeber = "9.60" }, { zweig = "Rentenversicherung", gesamt = "61.56", arbeitnehmer = "0.00", arbeitgeber = "61.56" }, { zweig = "Arbeitslosenversicherung", gesamt = "8.60", arbeitnehmer = "0.00", arbeitgeber = "8.60" }, { zweig = "Pflegeversicherung", gesamt = "11.92", arbeitnehmer = "0.00", arbeitgeber = "11.92" }, { zweig = "Zuschlag für Kinderlose", gesamt = "1.99", arbeitnehmer = "1.99", arbeitgeber = "0.00" }], summe_arbeitnehmer = "1.99", summe_arbeitgeber = "140.00" }
 
 [[fall]]
 id = "lohn-midi-004"
@@ -71,3 +71,10 @@ quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Mid
 norm = "§ 20 Abs. 2a letzter Satz SGB IV"
 gegeben = { jahr = 2026, arbeitnehmer = { zur_berufsausbildung_beschaeftigt = true }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "1000.00" } }
 erwartet = { uebergangsbereich_anzuwenden = false, einnahme_gesamtbeitrag = "1000.00" }
+
+[[fall]]
+id = "lohn-midi-006"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Midijob)“, Aufteilung der Beiträge Nr. 8, und „Anwendung“"
+norm = "§ 7 Abs. 2 AAG; § 358 Abs. 2 SGB III; § 163 Abs. 7 SGB VI; Gemeinsames Rundschreiben zum Übergangsbereich vom 20.12.2022, Ziffern 4.3.8 und 4.3.9"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, monate = [{ arbeitsentgelt = "1000.00" }, { arbeitsentgelt = "500.00" }] }
+erwartet = { monate = [{ arbeitsentgelt = "1000.00", bemessungsgrundlage_umlagen = "854.06", umlage_u1 = "17.08", umlage_u2 = "4.27", insolvenzgeldumlage = "1.28" }, { arbeitsentgelt = "500.00", bemessungsgrundlage_umlagen = "330.95", umlage_u1 = "6.62", umlage_u2 = "1.65", insolvenzgeldumlage = "0.50" }] }

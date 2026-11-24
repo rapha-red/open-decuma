@@ -63,6 +63,9 @@ pub struct Merkmale {
     /// Rentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).
     #[serde(default)]
     pub berufsstaendisch: bool,
+    /// Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).
+    #[serde(default)]
+    pub beitrag_versorgungseinrichtung: Decimal,
 }
 
 impl Merkmale {
@@ -171,6 +174,10 @@ pub struct Mitglied {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Beitraege {
     pub zeilen: Vec<Zeile>,
+    /// Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
+    /// under pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the
+    /// contribution).
+    pub zuschuss_versorgung: Option<(Decimal, Decimal)>,
     pub zuschuss: Option<Zuschuss>,
     pub beitragsgruppe: String,
 }
@@ -448,9 +455,16 @@ pub fn auf_basis(
             z.arbeitgeber = Decimal::ZERO;
         }
     }
+    let zuschuss_versorgung = if m.berufsstaendisch && !m.rentenversicherung {
+        let z = halbe(rv_basis, w.d("sv.rv_satz")?);
+        Some((z, z.min(runden(m.beitrag_versorgungseinrichtung / Decimal::TWO))))
+    } else {
+        None
+    };
     Ok(Beitraege {
         zeilen,
         zuschuss,
+        zuschuss_versorgung,
         beitragsgruppe: beitragsgruppe(m),
     })
 }
