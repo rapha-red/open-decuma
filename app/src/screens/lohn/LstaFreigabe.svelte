@@ -131,7 +131,7 @@
       <section>
         <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
-          {#each a.kennzahlen as k (k.kz)}<li><span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' })}</span> {/if}{k.bezeichnung} <span class="mono quiet">Kz {k.kz}</span></span><span class="num">{wert(k.kz, k.wert)}</span></li>{/each}
+          {#each a.kennzahlen as k (k.kz)}<li><span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.bezeichnung + ' '}<span class="mono quiet">Kz {k.kz}</span></span><span class="num">{wert(k.kz, k.wert)}</span></li>{/each}
         </ul>
       </section>
       <fieldset class="wege">

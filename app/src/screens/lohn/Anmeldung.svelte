@@ -89,7 +89,7 @@
         {#each a.kennzahlen as k (k.kz)}
           <tr class:ergebnis={k.kz === '83'}>
             <td class="first">
-              <span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' })}</span> {/if}{k.bezeichnung} <span class="mono quiet">Kz {k.kz}</span></span>
+              <span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.bezeichnung + ' '}<span class="mono quiet">Kz {k.kz}</span></span>
               {#if k.abrechnungen.length}<button type="button" class="link-btn" aria-expanded={auf === k.kz} onclick={() => (auf = auf === k.kz ? null : k.kz)}>{t('lohn.lsta.abrechnungen', { n: k.abrechnungen.length })}</button>{/if}
             </td>
             <td class="num amount" data-testid={'kz-' + k.kz}>{zahl(k.kz, k.wert)}</td>

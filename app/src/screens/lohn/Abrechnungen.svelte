@@ -105,7 +105,7 @@
     <p class="lead small">{t('lohn.lauf.vorschau')}</p>
   {/if}
   {#if ergebnis.abrechnungen.length}
-    <div class="table">
+    <div class="table lauf">
       <table aria-label={t('lohn.lauf.titel', { monat: monatName(monat) })}>
         <thead>
           <tr>
@@ -136,13 +136,13 @@
         <tfoot>
           <tr class="sum">
             <td class="first">{t('lohn.c.summe')}</td>
-            <td class="num">{geld(summe('brutto'))}</td>
-            <td class="num">{geld(summe('lohnsteuer'))}</td>
-            <td class="num">{geld(summe('solidaritaetszuschlag'))}</td>
-            <td class="num">{geld(summe('kirchensteuer'))}</td>
-            <td class="num">{geld(summe('arbeitnehmeranteil'))}</td>
+            <td class="num" data-label={t('lohn.c.brutto')}>{geld(summe('brutto'))}</td>
+            <td class="num" data-label={t('lohn.c.lst')}>{geld(summe('lohnsteuer'))}</td>
+            <td class="num" data-label={t('lohn.c.soli')}>{geld(summe('solidaritaetszuschlag'))}</td>
+            <td class="num" data-label={t('lohn.c.kist')}>{geld(summe('kirchensteuer'))}</td>
+            <td class="num" data-label={t('lohn.c.sv')}>{geld(summe('arbeitnehmeranteil'))}</td>
             <td class="num amount" data-testid="summe-netto">{geld(summe('nettolohn'))}</td>
-            <td class="num">{geld(summe('gesamtkosten'))}</td>
+            <td class="num" data-label={t('lohn.c.kosten')}>{geld(summe('gesamtkosten'))}</td>
           </tr>
         </tfoot>
       </table>
@@ -173,6 +173,7 @@
     <Refusal error={kontoFehler} />
     {#if konto}
       {#if konto.zeilen.length}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
         <div class="scroll" tabindex="0" role="region" aria-label={t("lohn.konto")}>
           <table class="lk" aria-label={t('lohn.konto.titel', { name: konto.name, jahr })}>
             <thead>
@@ -224,5 +225,11 @@
   .lk th,
   .lk td {
     white-space: nowrap;
+  }
+  /* on the phone the table becomes two-line rows: each amount names its column */
+  @media (max-width: 760px) {
+    .lauf :global(td[data-label]:not(.amount)::before) {
+      content: attr(data-label) ' ';
+    }
   }
 </style>

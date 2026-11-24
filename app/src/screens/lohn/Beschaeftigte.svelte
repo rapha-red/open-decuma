@@ -383,6 +383,11 @@
   .kv dd {
     margin: 0;
   }
+  @media (max-width: 760px) {
+    .kv {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .plain {
     list-style: none;
     padding: 0;
