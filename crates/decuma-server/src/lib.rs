@@ -709,3 +709,39 @@ async fn shutdown() {
     };
     tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term => {} }
 }
+
+/// Switches the second factor on for the Account of a session token, as that person would with
+/// their authenticator app (tests and scripted set-ups of critical Commands, ADR 0036). Returns
+/// the base32 secret.
+pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) -> Result<String> {
+    let account: Uuid = token.split('.').nth(1).context("no session token")?.parse()?;
+    let call = |name: &str, payload: serde_json::Value| Call {
+        actor: Actor::Human {
+            account_id: AccountId(account),
+        },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Account(AccountId(account)),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let f = app
+        .exec
+        .execute(call(
+            "account.zweiter_faktor.einrichten",
+            serde_json::json!({ "passwort": passwort }),
+        ))
+        .await?;
+    let geheimnis = f["geheimnis"].as_str().context("no secret")?.to_string();
+    let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now()).context("secret")?;
+    app.exec
+        .execute(call(
+            "account.zweiter_faktor.bestaetigen",
+            serde_json::json!({ "code": code }),
+        ))
+        .await?;
+    Ok(geheimnis)
+}

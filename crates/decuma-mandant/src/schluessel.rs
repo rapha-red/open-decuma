@@ -66,6 +66,7 @@ async fn mitglied_rechte(ctx: &mut Ctx, account: Uuid) -> Result<Option<crate::r
 
 impl Command for Anlegen {
     const NAME: &'static str = "api_schluessel.anlegen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.";
     const FUER_TEAM: bool = true;

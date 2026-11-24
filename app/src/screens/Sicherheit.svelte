@@ -33,16 +33,16 @@
   const aktiv = $derived(!!app.account?.zweiter_faktor_aktiv)
 
   const ladeSitzungen = () => liste<Schemas['SitzungInfo']>('sitzung.liste', { pro: 500 }).then((r) => (sitzungen = r.rows))
-  if (!einrichtung) ladeSitzungen()
-  else {
+  untrack(() => {
+    if (!einrichtung) return ladeSitzungen()
     offen = 'einrichten'
-    pw = untrack(() => start)
-    if (pw)
-      command('account.zweiter_faktor.einrichten', { passwort: pw }).then(
+    pw = start
+    if (start)
+      command('account.zweiter_faktor.einrichten', { passwort: start }).then(
         (f) => ((faktor = f), (offen = 'scannen')),
         (e) => (error = e),
       )
-  }
+  })
 
   function oeffnen(f: Flow) {
     offen = f

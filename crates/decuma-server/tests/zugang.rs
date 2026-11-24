@@ -214,6 +214,9 @@ impl I {
         .await
     }
     async fn key(&self, token: &str, mandant: &str, klassen: Value, bis: Option<&str>) -> (String, String) {
+        decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
+            .await
+            .unwrap();
         let (s, r) = self
             .cmd(
                 "api_schluessel.anlegen",
@@ -422,6 +425,38 @@ async fn cli_path_from_registration_to_a_key_query() {
             &m,
             "--finanzamt",
             "Finanzamt Beispielstadt",
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    );
+    // A new API-Schlüssel needs the second factor (ADR 0036): switched on through the CLI too, with
+    // the code at the instance time (it stands still under `decuma dev`).
+    let f = json(run(
+        &[
+            "account.zweiter_faktor.einrichten",
+            "--passwort",
+            PASSWORT,
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    ));
+    let health: Value = reqwest::get(format!("{url}/health"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let jetzt = health["time"].as_str().unwrap().parse().unwrap();
+    let code = decuma_mandant::totp_code(f["geheimnis"].as_str().unwrap(), jetzt).unwrap();
+    run(
+        &[
+            "account.zweiter_faktor.bestaetigen",
+            "--code",
+            &code,
             "--output",
             "json",
         ],
@@ -1517,6 +1552,9 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     let anmelden = json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" });
     let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden.clone()).await;
     let t = r["token"].as_str().unwrap().to_string();
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
     let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
     let (s, _) = i
@@ -1570,6 +1608,8 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
             (r.status().as_u16(), r.bytes().await.unwrap())
         }
     };
+    let mut anmelden = anmelden;
+    anmelden["code"] = json!(decuma_mandant::totp_code(&geheimnis, i.clock.now()));
     let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
     assert_eq!(
         laden(r["token"].as_str().unwrap().into()).await.0,
@@ -1693,7 +1733,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         &i,
         "/v1/commands/sitzung.anmelden",
         &[web],
-        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }),
+        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026", "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()) }),
     )
     .await;
     let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
@@ -2009,5 +2049,58 @@ async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stay
     .await
     .unwrap_err();
     assert_eq!(e.code, Code::NotFound);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
+    let i = start().await;
+    let (_, t) = i.account("ohne-faktor@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let pw = json!({ "passwort": PASSWORT });
+    let faelle: [(&str, Option<&str>, Value); 5] = [
+        (
+            "meldung.freigeben",
+            Some(&m),
+            json!({ "meldung": "ustva-2026-01", "hash": "00", "werte": {}, "geprueft": true }),
+        ),
+        (
+            "account.passwort_aendern",
+            None,
+            json!({ "passwort": PASSWORT, "neues_passwort": "Neues-Passwort-0815" }),
+        ),
+        (
+            "api_schluessel.anlegen",
+            Some(&m),
+            json!({ "bezeichnung": "Skript", "freigabeklassen": [] }),
+        ),
+        ("mandant.loeschen", Some(&m), pw.clone()),
+        ("account.loeschen", None, pw.clone()),
+    ];
+    for (name, mandant, payload) in &faelle {
+        let (s, r) = i.cmd(name, Some(&t), *mandant, payload.clone()).await;
+        assert_eq!(
+            (s, r["code"].as_str()),
+            (403, Some("second_factor_required")),
+            "{name}: {r}"
+        );
+        assert!(
+            r["next_step"]
+                .as_str()
+                .unwrap()
+                .contains("account.zweiter_faktor.einrichten")
+        );
+    }
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let (s, r) = i
+        .cmd("account.passwort_aendern", Some(&t), None, faelle[1].2.clone())
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd("api_schluessel.anlegen", Some(&t), Some(&m), faelle[2].2.clone())
+        .await;
+    assert_eq!(s, 200, "{r}");
     i.db.drop().await.unwrap();
 }

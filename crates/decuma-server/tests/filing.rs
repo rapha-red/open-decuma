@@ -133,7 +133,11 @@ impl I {
         )
         .await
         .unwrap();
-        self.anmelden(email, PASSWORT).await
+        let t = self.anmelden(email, PASSWORT).await;
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
     }
     async fn anmelden(&self, email: &str, pw: &str) -> String {
         let r: Value = self
@@ -254,6 +258,9 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     let i = start("2026-06-15T09:00:00Z", None).await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let (_, l) = i.post("/v1/queries/mandant.liste", &t, None, json!({})).await;
     let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
 

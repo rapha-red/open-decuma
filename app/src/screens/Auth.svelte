@@ -247,6 +247,8 @@
     <h1 tabindex="-1" bind:this={heading}>{t('sh.set2.title')}</h1>
     <p class="quiet">{t('sh.set2.line')}</p>
     <Sicherheit einrichtung={faktorFertig} passwort={merk.passwort} />
+    <p><button type="button" class="link-btn" onclick={faktorFertig}>{t('sh.zf.spaeter')}</button></p>
+    <p class="quiet">{t('sh.zf.spaeter.line')}</p>
   {:else if schritt === 'anmelden/code'}
     <h1 tabindex="-1" bind:this={heading}>{t('code.titel')}</h1>
     <p class="quiet">{t(wiederherstellung ? 'code.intro.wiederherstellung' : 'code.intro')}</p>

@@ -4,28 +4,91 @@ An installation is one stateless binary (`decuma`, with the web app and the rule
 
 ## Requirements
 
-- PostgreSQL 16.
-- A directory on persistent storage for the Belegablage, or any S3-compatible storage.
-- To build: Rust (stable, edition 2024) and Node.js 22; or Docker with Compose 2.23 or later.
-- A reverse proxy with TLS in front of the server (the session cookie is `Secure`).
-- Optional: an SMTP server for confirmation and password-reset mails.
+- A Linux machine (or macOS, or Windows with WSL 2) with Docker and Compose 2.23 or later, `curl`, 3 GB of memory and 6 GB of free disk for the first build. Nothing else: no account anywhere, no service of the maintainer.
+- For use beyond this machine: an HTTPS reverse proxy (Caddy, nginx) in front, or the home network over plain http.
+- Optional: an SMTP server for confirmation and password-reset mails. Without one, the server prints one-time links in your terminal instead (see "Without SMTP").
 
-## With Docker Compose
-
-`compose.yaml` in the repository root runs PostgreSQL, applies the migrations and starts the server with Belege on a volume.
+## Setup
 
 ```sh
-cat > .env <<'EOF'
+git clone https://github.com/rapha-red/open-decuma decuma && cd decuma
+sh deploy/setup.sh
+```
+
+The setup checks this machine first and changes nothing until every check passes. Each problem is one line saying what to fix:
+
+```
+Checking this machine...
+  ok    folder: /home/erika/decuma
+  ok    Docker: 28.3.0, with Compose 2.39.1
+  ok    memory: 15 GB
+  FIX   Port 8080 is already in use on this machine. Stop what uses it, or choose another one with --port 8081, then run this again.
+```
+
+Then it asks four questions; Enter takes the default in brackets:
+
+| Question | Default | Choices |
+|---|---|---|
+| Way in | `lokal` | `lokal`: only this machine, at http://127.0.0.1:8080. `heimnetz`: every device of your home network, over plain http, at this machine's private address. `domain`: your own domain behind an HTTPS reverse proxy you run (the setup prints the Caddyfile). |
+| Zeitzone | `Europe/Berlin` | The days the law means: deadlines, dates of Belege. |
+| Belegablage | `ordner` | `ordner`: a Docker volume on this machine. `s3`: an S3-compatible bucket (endpoint, region, key, secret). |
+| SMTP | `skip` | `skip`, or the host, port, encryption, user and sender address. |
+
+It writes `.env` (readable only by you; lines you add are kept), generates the database passwords, builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
+
+```
+To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:
+  Einrichtungscode   7KQ2-M9XD-H4TP   works once, until 11:14 (Europe/Berlin)
+  Link               http://127.0.0.1:8080/#/einrichtung?code=7KQ2M9XDH4TP
+```
+
+The link is printed only when the output is a terminal; in a log it would let whoever reads it create the account. Otherwise, and whenever you need a new one (it works 10 minutes and once):
+
+```sh
+docker compose exec decuma decuma einrichtungslink
+```
+
+The page behind the link creates the first account (e-mail and password; no confirmation mail, the link proves you have the server), offers the second factor and continues with your first Mandant. The second factor can wait; Decuma asks for it before a Freigabe, a password change, a new API-Schlüssel or a deletion.
+
+Running `sh deploy/setup.sh` again repairs the install: it keeps your answers as defaults, your passwords and your data. Flags answer every question for scripts (`sh deploy/setup.sh --help`), for example:
+
+```sh
+sh deploy/setup.sh --ja --zugang domain --domain decuma.example.com --smtp skip
+```
+
+`--check` only checks the machine. Keep `.env` with your backups: the database cannot be opened without its passwords.
+
+### Who may register
+
+New persons join through an invitation from the Inhaber of a Mandant (Konto > Team); registration is closed (`DECUMA_REGISTRIERUNG=geschlossen`, the default of the open build). With `DECUMA_REGISTRIERUNG=offen` in `.env` anyone who reaches the instance can register; without SMTP such an account counts as confirmed at once, since no mail could confirm it.
+
+### Without SMTP
+
+- Invitations: Konto > Team gives you the link to pass on yourself.
+- A forgotten password: the person enters the e-mail address and one of the recovery codes of the second factor, or the operator makes a one-time reset link (printed only to a terminal; the second factor and the recovery codes stay):
+
+```sh
+docker compose exec decuma decuma zugang-zuruecksetzen erika@example.com
+```
+
+## By hand with Docker Compose
+
+`compose.yaml` runs PostgreSQL, applies the migrations and starts the server with Belege on a volume. Without the setup, write `.env` yourself:
+
+```sh
+umask 077
+cat > .env <<'EOF2'
 POSTGRES_PASSWORD=<random>
 DECUMA_OWNER_PASSWORD=<random>
 DECUMA_APP_PASSWORD=<random>
 DECUMA_PUBLIC_URL=https://decuma.example.com
-EOF
+EOF2
 docker compose up -d --build
 curl -fsS http://127.0.0.1:8080/health
+docker compose exec decuma decuma einrichtungslink
 ```
 
-Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_PORT` changes the port); point the reverse proxy there. Open the app, register an Account, then create a Mandant. Without SMTP the confirmation link is written to the log (`docker compose logs decuma`).
+Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_ZEITZONE`, `DECUMA_ABLAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_REGISTRIERUNG`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
 
 ## Without Docker
 
@@ -51,7 +114,7 @@ DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma mi
 DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_ABLAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma einrichtungslink` with the same `DECUMA_DATABASE_URL` and `DECUMA_ABLAGE` as `serve`.
 
 ## Configuration
 
@@ -64,8 +127,9 @@ Everything comes from the environment.
 | `DECUMA_ABLAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
 | `DECUMA_LISTEN` | `serve` | Address and port, default `127.0.0.1:8080` |
-| `DECUMA_PUBLIC_URL` | `serve` | Address users reach, used in mailed links; default the listen address |
-| `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION` (`starttls` default, `tls`, `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`, `DECUMA_SMTP_FROM` | `serve` | Outgoing mail; `DECUMA_SMTP_FROM` is required with a host. Without a host, links go to the log |
+| `DECUMA_PUBLIC_URL` | `serve`, `einrichtungslink`, `zugang-zuruecksetzen` | Address users reach, used in links; default the listen address. Plain http only on this machine or the home network; then the session cookie is not `Secure` |
+| `DECUMA_REGISTRIERUNG` | `serve`, `dev` | `geschlossen` (default of `serve` in the open build: new persons by invitation, the first account by Einrichtungslink) or `offen` (default of `dev`) |
+| `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION` (`starttls` default, `tls`, `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`, `DECUMA_SMTP_FROM` | `serve` | Outgoing mail; `DECUMA_SMTP_FROM` is required with a host. Without a host, links go to the log and the app says what to do instead (see "Without SMTP") |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |

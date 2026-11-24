@@ -533,6 +533,7 @@ pub struct PasswortAendern;
 
 impl Command for PasswortAendern {
     const NAME: &'static str = "account.passwort_aendern";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Change your password; needs the current one.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -642,6 +643,7 @@ pub struct AccountLoeschen;
 
 impl Command for AccountLoeschen {
     const NAME: &'static str = "account.loeschen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.";
     const SCOPE: Scope = Scope::Account;

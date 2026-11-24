@@ -9,6 +9,7 @@
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
+  import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Startseite from './screens/Startseite.svelte'
@@ -184,3 +185,4 @@
 {/if}
 
 <Toast />
+<StepUp />

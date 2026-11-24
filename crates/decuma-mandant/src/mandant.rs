@@ -875,6 +875,7 @@ pub struct MandantLoeschen;
 
 impl Command for MandantLoeschen {
     const NAME: &'static str = "mandant.loeschen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";
     const HUMAN_INHABER_ONLY: bool = true;
