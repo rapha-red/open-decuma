@@ -176,3 +176,17 @@ fn keine_bmf_schnittstelle() {
     }
     assert!(treffer.is_empty(), "{treffer:?}");
 }
+
+/// A member of a berufsständische Versorgungseinrichtung counts in the Vorsorgepauschale like the
+/// Rentenversicherung (PAP KRV = 0; kb lohn/lohnsteuer-berechnung.md, Eingangsparameter).
+#[test]
+fn berufsstaendisch_krv_null() {
+    let w = werte(2026);
+    let m: decuma_lohn::sv::Merkmale = serde_json::from_value(serde_json::json!({
+        "krankenversicherung": "pflicht", "rentenversicherung": false, "arbeitslosenversicherung": true,
+        "zusatzbeitragssatz": "2.90", "berufsstaendisch": true }))
+    .unwrap();
+    let v = lohnsteuer::vorsorge(&w, &m, d(5000)).unwrap();
+    let e = lohnsteuer::eingabe_monat(&Default::default(), &v, d(5000), (0, 0));
+    assert_eq!(e.KRV, 0);
+}

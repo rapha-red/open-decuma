@@ -162,7 +162,17 @@ pub fn midijob_beitraege(w: &Werte, m: &sv::Merkmale, be: Decimal, be_an: Decima
     }
     let pv = w.d("sv.pv_satz")?;
     zweig(sv::Zweig::Pflegeversicherung, pv, pv / Decimal::TWO);
-    // The Zuschlag on BE, borne by the employee alone.
+    if be_an.is_zero() && m.kinderlos_ueber_23 {
+        return Err(Error::new(
+            Code::Validation,
+            "The Zuschlag für Kinderlose in a Midijob month at or below the Geringfügigkeitsgrenze is not supported yet.",
+        )
+        .de("Der Zuschlag für Kinderlose in einem Midijob-Monat bis zur Geringfügigkeitsgrenze wird noch nicht unterstützt.")
+        .next("Settle this month outside the product for now.")
+        .next_de("Diesen Monat vorerst außerhalb des Produkts abrechnen"));
+    }
+    // The Zuschlag on BE, borne by the employee alone. The Umlagen of a Midijob (their base) are
+    // not computed here: refused by the run, which settles no Midijob yet.
     if m.kinderlos_ueber_23 {
         let z = runden(be * pz(w.d("sv.pv_zuschlag")?));
         out.push(MidiZeile {

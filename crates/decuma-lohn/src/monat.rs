@@ -9,7 +9,7 @@ use decuma_commands::{Code, Error};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::lohnsteuer::{self, Merkmale, Vorsorge};
+use crate::lohnsteuer::{self, Merkmale};
 use crate::sv::{self, Krankenversicherung};
 use crate::werte::Werte;
 
@@ -188,20 +188,30 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         if p.lohnsteuer.kirchensteuer_kappung {
             lohnsteuer::kappung_pruefen(w)?;
         }
-        let gesetzlich = p.sv.gesetzlich();
-        let v = Vorsorge {
-            rentenversicherung: p.sv.rentenversicherung,
-            arbeitslosenversicherung: p.sv.arbeitslosenversicherung,
-            zusatzbeitragssatz: gesetzlich.then_some(p.sv.zusatzbeitragssatz),
-            pv_zuschlag: p.sv.kinderlos_ueber_23 && gesetzlich,
-            pv_abschlaege: if gesetzlich { p.sv.pv_abschlaege() } else { 0 },
-            sachsen: p.sv.sachsen,
-            zuschuss_privat_monat: Decimal::ZERO,
-        };
-        if !matches!(
-            p.sv.krankenversicherung,
-            Krankenversicherung::Pflicht | Krankenversicherung::Keine
-        ) {
+        let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
+        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the upper limit of the Übergangsbereich the
+        // pay is a Minijob or a Midijob by law, never the ordinary contributions of a run.
+        let obergrenze = w.d("midijob.obergrenze")?;
+        let ohne_sv = p.art == Art::Geschaeftsfuehrer && p.sv.beschaeftigter == Some(false);
+        let sv_pflicht = !ohne_sv
+            && (p.sv.krankenversicherung != Krankenversicherung::Keine
+                || p.sv.rentenversicherung
+                || p.sv.arbeitslosenversicherung);
+        if sv_pflicht && p.arbeitslohn <= obergrenze {
+            return Err(Error::new(
+                Code::Validation,
+                format!("Person {}: a monthly pay up to {obergrenze} euro is a Minijob or lies in the Übergangsbereich; neither is settled in a run yet.", p.nr),
+            )
+            .de(format!("Person {}: Ein Monatsentgelt bis {obergrenze} Euro ist ein Minijob oder liegt im Übergangsbereich; beides wird im Lohnlauf noch nicht abgerechnet.", p.nr))
+            .next("Settle this person outside the product for now.")
+            .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
+        }
+        if !ohne_sv
+            && !matches!(
+                p.sv.krankenversicherung,
+                Krankenversicherung::Pflicht | Krankenversicherung::Keine
+            )
+        {
             return Err(Error::new(
                 Code::Validation,
                 "An Angestellte who is voluntarily or privately insured is not settled in a run yet.",
@@ -463,4 +473,20 @@ pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: De
         "einheitliche Pauschsteuer",
     );
     out
+}
+
+/// The Anmeldungszeitraum § 41a Abs. 2 EStG gives from the Lohnsteuer of the previous year: above
+/// `lohnsteuer_anmeldung.grenze_monat` monthly, above `.grenze_jahr` quarterly, else yearly. The
+/// limits are rule data; until they are final the proposal is refused.
+pub fn anmeldungszeitraum(w: &Werte, lohnsteuer_vorjahr: Decimal) -> Result<crate::befehle::Anmeldungszeitraum, Error> {
+    use crate::befehle::Anmeldungszeitraum as A;
+    let monat = w.d("lohnsteuer_anmeldung.grenze_monat")?;
+    let jahr = w.d("lohnsteuer_anmeldung.grenze_jahr")?;
+    Ok(if lohnsteuer_vorjahr > monat {
+        A::Monat
+    } else if lohnsteuer_vorjahr > jahr {
+        A::Vierteljahr
+    } else {
+        A::Jahr
+    })
 }

@@ -1306,6 +1306,14 @@
         ],
         "type": "object"
       },
+      "Anmeldungszeitraum": {
+        "enum": [
+          "monat",
+          "vierteljahr",
+          "jahr"
+        ],
+        "type": "string"
+      },
       "Anrechnung": {
         "description": "One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.",
         "properties": {
@@ -4289,6 +4297,18 @@
       "Einstellungen2": {
         "additionalProperties": false,
         "properties": {
+          "anmeldungszeitraum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Anmeldungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Lohnsteuer-Anmeldungszeitraum confirmed by the person (§ 41a Abs. 2 EStG): monat,\nvierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set."
+          },
           "land": {
             "description": "Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.",
             "type": "string"
@@ -10057,6 +10077,11 @@
               "number"
             ]
           },
+          "berufsstaendisch": {
+            "default": false,
+            "description": "Member of a berufsständische Versorgungseinrichtung instead of the gesetzliche\nRentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).",
+            "type": "boolean"
+          },
           "beschaeftigter": {
             "default": null,
             "description": "Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.",
@@ -15154,7 +15179,7 @@
           "vorschlag": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Vorschlag2"
+                "$ref": "#/components/schemas/Vorschlag3"
               },
               {
                 "type": "null"
@@ -15394,6 +15419,17 @@
       },
       "Vorschlag": {
         "properties": {
+          "vorschlag": {
+            "$ref": "#/components/schemas/Anmeldungszeitraum"
+          }
+        },
+        "required": [
+          "vorschlag"
+        ],
+        "type": "object"
+      },
+      "Vorschlag2": {
+        "properties": {
           "grund": {
             "description": "Why, in the caller's language; with the hint on the exemption where it applies.",
             "type": "string"
@@ -15413,7 +15449,7 @@
         ],
         "type": "object"
       },
-      "Vorschlag2": {
+      "Vorschlag3": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
           "erfassung": {
@@ -15430,6 +15466,29 @@
         "type": "object"
       },
       "VorschlagPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "description": "The calendar year the Anmeldungszeitraum is for.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lohnsteuer_vorjahr": {
+            "description": "The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "lohnsteuer_vorjahr"
+        ],
+        "type": "object"
+      },
+      "VorschlagPayload2": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -31609,6 +31668,86 @@
         }
       }
     },
+    "/v1/queries/lohnsteuer_anmeldung.zeitraum_vorschlag": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.zeitraum_vorschlag",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorschlagPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorschlag"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/mahnfall.lesen": {
       "post": {
         "operationId": "mahnfall.lesen",
@@ -34388,7 +34527,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VorschlagPayload"
+                    "$ref": "#/components/schemas/VorschlagPayload2"
                   }
                 },
                 "type": "object"
@@ -34402,7 +34541,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vorschlag"
+                  "$ref": "#/components/schemas/Vorschlag2"
                 }
               }
             },

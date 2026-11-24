@@ -63,6 +63,38 @@ pub struct Vorsorge {
     pub zuschuss_privat_monat: Decimal,
 }
 
+/// The Vorsorge flags from the SV status; for a privately insured person the tax-free Zuschuss of
+/// § 257 Abs. 2 SGB V and § 61 Abs. 2 SGB XI (PKPVAGZ, kb lohn/freiwillig-und-privat-
+/// krankenversicherte.md, "Vorsorgepauschale").
+pub fn vorsorge(w: &Werte, s: &crate::sv::Merkmale, arbeitslohn: Decimal) -> Result<Vorsorge, Error> {
+    if s.kinderlos_ueber_23 && s.kinder_unter_25 > 0 {
+        return Err(Error::new(
+            Code::Validation,
+            "A person with children under 25 is not kinderlos; correct the Pflegeversicherung data.",
+        )
+        .de("Wer Kinder unter 25 hat, ist nicht kinderlos; die Angaben zur Pflegeversicherung korrigieren.")
+        .next("Enter either kinderlos_ueber_23 or the number of children under 25.")
+        .next_de("Entweder kinderlos_ueber_23 oder die Zahl der Kinder unter 25 angeben"));
+    }
+    let gesetzlich = s.gesetzlich();
+    let zuschuss_privat_monat = if s.krankenversicherung == crate::sv::Krankenversicherung::Privat {
+        crate::sv::beitraege(w, s, &Default::default(), arbeitslohn, 30)?
+            .zuschuss
+            .map_or(Decimal::ZERO, |z| z.gesamt)
+    } else {
+        Decimal::ZERO
+    };
+    Ok(Vorsorge {
+        rentenversicherung: s.rentenversicherung || s.berufsstaendisch,
+        arbeitslosenversicherung: s.arbeitslosenversicherung,
+        zusatzbeitragssatz: gesetzlich.then_some(s.zusatzbeitragssatz),
+        pv_zuschlag: gesetzlich && s.kinderlos_ueber_23,
+        pv_abschlaege: if gesetzlich { s.pv_abschlaege() } else { 0 },
+        sachsen: s.sachsen,
+        zuschuss_privat_monat,
+    })
+}
+
 fn validation(en: &str, de: &str) -> Error {
     Error::new(Code::Validation, en)
         .de(de)

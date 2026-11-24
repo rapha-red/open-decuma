@@ -55,13 +55,27 @@ impl Clone for Werte {
     }
 }
 
+/// The rule set a key belongs to, by name for a person (no internal key in user text, D-262).
+fn satz(schluessel: &str) -> (&'static str, &'static str) {
+    match schluessel.split('.').next().unwrap_or_default() {
+        "pap" | "lohnsteuer" => ("Lohnsteuer (Programmablaufplan)", "Lohnsteuer (Programmablaufplan)"),
+        "kirchensteuer" => ("Kirchensteuer", "Kirchensteuer"),
+        "sv" => ("Sozialversicherung", "Sozialversicherung"),
+        "minijob" | "midijob" => ("Minijob and Übergangsbereich", "Minijob und Übergangsbereich"),
+        "konto" => ("Konten of payroll", "Konten der Lohnabrechnung"),
+        "lohnsteuer_anmeldung" => ("Lohnsteuer-Anmeldung", "Lohnsteuer-Anmeldung"),
+        _ => ("payroll", "Lohnabrechnung"),
+    }
+}
+
 pub fn fehlt(jahr: i32, schluessel: &str) -> Error {
+    let (en, de) = satz(schluessel);
     Error::new(
         Code::Conflict,
-        format!("The payroll rule data for {jahr} lack the final value {schluessel}; nothing falls back to another year."),
+        format!("The rule data {en} for {jahr} are not complete yet; nothing falls back to another year."),
     )
     .de(format!(
-        "Für die Lohnabrechnung {jahr} fehlt im Regelwerk der endgültige Wert {schluessel}; es wird nicht mit Werten eines anderen Jahres gerechnet."
+        "Das Regelwerk {de} für {jahr} ist noch nicht vollständig; es wird nicht mit Werten eines anderen Jahres gerechnet."
     ))
     .next("Update the Regelwerk (a newer release of the product), then run again.")
     .next_de("Regelwerk aktualisieren")

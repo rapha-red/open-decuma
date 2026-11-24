@@ -199,7 +199,7 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
         t,
         m,
         "lohn.einstellungen_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true } }),
+        json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat" } }),
     )
     .await;
     let gf = i
@@ -506,6 +506,34 @@ async fn minijob_lauf() {
             "{konto}"
         );
     }
+    // The Anmeldungszeitraum is not set: the Anmeldung is refused; the proposal waits for its limits.
+    let (s, r) = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "monat": "2026-11" }))
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let (s, r) = i
+        .q(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.zeitraum_vorschlag",
+            json!({ "jahr": 2026, "lohnsteuer_vorjahr": "18000.00" }),
+        )
+        .await;
+    assert_eq!(s, 409, "{r}");
+    assert!(
+        !r["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("lohnsteuer_anmeldung."),
+        "no internal key: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-11-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat" } }),
+    )
+    .await;
     let (_, la) = i
         .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "monat": "2026-11" }))
         .await;

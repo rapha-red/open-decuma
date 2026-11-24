@@ -10,13 +10,13 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::lohnsteuer::{self, Merkmale, Vorsorge};
+use crate::lohnsteuer::{self, Merkmale};
 use crate::monat::{self, Art, Funktion, Monat, Person};
 use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 10] = [
+pub const NAMEN: [&str; 11] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -27,6 +27,7 @@ pub const NAMEN: [&str; 10] = [
     "lohnlauf.korrigieren",
     "lohnlauf.lesen",
     "lohnsteuer_anmeldung.lesen",
+    "lohnsteuer_anmeldung.zeitraum_vorschlag",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -46,6 +47,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<Korrigieren>(),
         entry::<LaufLesen>(),
         entry::<AnmeldungLesen>(),
+        entry::<ZeitraumVorschlag>(),
     ]
 }
 
@@ -121,19 +123,6 @@ pub struct Berechnet {
     pub rechenweg: crate::pap2026::Ausgabe,
 }
 
-fn vorsorge(s: &sv::Merkmale) -> Vorsorge {
-    let gesetzlich = s.gesetzlich();
-    Vorsorge {
-        rentenversicherung: s.rentenversicherung,
-        arbeitslosenversicherung: s.arbeitslosenversicherung,
-        zusatzbeitragssatz: gesetzlich.then_some(s.zusatzbeitragssatz),
-        pv_zuschlag: gesetzlich && s.kinderlos_ueber_23,
-        pv_abschlaege: if gesetzlich { s.pv_abschlaege() } else { 0 },
-        sachsen: s.sachsen,
-        zuschuss_privat_monat: Decimal::ZERO,
-    }
-}
-
 pub struct Berechnen;
 
 impl Command for Berechnen {
@@ -147,7 +136,12 @@ impl Command for Berechnen {
         let w = werte(ctx, monatsende(m)).await?;
         lohnsteuer::pruefen(&p.lohnsteuer)?;
         let alter = lohnsteuer::altersentlastung(&w, p.geburtsdatum, m.year())?;
-        let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &vorsorge(&p.sv), p.arbeitslohn, alter);
+        let e = lohnsteuer::eingabe_monat(
+            &p.lohnsteuer,
+            &lohnsteuer::vorsorge(&w, &p.sv, p.arbeitslohn)?,
+            p.arbeitslohn,
+            alter,
+        );
         let a = lohnsteuer::pap(&w, &e)?;
         let bk = lohnsteuer::euro(a.BK);
         let kirchensteuer = match (&p.lohnsteuer.konfession, &p.land) {
@@ -427,6 +421,18 @@ pub struct Einstellungen {
     pub land: String,
     /// The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).
     pub u1_pflichtig: bool,
+    /// Lohnsteuer-Anmeldungszeitraum confirmed by the person (§ 41a Abs. 2 EStG): monat,
+    /// vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
+    #[serde(default)]
+    pub anmeldungszeitraum: Option<Anmeldungszeitraum>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Anmeldungszeitraum {
+    Monat,
+    Vierteljahr,
+    Jahr,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -969,6 +975,37 @@ impl Command for AnmeldungLesen {
     async fn handle(p: MonatPayload, ctx: &mut Ctx) -> Result<Anmeldung, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let m = monat_parse(&p.monat)?;
+        let e: Option<Value> = sqlx::query_scalar(
+            "select daten from lohn_einstellung where betrieb_id = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+        )
+        .bind(b)
+        .bind(monatsende(m))
+        .fetch_optional(ctx.db())
+        .await?;
+        let zeitraum = e
+            .and_then(|e| serde_json::from_value::<Einstellungen>(e).ok())
+            .and_then(|e| e.anmeldungszeitraum);
+        match zeitraum {
+            Some(Anmeldungszeitraum::Monat) => {}
+            None => {
+                return Err(Error::new(
+                    Code::Validation,
+                    "The Lohnsteuer-Anmeldungszeitraum of the Betrieb is not set; it decides which months one Anmeldung covers.",
+                )
+                .de("Der Lohnsteuer-Anmeldungszeitraum des Betriebs ist nicht gesetzt; er entscheidet, welche Monate eine Anmeldung umfasst.")
+                .next("Confirm the Anmeldungszeitraum (monat, vierteljahr or jahr) with lohn.einstellungen_setzen.")
+                .next_de("Anmeldungszeitraum bestätigen (Monat, Vierteljahr oder Jahr)"));
+            }
+            Some(_) => {
+                return Err(Error::new(
+                    Code::Validation,
+                    "A quarterly or yearly Lohnsteuer-Anmeldung is not supported yet.",
+                )
+                .de("Eine vierteljährliche oder jährliche Lohnsteuer-Anmeldung wird noch nicht unterstützt.")
+                .next("Prepare this Anmeldung outside the product for now.")
+                .next_de("Diese Anmeldung vorerst außerhalb des Produkts erstellen"));
+            }
+        }
         let (_, ergebnis, buchungen) = aktiver_lauf(ctx, b, m).await?.ok_or_else(|| {
             Error::new(Code::NotFound, format!("{} has no settled run", p.monat))
                 .de(format!("{} ist nicht abgerechnet.", p.monat))
@@ -1045,6 +1082,38 @@ impl Command for AnmeldungLesen {
             journal_stimmt: gebucht.unwrap_or_default() == gesamt,
             kennzahlen,
             frist,
+        })
+    }
+}
+
+// ---------- lohnsteuer_anmeldung.zeitraum_vorschlag ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VorschlagPayload {
+    /// The calendar year the Anmeldungszeitraum is for.
+    pub jahr: i32,
+    /// The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG).
+    pub lohnsteuer_vorjahr: Decimal,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorschlag {
+    pub vorschlag: Anmeldungszeitraum,
+}
+
+pub struct ZeitraumVorschlag;
+
+impl Command for ZeitraumVorschlag {
+    const NAME: &'static str = "lohnsteuer_anmeldung.zeitraum_vorschlag";
+    const DESCRIPTION: &'static str = "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.";
+    const KIND: Kind = Kind::Query;
+    type Payload = VorschlagPayload;
+    type Output = Vorschlag;
+    async fn handle(p: VorschlagPayload, ctx: &mut Ctx) -> Result<Vorschlag, Error> {
+        let w = werte(ctx, NaiveDate::from_ymd_opt(p.jahr, 1, 1).unwrap()).await?;
+        Ok(Vorschlag {
+            vorschlag: crate::monat::anmeldungszeitraum(&w, p.lohnsteuer_vorjahr)?,
         })
     }
 }

@@ -120,6 +120,7 @@ pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
         beitrag_private_pv: dz(a, "beitrag_private_pflegeversicherung").unwrap_or_default(),
         geschaeftsfuehrer: false,
         beschaeftigter: None,
+        berufsstaendisch: false,
     }
 }
 
@@ -800,7 +801,6 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
             };
             abgelehnt(lohnsteuer::pruefen(&m))
         }
-        "lohn-offen-018" => abgelehnt(w.offen("lohnsteuer.versorgungsbezuege", "x", "x")),
         "lohn-offen-020" => abgelehnt(lohnsteuer::kappung_pruefen(w)),
         "lohn-offen-021" | "lohn-offen-014" => {
             let ag = g.get("arbeitgeber");
@@ -817,6 +817,7 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
                 beitrag_private_pv: Decimal::ZERO,
                 geschaeftsfuehrer: true,
                 beschaeftigter: an.get("beschaeftigter_im_sinne_des_7_sgb_iv").and_then(Value::as_bool),
+                berufsstaendisch: false,
             };
             let res = sv::beitraege(w, &m, &u, dz(&an, "arbeitslohn").unwrap_or_default(), 30);
             if id == "lohn-offen-021" {
@@ -877,10 +878,12 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
             vergleich(&mut diff, e, "summe_guv_6b", b6);
             ergebnis(diff)
         }
-        "lohn-offen-012" => abgelehnt(w.offen("sv.zuschuss_ueber_hoechstbetrag", "x", "x")),
-        "lohn-offen-015" => abgelehnt(w.offen("sv.jahresarbeitsentgeltgrenze_pruefung", "x", "x")),
-        "lohn-offen-016" => abgelehnt(w.offen("lohnsteuer.zuschuss_gf_steuerfrei", "x", "x")),
-        "lohn-offen-017" => abgelehnt(w.offen("sv.faelligkeit_einmalzahlung_spaet", "x", "x")),
+        // The product has no input that carries these facts (a Zuschuss paid, a promised one-off
+        // payment, a Zuschuss to a Geschäftsführer, a late one-off payment, Versorgungsbezüge):
+        // recorded as not expressible in abweichungen.toml, never counted as passed.
+        "lohn-offen-012" | "lohn-offen-015" | "lohn-offen-016" | "lohn-offen-017" | "lohn-offen-018" => {
+            Err("no input in the product".into())
+        }
         // Contributions of December 2025: no rule data of 2025 in the product.
         "lohn-offen-011" => match &r.lohn_2025 {
             None => Ok(()),
@@ -906,6 +909,49 @@ pub fn lohn_werte(jahr: i32) -> Option<Werte> {
 /// The own payroll cases of `tests/cases/lohn` (domain `lohn`): Kirchensteuer per Land.
 pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
     let g = &f.gegeben;
+    let w = &r.lohn;
+    // A month run (`personen` as monat::Person) or one Lohnsteuer from Merkmale and SV status.
+    let lauf = match s(g, "art") {
+        Some("monat") => {
+            let personen: Vec<Person> = g
+                .get("personen")
+                .ok_or("personen")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            Some(monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen).map(|m| m.abrechnungen[0].lohnsteuer))
+        }
+        Some("lohnsteuer") => {
+            let m: Merkmale = g
+                .get("lohnsteuer")
+                .ok_or("lohnsteuer")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            let sv_m: sv::Merkmale = g
+                .get("sv")
+                .ok_or("sv")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            let lohn = dz(g, "arbeitslohn").ok_or("arbeitslohn")?;
+            Some(lohnsteuer::vorsorge(w, &sv_m, lohn).and_then(|v| {
+                lohnsteuer::pap(w, &lohnsteuer::eingabe_monat(&m, &v, lohn, (0, 0))).map(|a| lohnsteuer::euro(a.LSTLZZ))
+            }))
+        }
+        _ => None,
+    };
+    if let Some(l) = lauf {
+        return match l {
+            Err(x) => crate::ablehnung_pruefen(f, &x).map(|_| crate::Gedeckt::new()),
+            Ok(_) if f.erwartet_ablehnung.is_some() => Err("computed, expected a refusal".into()),
+            Ok(ist) => {
+                let mut diff = vec![];
+                vergleich(&mut diff, f.erwartet.as_ref().ok_or("erwartet")?, "lohnsteuer", ist);
+                ergebnis(diff).map(|_| crate::Gedeckt::new())
+            }
+        };
+    }
     let e = f.erwartet.as_ref().ok_or("erwartet")?;
     let bk = dz(g, "bemessungsgrundlage").ok_or("bemessungsgrundlage")?;
     let soll = dz(e, "kirchensteuer").ok_or("kirchensteuer")?;

@@ -269,6 +269,8 @@ Commands:
           Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.
   lohnsteuer_anmeldung.lesen
           The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal.
+  lohnsteuer_anmeldung.zeitraum_vorschlag
+          The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.
   mahnfall.aussetzen
           Suspend the Mahnung case of a Rechnung, with a required reason.
   mahnfall.fortsetzen

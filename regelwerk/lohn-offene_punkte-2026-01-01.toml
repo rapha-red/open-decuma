@@ -115,3 +115,21 @@ norm = "§ 358 Abs. 2 SGB III; § 7 AAG"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/sgb_3/__358.html"
 abgerufen_am = 2026-11-24
+
+# The limits of the Lohnsteuer-Anmeldungszeitraum (§ 41a Abs. 2 EStG): no value until the kb's
+# wording is settled; the proposal is refused, the person confirms the period.
+[[eintrag]]
+schluessel = "lohnsteuer_anmeldung.grenze_monat"
+status = "offen"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__41a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "lohnsteuer_anmeldung.grenze_jahr"
+status = "offen"
+norm = "§ 41a Abs. 2 Satz 3 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__41a.html"
+abgerufen_am = 2026-11-24

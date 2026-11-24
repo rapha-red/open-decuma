@@ -59,9 +59,17 @@ pub struct Merkmale {
     /// Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.
     #[serde(default)]
     pub beschaeftigter: Option<bool>,
+    /// Member of a berufsständische Versorgungseinrichtung instead of the gesetzliche
+    /// Rentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).
+    #[serde(default)]
+    pub berufsstaendisch: bool,
 }
 
 impl Merkmale {
+    /// A Geschäftsführer who is no Beschäftigter: no contributions, whatever his insurance.
+    pub fn ohne_sv(&self) -> bool {
+        self.geschaeftsfuehrer && self.beschaeftigter == Some(false)
+    }
     pub fn gesetzlich(&self) -> bool {
         matches!(
             self.krankenversicherung,
@@ -260,6 +268,18 @@ pub fn auf_basis(
 ) -> Result<Beitraege, Error> {
     let mut zeilen = Vec::new();
     let mut zuschuss = None;
+    // A Geschäftsführer who is no Beschäftigter pays no contributions (his own insurance is his);
+    // only the Umlagen lines follow, at 0.00.
+    let m = &if m.ohne_sv() {
+        Merkmale {
+            krankenversicherung: Krankenversicherung::Keine,
+            rentenversicherung: false,
+            arbeitslosenversicherung: false,
+            ..m.clone()
+        }
+    } else {
+        m.clone()
+    };
     let kv_satz = w.d("sv.kv_satz")?;
     let (pv_an, pv_ag) = pv_saetze(w, m)?;
     let zuschlag = w.d("sv.pv_zuschlag")?;

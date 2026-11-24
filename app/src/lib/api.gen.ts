@@ -3166,6 +3166,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/lohnsteuer_anmeldung.zeitraum_vorschlag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen. */
+        post: operations["lohnsteuer_anmeldung.zeitraum_vorschlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/mahnfall.lesen": {
         parameters: {
             query?: never;
@@ -4289,6 +4306,8 @@ export interface components {
             kennzahlen: components["schemas"]["Kennzahl"][];
             monat: string;
         };
+        /** @enum {string} */
+        Anmeldungszeitraum: "monat" | "vierteljahr" | "jahr";
         /** @description One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim. */
         Anrechnung: {
             /** Format: date */
@@ -5227,6 +5246,12 @@ export interface components {
             frist_vorlauf_tage: number;
         };
         Einstellungen2: {
+            /**
+             * @description Lohnsteuer-Anmeldungszeitraum confirmed by the person (§ 41a Abs. 2 EStG): monat,
+             *     vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
+             * @default null
+             */
+            anmeldungszeitraum?: components["schemas"]["Anmeldungszeitraum"] | null;
             /** @description Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen. */
             land: string;
             /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
@@ -7067,6 +7092,12 @@ export interface components {
             /** @default 0 */
             beitrag_private_pv?: string | number;
             /**
+             * @description Member of a berufsständische Versorgungseinrichtung instead of the gesetzliche
+             *     Rentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).
+             * @default false
+             */
+            berufsstaendisch?: boolean;
+            /**
              * @description Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.
              * @default null
              */
@@ -8700,7 +8731,7 @@ export interface components {
             umsatz_id?: string | null;
             /** Format: uuid */
             vorgang_id: string;
-            vorschlag?: components["schemas"]["Vorschlag2"] | null;
+            vorschlag?: components["schemas"]["Vorschlag3"] | null;
             zustand: string;
         };
         VorgangId: {
@@ -8762,6 +8793,9 @@ export interface components {
             ][];
         };
         Vorschlag: {
+            vorschlag: components["schemas"]["Anmeldungszeitraum"];
+        };
+        Vorschlag2: {
             /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
             grund: string;
             /** Format: int32 */
@@ -8769,11 +8803,20 @@ export interface components {
             voranmeldungszeitraum: components["schemas"]["Voranmeldungszeitraum"];
         };
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
-        Vorschlag2: {
+        Vorschlag3: {
             erfassung: components["schemas"]["Erfassung"];
             satz: string;
         };
         VorschlagPayload: {
+            /**
+             * Format: int32
+             * @description The calendar year the Anmeldungszeitraum is for.
+             */
+            jahr: number;
+            /** @description The Lohnsteuer to be paid for the previous calendar year (§ 41a Abs. 2 EStG). */
+            lohnsteuer_vorjahr: string | number;
+        };
+        VorschlagPayload2: {
             /**
              * Format: int32
              * @description The year the period is for; default this year.
@@ -16604,6 +16647,46 @@ export interface operations {
             };
         };
     };
+    "lohnsteuer_anmeldung.zeitraum_vorschlag": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschlagPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschlag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "mahnfall.lesen": {
         parameters: {
             query?: never;
@@ -18001,7 +18084,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VorschlagPayload"];
+                    payload?: components["schemas"]["VorschlagPayload2"];
                 };
             };
         };
@@ -18012,7 +18095,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Vorschlag"];
+                    "application/json": components["schemas"]["Vorschlag2"];
                 };
             };
             /** @description Problem */
