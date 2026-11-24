@@ -158,7 +158,7 @@ coverage: 169/202 items, allowlist 7, no rule yet 26
 | `lohn.lohnsteuer.versorgungsbezuege` | § 19 Abs. 2 EStG; PAP 2026 MRE4 | lohn-offen-018 |
 | `lohn.lohnsteuer.zuschuss_gf_steuerfrei` | § 3 Nr. 62 EStG; § 257 SGB V | lohn-offen-016 |
 | `lohn.midijob.faktor_f` | § 20 Abs. 2a SGB IV; Deutsche Rentenversicherung, Faktor F 2026 | lohn-midi-001, lohn-midi-003, lohn-midi-004, lohn-midi-005 |
-| `lohn.midijob.obergrenze` | § 20 Abs. 2 SGB IV | lohn-midi-001, lohn-midi-003, lohn-midi-004, lohn-midi-005 |
+| `lohn.midijob.obergrenze` | § 20 Abs. 2 SGB IV | lohn-midi-001, lohn-midi-003, lohn-midi-004, lohn-midi-005, lohn-muster-001, lohn-muster-002 |
 | `lohn.minijob.geringfuegigkeitsgrenze` | § 8 Abs. 1a SGB IV; § 1 MiLoV 5 | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005, lohn-midi-001, lohn-midi-003, lohn-midi-004, lohn-midi-005 |
 | `lohn.minijob.kv_pauschal` | § 249b Satz 1 SGB V | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004 |
 | `lohn.minijob.pauschsteuer` | § 40a Abs. 2 EStG | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005 |

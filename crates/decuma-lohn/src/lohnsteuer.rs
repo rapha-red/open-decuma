@@ -60,6 +60,29 @@ pub struct Vorsorge {
     pub zuschuss_privat_monat: Decimal,
 }
 
+/// The Vorsorge flags from the SV status; for a privately insured person the tax-free Zuschuss of
+/// § 257 Abs. 2 SGB V and § 61 Abs. 2 SGB XI (PKPVAGZ, kb lohn/freiwillig-und-privat-
+/// krankenversicherte.md, "Vorsorgepauschale").
+pub fn vorsorge(w: &Werte, s: &crate::sv::Merkmale, arbeitslohn: Decimal) -> Result<Vorsorge, Error> {
+    let gesetzlich = s.gesetzlich();
+    let zuschuss_privat_monat = if s.krankenversicherung == crate::sv::Krankenversicherung::Privat {
+        crate::sv::beitraege(w, s, &Default::default(), arbeitslohn, 30)?
+            .zuschuss
+            .map_or(Decimal::ZERO, |z| z.gesamt)
+    } else {
+        Decimal::ZERO
+    };
+    Ok(Vorsorge {
+        rentenversicherung: s.rentenversicherung,
+        arbeitslosenversicherung: s.arbeitslosenversicherung,
+        zusatzbeitragssatz: gesetzlich.then_some(s.zusatzbeitragssatz),
+        pv_zuschlag: gesetzlich && s.kinderlos_ueber_23,
+        pv_abschlaege: if gesetzlich { s.pv_abschlaege() } else { 0 },
+        sachsen: s.sachsen,
+        zuschuss_privat_monat,
+    })
+}
+
 fn validation(en: &str, de: &str) -> Error {
     Error::new(Code::Validation, en)
         .de(de)

@@ -1,0 +1,20 @@
+# Audit cases of Lohn 1 (independent audit of f16-lohn1): each a bug found, written before its fix.
+
+# Privately insured: the PAP takes the Basisbeiträge (PKPV) minus the tax-free employer Zuschuss
+# (PKPVAGZ, § 3 Nr. 62 EStG, § 257 Abs. 2 SGB V, § 61 Abs. 2 SGB XI). kb case P1: 7,000 euro,
+# premiums 700 (here 600 KV, 100 PV), Zuschuss 350, Lohnsteuer 1,547.25 (recorded answer of the
+# BMF interface); without the Zuschuss it is 1,401.91 (P3).
+[[fall]]
+id = "lohn.lohnsteuer.privat_zuschuss"
+titel = "Privat versichert, Zuschuss mindert die Vorsorgepauschale"
+klasse = "privat Versicherte mit Arbeitgeberzuschuss"
+quelle_kb = "lohn/freiwillig-und-privat-krankenversicherte.md#Amtliche Testfälle für die Lohnsteuer"
+norm = "§ 39b Abs. 2 Satz 5 Nr. 3 EStG; § 3 Nr. 62 EStG; § 257 Abs. 2 SGB V"
+norm_url = "https://www.gesetze-im-internet.de/estg/__39b.html"
+[fall.gegeben]
+art = "lohnsteuer"
+arbeitslohn = "7000.00"
+lohnsteuer = { steuerklasse = 1, private_basisbeitraege_monat = "700.00" }
+sv = { krankenversicherung = "privat", rentenversicherung = true, arbeitslosenversicherung = true, beitrag_private_kv = "600.00", beitrag_private_pv = "100.00" }
+[fall.erwartet]
+lohnsteuer = "1547.25"

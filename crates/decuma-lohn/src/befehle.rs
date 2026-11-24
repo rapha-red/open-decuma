@@ -10,7 +10,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::lohnsteuer::{self, Merkmale, Vorsorge};
+use crate::lohnsteuer::{self, Merkmale};
 use crate::monat::{self, Art, Funktion, Monat, Person};
 use crate::sv;
 use crate::werte::Werte;
@@ -121,19 +121,6 @@ pub struct Berechnet {
     pub rechenweg: crate::pap2026::Ausgabe,
 }
 
-fn vorsorge(s: &sv::Merkmale) -> Vorsorge {
-    let gesetzlich = s.gesetzlich();
-    Vorsorge {
-        rentenversicherung: s.rentenversicherung,
-        arbeitslosenversicherung: s.arbeitslosenversicherung,
-        zusatzbeitragssatz: gesetzlich.then_some(s.zusatzbeitragssatz),
-        pv_zuschlag: gesetzlich && s.kinderlos_ueber_23,
-        pv_abschlaege: if gesetzlich { s.pv_abschlaege() } else { 0 },
-        sachsen: s.sachsen,
-        zuschuss_privat_monat: Decimal::ZERO,
-    }
-}
-
 pub struct Berechnen;
 
 impl Command for Berechnen {
@@ -147,7 +134,12 @@ impl Command for Berechnen {
         let w = werte(ctx, monatsende(m)).await?;
         lohnsteuer::pruefen(&p.lohnsteuer)?;
         let alter = lohnsteuer::altersentlastung(&w, p.geburtsdatum, m.year())?;
-        let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &vorsorge(&p.sv), p.arbeitslohn, alter);
+        let e = lohnsteuer::eingabe_monat(
+            &p.lohnsteuer,
+            &lohnsteuer::vorsorge(&w, &p.sv, p.arbeitslohn)?,
+            p.arbeitslohn,
+            alter,
+        );
         let a = lohnsteuer::pap(&w, &e)?;
         let bk = lohnsteuer::euro(a.BK);
         let kirchensteuer = match (&p.lohnsteuer.konfession, &p.land) {

@@ -813,6 +813,49 @@ pub fn lohn_werte(jahr: i32) -> Option<Werte> {
 /// The own payroll cases of `tests/cases/lohn` (domain `lohn`): Kirchensteuer per Land.
 pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
     let g = &f.gegeben;
+    let w = &r.lohn;
+    // A month run (`personen` as monat::Person) or one Lohnsteuer from Merkmale and SV status.
+    let lauf = match s(g, "art") {
+        Some("monat") => {
+            let personen: Vec<Person> = g
+                .get("personen")
+                .ok_or("personen")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            Some(monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen).map(|m| m.abrechnungen[0].lohnsteuer))
+        }
+        Some("lohnsteuer") => {
+            let m: Merkmale = g
+                .get("lohnsteuer")
+                .ok_or("lohnsteuer")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            let sv_m: sv::Merkmale = g
+                .get("sv")
+                .ok_or("sv")?
+                .clone()
+                .try_into()
+                .map_err(|x| format!("{x}"))?;
+            let lohn = dz(g, "arbeitslohn").ok_or("arbeitslohn")?;
+            Some(lohnsteuer::vorsorge(w, &sv_m, lohn).and_then(|v| {
+                lohnsteuer::pap(w, &lohnsteuer::eingabe_monat(&m, &v, lohn, (0, 0))).map(|a| lohnsteuer::euro(a.LSTLZZ))
+            }))
+        }
+        _ => None,
+    };
+    if let Some(l) = lauf {
+        return match l {
+            Err(x) => crate::ablehnung_pruefen(f, &x).map(|_| crate::Gedeckt::new()),
+            Ok(_) if f.erwartet_ablehnung.is_some() => Err("computed, expected a refusal".into()),
+            Ok(ist) => {
+                let mut diff = vec![];
+                vergleich(&mut diff, f.erwartet.as_ref().ok_or("erwartet")?, "lohnsteuer", ist);
+                ergebnis(diff).map(|_| crate::Gedeckt::new())
+            }
+        };
+    }
     let e = f.erwartet.as_ref().ok_or("erwartet")?;
     let bk = dz(g, "bemessungsgrundlage").ok_or("bemessungsgrundlage")?;
     let soll = dz(e, "kirchensteuer").ok_or("kirchensteuer")?;

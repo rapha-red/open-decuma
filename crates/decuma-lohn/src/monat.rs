@@ -9,7 +9,7 @@ use decuma_commands::{Code, Error};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::lohnsteuer::{self, Merkmale, Vorsorge};
+use crate::lohnsteuer::{self, Merkmale};
 use crate::sv::{self, Krankenversicherung};
 use crate::werte::Werte;
 
@@ -141,16 +141,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
     let mut abrechnungen = Vec::new();
     for p in personen {
         lohnsteuer::pruefen(&p.lohnsteuer)?;
-        let gesetzlich = p.sv.gesetzlich();
-        let v = Vorsorge {
-            rentenversicherung: p.sv.rentenversicherung,
-            arbeitslosenversicherung: p.sv.arbeitslosenversicherung,
-            zusatzbeitragssatz: gesetzlich.then_some(p.sv.zusatzbeitragssatz),
-            pv_zuschlag: p.sv.kinderlos_ueber_23 && gesetzlich,
-            pv_abschlaege: if gesetzlich { p.sv.pv_abschlaege() } else { 0 },
-            sachsen: p.sv.sachsen,
-            zuschuss_privat_monat: Decimal::ZERO,
-        };
+        let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
         if !matches!(
             p.sv.krankenversicherung,
             Krankenversicherung::Pflicht | Krankenversicherung::Keine
