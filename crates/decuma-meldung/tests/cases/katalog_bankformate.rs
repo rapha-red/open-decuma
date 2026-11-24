@@ -145,7 +145,7 @@ fn auszug(a: &Auszug, e: &Value) -> Result<(), String> {
 }
 
 /// The lines a predecessor statement left in the Bankkonto, and its opening balance.
-fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<(chrono::NaiveDate, Betrag, Vec<u8>)>) {
+fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
     let zeilen: Vec<Zeile> = liste(v, "umsaetze")
         .iter()
         .map(|u| Zeile {

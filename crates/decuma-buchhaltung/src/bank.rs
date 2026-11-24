@@ -645,14 +645,16 @@ pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// A line held for a Bankkonto: booking day, amount, kennung.
+pub type Gehalten = (NaiveDate, Betrag, Vec<u8>);
+
 /// Which lines of a statement are new (their places in it), after the continuity checks; pure, so
-/// that a refusal leaves nothing. `gehalten`: booking day, amount and kennung of every line held for
-/// the Bankkonto.
+/// that a refusal leaves nothing. `gehalten`: every line held for the Bankkonto.
 // ponytail: every line of the Bankkonto is read per import; a range query once accounts hold years.
 pub fn einordnen(
     anfangssaldo: Betrag,
     eroeffnet_am: NaiveDate,
-    gehalten: &[(NaiveDate, Betrag, Vec<u8>)],
+    gehalten: &[Gehalten],
     a: &Auszug,
 ) -> Result<Vec<usize>, Error> {
     let erster = a.zeilen.iter().map(|z| z.buchungstag).min().unwrap_or(a.ende.datum);
@@ -768,7 +770,7 @@ async fn einspielen(
             ),
         ));
     }
-    let gehalten: Vec<(NaiveDate, Betrag, Vec<u8>)> =
+    let gehalten: Vec<Gehalten> =
         sqlx::query_as("select buchungstag, betrag, kennung from bankumsatz where bankkonto_id = $1")
             .bind(k.bankkonto_id)
             .fetch_all(ctx.db())
