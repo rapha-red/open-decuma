@@ -2113,6 +2113,17 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     {
         gleich_wie(o, &r)?;
     }
+    // § 286 Abs. 3 Satz 1 BGB: towards a consumer the 30-day rule needs this note (Mandant setting).
+    if r.art == "rechnung"
+        && kunde.kundenart == Some(Kundenart::Verbraucher)
+        && crate::mahnung::einstellungen(ctx).await?.hinweis_30_tage
+    {
+        hinweise.push(RechnungHinweis {
+            code: "verzug_30_tage".into(),
+            text: "Zahlen Sie nicht innerhalb von 30 Tagen nach Fälligkeit und Zugang dieser Rechnung, kommen Sie ohne Mahnung in Verzug (§ 286 Abs. 3 BGB).".into(),
+            norm: "§ 286 Abs. 3 Satz 1 BGB".into(),
+        });
+    }
     let gedruckt: Vec<RechnungHinweis> = hinweise
         .iter()
         .filter(|h| h.code != "e_rechnung_zustimmung")

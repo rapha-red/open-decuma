@@ -114,6 +114,8 @@ struct ZinsGegeben {
     bis: NaiveDate,
     aufschlag: String,
     zahlungen: Vec<(NaiveDate, Betrag)>,
+    #[serde(default)]
+    kosten: Vec<(NaiveDate, Betrag)>,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +123,11 @@ struct ZinsGegeben {
 struct ZinsSoll {
     abschnitte: Vec<String>,
     betrag: String,
+    /// Per payment "Datum Kosten Zinsen Hauptforderung".
+    #[serde(default)]
+    anrechnung: Option<Vec<String>>,
+    #[serde(default)]
+    hauptforderung: Option<String>,
 }
 
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
@@ -159,7 +166,18 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             } else {
                 d.aufschlag_unternehmer
             };
-            let z = mahnung::zinsen(g.grundlage, &g.zahlungen, g.ab, g.bis, auf, &d);
+            let z = mahnung::zinsen(g.grundlage, &g.zahlungen, g.ab, g.bis, auf, &d, &g.kosten, false);
+            if let Some(a) = &e.anrechnung {
+                let ist: Vec<String> = z
+                    .anrechnung
+                    .iter()
+                    .map(|x| format!("{} {:.2} {:.2} {:.2}", x.datum, x.kosten, x.zinsen, x.hauptforderung))
+                    .collect();
+                gleich(&ist, a)?;
+            }
+            if let Some(h) = &e.hauptforderung {
+                gleich(z.hauptforderung.map(|b| b.to_string()), Some(h.clone()))?;
+            }
             let txt = |x: Option<Betrag>| x.map_or("-".to_string(), |b| b.normalize().to_string());
             let teile: Vec<String> = z
                 .abschnitte
@@ -394,6 +412,27 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             let (ergebnis, _, abgleich) = partner::auswerten(&g.antwort);
             let ab: Vec<String> = abgleich.into_iter().filter(|(_, v)| v == "B").map(|(k, _)| k).collect();
             gleich((ergebnis.to_string(), ab), (e.ergebnis, e.abweichend))
+        }
+        "verzug" => {
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                #[serde(default)]
+                ab: Option<NaiveDate>,
+                grund: String,
+            }
+            let g: mahnung::Verzugslage = gegeben(f)?;
+            let ist = match mahnung::verzugsbeginn(&g, false) {
+                Some((ab, grund)) => E {
+                    ab: Some(ab),
+                    grund: grund.into(),
+                },
+                None => E {
+                    ab: None,
+                    grund: "kein_verzug".into(),
+                },
+            };
+            gleich(ist, erwartet(f)?)
         }
         t => Err(format!("unknown topic {t}")),
     }

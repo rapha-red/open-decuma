@@ -58,6 +58,7 @@ klasse = "A payment ends a section; the remainder is the base of the next."
 quelle_kb = "buchfuehrung/mahnung-und-verzug.md, Formel für Verzugszinsen (Abschnitt)"
 norm = "§ 288 Abs. 1 BGB; § 289 Satz 1 BGB"
 norm_url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+herleitung = "§ 367 Abs. 1 BGB: the payment of 190.00 on 10.07. pays the 2.13 interest of the first section first, 187.87 the main claim; the second section runs on 1,190.00 - 187.87 = 1,002.13: 1,002.13 x 6.52 % x 21 / 365 = 3.7592, 3.76."
 [fall.gegeben]
 grundlage = "1190.00"
 ab = "2026-07-01"
@@ -65,5 +66,44 @@ bis = "2026-07-31"
 aufschlag = "verbraucher"
 zahlungen = [["2026-07-10", "190.00"]]
 [fall.erwartet]
-abschnitte = ["10 6.52 2.13", "21 6.52 3.75"]
-betrag = "5.88"
+abschnitte = ["10 6.52 2.13", "21 6.52 3.76"]
+betrag = "5.89"
+
+[[fall]]
+id = "einnahmen.zinsen.anrechnung_kb_beispiel"
+titel = "Teilzahlung der Muster GmbH: Kosten, Zinsen, Hauptforderung"
+klasse = "The kb's worked example with a partial payment: the Pauschale as costs first, then the interest to the day of payment, then the main claim; the rest runs on the remainder of the main claim, to the cent."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Abwandlung Muster GmbH mit Teilzahlung"
+norm = "§ 367 Abs. 1 BGB; § 288 Abs. 2 und 5 BGB; § 289 Satz 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__367.html"
+[fall.gegeben]
+grundlage = "11900.00"
+ab = "2026-04-02"
+bis = "2026-08-31"
+aufschlag = "unternehmer"
+zahlungen = [["2026-07-15", "5000.00"], ["2026-08-31", "7391.59"]]
+kosten = [["2026-04-02", "40.00"]]
+[fall.erwartet]
+abschnitte = ["90 10.27 301.35", "15 10.52 51.45", "47 10.52 98.79"]
+betrag = "451.59"
+anrechnung = ["2026-07-15 40.00 352.80 4607.20", "2026-08-31 0.00 98.79 7292.80"]
+hauptforderung = "0.00"
+
+[[fall]]
+id = "einnahmen.zinsen.anrechnung_ohne_pauschale"
+titel = "Dieselbe Teilzahlung, Pauschale nicht als Kosten angerechnet"
+klasse = "The open convention of the kb as a Mandant setting: without the Pauschale as costs 4,647.20 go to the main claim and the last section is 98.25."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Abwandlung Muster GmbH mit Teilzahlung"
+norm = "§ 367 Abs. 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__367.html"
+[fall.gegeben]
+grundlage = "11900.00"
+ab = "2026-04-02"
+bis = "2026-08-31"
+aufschlag = "unternehmer"
+zahlungen = [["2026-07-15", "5000.00"]]
+[fall.erwartet]
+abschnitte = ["90 10.27 301.35", "15 10.52 51.45", "47 10.52 98.25"]
+betrag = "451.05"
+anrechnung = ["2026-07-15 0.00 352.80 4647.20"]
+hauptforderung = "7252.80"

@@ -514,6 +514,7 @@ async fn mandatory_content_per_kind() {
     assert_eq!(s, 422);
     assert!(f["detail"].as_str().unwrap().contains("Straße des Kunden"), "{f}");
 
+    const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
     let eu = i
         .kunde(
             &t,
@@ -1059,8 +1060,170 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
         "mahnung",
         "mahnfall_aussetzung",
         "buchung_partner",
+        "ustid_abfrage",
     ] {
         assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
     }
+    i.ende().await;
+}
+
+/// The kb of 2026-11-24 on the Commands: a business Kunde at home gets ZUGFeRD (the PDF carries
+/// factur-x.xml), a public buyer XRechnung once the data it needs are there; a monthly price over
+/// a quarter is booked per month; "nur Angaben falsch" is a Berichtigung without Buchung; each
+/// USt-IdNr. query is kept as a record.
+#[tokio::test(flavor = "multi_thread")]
+async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
+    let i = start("2026-04-02T09:00:00Z").await;
+    let (t, m) = i.mandant("erechnung@example.com", false).await;
+    let k = i.kunde(&t, &m, json!({ "nummer": "KD-1" })).await;
+    let p = i.produkt(&t, &m, "1000.00").await;
+    let r = i.rechnung(&t, &m, &k, &p, "1").await;
+    assert_eq!(
+        (r["format"].as_str(), r["dateien"][0]["art"].as_str()),
+        (Some("zugferd"), Some("zugferd"))
+    );
+    let pdf = i.datei(&t, &m, r["dateien"][0]["hash"].as_str().unwrap()).await;
+    assert!(pdf.windows(12).any(|w| w == b"factur-x.xml"), "the XML is embedded");
+
+    // A public buyer: XRechnung needs telephone and IBAN of the sender first.
+    let amt = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Stadt Musterstadt", "leitweg_id": "04011000-12345-03" }),
+        )
+        .await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": amt, "leistungsdatum": "2026-03-20", "positionen": [{ "produkt_id": p }] }),
+        )
+        .await;
+    assert_eq!(e["format"], "xrechnung");
+    assert!(
+        e["fehlend"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["feld"] == "e_rechnung"),
+        "{e}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "rechnungsangaben.setzen",
+        json!({ "absender": { "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com",
+            "telefon": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
+    )
+    .await;
+    let x = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    let xml = x["dateien"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["art"] == "xrechnung")
+        .unwrap();
+    let xml = i.datei(&t, &m, xml["hash"].as_str().unwrap()).await;
+    assert!(
+        String::from_utf8(xml)
+            .unwrap()
+            .contains("<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>")
+    );
+
+    // Teilleistungen: 3 x 1,000.00 for January to March, one deciding day per month.
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k, "teilleistungen": true, "leistungszeitraum": { "von": "2026-01-01", "bis": "2026-03-31" },
+                "positionen": [{ "produkt_id": p, "menge": "3", "einheit": "Monat" }] }),
+        )
+        .await;
+    let tl = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    let b = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": tl["buchung_id"] }))
+        .await;
+    let mut tage: Vec<&str> = b["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|z| z["meldedatum"].as_str())
+        .collect();
+    tage.sort();
+    tage.dedup();
+    assert_eq!(tage, ["2026-01-31", "2026-02-28", "2026-03-31"], "{b}");
+
+    // Fall d: a Berichtigung of the details; the original stays open and keeps its Buchung.
+    let be = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.korrigieren",
+            json!({ "rechnung_id": r["rechnung_id"], "grund": "angaben_falsch" }),
+        )
+        .await;
+    assert_eq!(be["art"], "berichtigung");
+    let be = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": be["rechnung_id"] }),
+        )
+        .await;
+    assert!(be["buchung_id"].is_null(), "{be}");
+    let o = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
+    assert_ne!(o["zustand"], "storniert");
+    assert_eq!(o["offen"], "1190.00");
+
+    // USt-IdNr.: the query and its record are kept (dev fake), one row per query.
+    const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
+    let eu = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Exemple SARL", "land": "FR", "sitz": "eu", "ust_idnr": FR }),
+        )
+        .await;
+    let g = i
+        .ok(
+            &t,
+            &m,
+            "ustidnr.pruefen",
+            json!({ "ust_idnr": FR, "geschaeftspartner_id": eu }),
+        )
+        .await;
+    assert_eq!(
+        (g["ergebnis"].as_str(), g["art"].as_str()),
+        (Some("bestaetigt"), Some("qualifiziert")),
+        "{g}"
+    );
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from ustid_abfrage")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 2, "creation and the explicit query");
     i.ende().await;
 }

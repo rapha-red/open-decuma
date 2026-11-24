@@ -1,0 +1,100 @@
+# When Verzug begins (mahnung::verzugsbeginn; kb buchfuehrung/mahnung-und-verzug.md, "Verzug,
+# § 286 BGB" and "Formel für Verzugszinsen", first day of interest the day after the event).
+
+[[fall]]
+id = "einnahmen.verzug.kalendertermin"
+titel = "Zahlbar bis 01.04. vertraglich vereinbart"
+klasse = "A calendar date agreed: Verzug without Mahnung from the day after it."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Anwendung"
+norm = "§ 286 Abs. 2 Nr. 1 BGB; § 188 Abs. 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-04-01
+kalendertermin = true
+zugang_rechnung = 2026-03-02
+verbraucher = false
+[fall.erwartet]
+ab = 2026-04-02
+grund = "kalendertermin"
+
+[[fall]]
+id = "einnahmen.verzug.dreissig_tage"
+titel = "30-Tage-Regel gegenüber einem Unternehmer"
+klasse = "No calendar date, no Mahnung: 30 days after due date and receipt, Verzug the day after the period ends."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Verzug, § 286 BGB"
+norm = "§ 286 Abs. 3 Satz 1 BGB; §§ 187 Abs. 1, 188 Abs. 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-03-05
+kalendertermin = false
+zugang_rechnung = 2026-03-05
+verbraucher = false
+[fall.erwartet]
+ab = 2026-04-05
+grund = "dreissig_tage"
+
+[[fall]]
+id = "einnahmen.verzug.verbraucher_ohne_hinweis"
+titel = "Verbraucher ohne Hinweis in der Rechnung"
+klasse = "Towards a consumer the 30-day rule needs the note in the Rechnung; without it only the Mahnung makes Verzug."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Verzug, § 286 BGB"
+norm = "§ 286 Abs. 3 Satz 1 Halbsatz 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-03-05
+kalendertermin = false
+zugang_rechnung = 2026-03-05
+verbraucher = true
+mahnung_zugang = 2026-04-20
+[fall.erwartet]
+ab = 2026-04-21
+grund = "mahnung"
+
+[[fall]]
+id = "einnahmen.verzug.verbraucher_mit_hinweis"
+titel = "Verbraucher mit Hinweis in der Rechnung"
+klasse = "With the note the 30-day rule applies to a consumer too."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Folgen für die Software"
+norm = "§ 286 Abs. 3 Satz 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-03-05
+kalendertermin = false
+zugang_rechnung = 2026-03-05
+verbraucher = true
+hinweis_30_tage = true
+mahnung_zugang = 2026-04-20
+[fall.erwartet]
+ab = 2026-04-05
+grund = "dreissig_tage"
+
+[[fall]]
+id = "einnahmen.verzug.mahnung_vor_ablauf"
+titel = "Mahnung vor Ablauf der 30 Tage"
+klasse = "\"Spätestens\": a Mahnung after the due date makes Verzug earlier than the 30-day rule."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Verzug, § 286 BGB"
+norm = "§ 286 Abs. 1 und 3 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-03-05
+kalendertermin = false
+zugang_rechnung = 2026-03-05
+verbraucher = false
+mahnung_zugang = 2026-03-15
+[fall.erwartet]
+ab = 2026-03-16
+grund = "mahnung"
+
+[[fall]]
+id = "einnahmen.verzug.nicht_zugegangen"
+titel = "Rechnung nie zugegangen, keine Mahnung, kein Termin"
+klasse = "Without receipt, Mahnung or calendar date there is no Verzug and no interest."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Verzug, § 286 BGB"
+norm = "§ 286 Abs. 1 und 3 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__286.html"
+[fall.gegeben]
+faellig = 2026-03-05
+kalendertermin = false
+verbraucher = false
+[fall.erwartet]
+grund = "kein_verzug"

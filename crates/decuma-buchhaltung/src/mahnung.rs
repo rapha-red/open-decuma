@@ -38,6 +38,26 @@ pub struct MahnEinstellungen {
     pub absender_email: Option<String>,
     pub vor_dem_senden_bestaetigen: bool,
     pub automatisch_erstellen: bool,
+    /// Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
+    /// from the day after the Mahnung was received (false) or from that day (true).
+    #[serde(default)]
+    pub zinsbeginn_am_zugangstag: bool,
+    /// 365 days also in a leap year (default: 366 in a leap year).
+    #[serde(default)]
+    pub jahr_365: bool,
+    /// The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.
+    #[serde(default = "ja")]
+    pub pauschale_als_kosten: bool,
+    /// Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
+    #[serde(default)]
+    pub pauschale_fordern: bool,
+    /// Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).
+    #[serde(default)]
+    pub hinweis_30_tage: bool,
+}
+
+fn ja() -> bool {
+    true
 }
 
 const PLATZHALTER: [&str; 9] = [
@@ -65,6 +85,11 @@ impl Default for MahnEinstellungen {
             absender_email: None,
             vor_dem_senden_bestaetigen: true,
             automatisch_erstellen: false,
+            zinsbeginn_am_zugangstag: false,
+            jahr_365: false,
+            pauschale_als_kosten: true,
+            pauschale_fordern: false,
+            hinweis_30_tage: false,
         }
     }
 }
@@ -243,6 +268,8 @@ pub struct Zinsdaten {
     pub eintraege: Vec<(NaiveDate, Betrag)>,
     pub aufschlag_verbraucher: Betrag,
     pub aufschlag_unternehmer: Betrag,
+    /// § 288 Abs. 5 BGB.
+    pub pauschale: Option<Betrag>,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -289,6 +316,7 @@ impl Zinsdaten {
             eintraege,
             aufschlag_verbraucher: get("aufschlag_verbraucher")?,
             aufschlag_unternehmer: get("aufschlag_unternehmer")?,
+            pauschale: get("pauschale").ok(),
             quelle_url,
             abgerufen_am,
         })
@@ -307,6 +335,19 @@ pub struct Abschnitt {
     pub betrag: Option<Betrag>,
 }
 
+// The conventions of kb buchfuehrung/mahnung-und-verzug.md (Mandant settings, ADR 0029).
+const ZINS_HINWEIS: &str = "Zinsberechnung: erster Zinstag der Tag nach dem Ereignis, das den Verzug auslöst (Zahlungstermin, Ablauf der 30 Tage oder Zugang der Mahnung, hier ihr Versandtag), letzter Zinstag der Tag der Zahlung oder der Mahnung, Tage einschließlich, Jahr mit 365 Tagen (366 im Schaltjahr), je Abschnitt kaufmännisch auf Cent gerundet; eine Zahlung tilgt zuerst Kosten, dann Zinsen, dann die Hauptforderung (§ 367 Abs. 1 BGB).";
+
+/// One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Anrechnung {
+    pub datum: NaiveDate,
+    pub zahlung: Betrag,
+    pub kosten: Betrag,
+    pub zinsen: Betrag,
+    pub hauptforderung: Betrag,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Zinsaufstellung {
     /// None when a section has no Basiszinssatz in the rule data.
@@ -314,15 +355,68 @@ pub struct Zinsaufstellung {
     pub ab: Option<NaiveDate>,
     pub abschnitte: Vec<Abschnitt>,
     pub hinweis: String,
+    /// The payments in Verzug as allocated (a proposal; § 366 Abs. 1 BGB: a payment the payer
+    /// assigned to this Rechnung).
+    #[serde(default)]
+    pub anrechnung: Vec<Anrechnung>,
+    /// What remains open after the allocation: main claim, interest, costs.
+    #[serde(default)]
+    pub hauptforderung: Option<Betrag>,
+    #[serde(default)]
+    pub zinsen_offen: Option<Betrag>,
+    #[serde(default)]
+    pub kosten_offen: Betrag,
 }
 
-// The conventions of kb buchfuehrung/mahnung-und-verzug.md, marked unverified there (ADR 0029).
-const ZINS_HINWEIS: &str = "Zinsberechnung: erster Zinstag der Tag nach Zugang der ersten Mahnung (hier ihr Versandtag), letzter Zinstag der Tag der Zahlung oder der Mahnung, Tage einschließlich, Jahr mit 365 Tagen (366 im Schaltjahr), je Abschnitt kaufmännisch auf Cent gerundet.";
+/// What starts the Verzug of a Rechnung (§ 286 BGB; kb buchfuehrung/mahnung-und-verzug.md).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Verzugslage {
+    pub faellig: NaiveDate,
+    /// The due date was agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB).
+    #[serde(default)]
+    pub kalendertermin: bool,
+    /// Receipt of the Rechnung (the product takes the day of its delivery).
+    #[serde(default)]
+    pub zugang_rechnung: Option<NaiveDate>,
+    #[serde(default)]
+    pub verbraucher: bool,
+    /// The Rechnung pointed a consumer to the 30-day rule (§ 286 Abs. 3 Satz 1 Halbsatz 2 BGB).
+    #[serde(default)]
+    pub hinweis_30_tage: bool,
+    /// Receipt of the first Mahnung after the due date (the day of sending).
+    #[serde(default)]
+    pub mahnung_zugang: Option<NaiveDate>,
+}
+
+/// The first day of Verzug and of interest, and why: the earliest of the calendar date, the
+/// 30-day rule (for a consumer only with the note) and the Mahnung; each from the day after the
+/// event (§ 187 Abs. 1, § 188 Abs. 1 BGB as the kb applies them). `ereignistag`: the Mandant's
+/// convention to count interest from the day the Mahnung was received.
+pub fn verzugsbeginn(v: &Verzugslage, ereignistag: bool) -> Option<(NaiveDate, &'static str)> {
+    let tag = Duration::days(1);
+    let mut k: Vec<(NaiveDate, &'static str)> = vec![];
+    if v.kalendertermin {
+        k.push((v.faellig + tag, "kalendertermin"));
+    }
+    if let Some(z) = v.zugang_rechnung
+        && (!v.verbraucher || v.hinweis_30_tage)
+    {
+        k.push((z.max(v.faellig) + Duration::days(31), "dreissig_tage"));
+    }
+    if let Some(m) = v.mahnung_zugang.filter(|m| *m >= v.faellig) {
+        k.push((if ereignistag { m } else { m + tag }, "mahnung"));
+    }
+    k.into_iter().min()
+}
 
 /// Interest per section of kb `buchfuehrung/mahnung-und-verzug.md`: Betrag x (Basiszinssatz +
 /// Aufschlag) x Tage / Tage des Jahres; a new section on each 1 January and 1 July and after
-/// each payment (`zahlungen`: day and amount, the remainder lowered after that day); each
-/// section rounded to the cent. From `ab` to `bis`, both inclusive.
+/// each payment; each section rounded to the cent. From `ab` to `bis`, both inclusive. A payment
+/// pays the costs incurred by its day first, then the interest so far, then the main claim (§ 367
+/// Abs. 1 BGB); only the main claim bears interest (§ 289 Satz 1 BGB). `jahr_365`: the Mandant's
+/// convention of 365 days also in a leap year.
+#[allow(clippy::too_many_arguments)]
 pub fn zinsen(
     grundlage: Betrag,
     zahlungen: &[(NaiveDate, Betrag)],
@@ -330,8 +424,11 @@ pub fn zinsen(
     bis: NaiveDate,
     aufschlag: Betrag,
     daten: &Zinsdaten,
+    kosten: &[(NaiveDate, Betrag)],
+    jahr_365: bool,
 ) -> Zinsaufstellung {
     let mut abschnitte = vec![];
+    let mut anrechnung = vec![];
     let mut von = ab;
     let mut rest = grundlage
         - zahlungen
@@ -339,6 +436,7 @@ pub fn zinsen(
             .filter(|(d, _)| *d < ab)
             .map(|(_, b)| *b)
             .sum::<Betrag>();
+    let (mut zinsen_offen, mut kosten_bezahlt) = (Betrag::ZERO, Betrag::ZERO);
     while von <= bis && rest > Betrag::ZERO {
         let halbjahr_ende = if von.month() <= 6 {
             NaiveDate::from_ymd_opt(von.year(), 6, 30)
@@ -357,7 +455,7 @@ pub fn zinsen(
             .min()
             .expect("end");
         let tage = (ende - von).num_days() + 1;
-        let jahrestage = if NaiveDate::from_ymd_opt(von.year(), 2, 29).is_some() {
+        let jahrestage = if !jahr_365 && NaiveDate::from_ymd_opt(von.year(), 2, 29).is_some() {
             366
         } else {
             365
@@ -368,6 +466,7 @@ pub fn zinsen(
             (rest * s / Betrag::ONE_HUNDRED * Betrag::from(tage) / Betrag::from(jahrestage))
                 .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
         });
+        zinsen_offen += betrag.unwrap_or_default();
         abschnitte.push(Abschnitt {
             von,
             bis: ende,
@@ -378,25 +477,46 @@ pub fn zinsen(
             grundlage: rest,
             betrag,
         });
-        rest -= zahlungen
-            .iter()
-            .filter(|(d, _)| *d == ende)
-            .map(|(_, b)| *b)
-            .sum::<Betrag>();
+        for (d, z) in zahlungen.iter().filter(|(d, _)| *d == ende) {
+            let faellige_kosten: Betrag = kosten.iter().filter(|(k, _)| k <= d).map(|(_, b)| *b).sum();
+            let k = (*z).min(faellige_kosten - kosten_bezahlt).max(Betrag::ZERO);
+            let zi = (*z - k).min(zinsen_offen);
+            let h = (*z - k - zi).min(rest);
+            kosten_bezahlt += k;
+            zinsen_offen -= zi;
+            rest -= h;
+            anrechnung.push(Anrechnung {
+                datum: *d,
+                zahlung: *z,
+                kosten: k,
+                zinsen: zi,
+                hauptforderung: h,
+            });
+        }
         von = ende + Duration::days(1);
     }
     let betrag = abschnitte.iter().map(|a| a.betrag).sum::<Option<Betrag>>();
+    let kosten_bis: Betrag = kosten.iter().filter(|(k, _)| *k <= bis).map(|(_, b)| *b).sum();
+    let hinweis = if jahr_365 {
+        ZINS_HINWEIS.replace("Jahr mit 365 Tagen (366 im Schaltjahr)", "Jahr mit 365 Tagen")
+    } else {
+        ZINS_HINWEIS.to_string()
+    };
     Zinsaufstellung {
         hinweis: if betrag.is_none() {
             format!(
-                "{ZINS_HINWEIS} Für einen Zeitraum liegt der Basiszinssatz noch nicht vor; diese Zinsen werden nach der Aktualisierung berechnet."
+                "{hinweis} Für einen Zeitraum liegt der Basiszinssatz noch nicht vor; diese Zinsen werden nach der Aktualisierung berechnet."
             )
         } else {
-            ZINS_HINWEIS.into()
+            hinweis
         },
+        zinsen_offen: betrag.map(|_| zinsen_offen),
         betrag,
         ab: Some(ab),
         abschnitte,
+        anrechnung,
+        hauptforderung: Some(rest),
+        kosten_offen: kosten_bis - kosten_bezahlt,
     }
 }
 
@@ -406,6 +526,10 @@ fn keine_zinsen(hinweis: &str) -> Zinsaufstellung {
         ab: None,
         abschnitte: vec![],
         hinweis: hinweis.into(),
+        anrechnung: vec![],
+        hauptforderung: None,
+        zinsen_offen: Some(Betrag::ZERO),
+        kosten_offen: Betrag::ZERO,
     }
 }
 
@@ -508,7 +632,21 @@ pub struct Bankdaten {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+pub struct Verzug {
+    /// The first day of Verzug and interest.
+    pub ab: NaiveDate,
+    /// kalendertermin, dreissig_tage or mahnung (§ 286 Abs. 2 Nr. 1, Abs. 3, Abs. 1 BGB).
+    pub grund: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Mahnfall {
+    /// Since when and why the Kunde is in Verzug; null while not.
+    pub verzug: Option<Verzug>,
+    /// § 288 Abs. 5 BGB for a debtor who is no consumer, once in Verzug: a proposal.
+    pub pauschale: Option<Betrag>,
+    /// Costs still open after the allocation (fees, the lump sum where claimed as costs).
+    pub kosten_offen: Betrag,
     pub rechnung: Rechnungszeile,
     pub zustand: String,
     pub stufe: i32,
@@ -583,16 +721,45 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
         });
         let kundenart = r.kunde.as_ref().and_then(|k| k.kundenart);
         let erste = geliefert.iter().filter_map(|m| m.gesendet_am).min();
-        let zinsen = match (e.verzugszinsen, erste, &daten) {
+        let verbraucher = kundenart == Some(Kundenart::Verbraucher);
+        let lage_verzug = Verzugslage {
+            faellig,
+            kalendertermin: r.zahlungstermin_vereinbart,
+            zugang_rechnung: s
+                .zustellungen
+                .iter()
+                .find(|z| z.zustand != "zurueckgewiesen")
+                .map(|z| z.datum),
+            verbraucher,
+            hinweis_30_tage: r.hinweise.iter().any(|h| h.code == "verzug_30_tage"),
+            mahnung_zugang: erste,
+        };
+        let verzug = verzugsbeginn(&lage_verzug, e.zinsbeginn_am_zugangstag).filter(|(ab, _)| *ab <= heute);
+        let pauschale = daten
+            .as_ref()
+            .and_then(|d| d.pauschale)
+            .filter(|_| !verbraucher && verzug.is_some());
+        let mut kosten: Vec<(NaiveDate, Betrag)> = geliefert
+            .iter()
+            .filter_map(|m| m.gesendet_am.map(|d| (d, m.gebuehr)))
+            .collect();
+        if let (Some(p), Some((ab, _)), true, true) = (pauschale, verzug, e.pauschale_fordern, e.pauschale_als_kosten) {
+            kosten.push((ab, p));
+        }
+        let zinsen = match (e.verzugszinsen, verzug.map(|v| v.0), &daten) {
             (false, _, _) => keine_zinsen("Verzugszinsen sind im Mahnwesen ausgeschaltet."),
-            (true, None, _) => keine_zinsen("Verzugszinsen laufen erst nach der ersten zugestellten Mahnung (§ 286 Abs. 1 BGB)."),
+            (true, None, _) => keine_zinsen("Verzugszinsen laufen erst mit dem Verzug: ab dem Tag nach einem vereinbarten Zahlungstermin, nach Ablauf von 30 Tagen nach Fälligkeit und Zugang der Rechnung (bei Verbrauchern nur mit Hinweis in der Rechnung) oder nach Zugang einer Mahnung (§ 286 BGB)."),
             (true, Some(_), None) => Zinsaufstellung {
                 betrag: None,
                 ab: None,
                 abschnitte: vec![],
                 hinweis: "Für heute liegt der Basiszinssatz noch nicht vor; die Zinsen werden nach der Aktualisierung berechnet.".into(),
+                anrechnung: vec![],
+                hauptforderung: None,
+                zinsen_offen: None,
+                kosten_offen: Betrag::ZERO,
             },
-            (true, Some(erste), Some(d)) => {
+            (true, Some(ab), Some(d)) => {
                 let aufschlag = if kundenart == Some(Kundenart::Verbraucher) {
                     d.aufschlag_verbraucher
                 } else {
@@ -600,11 +767,27 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
                 };
                 let zahlungen = zahlungen_des_postens(ctx, r.buchung_id).await?;
                 let brutto = rechnung::summen(&r.positionen).brutto;
-                zinsen(brutto, &zahlungen, erste + Duration::days(1), heute, aufschlag, d)
+                zinsen(brutto, &zahlungen, ab, heute, aufschlag, d, &kosten, e.jahr_365)
             }
         };
         let rueckfrage = offene_rueckfrage(ctx, r.id).await?;
+        let gebuehren: Betrag = geliefert.iter().map(|m| m.gebuehr).sum();
+        let gefordert = pauschale.filter(|_| e.pauschale_fordern).unwrap_or_default();
+        // § 367 BGB: after an allocation the main claim and the costs are what it leaves open.
+        let (offen, kosten_offen) = if zinsen.anrechnung.is_empty() {
+            (s.offen, gebuehren + gefordert)
+        } else {
+            let extra = if e.pauschale_als_kosten {
+                Betrag::ZERO
+            } else {
+                gefordert
+            };
+            (zinsen.hauptforderung.unwrap_or(s.offen), zinsen.kosten_offen + extra)
+        };
         out.push(Mahnfall {
+            verzug: verzug.map(|(ab, g)| Verzug { ab, grund: g.into() }),
+            pauschale,
+            kosten_offen,
             rechnung: zeilen
                 .iter()
                 .find(|z| z.rechnung_id == r.id)
@@ -613,8 +796,8 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
             zustand: zustand.into(),
             stufe,
             naechste_stufe,
-            offen: s.offen,
-            gebuehren: geliefert.iter().map(|m| m.gebuehr).sum(),
+            offen,
+            gebuehren,
             zinsen,
             entwurf: ms.iter().find(|m| m.zustand == "entwurf").cloned(),
             mahnungen: ms,
@@ -998,8 +1181,8 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
     let e = einstellungen(ctx).await?;
     let stufe = &e.stufen[(n.stufe - 1) as usize];
     let gebuehr = stufe.gebuehr.unwrap_or_default();
-    let zinsen = f.zinsen.betrag.unwrap_or_default();
-    let summe = f.offen + f.gebuehren + gebuehr + zinsen;
+    let zinsen = f.zinsen.zinsen_offen.or(f.zinsen.betrag).unwrap_or_default();
+    let summe = f.offen + f.kosten_offen + gebuehr + zinsen;
     let r = f.roh.as_ref().ok_or_else(|| internal("case without Rechnung"))?;
     let werte = [
         ("kunde", f.rechnung.kunde.clone()),
@@ -1039,8 +1222,13 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
         d.rechts(BREITE - RAND, d.y, 9.0, fett, &betrag_text(b));
     };
     zeile(&mut d, &format!("Offener Betrag der Rechnung {nr}"), f.offen, false);
-    if f.gebuehren + gebuehr > Betrag::ZERO {
-        zeile(&mut d, "Mahngebühren", f.gebuehren + gebuehr, false);
+    if f.kosten_offen + gebuehr > Betrag::ZERO {
+        let l = if f.pauschale.is_some_and(|_| e.pauschale_fordern) {
+            "Mahngebühren und Verzugspauschale (§ 288 Abs. 5 BGB), offen"
+        } else {
+            "Mahngebühren, offen"
+        };
+        zeile(&mut d, l, f.kosten_offen + gebuehr, false);
     }
     for ab in &f.zinsen.abschnitte {
         let satz = ab
@@ -1057,6 +1245,15 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
                 betrag_text(ab.grundlage)
             ),
             ab.betrag.unwrap_or_default(),
+            false,
+        );
+    }
+    let gezahlt: Betrag = f.zinsen.anrechnung.iter().map(|a| a.zinsen).sum();
+    if gezahlt > Betrag::ZERO {
+        zeile(
+            &mut d,
+            "Durch Zahlungen getilgte Zinsen (§ 367 Abs. 1 BGB)",
+            -gezahlt,
             false,
         );
     }
