@@ -172,6 +172,9 @@ pub struct Herkunft {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Kennzahl {
     pub kz: String,
+    /// The line and the official wording of the form.
+    pub zeile: Option<u32>,
+    pub bezeichnung: String,
     pub wert: Decimal,
     /// The Abrechnungen behind it (the persons for Kennzahl 86).
     pub abrechnungen: Vec<Herkunft>,
@@ -439,6 +442,8 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             };
             Some(Kennzahl {
                 kz: f.schluessel.clone(),
+                zeile: f.zeile,
+                bezeichnung: f.bezeichnung.clone().unwrap_or_default(),
                 wert,
                 abrechnungen,
             })

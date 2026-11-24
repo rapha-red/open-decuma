@@ -6269,13 +6269,6 @@ export interface components {
              */
             betrieb_id?: string | null;
         };
-        BetriebPayload2: {
-            /**
-             * Format: uuid
-             * @default null
-             */
-            betrieb_id?: string | null;
-        };
         Bewirtung: {
             anlass: string;
             teilnehmer: string[];
@@ -6908,15 +6901,6 @@ export interface components {
             u1_pflichtig: boolean;
         };
         EinstellungenAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant. */
-            mandant_finanzamt?: string | null;
-            mandant_steuernummer?: string | null;
-            /** @description Every state with its valid-from day, oldest first. */
-            staende: components["schemas"]["EinstellungAb"][];
-        };
-        EinstellungenAusgabe2: {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
             kleinunternehmer?: boolean | null;
@@ -8423,8 +8407,14 @@ export interface components {
         Kennzahl2: {
             /** @description The Abrechnungen behind it (the persons for Kennzahl 86). */
             abrechnungen: components["schemas"]["Herkunft"][];
+            bezeichnung: string;
             kz: string;
             wert: string | number;
+            /**
+             * Format: uint32
+             * @description The line and the official wording of the form.
+             */
+            zeile?: number | null;
         };
         Kennzahlen: {
             ergebnis: components["schemas"]["Kennzahl"];
@@ -8813,7 +8803,6 @@ export interface components {
         Leer15: Record<string, never>;
         Leer16: Record<string, never>;
         Leer17: Record<string, never>;
-        Leer18: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
@@ -9292,6 +9281,23 @@ export interface components {
              */
             von?: string | null;
         };
+        LohnBetriebPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
+        LohnEinstellungen: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant. */
+            mandant_finanzamt?: string | null;
+            mandant_steuernummer?: string | null;
+            /** @description Every state with its valid-from day, oldest first. */
+            staende: components["schemas"]["EinstellungAb"][];
+        };
+        LohnLeer: Record<string, never>;
         Lohnkonto: {
             /** Format: uuid */
             arbeitnehmer_id: string;
@@ -19082,7 +19088,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -19913,7 +19919,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["BetriebPayload"];
+                    payload?: components["schemas"]["LohnBetriebPayload"];
                 };
             };
         };
@@ -22046,7 +22052,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer12"];
+                    payload?: components["schemas"]["LohnLeer"];
                 };
             };
         };
@@ -22126,7 +22132,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["BetriebPayload"];
+                    payload?: components["schemas"]["LohnBetriebPayload"];
                 };
             };
         };
@@ -22137,7 +22143,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinstellungenAusgabe"];
+                    "application/json": components["schemas"]["LohnEinstellungen"];
                 };
             };
             /** @description Problem */
@@ -22606,7 +22612,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -22646,7 +22652,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -23160,7 +23166,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["BetriebPayload2"];
+                    payload?: components["schemas"]["BetriebPayload"];
                 };
             };
         };
@@ -23520,7 +23526,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -23791,7 +23797,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -23831,7 +23837,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer15"];
+                    payload?: components["schemas"]["Leer14"];
                 };
             };
         };
@@ -23842,7 +23848,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinstellungenAusgabe2"];
+                    "application/json": components["schemas"]["EinstellungenAusgabe"];
                 };
             };
             /** @description Problem */
@@ -24188,7 +24194,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer17"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };
@@ -24348,7 +24354,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer18"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };

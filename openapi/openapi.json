@@ -4120,20 +4120,6 @@
         },
         "type": "object"
       },
-      "BetriebPayload2": {
-        "additionalProperties": false,
-        "properties": {
-          "betrieb_id": {
-            "default": null,
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "Bewirtung": {
         "additionalProperties": false,
         "properties": {
@@ -6216,39 +6202,6 @@
         "type": "object"
       },
       "EinstellungenAusgabe": {
-        "properties": {
-          "betrieb_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "mandant_finanzamt": {
-            "description": "The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "mandant_steuernummer": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "staende": {
-            "description": "Every state with its valid-from day, oldest first.",
-            "items": {
-              "$ref": "#/components/schemas/EinstellungAb"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "betrieb_id",
-          "staende"
-        ],
-        "type": "object"
-      },
-      "EinstellungenAusgabe2": {
         "properties": {
           "besteuerungsart": {
             "type": [
@@ -11562,6 +11515,9 @@
             },
             "type": "array"
           },
+          "bezeichnung": {
+            "type": "string"
+          },
           "kz": {
             "type": "string"
           },
@@ -11571,10 +11527,20 @@
               "string",
               "number"
             ]
+          },
+          "zeile": {
+            "description": "The line and the official wording of the form.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "kz",
+          "bezeichnung",
           "wert",
           "abrechnungen"
         ],
@@ -12977,10 +12943,6 @@
         "additionalProperties": false,
         "type": "object"
       },
-      "Leer18": {
-        "additionalProperties": false,
-        "type": "object"
-      },
       "Leer2": {
         "additionalProperties": false,
         "type": "object"
@@ -14256,6 +14218,57 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "LohnBetriebPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "LohnEinstellungen": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandant_finanzamt": {
+            "description": "The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandant_steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staende": {
+            "description": "Every state with its valid-from day, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/EinstellungAb"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "staende"
+        ],
+        "type": "object"
+      },
+      "LohnLeer": {
+        "additionalProperties": false,
         "type": "object"
       },
       "Lohnkonto": {
@@ -38015,7 +38028,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -39661,7 +39674,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BetriebPayload"
+                    "$ref": "#/components/schemas/LohnBetriebPayload"
                   }
                 },
                 "type": "object"
@@ -43915,7 +43928,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/LohnLeer"
                   }
                 },
                 "type": "object"
@@ -44078,7 +44091,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BetriebPayload"
+                    "$ref": "#/components/schemas/LohnBetriebPayload"
                   }
                 },
                 "type": "object"
@@ -44092,7 +44105,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinstellungenAusgabe"
+                  "$ref": "#/components/schemas/LohnEinstellungen"
                 }
               }
             },
@@ -45041,7 +45054,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -45124,7 +45137,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -46143,7 +46156,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BetriebPayload2"
+                    "$ref": "#/components/schemas/BetriebPayload"
                   }
                 },
                 "type": "object"
@@ -46869,7 +46882,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -47404,7 +47417,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -47487,7 +47500,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -47501,7 +47514,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinstellungenAusgabe2"
+                  "$ref": "#/components/schemas/EinstellungenAusgabe"
                 }
               }
             },
@@ -48197,7 +48210,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -48523,7 +48536,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"

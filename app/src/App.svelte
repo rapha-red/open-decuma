@@ -33,6 +33,9 @@
   import PrivatAnlagen from './screens/PrivatAnlagen.svelte'
   import PrivatBelege from './screens/PrivatBelege.svelte'
   import EstFreigabe from './screens/EstFreigabe.svelte'
+  import Lohn from './screens/Lohn.svelte'
+  import LstaFreigabe from './screens/lohn/LstaFreigabe.svelte'
+  import { siehtLohn } from './lib/lohn'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -89,6 +92,7 @@
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
           ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
+          ...(siehtLohn() ? [['/lohn', 'lohn', t('nav.lohn'), t('nav.lohn.tip')]] : []),
         ]) as [string, IconName, string, string][],
   )
   // The count of open Vorgänge, renewed on every route change (a Command may have changed it).
@@ -141,7 +145,7 @@
 {#if bare}
   <div class="bare">
     {#if vollbild(s)}
-      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
+      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
     {:else if s[0] === 'einladung'}
@@ -215,6 +219,7 @@
         {:else if s[0] === 'privat'}<PrivatErgebnis />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />
+        {:else if s[0] === 'lohn'}<Lohn />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
         {:else if s[0] === 'suche'}{#key route.path}<Suche />{/key}
@@ -233,7 +238,7 @@
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
       {#if privat()}<a href="#/privat/est/ergebnis" aria-current={isActive('/privat') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.est')}</span></a>{:else}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {/if}

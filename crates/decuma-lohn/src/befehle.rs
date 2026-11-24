@@ -1033,6 +1033,7 @@ impl Command for ZeitraumVorschlag {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "LohnBetriebPayload")]
 pub struct BetriebPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
@@ -1099,6 +1100,7 @@ impl Command for ArbeitnehmerListe {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "LohnLeer")]
 pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1159,6 +1161,7 @@ pub struct EinstellungAb {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnEinstellungen")]
 pub struct EinstellungenAusgabe {
     pub betrieb_id: Uuid,
     /// Every state with its valid-from day, oldest first.

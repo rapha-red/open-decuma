@@ -3,6 +3,7 @@
   import { app, wechseln, privat, setProfi, verwaltet, zaehler } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import Icon from '../lib/Icon.svelte'
+  import { siehtLohn } from '../lib/lohn'
 </script>
 
 <section class="page">
@@ -26,6 +27,7 @@
     <li><a class="row" href="#/ausgaben"><span class="row-label"><Icon name="ausgaben" size={16} /> {t('nav.ausgaben')}</span><Icon name="right" size={16} /></a></li>{/if}
     <li><a class="row" href="#/belege"><span class="row-label"><Icon name="belege" size={16} /> {t('nav.belege')}</span><Icon name="right" size={16} /></a></li>
     {#if !privat()}<li><a class="row" href="#/auswertungen"><span class="row-label"><Icon name="auswertungen" size={16} /> {t('nav.auswertungen')}</span><Icon name="right" size={16} /></a></li>{/if}
+    {#if !privat() && siehtLohn()}<li><a class="row" href="#/lohn"><span class="row-label"><Icon name="lohn" size={16} /> {t('nav.lohn')}</span><Icon name="right" size={16} /></a></li>{/if}
   </ul>
   {#if !privat()}
     <h2 class="list-head">{t('mehr.ansicht')}</h2>

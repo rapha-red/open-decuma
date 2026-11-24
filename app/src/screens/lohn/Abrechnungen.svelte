@@ -1,0 +1,228 @@
+<script lang="ts">
+  // The Abrechnung of a month (Lohnlauf): before the run the preview from gross to net per person,
+  // the day of the Lohnzahlung and "Monat abrechnen"; after it the stored Abrechnungen and "Lauf
+  // korrigieren" (Storno of its Buchungen). The Lohnkonto of a person for the year as a sheet.
+  import { command, query, type Schemas } from '../../lib/api'
+  import { t, datum } from '../../lib/i18n.svelte'
+  import { geld } from '../../lib/buch'
+  import { href, route } from '../../lib/router.svelte'
+  import { toast } from '../../lib/toast.svelte'
+  import { dieserMonat, monatName, monatsende, naechster, type Arbeitnehmer } from '../../lib/lohn'
+  import Sheet from '../../lib/Sheet.svelte'
+  import Refusal from '../../lib/Refusal.svelte'
+  import Warnungen from '../../lib/Warnungen.svelte'
+  import Confirm from '../../lib/Confirm.svelte'
+  import Icon from '../../lib/Icon.svelte'
+
+  let { id }: { id?: string } = $props()
+  const monat = $derived(/^\d{4}-\d{2}$/.test(route.query.monat ?? '') ? route.query.monat : dieserMonat())
+  const ZU = $derived(href('/lohn/abrechnungen', { monat: route.query.monat }))
+
+  let personen = $state<Arbeitnehmer[]>([])
+  let lauf = $state<Schemas['Lauf'] | null>(null)
+  let vorschau = $state<Schemas['Monat2'] | null>(null)
+  let error = $state<unknown>(null)
+  let geladen = $state(false)
+  let warnungen = $state<{ code: string; text: string }[]>([])
+  async function laden() {
+    error = null
+    try {
+      const [a, l] = await Promise.all([query('arbeitnehmer.liste', {}), query('lohnlauf.lesen', { monat })])
+      personen = a.arbeitnehmer
+      lauf = l.find((x) => !x.ersetzt) ?? null
+      vorschau = lauf ? null : (await query('lohnlauf.vorschau', { monat })).ergebnis
+    } catch (e) {
+      error = e
+      vorschau = null
+    } finally {
+      geladen = true
+    }
+  }
+  laden()
+  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat2']) : vorschau)
+  const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
+  const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.arbeitnehmer_id
+  const summe = (k: 'brutto' | 'lohnsteuer' | 'solidaritaetszuschlag' | 'kirchensteuer' | 'arbeitnehmeranteil' | 'nettolohn' | 'gesamtkosten') =>
+    (ergebnis?.abrechnungen ?? []).reduce((s, a) => s + Math.round(Number(a[k]) * 100), 0)
+
+  let lohnzahlung = $state('')
+  $effect(() => {
+    if (!lohnzahlung) lohnzahlung = monatsende(monat)
+  })
+  let busy = $state(false)
+  async function abrechnen(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    try {
+      const r = await command('lohnlauf.abrechnen', { monat, lohnzahlung })
+      warnungen = r.warnungen ?? []
+      toast(t('lohn.lauf.ok', { monat: monatName(monat) }))
+      await laden()
+    } catch (x) {
+      error = x
+    } finally {
+      busy = false
+    }
+  }
+  let frage = $state(false)
+  async function korrigieren() {
+    const r = await command('lohnlauf.korrigieren', { monat })
+    warnungen = r.warnungen ?? []
+    frage = false
+    toast(t('lohn.lauf.korrigiert'))
+    await laden()
+  }
+
+  // ---- Lohnkonto ----
+  const kontoId = $derived(id?.startsWith('konto-') ? id.slice(6) : null)
+  const jahr = $derived(+monat.slice(0, 4))
+  let konto = $state<Schemas['Lohnkonto'] | null>(null)
+  let kontoFehler = $state<unknown>(null)
+  $effect(() => {
+    if (!kontoId) return
+    konto = null
+    query('lohnkonto.lesen', { arbeitnehmer_id: kontoId, jahr }).then(
+      (k) => (konto = k),
+      (e) => (kontoFehler = e),
+    )
+  })
+  const SPALTEN = ['brutto', 'lohnsteuer', 'solidaritaetszuschlag', 'kirchensteuer', 'krankenversicherung', 'rentenversicherung', 'arbeitslosenversicherung', 'pflegeversicherung', 'nettolohn'] as const
+</script>
+
+<nav class="monate" aria-label={t('lohn.lauf.monat')}>
+  <a class="icon-btn" href={href('/lohn/abrechnungen', { monat: naechster(monat, -1) })} aria-label={t('lohn.lauf.vorher')}><Icon name="links" /></a>
+  <h2 data-testid="monat">{monatName(monat)}</h2>
+  <a class="icon-btn" href={href('/lohn/abrechnungen', { monat: naechster(monat, 1) })} aria-label={t('lohn.lauf.nachher')}><Icon name="right" /></a>
+</nav>
+
+<Refusal {error} />
+<Warnungen {warnungen} />
+
+{#if geladen && ergebnis}
+  {#if lauf}
+    <p class="note" data-testid="lauf-stand"><span class="status an">{t('lohn.lauf.abgerechnet', { datum: datum(lauf.lohnzahlung) })}</span></p>
+  {:else}
+    <p class="lead small">{t('lohn.lauf.vorschau')}</p>
+  {/if}
+  {#if ergebnis.abrechnungen.length}
+    <div class="table">
+      <table aria-label={t('lohn.lauf.titel', { monat: monatName(monat) })}>
+        <thead>
+          <tr>
+            <th scope="col">{t('lohn.p.name')}</th>
+            <th scope="col" class="num">{t('lohn.c.brutto')}</th>
+            <th scope="col" class="num">{t('lohn.c.lst')}</th>
+            <th scope="col" class="num">{t('lohn.c.soli')}</th>
+            <th scope="col" class="num">{t('lohn.c.kist')}</th>
+            <th scope="col" class="num">{t('lohn.c.sv')}</th>
+            <th scope="col" class="num">{t('lohn.c.netto')}</th>
+            <th scope="col" class="num">{t('lohn.c.kosten')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each ergebnis.abrechnungen as a (a.nr)}
+            <tr>
+              <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{:else}{name(a.nr)}{/if}</td>
+              <td class="num" data-label={t('lohn.c.brutto')}>{geld(a.brutto)}</td>
+              <td class="num" data-label={t('lohn.c.lst')}>{geld(a.lohnsteuer)}</td>
+              <td class="num" data-label={t('lohn.c.soli')}>{geld(a.solidaritaetszuschlag)}</td>
+              <td class="num" data-label={t('lohn.c.kist')}>{geld(a.kirchensteuer)}</td>
+              <td class="num" data-label={t('lohn.c.sv')}>{geld(a.arbeitnehmeranteil)}</td>
+              <td class="num amount" data-label={t('lohn.c.netto')}>{geld(a.nettolohn)}</td>
+              <td class="num" data-label={t('lohn.c.kosten')}>{geld(a.gesamtkosten)}</td>
+            </tr>
+          {/each}
+        </tbody>
+        <tfoot>
+          <tr class="sum">
+            <td class="first">{t('lohn.c.summe')}</td>
+            <td class="num">{geld(summe('brutto'))}</td>
+            <td class="num">{geld(summe('lohnsteuer'))}</td>
+            <td class="num">{geld(summe('solidaritaetszuschlag'))}</td>
+            <td class="num">{geld(summe('kirchensteuer'))}</td>
+            <td class="num">{geld(summe('arbeitnehmeranteil'))}</td>
+            <td class="num amount" data-testid="summe-netto">{geld(summe('nettolohn'))}</td>
+            <td class="num">{geld(summe('gesamtkosten'))}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  {:else}
+    <p class="lead">{t('lohn.lauf.niemand')}</p>
+  {/if}
+
+  {#if lauf}
+    <p class="actions left">
+      <a class="btn" href="#/lohn/meldungen">{t('lohn.lauf.zur_anmeldung')}</a>
+      <button type="button" class="link-btn" onclick={() => (frage = true)}>{t('lohn.lauf.korrigieren')}</button>
+    </p>
+    <Confirm bind:open={frage} title={t('lohn.lauf.korrigieren.frage', { monat: monatName(monat) })} action={t('lohn.lauf.korrigieren')} onconfirm={korrigieren}>
+      <p>{t('lohn.lauf.korrigieren.zeile')}</p>
+    </Confirm>
+  {:else if ergebnis.abrechnungen.length}
+    <form class="abrechnen" onsubmit={abrechnen}>
+      <label class="field"><span>{t('lohn.lauf.lohnzahlung')}</span><input type="date" bind:value={lohnzahlung} min={monat + '-01'} max={monatsende(monat)} required /></label>
+      <button class="btn primary" disabled={busy}>{t('lohn.lauf.abrechnen')}</button>
+    </form>
+    <p class="small quiet">{t('lohn.lauf.zeile')}</p>
+  {/if}
+{/if}
+
+{#if kontoId}
+  <Sheet title={konto ? t('lohn.konto.titel', { name: konto.name, jahr }) : t('lohn.konto')} sub={konto ? t('lohn.p.nr', { nr: konto.personalnummer }) : undefined} close={ZU.slice(1)} trail={[[t('nav.lohn'), ZU]]} wide>
+    <Refusal error={kontoFehler} />
+    {#if konto}
+      {#if konto.zeilen.length}
+        <div class="scroll">
+          <table class="lk" aria-label={t('lohn.konto.titel', { name: konto.name, jahr })}>
+            <thead>
+              <tr><th scope="col">{t('lohn.k.monat')}</th><th scope="col">{t('lohn.k.tag')}</th>{#each SPALTEN as k (k)}<th scope="col" class="num">{t(`lohn.k.${k}`)}</th>{/each}</tr>
+            </thead>
+            <tbody>
+              {#each konto.zeilen as z (z.monat)}
+                <tr><td>{monatName(z.monat)}</td><td>{datum(z.lohnzahlung)}</td>{#each SPALTEN as k (k)}<td class="num">{geld(z[k])}</td>{/each}</tr>
+              {/each}
+            </tbody>
+            <tfoot>
+              <tr class="sum"><td>{jahr}</td><td></td>{#each SPALTEN as k (k)}<td class="num" data-testid={'konto-summe-' + k}>{geld(konto.summe[k])}</td>{/each}</tr>
+            </tfoot>
+          </table>
+        </div>
+      {:else}
+        <p>{t('lohn.konto.leer', { jahr })}</p>
+      {/if}
+      <p class="small quiet">{t('lohn.konto.zeile')}</p>
+    {/if}
+  </Sheet>
+{/if}
+
+<style>
+  .monate {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    margin-bottom: var(--s4);
+  }
+  .monate h2 {
+    margin: 0;
+    min-width: 10ch;
+    text-align: center;
+  }
+  .abrechnen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3);
+    align-items: flex-end;
+    margin-top: var(--s4);
+  }
+  .sum td {
+    font-weight: var(--fw-semibold);
+  }
+  .scroll {
+    overflow-x: auto;
+  }
+  .lk th,
+  .lk td {
+    white-space: nowrap;
+  }
+</style>

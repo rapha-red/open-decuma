@@ -1,0 +1,36 @@
+<script lang="ts">
+  // Lohn: Beschäftigte with their master data, the Abrechnung of a month with the Lohnkonto, the
+  // Lohnsteuer-Anmeldungen with the set-up of the one lohnsteuerliche Betriebsstätte. Only for a
+  // person with "Sieht Lohn" (D-267); the instance refuses every payroll query to anyone else.
+  import { t } from '../lib/i18n.svelte'
+  import { route, seg } from '../lib/router.svelte'
+  import { siehtLohn } from '../lib/lohn'
+  import Beschaeftigte from './lohn/Beschaeftigte.svelte'
+  import Abrechnungen from './lohn/Abrechnungen.svelte'
+  import Meldungen from './lohn/Meldungen.svelte'
+  import Anmeldung from './lohn/Anmeldung.svelte'
+
+  const s = $derived(seg())
+  const TABS = ['beschaeftigte', 'abrechnungen', 'meldungen'] as const
+  const tab = $derived((TABS as readonly string[]).includes(s[1]) ? s[1] : 'beschaeftigte')
+</script>
+
+<section class="page">
+  <div class="page-head"><h1>{t('nav.lohn')}</h1></div>
+  {#if !siehtLohn()}
+    <p class="note">{t('lohn.kein_recht')}</p>
+  {:else}
+    <nav class="tabs" aria-label={t('nav.lohn')}>
+      {#each TABS as k (k)}<a href={'#/lohn/' + k} aria-current={tab === k ? 'page' : undefined}>{t(`lohn.tab.${k}`)}</a>{/each}
+    </nav>
+    {#if tab === 'abrechnungen'}
+      {#key route.query.monat}<Abrechnungen id={s[2]} />{/key}
+    {:else if tab === 'meldungen' && s[2]?.startsWith('lsta-')}
+      {#key s[2]}<Anmeldung zeitraum={s[2].slice(5)} />{/key}
+    {:else if tab === 'meldungen'}
+      <Meldungen />
+    {:else}
+      <Beschaeftigte id={s[2]} />
+    {/if}
+  {/if}
+</section>
