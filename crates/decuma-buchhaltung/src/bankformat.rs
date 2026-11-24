@@ -68,6 +68,7 @@ impl Kodierung {
         match self {
             Kodierung::Utf8 => "UTF-8",
             Kodierung::Latin1 => "ISO 8859-1",
+            Kodierung::Windows1252 => "Windows-1252",
         }
     }
 }
@@ -78,6 +79,8 @@ pub enum Kodierung {
     Utf8,
     #[serde(rename = "iso-8859-1")]
     Latin1,
+    #[serde(rename = "windows-1252")]
+    Windows1252,
 }
 
 /// The date formats a CSV mapping profile can name, as data: the name and its chrono pattern.
@@ -106,8 +109,14 @@ pub struct Datumsformat(String);
 
 impl Datumsformat {
     /// A date in this format.
+    /// Exactly in this format (four digits for JJJJ, two for TT and MM); JJ is a year of 2000 to 2099.
     pub fn lesen(&self, s: &str) -> Option<NaiveDate> {
-        NaiveDate::parse_from_str(s.trim(), self.muster()).ok()
+        let s = s.trim();
+        let mut d = NaiveDate::parse_from_str(s, self.muster()).ok()?;
+        if self.muster().contains("%y") && d.year() < 2000 {
+            d = d.with_year(d.year() + 100)?;
+        }
+        (d.format(self.muster()).to_string() == s).then_some(d)
     }
     fn muster(&self) -> &'static str {
         DATUMSFORMATE
@@ -199,6 +208,9 @@ pub struct Profil {
     pub trennzeichen: char,
     pub kodierung: Kodierung,
     pub kopfzeilen: usize,
+    /// The headings of the last skipped line, word for word; a file with others is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ueberschriften: Option<Vec<String>>,
     #[serde(default)]
     pub fusszeilen: usize,
     pub datumsformat: Datumsformat,
@@ -223,6 +235,12 @@ impl Profil {
         }
         if n.contains(&0) {
             return Err(validation("columns count from 1", "Spalten zählen ab 1."));
+        }
+        if self.ueberschriften.is_some() && self.kopfzeilen == 0 {
+            return Err(validation(
+                "headings are the last of the skipped lines; kopfzeilen is 0",
+                "Die Überschriften sind die letzte der übersprungenen Zeilen; kopfzeilen ist 0.",
+            ));
         }
         if self.dezimaltrenner == self.trennzeichen || Some(self.dezimaltrenner) == self.tausendertrenner {
             return Err(validation(
@@ -253,30 +271,80 @@ fn unbekannt() -> Error {
 /// else CSV by `profil`. Without a profile a file of neither kind is of an unknown format. Each
 /// statement is returned with its balance check done; `kodierung` is the encoding of an MT940 file.
 pub fn lesen(bytes: &[u8], profil: Option<&Profil>, kodierung: Option<Kodierung>) -> Result<Vec<Auszug>, Error> {
-    let _ = kodierung;
     let b = ohne_bom(bytes);
     let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
-    if b[start..].starts_with(b"<") {
-        return camt(b).map(|a| vec![a]);
-    }
-    let text = latin1_oder_utf8(b);
-    let zeilen: Vec<&str> = text.lines().map(str::trim_end).collect();
-    if zeilen.iter().any(|l| l.starts_with(":20:"))
-        && zeilen.iter().any(|l| l.starts_with(":60F:") || l.starts_with(":60M:"))
+    let v = if b[start..].starts_with(b"<") {
+        vec![camt(b)?]
+    } else if b.split(|&c| c == b'\n').any(|l| l.starts_with(b":20:"))
+        && b.split(|&c| c == b'\n')
+            .any(|l| l.starts_with(b":60F:") || l.starts_with(b":60M:"))
     {
-        return mt940(&zeilen).map(|a| vec![a]);
+        // The encoding of an MT940 file is not predictable (Kapitel 8.1 Nr. 9): as set, invalid
+        // bytes refused rather than replaced; unset, UTF-8 if valid, else ISO 8859-1.
+        let text = match kodierung {
+            Some(k) => dekodieren(b, k).ok_or_else(|| {
+                kaputt(
+                    format!("the file holds bytes that are not {}", k.name()),
+                    format!("Die Datei enthält Bytes, die nicht {} sind.", k.name()),
+                )
+                .next("Choose the encoding the bank names for its MT940 export, or load the statement as camt.053.")
+                .next_de("Wähle den Zeichensatz, den die Bank für ihren MT940-Export nennt, oder lade den Auszug als camt.053.")
+            })?,
+            None => latin1_oder_utf8(b),
+        };
+        let zeilen: Vec<&str> = text.lines().map(str::trim_end).collect();
+        mt940(&zeilen)?
+    } else {
+        match profil {
+            Some(p) => vec![csv(bytes, p)?],
+            None => return Err(unbekannt()),
+        }
+    };
+    for a in &v {
+        saldenprobe(a)?;
     }
-    match profil {
-        Some(p) => csv(bytes, p).map(|a| vec![a]),
-        None => Err(unbekannt()),
-    }
+    Ok(v)
 }
 
 /// The statements of one file as one: they name one account and each opens where the one before
 /// closed. Lines never move to a statement of another account.
-pub fn ein_auszug(mut v: Vec<Auszug>) -> Result<Auszug, Error> {
-    let mut a = v.remove(0);
-    for n in v {
+pub fn ein_auszug(v: Vec<Auszug>) -> Result<Auszug, Error> {
+    let mut konten: Vec<&str> = v.iter().filter_map(|a| a.konto.as_deref()).collect();
+    konten.dedup();
+    if konten.len() > 1 {
+        let k = konten.join(", ");
+        return Err(validation(
+            format!("the file holds statements of several accounts ({k}); one import is one Bankkonto"),
+            format!("Die Datei enthält Auszüge mehrerer Konten ({k}); ein Import gilt einem Bankkonto."),
+        )
+        .next("Export the statements of each account as a file of its own and import each into its Bankkonto.")
+        .next_de("Exportiere die Auszüge jedes Kontos als eigene Datei und importiere jede in ihr Bankkonto."));
+    }
+    let mut it = v.into_iter();
+    let mut a = it
+        .next()
+        .ok_or_else(|| kaputt("the file holds no statement", "Die Datei enthält keinen Auszug."))?;
+    for (i, n) in it.enumerate() {
+        if n.anfang.betrag != a.ende.betrag {
+            return Err(kaputt(
+                format!(
+                    "statement {} opens with {} on {}, the statement before closed with {} on {}",
+                    i + 2,
+                    n.anfang.betrag,
+                    n.anfang.datum,
+                    a.ende.betrag,
+                    a.ende.datum
+                ),
+                format!(
+                    "Auszug {} beginnt mit {} zum {}, der vorige endete mit {} zum {}.",
+                    i + 2,
+                    n.anfang.betrag,
+                    n.anfang.datum,
+                    a.ende.betrag,
+                    a.ende.datum
+                ),
+            ));
+        }
         a.ende = n.ende;
         a.zeilen.extend(n.zeilen);
     }
@@ -285,7 +353,21 @@ pub fn ein_auszug(mut v: Vec<Auszug>) -> Result<Auszug, Error> {
 
 /// The opening balance plus the lines is the closing balance.
 pub fn saldenprobe(a: &Auszug) -> Result<(), Error> {
-    let _ = a;
+    let summe: Betrag = a.zeilen.iter().map(|z| z.betrag).sum();
+    if a.anfang.betrag + summe != a.ende.betrag {
+        return Err(validation(
+            format!(
+                "the lines lead from {} ({}) to {}, the file states the closing balance {} ({})",
+                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
+            ),
+            format!(
+                "Die Umsätze führen von {} ({}) zu {}, die Datei nennt als Schlusssaldo {} ({}).",
+                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
+            ),
+        )
+        .next("Load the statement from the bank again, unchanged; a file whose lines do not add up is not read.")
+        .next_de("Lade den Auszug unverändert neu von der Bank; eine Datei, deren Umsätze nicht aufgehen, wird nicht eingelesen."));
+    }
     Ok(())
 }
 
@@ -316,20 +398,78 @@ pub fn dekodieren(b: &[u8], k: Kodierung) -> Option<String> {
     match k {
         Kodierung::Utf8 => std::str::from_utf8(b).ok().map(String::from),
         Kodierung::Latin1 => Some(b.iter().map(|&c| c as char).collect()),
+        Kodierung::Windows1252 => b
+            .iter()
+            .map(|&c| match c {
+                0x80..=0x9F => CP1252[usize::from(c - 0x80)],
+                _ => Some(c as char),
+            })
+            .collect(),
     }
 }
 
+/// 0x80 to 0x9F of Windows-1252 (the other bytes are those of ISO 8859-1); `None` is undefined.
+const CP1252: [Option<char>; 32] = [
+    Some('€'),
+    None,
+    Some('‚'),
+    Some('ƒ'),
+    Some('„'),
+    Some('…'),
+    Some('†'),
+    Some('‡'),
+    Some('ˆ'),
+    Some('‰'),
+    Some('Š'),
+    Some('‹'),
+    Some('Œ'),
+    None,
+    Some('Ž'),
+    None,
+    None,
+    Some('\u{2018}'),
+    Some('\u{2019}'),
+    Some('“'),
+    Some('”'),
+    Some('•'),
+    Some('–'),
+    Some('—'),
+    Some('˜'),
+    Some('™'),
+    Some('š'),
+    Some('›'),
+    Some('œ'),
+    None,
+    Some('ž'),
+    Some('Ÿ'),
+];
+
 /// An MT940 amount (format d of Kapitel 8.1).
+/// Digits, the decimal comma (mandatory) and at most two decimals: no point, no thousands
+/// separator, no sign.
 pub fn mt940_betrag(s: &str) -> Option<Betrag> {
-    betrag(s, ',')
+    let (ganz, nach) = s.split_once(',')?;
+    let ziffern = |t: &str| t.bytes().all(|c| c.is_ascii_digit());
+    if ganz.is_empty() || !ziffern(ganz) || !ziffern(nach) || nach.len() > 2 {
+        return None;
+    }
+    betrag(&format!("{ganz},{}", if nach.is_empty() { "0" } else { nach }), ',')
 }
 
 /// A CSV amount by the separators of a profile.
+/// A thousands separator stands only before groups of three digits.
 pub fn csv_betrag(s: &str, dezimal: char, tausender: Option<char>) -> Option<Betrag> {
-    let t: String = s
-        .chars()
-        .filter(|c| Some(*c) != tausender && !c.is_whitespace())
-        .collect();
+    let t: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(tz) = tausender.filter(|tz| t.contains(*tz)) {
+        let ganz = t.split(dezimal).next().unwrap_or_default();
+        let ganz = ganz.trim_start_matches(['-', '+']);
+        let mut gruppen = ganz.split(tz);
+        let erste = gruppen.next().unwrap_or_default();
+        if !(1..=3).contains(&erste.len()) || gruppen.any(|g| g.len() != 3) {
+            return None;
+        }
+    }
+    let t: String = t.chars().filter(|c| Some(*c) != tausender).collect();
     betrag(&t, dezimal)
 }
 
@@ -545,10 +685,24 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
         .into_iter()
         .flat_map(|s| s.alle("Stmt"))
         .collect();
+    let konten = stmts
+        .iter()
+        .filter_map(|s| {
+            s.text(&["Acct", "Id", "IBAN"])
+                .or_else(|| s.text(&["Acct", "Id", "Othr", "Id"]))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
     let [stmt] = stmts.as_slice() else {
         return Err(kaputt(
-            format!("a camt.053 holds exactly one Stmt, this one {}", stmts.len()),
-            format!("Ein camt.053 enthält genau ein Stmt, dieses {}.", stmts.len()),
+            format!(
+                "a camt.053 holds exactly one Stmt, this one {} (accounts: {konten})",
+                stmts.len()
+            ),
+            format!(
+                "Ein camt.053 enthält genau ein Stmt, dieses {} (Konten: {konten}).",
+                stmts.len()
+            ),
         ));
     };
     if let Some(c) = stmt.text(&["Acct", "Ccy"]).filter(|c| *c != "EUR") {
@@ -625,6 +779,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                 iban: rp.and_then(|r| r.text(&[a, "Id", "IBAN"])).map(String::from),
                 verwendungszweck: zweck.join(" "),
                 bankreferenz: bankreferenz.clone(),
+                storno: ntry.text(&["RvslInd"]) == Some("true"),
                 ..Default::default()
             }
         };
@@ -703,8 +858,9 @@ fn mt_saldo(v: &str, tag: &str) -> Result<Saldo, Error> {
 
 /// Field `:61:`: value date YYMMDD, booking date MMDD (optional), C or D, the optional third
 /// letter of the currency, the amount, `N` and the three-character booking key, the customer
-/// reference and after `//` the bank reference.
-fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
+/// reference and after `//` the bank reference. The booking date MMDD comes back apart: its year
+/// follows from the balances of the message.
+fn mt_umsatz(v: &str) -> Result<(Zeile, Option<(u32, u32)>), Error> {
     let erste = v.lines().next().unwrap_or_default();
     let f = || {
         kaputt(
@@ -714,18 +870,12 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
     };
     let valuta = jjmmtt(erste).ok_or_else(f)?;
     let mut rest = &erste[6..];
-    let mut buchungstag = valuta;
+    let mut mmtt = None;
     if rest.len() > 4 && rest[..4].bytes().all(|c| c.is_ascii_digit()) {
-        let (m, t): (u32, u32) = (
+        mmtt = Some((
             rest[..2].parse().map_err(|_| f())?,
             rest[2..4].parse().map_err(|_| f())?,
-        );
-        let jahr = match (m, valuta.month()) {
-            (12, 1) => valuta.year() - 1,
-            (1, 12) => valuta.year() + 1,
-            _ => valuta.year(),
-        };
-        buchungstag = NaiveDate::from_ymd_opt(jahr, m, t).ok_or_else(f)?;
+        ));
         rest = &rest[4..];
     }
     if rest.starts_with("RC") || rest.starts_with("RD") {
@@ -754,15 +904,29 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
         .split_once("//")
         .map(|(_, r)| r.trim().to_string())
         .filter(|r| !r.is_empty());
-    Ok(Zeile {
-        buchungstag,
-        valuta: Some(valuta),
-        betrag: if soll { -b } else { b },
-        name: None,
-        iban: None,
-        bankreferenz,
-        ..Default::default()
-    })
+    Ok((
+        Zeile {
+            buchungstag: valuta,
+            valuta: Some(valuta),
+            betrag: if soll { -b } else { b },
+            bankreferenz,
+            ..Default::default()
+        },
+        mmtt,
+    ))
+}
+
+/// The year of a booking date MMDD: the one that puts it between the dates of the opening and the
+/// closing balance (Kapitel 8 has no rule; inference of the kb). No year or two: not guessed.
+fn buchungstag(m: u32, t: u32, von: NaiveDate, bis: NaiveDate) -> Option<NaiveDate> {
+    let k: Vec<NaiveDate> = (von.year()..=bis.year())
+        .filter_map(|y| NaiveDate::from_ymd_opt(y, m, t))
+        .filter(|d| (von..=bis).contains(d))
+        .collect();
+    match k.as_slice() {
+        [d] => Some(*d),
+        _ => None,
+    }
 }
 
 const SEPA: [&str; 10] = [
@@ -808,6 +972,22 @@ fn mt_info(z: &mut Zeile, zeilen: &[&str]) {
         }
         None => zweck.trim().to_string(),
     };
+    let eins = |k: &str| {
+        wert(&[k])
+            .first()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    z.mt86 = Some(Mt86 {
+        geschaeftsvorfallcode: roh[..3].to_string(),
+        buchungstext: eins("00"),
+        primanota: eins("10"),
+        ende_zu_ende_referenz: zweck.split_once("EREF+").map(|(_, nach)| {
+            let bis = SEPA.iter().filter_map(|s| nach.find(s)).min().unwrap_or(nach.len());
+            nach[..bis].trim().to_string()
+        }),
+        bic: eins("30"),
+    });
     let name = wert(&["32", "33"]).concat();
     z.name = Some(name.trim().to_string()).filter(|n| !n.is_empty());
     z.iban = wert(&["31"])
@@ -816,7 +996,9 @@ fn mt_info(z: &mut Zeile, zeilen: &[&str]) {
         .filter(|i| !i.is_empty());
 }
 
-fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
+/// One statement per message: each ends with `-` and names its own account, number and balances
+/// (Kapitel 8.1); lines never move to the message beside.
+fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
     // Fields start with `:tag:`; other lines continue the field before. `-` ends a message.
     let mut felder: Vec<(String, Vec<&str>)> = vec![];
     for l in zeilen {
@@ -832,113 +1014,88 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
             f.1.push(l);
         }
     }
+    #[derive(Default)]
     struct Teil {
+        iban: Option<String>,
+        konto: Option<String>,
+        nummer: Option<u32>,
         anfang: Option<Saldo>,
         ende: Option<Saldo>,
-        von: usize,
+        zeilen: Vec<(Zeile, Option<(u32, u32)>)>,
     }
     let mut teile: Vec<Teil> = vec![];
-    let mut iban = None;
-    let (mut konto, mut nummer) = (None, None);
-    let mut out: Vec<Zeile> = vec![];
     for (tag, v) in &felder {
+        if tag == "20" || teile.is_empty() {
+            teile.push(Teil::default());
+        }
+        let t = teile.last_mut().expect("pushed");
         match tag.as_str() {
-            "20" => teile.push(Teil {
-                anfang: None,
-                ende: None,
-                von: out.len(),
-            }),
             "25" => {
                 let k = v[0].trim();
-                konto = Some(k.to_string());
+                t.konto = Some(k.to_string());
                 if k.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                    iban = Some(k.to_string());
+                    t.iban = Some(k.to_string());
                 }
             }
-            "28C" => nummer = v[0].split('/').next().and_then(|n| n.trim().parse().ok()),
-            "60F" | "60M" => {
-                if let Some(t) = teile.last_mut() {
-                    t.anfang = Some(mt_saldo(v[0].trim(), tag)?);
-                }
-            }
-            "62F" | "62M" => {
-                if let Some(t) = teile.last_mut() {
-                    t.ende = Some(mt_saldo(v[0].trim(), tag)?);
-                }
-            }
-            "61" => out.push(mt_umsatz(&v.join("\n"))?),
+            "28C" => t.nummer = v[0].split('/').next().and_then(|n| n.trim().parse().ok()),
+            "60F" | "60M" => t.anfang = Some(mt_saldo(v[0].trim(), tag)?),
+            "62F" | "62M" => t.ende = Some(mt_saldo(v[0].trim(), tag)?),
+            "61" => t.zeilen.push(mt_umsatz(&v.join("\n"))?),
             "86" => {
-                if let Some(z) = out.last_mut() {
+                if let Some((z, _)) = t.zeilen.last_mut() {
                     mt_info(z, v);
                 }
             }
             _ => {}
         }
     }
-    // Each message: opening plus its lines is its closing, and it opens where the one before closed.
-    let mut vorher: Option<Saldo> = None;
-    for (i, t) in teile.iter().enumerate() {
-        let (Some(a), Some(e)) = (t.anfang, t.ende) else {
+    let mut out = vec![];
+    for (i, t) in teile.into_iter().enumerate() {
+        let (Some(anfang), Some(ende)) = (t.anfang, t.ende) else {
             return Err(kaputt(
                 format!("message {} has no :60F: or no :62F:", i + 1),
                 format!("Nachricht {} hat kein :60F: oder kein :62F:.", i + 1),
             ));
         };
-        let bis = teile.get(i + 1).map_or(out.len(), |n| n.von);
-        let s: Betrag = a.betrag + out[t.von..bis].iter().map(|z| z.betrag).sum::<Betrag>();
-        if s != e.betrag {
-            return Err(kaputt(
-                format!(
-                    "message {}: {} plus its lines is {s}, its closing balance {}",
-                    i + 1,
-                    a.betrag,
-                    e.betrag
-                ),
-                format!(
-                    "Nachricht {}: {} plus ihre Umsätze ergibt {s}, ihr Schlusssaldo ist {}.",
-                    i + 1,
-                    a.betrag,
-                    e.betrag
-                ),
-            ));
+        let mut zeilen = vec![];
+        for (mut z, mmtt) in t.zeilen {
+            if let Some((m, d)) = mmtt {
+                z.buchungstag = buchungstag(m, d, anfang.datum, ende.datum).ok_or_else(|| {
+                    kaputt(
+                        format!(
+                            "message {}: the booking date {d:02}.{m:02} lies in no single year between the balances of {} and {}",
+                            i + 1,
+                            anfang.datum,
+                            ende.datum
+                        ),
+                        format!(
+                            "Nachricht {}: Das Buchungsdatum {d:02}.{m:02} liegt in keinem eindeutigen Jahr zwischen den Salden vom {} und {}.",
+                            i + 1,
+                            anfang.datum,
+                            ende.datum
+                        ),
+                    )
+                })?;
+            }
+            zeilen.push(z);
         }
-        if let Some(v) = vorher.filter(|v| v.betrag != a.betrag) {
-            return Err(kaputt(
-                format!(
-                    "message {} opens with {} on {}, the message before closed with {} on {}",
-                    i + 1,
-                    a.betrag,
-                    a.datum,
-                    v.betrag,
-                    v.datum
-                ),
-                format!(
-                    "Nachricht {} beginnt mit {} zum {}, die vorige endete mit {} zum {}.",
-                    i + 1,
-                    a.betrag,
-                    a.datum,
-                    v.betrag,
-                    v.datum
-                ),
-            ));
-        }
-        vorher = Some(e);
+        out.push(Auszug {
+            format: "mt940",
+            iban: t.iban,
+            konto: t.konto,
+            nummer: t.nummer,
+            anfang,
+            ende,
+            zeilen,
+        });
     }
-    let (Some(anfang), Some(ende)) = (teile.first().and_then(|t| t.anfang), teile.last().and_then(|t| t.ende)) else {
+    if out.is_empty() {
         return Err(kaputt(
             "the MT940 file holds no statement",
             "Die MT940-Datei enthält keinen Auszug.",
         ));
-    };
-    Ok(Auszug {
-        format: "mt940",
-        iban,
-        konto,
-        nummer,
-        anfang,
-        ende,
-        zeilen: out,
-    })
+    }
+    Ok(out)
 }
 
 // ---------- CSV ----------
@@ -990,6 +1147,28 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         )
     })?;
     let saetze = datensaetze(&text, p.trennzeichen);
+    if let Some(u) = &p.ueberschriften {
+        let ist: Vec<&str> = p
+            .kopfzeilen
+            .checked_sub(1)
+            .and_then(|i| saetze.get(i))
+            .into_iter()
+            .flatten()
+            .map(|c| c.trim())
+            .collect();
+        if ist != u.iter().map(String::as_str).collect::<Vec<_>>() {
+            return Err(passt_nicht(
+                format!(
+                    "line {} has the headings {ist:?}, the profile names {u:?}",
+                    p.kopfzeilen
+                ),
+                format!(
+                    "Zeile {} hat die Überschriften {ist:?}, das Profil nennt {u:?}.",
+                    p.kopfzeilen
+                ),
+            ));
+        }
+    }
     let bis = saetze.len().saturating_sub(p.fusszeilen);
     let rows = saetze.get(p.kopfzeilen..bis).unwrap_or_default();
     if rows.is_empty() {
@@ -1112,13 +1291,45 @@ mod tests {
             [vec!["a", "b;\"c\""], vec!["1", "2"]]
         );
         assert_eq!(jjmmtt("991231"), NaiveDate::from_ymd_opt(1999, 12, 31));
-        let z = mt_umsatz("2601020101DR200,00NDDTNONREF//BANK-1").unwrap();
+        let (z, mmtt) = mt_umsatz("2601020101DR200,00NDDTNONREF//BANK-1").unwrap();
+        assert_eq!((z.betrag.to_string(), mmtt), ("-200.00".into(), Some((1, 1))));
+        // The year of the booking date comes from the balances, not from the value date: booked on
+        // 2 January for a value date in November of the year before (the month rule read 2026-01-02).
+        let d = |s: &str| s.parse::<NaiveDate>().unwrap();
         assert_eq!(
-            (z.buchungstag.to_string(), z.betrag.to_string()),
-            ("2026-01-01".into(), "-200.00".into())
+            buchungstag(1, 2, d("2026-12-30"), d("2027-01-02")),
+            Some(d("2027-01-02"))
         );
-        let z = mt_umsatz("2512310101CR5,00NTRFNONREF").unwrap();
-        assert_eq!(z.buchungstag.to_string(), "2026-01-01");
+        assert_eq!(buchungstag(1, 2, d("2026-12-30"), d("2026-12-31")), None);
+    }
+
+    /// A CSV profile with headings refuses a file whose headings differ (columns swapped).
+    #[test]
+    fn csv_headings_word_for_word() {
+        let mut p = crate::bank::beispiel();
+        p.ueberschriften = Some(
+            "Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz;Hinweis"
+                .split(';')
+                .map(String::from)
+                .collect(),
+        );
+        let zeile = "15.01.2026;14.01.2026;A;;x;1,00;1,00;R;\n";
+        assert!(
+            csv(
+                format!("Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz;Hinweis\n{zeile}")
+                    .as_bytes(),
+                &p
+            )
+            .is_ok()
+        );
+        assert!(
+            csv(
+                format!("Valuta;Buchungstag;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz;Hinweis\n{zeile}")
+                    .as_bytes(),
+                &p
+            )
+            .is_err()
+        );
     }
 
     /// Every date format reads 31 January 2026 in its own notation; an unknown one names the others.

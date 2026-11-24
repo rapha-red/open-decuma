@@ -1,0 +1,22 @@
+# Cases of the ported catalog the engine disagrees with or cannot take: verdict and our derivation.
+# The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
+
+[[abweichung]]
+id = "bank-camt-004"
+urteil = "produktentscheidung"
+herleitung = "ADR 0027 reads a batch resolved in the statement (several TxDtls, sum rule checked) as one Bankumsatz per TxDtls: three lines of 100.00, 200.00 and 300.00 with the bank reference of the entry. The bank balance moves by 600.00 once, as the catalog requires; the catalog wants one Bankumsatz of 600.00 holding three Einzelposten for the Abgleich. Changing it needs Einzelposten as rows of their own and the Abgleich on them (requirements session)."
+
+[[abweichung]]
+id = "bank-csv-005"
+urteil = "produktentscheidung"
+herleitung = "Not built: a mapping profile needs a balance column (ADR 0027, open point 3), since the continuity checks of the import rest on the balances. The catalog's profile has none and expects the lines read and marked as read without a balance check. Needs the decision how lines without a balance check are imported and shown."
+
+[[abweichung]]
+id = "bank-csv-006"
+urteil = "produktentscheidung"
+herleitung = "Not built: the catalog's profile has no balance column (ADR 0027, open point 3), so it cannot be given. The rule of the case itself is built: a profile names its headings word for word and a file with other headings is refused (unit test csv_headings_word_for_word); without a profile a CSV file is an unknown format."
+
+[[abweichung]]
+id = "bank-csv-007"
+urteil = "produktentscheidung"
+herleitung = "Not built: the catalog's profile has no balance column (ADR 0027, open point 3). With a balance column the running balance tells a second equal payment from a repeated line; without one the catalog wants the repeated lines of the second file presented to the user and not booked until decided, which needs a Rückfrage per line."

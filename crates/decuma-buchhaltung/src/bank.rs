@@ -704,13 +704,21 @@ pub fn einordnen(
         + gehalten.iter().filter(|g| g.0 <= letzter).map(|g| g.1).sum::<Betrag>()
         + neu.iter().map(|&i| a.zeilen[i].betrag).sum::<Betrag>();
     if danach != a.ende.betrag {
+        let refs = |neu_: bool| {
+            let r: Vec<&str> = (0..ids.len())
+                .filter(|i| neu.contains(i) == neu_)
+                .filter_map(|i| a.zeilen[i].bankreferenz.as_deref())
+                .collect();
+            if r.is_empty() { "-".to_string() } else { r.join(", ") }
+        };
+        let (alt, frisch) = (refs(false), refs(true));
         return Err(konflikt(
             format!(
-                "the lines held from {erster} to {letzter} lead to {danach}, the file closes with {} on {}; nothing of the file is imported",
+                "the lines held from {erster} to {letzter} lead to {danach}, the file closes with {} on {}; nothing of the file is imported. Lines held already: {alt}; new: {frisch}",
                 a.ende.betrag, a.ende.datum
             ),
             format!(
-                "Die vorhandenen Umsätze vom {erster} bis {letzter} führen zu {danach}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert.",
+                "Die vorhandenen Umsätze vom {erster} bis {letzter} führen zu {danach}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert. Schon eingelesen: {alt}; neu: {frisch}.",
                 a.ende.betrag, a.ende.datum
             ),
         )
@@ -739,21 +747,7 @@ async fn einspielen(
         .next("Choose the Bankkonto of this file, or add it first.")
         .next_de("Wähle das Bankkonto dieser Datei oder lege es zuerst an."));
     }
-    let summe: Betrag = a.zeilen.iter().map(|z| z.betrag).sum();
-    if a.anfang.betrag + summe != a.ende.betrag {
-        return Err(validation(
-            format!(
-                "the lines lead from {} ({}) to {}, the file states the closing balance {} ({})",
-                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
-            ),
-            format!(
-                "Die Umsätze führen von {} ({}) zu {}, die Datei nennt als Schlusssaldo {} ({}).",
-                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
-            ),
-        )
-        .next("Load the statement from the bank again, unchanged; a file whose lines do not add up is not read.")
-        .next_de("Lade den Auszug unverändert neu von der Bank; eine Datei, deren Umsätze nicht aufgehen, wird nicht eingelesen."));
-    }
+    bankformat::saldenprobe(&a)?;
     if let Some(z) = a.zeilen.iter().find(|z| z.buchungstag < k.eroeffnet_am) {
         return Err(validation(
             format!("a line is booked on {}, before the opening balance of the Bankkonto on {}", z.buchungstag, k.eroeffnet_am),
