@@ -1,0 +1,143 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/lohnsteuer-sonstige-bezuege.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-sb-001"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W1"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 3 Abs. 4a SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 500000, JRE4 = 6000000, SONSTB = 500000 } }
+erwartet = { lohnsteuer = "782.41", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "782.41", kirchensteuer_8_prozent = "62.59", kirchensteuer_9_prozent = "70.41", lohnsteuer_sonstiger_bezug = "1383.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1383.00", kirchensteuer_8_prozent_sonstiger_bezug = "110.64", kirchensteuer_9_prozent_sonstiger_bezug = "124.47" }
+
+[[fall]]
+id = "lohn-sb-002"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W2"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 51a Abs. 2a Satz 1 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "1.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 400000, JRE4 = 4800000, SONSTB = 300000 } }
+erwartet = { lohnsteuer = "531.83", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "295.66", kirchensteuer_8_prozent = "23.65", kirchensteuer_9_prozent = "26.60", lohnsteuer_sonstiger_bezug = "752.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "752.00", kirchensteuer_8_prozent_sonstiger_bezug = "60.16", kirchensteuer_9_prozent_sonstiger_bezug = "67.68" }
+
+[[fall]]
+id = "lohn-sb-003"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W3"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 3, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 600000, JRE4 = 7200000, SONSTB = 1000000 } }
+erwartet = { lohnsteuer = "620.66", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "620.66", kirchensteuer_8_prozent = "49.65", kirchensteuer_9_prozent = "55.85", lohnsteuer_sonstiger_bezug = "2574.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "2574.00", kirchensteuer_8_prozent_sonstiger_bezug = "205.92", kirchensteuer_9_prozent_sonstiger_bezug = "231.66" }
+
+[[fall]]
+id = "lohn-sb-004"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W4"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 4 Satz 4 SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 1000000, JRE4 = 12000000, SONSTB = 2000000 } }
+erwartet = { lohnsteuer = "2632.75", solidaritaetszuschlag = "111.49", bemessungsgrundlage_kirchensteuer = "2632.75", kirchensteuer_8_prozent = "210.62", kirchensteuer_9_prozent = "236.94", lohnsteuer_sonstiger_bezug = "8400.00", solidaritaetszuschlag_sonstiger_bezug = "462.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "8400.00", kirchensteuer_8_prozent_sonstiger_bezug = "672.00", kirchensteuer_9_prozent_sonstiger_bezug = "756.00" }
+
+[[fall]]
+id = "lohn-sb-005"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W5"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 4 Satz 4 SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 700000, JRE4 = 8400000, SONSTB = 1000000 } }
+erwartet = { lohnsteuer = "1430.33", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "1430.33", kirchensteuer_8_prozent = "114.42", kirchensteuer_9_prozent = "128.72", lohnsteuer_sonstiger_bezug = "3798.00", solidaritaetszuschlag_sonstiger_bezug = "208.89", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "3798.00", kirchensteuer_8_prozent_sonstiger_bezug = "303.84", kirchensteuer_9_prozent_sonstiger_bezug = "341.82" }
+
+[[fall]]
+id = "lohn-sb-006"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W6"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 2 Satz 7 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 6, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 100000, JRE4 = 1200000, SONSTB = 100000 } }
+erwartet = { lohnsteuer = "111.75", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "111.75", kirchensteuer_8_prozent = "8.94", kirchensteuer_9_prozent = "10.05", lohnsteuer_sonstiger_bezug = "112.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "112.00", kirchensteuer_8_prozent_sonstiger_bezug = "8.96", kirchensteuer_9_prozent_sonstiger_bezug = "10.08" }
+
+[[fall]]
+id = "lohn-sb-007"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W7"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; R 39b.6 Abs. 2 LStR"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 250000, JRE4 = 2750000, SONSTB = 500000 } }
+erwartet = { lohnsteuer = "187.33", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "187.33", kirchensteuer_8_prozent = "14.98", kirchensteuer_9_prozent = "16.85", lohnsteuer_sonstiger_bezug = "1025.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1025.00", kirchensteuer_8_prozent_sonstiger_bezug = "82.00", kirchensteuer_9_prozent_sonstiger_bezug = "92.25" }
+
+[[fall]]
+id = "lohn-sb-008"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W8"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 3 Satz 3 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 500000, JRE4 = 6000000, SONSTB = 500000, LZZFREIB = 50000, JFREIB = 600000 } }
+erwartet = { lohnsteuer = "617.83", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "617.83", kirchensteuer_8_prozent = "49.42", kirchensteuer_9_prozent = "55.60", lohnsteuer_sonstiger_bezug = "1300.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1300.00", kirchensteuer_8_prozent_sonstiger_bezug = "104.00", kirchensteuer_9_prozent_sonstiger_bezug = "117.00" }
+
+[[fall]]
+id = "lohn-sb-009"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W9"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 3 Satz 3 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 500000, JRE4 = 6000000, SONSTB = 500000, LZZHINZU = 30000, JHINZU = 360000 } }
+erwartet = { lohnsteuer = "886.16", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "886.16", kirchensteuer_8_prozent = "70.89", kirchensteuer_9_prozent = "79.75", lohnsteuer_sonstiger_bezug = "1432.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1432.00", kirchensteuer_8_prozent_sonstiger_bezug = "114.56", kirchensteuer_9_prozent_sonstiger_bezug = "128.88" }
+
+[[fall]]
+id = "lohn-sb-010"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W10"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 2 Satz 7 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 5, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 250000, JRE4 = 3000000, SONSTB = 250000 } }
+erwartet = { lohnsteuer = "465.66", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "465.66", kirchensteuer_8_prozent = "37.25", kirchensteuer_9_prozent = "41.90", lohnsteuer_sonstiger_bezug = "838.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "838.00", kirchensteuer_8_prozent_sonstiger_bezug = "67.04", kirchensteuer_9_prozent_sonstiger_bezug = "75.42" }
+
+[[fall]]
+id = "lohn-sb-011"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W11"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 3 Abs. 4a SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 3, ZKF = "2.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 1, af = 0, f = "1.0", RE4 = 1500000, JRE4 = 18000000, SONSTB = 3000000 } }
+erwartet = { lohnsteuer = "3825.50", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "3142.50", kirchensteuer_8_prozent = "251.40", kirchensteuer_9_prozent = "282.82", lohnsteuer_sonstiger_bezug = "12600.00", solidaritaetszuschlag_sonstiger_bezug = "693.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "12600.00", kirchensteuer_8_prozent_sonstiger_bezug = "1008.00", kirchensteuer_9_prozent_sonstiger_bezug = "1134.00" }
+
+[[fall]]
+id = "lohn-sb-012"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W12"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39f EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 4, ZKF = "1.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 0, af = 1, f = "0.755", RE4 = 400000, JRE4 = 4800000, SONSTB = 300000 } }
+erwartet = { lohnsteuer = "401.50", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "309.75", kirchensteuer_8_prozent = "24.78", kirchensteuer_9_prozent = "27.87", lohnsteuer_sonstiger_bezug = "567.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "567.00", kirchensteuer_8_prozent_sonstiger_bezug = "45.36", kirchensteuer_9_prozent_sonstiger_bezug = "51.03" }
+
+[[fall]]
+id = "lohn-sb-013"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W13"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 3 Abs. 4a SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "1.5", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 0, PVS = 0, PVA = 1, af = 0, f = "1.0", RE4 = 800000, JRE4 = 9600000, SONSTB = 500000 } }
+erwartet = { lohnsteuer = "1831.08", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "1323.50", kirchensteuer_8_prozent = "105.88", kirchensteuer_9_prozent = "119.11", lohnsteuer_sonstiger_bezug = "1905.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1905.00", kirchensteuer_8_prozent_sonstiger_bezug = "152.40", kirchensteuer_9_prozent_sonstiger_bezug = "171.45" }
+
+[[fall]]
+id = "lohn-sb-014"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W14"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 3 Abs. 4a SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 800000, JRE4 = 9600000, SONSTB = 500000 } }
+erwartet = { lohnsteuer = "1810.33", solidaritaetszuschlag = "13.62", bemessungsgrundlage_kirchensteuer = "1810.33", kirchensteuer_8_prozent = "144.82", kirchensteuer_9_prozent = "162.92", lohnsteuer_sonstiger_bezug = "1905.00", solidaritaetszuschlag_sonstiger_bezug = "104.77", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "1905.00", kirchensteuer_8_prozent_sonstiger_bezug = "152.40", kirchensteuer_9_prozent_sonstiger_bezug = "171.45" }
+
+[[fall]]
+id = "lohn-sb-015"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W15"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 3 Satz 3 und 6 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 300000, JRE4 = 3600000, SONSTB = 300000, ALTER1 = 1, AJAHR = 2023 } }
+erwartet = { lohnsteuer = "278.00", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "278.00", kirchensteuer_8_prozent = "22.24", kirchensteuer_9_prozent = "25.02", lohnsteuer_sonstiger_bezug = "659.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "659.00", kirchensteuer_8_prozent_sonstiger_bezug = "52.72", kirchensteuer_9_prozent_sonstiger_bezug = "59.31" }
+
+[[fall]]
+id = "lohn-sb-016"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W16"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 3 Satz 6 EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 25000, JRE4 = 300000, SONSTB = 200000, ALTER1 = 1, AJAHR = 2023 } }
+erwartet = { lohnsteuer = "0.00", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "0.00", kirchensteuer_8_prozent = "0.00", kirchensteuer_9_prozent = "0.00", lohnsteuer_sonstiger_bezug = "0.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "0.00", kirchensteuer_8_prozent_sonstiger_bezug = "0.00", kirchensteuer_9_prozent_sonstiger_bezug = "0.00" }
+
+[[fall]]
+id = "lohn-sb-017"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W17"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 39b Abs. 2 Satz 5 Nr. 3 Buchst. d EStG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 1, KVZ = "0.00", PVZ = 0, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 700000, JRE4 = 8400000, SONSTB = 1000000, PKPV = 70000, PKPVAGZ = 35000 } }
+erwartet = { lohnsteuer = "1547.25", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "1547.25", kirchensteuer_8_prozent = "123.78", kirchensteuer_9_prozent = "139.25", lohnsteuer_sonstiger_bezug = "3810.00", solidaritaetszuschlag_sonstiger_bezug = "209.55", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "3810.00", kirchensteuer_8_prozent_sonstiger_bezug = "304.80", kirchensteuer_9_prozent_sonstiger_bezug = "342.90" }
+
+[[fall]]
+id = "lohn-sb-018"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W18"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; PAP 2026 Eingangsparameter JRE4"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 500000, JRE4 = 6500000, SONSTB = 300000 } }
+erwartet = { lohnsteuer = "782.41", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "782.41", kirchensteuer_8_prozent = "62.59", kirchensteuer_9_prozent = "70.41", lohnsteuer_sonstiger_bezug = "857.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "857.00", kirchensteuer_8_prozent_sonstiger_bezug = "68.56", kirchensteuer_9_prozent_sonstiger_bezug = "77.13" }
+
+[[fall]]
+id = "lohn-sb-019"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W19"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; § 4 Satz 4 SolZG"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 3, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 1600000, JRE4 = 19200000, SONSTB = 2000000 } }
+erwartet = { lohnsteuer = "4224.66", solidaritaetszuschlag = "99.12", bemessungsgrundlage_kirchensteuer = "4224.66", kirchensteuer_8_prozent = "337.97", kirchensteuer_9_prozent = "380.21", lohnsteuer_sonstiger_bezug = "8400.00", solidaritaetszuschlag_sonstiger_bezug = "462.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "8400.00", kirchensteuer_8_prozent_sonstiger_bezug = "672.00", kirchensteuer_9_prozent_sonstiger_bezug = "756.00" }
+
+[[fall]]
+id = "lohn-sb-020"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Sonstige Bezüge: amtliche Werte“; Anfrage und Antwort: kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Die Fälle“, Fall W20"
+norm = "§ 39b Abs. 3 EStG; PAP 2026 MSONST; PAP 2026 STSMIN"
+gegeben = { jahr = 2026, herkunft = "BMF-Programmierschnittstelle 2026, Abruf 2026-11-24", pap = { LZZ = 2, STKL = 1, ZKF = "0.0", R = 0, KRV = 0, ALV = 0, PKV = 0, KVZ = "2.90", PVZ = 1, PVS = 0, PVA = 0, af = 0, f = "1.0", RE4 = 500000, JRE4 = 6000000, SONSTB = 500000 } }
+erwartet = { lohnsteuer = "782.41", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "0.00", kirchensteuer_8_prozent = "0.00", kirchensteuer_9_prozent = "0.00", lohnsteuer_sonstiger_bezug = "1383.00", solidaritaetszuschlag_sonstiger_bezug = "0.00", bemessungsgrundlage_kirchensteuer_sonstiger_bezug = "0.00", kirchensteuer_8_prozent_sonstiger_bezug = "0.00", kirchensteuer_9_prozent_sonstiger_bezug = "0.00" }

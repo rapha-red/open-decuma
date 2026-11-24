@@ -1,0 +1,136 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/offene-punkte.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-offen-001"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Offene Punkte“"
+norm = "R 39b.5 Abs. 2 LStR; H 39b.5 LStH 2026"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-10", eintritt = "2026-10-16", teilgehalt = "2500.00", steuerklasse = 1 } }
+
+[[fall]]
+id = "lohn-offen-002"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Offene Punkte“"
+norm = "§ 39b Abs. 2 Satz 10 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-11", eintritt = "2026-11-16", tage = 15, teilgehalt = "2500.00", steuerklasse = 1, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true } }
+
+[[fall]]
+id = "lohn-offen-003"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Offene Punkte“"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { tage = 15, bemessungsgrundlage_kirchensteuer_je_tag = "26.07", kirchensteuersatz = "9" } }
+
+[[fall]]
+id = "lohn-offen-004"
+quelle_kb = "kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Offene Punkte“"
+norm = "R 39b.5 Abs. 3 LStR"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { tage = 15, monatsfreibetrag = "500.00" } }
+
+[[fall]]
+id = "lohn-offen-005"
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Offene Punkte“"
+norm = "§ 24a Satz 3 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, arbeitnehmer = { geburtsdatum = "1962-01-01" }, abrechnung = { zeitraum = "2026-01" } }
+
+[[fall]]
+id = "lohn-offen-006"
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Faktorverfahren“ und „Folgen für die Software“"
+norm = "§ 39f Abs. 1 Satz 6 EStG; PAP 2026 Abschnitt 3.1"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitnehmer = { steuerklasse = 4, faktor = "0.900", monatsfreibetrag = "200.00" } }
+
+[[fall]]
+id = "lohn-offen-007"
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Faktorverfahren“"
+norm = "§ 39f Abs. 1 EStG; PAP 2026 Abschnitt 3.1"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitnehmer = { steuerklasse = 3, faktor = "0.900" } }
+
+[[fall]]
+id = "lohn-offen-008"
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Freibetrag und Hinzurechnungsbetrag“"
+norm = "PAP 2026 Abschnitt 3.1"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitnehmer = { steuerklasse = 6, hinzurechnungsbetrag_monat = "300.00" } }
+
+[[fall]]
+id = "lohn-offen-009"
+quelle_kb = "kb/lohn/lohnsteuer-steuerklassen-kinder-freibetraege.md, Abschnitt „Steuerklassen V und VI“ und „Folgen für die Software“"
+norm = "§ 38b Abs. 2 EStG; PAP 2026 Eingangsparameter ZKF"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitnehmer = { steuerklasse = 5, kinderfreibetraege = "1.0" } }
+
+[[fall]]
+id = "lohn-offen-010"
+quelle_kb = "kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Kirchensteuer“ und „Offene Punkte“"
+norm = "Kirchensteuergesetze der Länder"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { bemessungsgrundlage_kirchensteuer = "4224.66", land = "Bayern" } }
+
+[[fall]]
+id = "lohn-offen-011"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Beispiel 3: Märzklausel“ und „Offene Punkte“"
+norm = "§ 23a Abs. 4 SGB IV"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { zuordnung = "2025-12", beitragspflichtig_kranken_pflege = "150.00", beitragspflichtig_renten_arbeitslosen = "3000.00" } }
+
+[[fall]]
+id = "lohn-offen-012"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Steuerfreiheit des Zuschusses“"
+norm = "§ 3 Nr. 62 EStG; § 257 SGB V"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { zuschuss_gezahlt = "700.00", zuschuss_gesetzlich = "613.22" } }
+
+[[fall]]
+id = "lohn-offen-013"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“, Buchungssätze"
+norm = "§ 275 HGB; § 40a Abs. 2 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, buchung = { soll = "Pauschale Lohnsteuer für geringfügig Beschäftigte (Aufwand)", betrag = "10.00" } }
+
+[[fall]]
+id = "lohn-offen-014"
+quelle_kb = "kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Schritt 2 und „Was das Beispiel nicht zeigt“"
+norm = "§ 7 AAG; § 358 SGB III"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, arbeitnehmer = { rolle = "Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht", arbeitslohn = "6000.00" } }
+
+[[fall]]
+id = "lohn-offen-015"
+quelle_kb = "kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Versicherungsfreiheit“ und „Offene Punkte“"
+norm = "§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { monatsgehalt = "6400.00", zugesicherte_einmalzahlung = "3000.00" } }
+
+[[fall]]
+id = "lohn-offen-016"
+quelle_kb = "kb/lohn/geschaeftsfuehrer-gmbh.md, Abschnitt „Zuschuss zur Kranken- und Pflegeversicherung“"
+norm = "§ 3 Nr. 62 EStG; § 257 SGB V"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, arbeitnehmer = { rolle = "Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht", zuschuss = "300.00" } }
+
+[[fall]]
+id = "lohn-offen-017"
+quelle_kb = "kb/lohn/sonstige-bezuege-und-einmalzahlungen.md, Abschnitt „Offene Punkte“"
+norm = "§ 23 Abs. 1 SGB IV; § 22 Abs. 1 Satz 2 SGB IV"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-11", einmalzahlung = "5000.00", auszahlung = "2026-11-30", faelligkeit_laufende_beitraege = "2026-11-26" } }
+
+[[fall]]
+id = "lohn-offen-018"
+quelle_kb = "kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Offene Punkte“"
+norm = "§ 19 Abs. 2 EStG; PAP 2026 MRE4"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, abrechnung = { arbeitslohn = "2000.00", davon_versorgungsbezuege = "2000.00" } }
+
+[[fall]]
+id = "lohn-offen-019"
+quelle_kb = "kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Nutzungshinweis der Schnittstelle (Wortlaut)“"
+norm = "Nutzungshinweis des BMF zur externen Programmierschnittstelle"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, anforderung = "Lohnsteuer einer echten Abrechnung über die Schnittstelle des BMF ermitteln" }
