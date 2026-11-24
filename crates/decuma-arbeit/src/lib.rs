@@ -7,12 +7,14 @@ use std::sync::Arc;
 use decuma_commands::outbox::Consumer;
 use decuma_commands::{Entry, Executor, entry};
 
+pub mod benachrichtigung;
 pub mod eingang;
 pub mod ereignisse;
 pub mod mime;
 pub mod regel;
 pub mod smtp;
 pub mod webhook;
+pub mod webpush;
 
 pub fn commands() -> Vec<Entry> {
     vec![
@@ -48,6 +50,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::AdresseAnlegen>(),
         entry::<eingang::AbsenderSetzen>(),
         entry::<eingang::EmailEmpfangen>(),
+        entry::<benachrichtigung::BListe>(),
+        entry::<benachrichtigung::BZaehler>(),
+        entry::<benachrichtigung::BGelesen>(),
+        entry::<benachrichtigung::ELesen>(),
+        entry::<benachrichtigung::ESetzen>(),
+        entry::<benachrichtigung::PSchluessel>(),
+        entry::<benachrichtigung::Abonnieren>(),
+        entry::<benachrichtigung::Abbestellen>(),
+        entry::<benachrichtigung::FristenFaellig>(),
+        entry::<benachrichtigung::FristenPruefen>(),
     ]
 }
 
@@ -61,4 +73,9 @@ pub fn consumers(exec: &Executor) -> Vec<Arc<dyn Consumer>> {
             netz,
         }),
     ]
+}
+
+/// The feature flags of Work 1.
+pub fn flags() -> Vec<decuma_commands::Flag> {
+    vec![benachrichtigung::WEB_PUSH]
 }

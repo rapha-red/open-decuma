@@ -33,7 +33,9 @@ pub const ERIC: Flag = Flag {
 };
 
 pub fn declared_flags() -> Vec<Flag> {
-    vec![ERIC]
+    let mut f = vec![ERIC];
+    f.extend(decuma_arbeit::flags());
+    f
 }
 
 /// Every Command and query of the open build.
@@ -313,6 +315,21 @@ impl App {
                 "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
             ),
         };
+        // Web push needs the browser vendor's push service: only with the flag web_push.
+        let push_an = registry.flags().iter().any(|(f, on)| f.name == "web_push" && *on);
+        let services = match (push_an, dev) {
+            (false, _) => services,
+            (true, true) => services.with(decuma_arbeit::webpush::PushDienst(Arc::new(
+                decuma_arbeit::webpush::PushSammler::default(),
+            ))),
+            (true, false) => {
+                let netz = services
+                    .get::<decuma_arbeit::webhook::Netz>()
+                    .map_err(|e| anyhow::anyhow!(e.message))?;
+                let w = decuma_arbeit::webpush::WebPush::from_env(netz, clock.clone()).map_err(anyhow::Error::msg)?;
+                services.with(decuma_arbeit::webpush::PushDienst(Arc::new(w)))
+            }
+        };
         Ok(Self::with(
             db,
             clock,
@@ -331,6 +348,16 @@ impl App {
             .clone()
             .with(Lesung(fake.clone()))
             .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the collecting fake as its push port (tests).
+    pub fn mit_push_fake(mut self) -> (Self, Arc<decuma_arbeit::webpush::PushSammler>) {
+        let fake = Arc::new(decuma_arbeit::webpush::PushSammler::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_arbeit::webpush::PushDienst(fake.clone()));
         self.exec.services = Arc::new(services);
         (self, fake)
     }
@@ -613,6 +640,9 @@ pub async fn serve(
     );
     let worker = tokio::spawn(dispatcher.run(std::time::Duration::from_millis(500)));
     let mut jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
+    jobs.push(tokio::spawn(decuma_arbeit::benachrichtigung::fristen_job(
+        app.exec.clone(),
+    )));
     if let Some(addr) = std::env::var("DECUMA_EMAIL_EMPFANG")
         .ok()
         .filter(|v| !v.trim().is_empty())
