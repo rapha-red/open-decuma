@@ -1,0 +1,141 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/guenstigerpruefung.toml of the knowledge base
+# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Kinder: Kindergeld gegen Freibeträge nach § 31 EStG, 2025 und 2026.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Steuer A und Steuer B sind Tarifwerte; mit amtlich sind beide am Rechner des BMF bestätigt. Der Vergleich selbst ist von keinem amtlichen Rechner abgedeckt.
+
+[[fall]]
+id = "est-kind-001"
+klasse = "Zusammenveranlagung, ein Kind, 2025: Entlastung durch die Freibeträge (9.600 Euro) kleiner als das Kindergeld (3.060 Euro), es bleibt beim Kindergeld."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (Günstigerprüfung)"
+norm = "§ 31 Satz 1 und 4, § 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Steuer A und Steuer B)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+monate = 12
+einkommen = "71194.00"
+[fall.erwartet]
+steuer_a = "11896"
+steuer_b = "9062"
+entlastung = "2834"
+kindergeldanspruch = "3060"
+ergebnis = "Kindergeld"
+zu_versteuerndes_einkommen = "71194"
+tarifliche_einkommensteuer = "11896"
+hinzurechnung_kindergeld = "0"
+bemessungsgrundlage_solz_vor_ermaessigungen = "9062"
+
+[[fall]]
+id = "est-kind-002"
+klasse = "Zusammenveranlagung, ein Kind, 2025: Entlastung größer als das Kindergeld, Freibeträge werden abgezogen und das Kindergeld der Steuer hinzugerechnet."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (Günstigerprüfung)"
+norm = "§ 31 Satz 1 und 4, § 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Steuer A und Steuer B)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+monate = 12
+einkommen = "112894.00"
+[fall.erwartet]
+steuer_a = "26102"
+steuer_b = "22560"
+entlastung = "3542"
+kindergeldanspruch = "3060"
+ergebnis = "Freibeträge"
+zu_versteuerndes_einkommen = "103294"
+tarifliche_einkommensteuer = "22560"
+hinzurechnung_kindergeld = "3060"
+bemessungsgrundlage_solz_vor_ermaessigungen = "22560"
+
+[[fall]]
+id = "est-kind-003"
+klasse = "Zusammenveranlagung, ein Kind, 2025, knapp unter dem Umschlagpunkt (Abstand 94 Euro)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (Günstigerprüfung)"
+norm = "§ 31 Satz 1 und 4, § 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Steuer A und Steuer B)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+monate = 12
+einkommen = "78894.00"
+[fall.erwartet]
+steuer_a = "14288"
+steuer_b = "11322"
+entlastung = "2966"
+kindergeldanspruch = "3060"
+ergebnis = "Kindergeld"
+zu_versteuerndes_einkommen = "78894"
+tarifliche_einkommensteuer = "14288"
+hinzurechnung_kindergeld = "0"
+bemessungsgrundlage_solz_vor_ermaessigungen = "11322"
+
+[[fall]]
+id = "est-kind-004"
+klasse = "Werte 2026: Freibeträge 9.756 Euro, Kindergeld 3.108 Euro, Tarif 2026."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (Günstigerprüfung)"
+norm = "§ 31 Satz 1 und 4, § 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG"
+anmerkung = "Tarifwerte 2026 nach der am Rechner des BMF mit 19 Abfragen bestätigten Formel gerechnet, diese beiden Beträge selbst nicht abgefragt."
+[fall.gegeben]
+jahr = 2026
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+monate = 12
+einkommen = "112894.00"
+[fall.erwartet]
+steuer_a = "25768"
+steuer_b = "22206"
+entlastung = "3562"
+kindergeldanspruch = "3108"
+ergebnis = "Freibeträge"
+zu_versteuerndes_einkommen = "103138"
+tarifliche_einkommensteuer = "22206"
+hinzurechnung_kindergeld = "3108"
+bemessungsgrundlage_solz_vor_ermaessigungen = "22206"
+
+[[fall]]
+id = "est-kind-005"
+klasse = "Freibeträge nur für einen Teil des Jahres: je Monat ohne Voraussetzungen ein Zwölftel weniger (Kind im Juli geboren, sechs Monate)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“"
+norm = "§ 32 Abs. 6 Satz 1, 2 und 5 EStG; § 66 Abs. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+monate = 6
+[fall.erwartet]
+freibetraege = "4800"
+kindergeldanspruch = "1530"
+
+[[fall]]
+id = "est-kind-006"
+klasse = "Einzelveranlagung von Ehegatten, ein gemeinsames Kind: jeder Elternteil erhält die einfachen Freibeträge (4.800 Euro), das Kindergeld wird je zur Hälfte (1.530 Euro) angesetzt; Steuer A und B je Elternteil."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“; kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Einzelveranlagung zum Vergleich“"
+norm = "§ 31 Satz 4, § 32 Abs. 6 Satz 1, § 26a EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (vier Tarifwerte)"
+kandidaten = ["je Elternteil getrennt (Wortlaut des § 31 Satz 4 EStG spricht dafür): Person A Freibeträge (1.572 größer als 1.530), Person B Kindergeld (1.264 kleiner als 1.530)", "einheitlich für beide Elternteile"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+kinder = 1
+einkommen_person_a = "44656.00"
+einkommen_person_b = "26538.00"
+[fall.erwartet]
+person_a = { steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530" }
+person_b = { steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530" }
+ergebnis = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+
+[[fall]]
+id = "est-kind-007"
+klasse = "Übertragung der Freibeträge zwischen getrennt lebenden, geschiedenen oder nicht verheirateten Eltern."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (letzter Absatz)"
+norm = "§ 32 Abs. 6 Satz 6 ff. EStG"
+erwartet_ablehnung = "Übertragung der Freibeträge ist in der Wissensbasis StB-Frage. Das Programm rechnet nur den Regelfall (einfache Freibeträge, halbes Kindergeld) und markiert den Antrag."
+[fall.gegeben]
+jahr = 2025
+eltern = "nicht verheiratet, getrennte Haushalte"
+antrag = "Übertragung des Kinderfreibetrags auf einen Elternteil"

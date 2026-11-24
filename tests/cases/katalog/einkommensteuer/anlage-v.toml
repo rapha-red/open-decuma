@@ -1,0 +1,273 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-v.toml of the knowledge base
+# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkünfte aus Vermietung und Verpachtung, Anlage V 2025: Einnahmen, Abschreibung, Erhaltungsaufwand, 15-Prozent-Regel, verbilligte Vermietung.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Für diese Gruppe gibt es keinen amtlichen Rechner; die Werte folgen aus der kb und den Normen.
+
+[[fall]]
+id = "est-v-001"
+klasse = "Anlage V 2025 vollständig: Einnahmen nach Zufluss (Miete, Umlagen, Nachzahlung), Abschreibung, Zinsen, Erhaltungsaufwand, umgelegte und nicht umgelegte Kosten, Fahrten; Zuführung zur Erhaltungsrücklage nicht abziehbar; Überschuss der Eigentümerin allein."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025-erweitert.md, Abschnitt „Anlage V 2025 von Erika“; kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Aufbau der Anlage V 2025“"
+norm = "§ 21 Abs. 1, § 9 Abs. 1, § 11, § 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG"
+[fall.gegeben]
+jahr = 2025
+objekt = { art = "Eigentumswohnung", fertigstellung = 1995, uebergang = "2021-07-01", anschaffungskosten = "225000.00", gebaeudeanteil_prozent = "80", eigentum = "Person B allein" }
+zahlungen = [{ art = "Miete ohne Umlagen", betrag = "9000.00" }, { art = "Nebenkostenvorauszahlungen des Mieters", betrag = "1800.00" }, { art = "Nachzahlung aus der Abrechnung des Vorjahres", betrag = "120.00" }, { art = "Schuldzinsen", betrag = "2400.00" }, { art = "Reparatur, sofort abgezogen", betrag = "1000.00" }, { art = "Grundsteuer", betrag = "240.00" }, { art = "Hausgeld, Betriebskosten", betrag = "1560.00" }, { art = "Hausgeld, Verwaltervergütung", betrag = "300.00" }, { art = "Hausgeld, Zuführung zur Erhaltungsrücklage", betrag = "480.00" }, { art = "Kontoführung", betrag = "60.00" }]
+fahrten_km_gefahren = 200
+[fall.erwartet]
+zeilen = [{ zeile = 15, betrag = "9000" }, { zeile = 20, betrag = "1800" }, { zeile = 21, betrag = "120" }, { zeile = 32, betrag = "10920" }, { zeile = 35, betrag = "3600" }, { zeile = 48, betrag = "2400" }, { zeile = 55, betrag = "1000" }, { zeile = 75, betrag = "1800" }, { zeile = 78, betrag = "360" }, { zeile = 82, betrag = "60" }, { zeile = 83, betrag = "9220" }, { zeile = 85, betrag = "1700" }]
+zurechnung_person_a = "0"
+zurechnung_person_b = "1700"
+nicht_abgezogen_erhaltungsruecklage = "480.00"
+
+[[fall]]
+id = "est-v-002"
+klasse = "Gebäudeabschreibung, Fertigstellung vor 1925: 2,5 Prozent. Volles Jahr, Gebäudeanteil 180.000 Euro."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes, Zeilen 33 bis 35“"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+fertigstellung = 1924
+gebaeudeanteil = "180000.00"
+vermietet_ganzes_jahr = true
+[fall.erwartet]
+satz_prozent = "2.5"
+abschreibung = "4500"
+
+[[fall]]
+id = "est-v-003"
+klasse = "Gebäudeabschreibung, Fertigstellung 1925 bis 2022: 2 Prozent. Volles Jahr, Gebäudeanteil 180.000 Euro."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes, Zeilen 33 bis 35“"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+fertigstellung = 2022
+gebaeudeanteil = "180000.00"
+vermietet_ganzes_jahr = true
+[fall.erwartet]
+satz_prozent = "2"
+abschreibung = "3600"
+
+[[fall]]
+id = "est-v-004"
+klasse = "Gebäudeabschreibung, Fertigstellung ab 2023: 3 Prozent. Volles Jahr, Gebäudeanteil 180.000 Euro."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes, Zeilen 33 bis 35“"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+fertigstellung = 2023
+gebaeudeanteil = "180000.00"
+vermietet_ganzes_jahr = true
+[fall.erwartet]
+satz_prozent = "3"
+abschreibung = "5400"
+
+[[fall]]
+id = "est-v-005"
+klasse = "Kaufpreisaufteilung nach dem Verhältnis der Werte: Gebäudeanteil = Anschaffungskosten * Gebäudewert / (Gebäudewert + Bodenwert)."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes, Zeilen 33 bis 35“ (Kaufpreisaufteilung, Rechenregel)"
+norm = "H 7.3 EStH 2025"
+anmerkung = "Die Werte selbst sind Eingaben; ob die Aufteilung trägt, ist eine StB-Frage."
+[fall.gegeben]
+jahr = 2025
+anschaffungskosten = "300000.00"
+gebaeudewert = "210000.00"
+bodenwert = "90000.00"
+[fall.erwartet]
+gebaeudeanteil = "210000.00"
+bodenanteil = "90000.00"
+
+[[fall]]
+id = "est-v-006"
+klasse = "Erhaltungsaufwand nach § 82b EStDV auf vier Jahre verteilt: je Jahr ein Viertel."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Erhaltungsaufwand, Zeilen 55 bis 72“"
+norm = "§ 82b Abs. 1 EStDV"
+[fall.gegeben]
+jahr = 2025
+erhaltungsaufwand = "12000.00"
+verteilung_jahre = 4
+[fall.erwartet]
+abzug_2025 = "3000"
+abzug_2026 = "3000"
+abzug_2027 = "3000"
+abzug_2028 = "3000"
+
+[[fall]]
+id = "est-v-007"
+klasse = "Verteilter Erhaltungsaufwand und Verkauf im zweiten Jahr: der Rest ist im Jahr des Verkaufs abzuziehen."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Erhaltungsaufwand, Zeilen 55 bis 72“"
+norm = "§ 82b Abs. 2 EStDV"
+[fall.gegeben]
+erhaltungsaufwand_2025 = "12000.00"
+verteilung_jahre = 4
+verkauf_im_jahr = 2026
+[fall.erwartet]
+abzug_2025 = "3000"
+abzug_2026 = "9000"
+
+[[fall]]
+id = "est-v-008"
+klasse = "15-Prozent-Regel, Summe unter der Grenze: Erhaltungsaufwand bleibt sofort abziehbar; eine Reparatur nach Ablauf der drei Jahre zählt nicht mit."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“"
+norm = "§ 6 Abs. 1 Nr. 1a, § 9 Abs. 5 Satz 2 EStG; BMF vom 26.01.2026 Rn. 62"
+[fall.gegeben]
+anschaffungskosten_gebaeude = "180000.00"
+uebergang = "2021-07-01"
+massnahmen = [{ leistung = "2022-03-10", netto = "9000.00" }, { leistung = "2025-03-15", netto = "1000.00" }]
+[fall.erwartet]
+grenze = "27000.00"
+zeitraum_bis = "2024-06-30"
+summe_im_zeitraum = "9000.00"
+anschaffungsnahe_herstellungskosten = false
+
+[[fall]]
+id = "est-v-009"
+klasse = "15-Prozent-Regel, Summe genau gleich der Grenze: nicht überschritten, Erhaltungsaufwand."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“ (Rechenregel)"
+norm = "§ 6 Abs. 1 Nr. 1a EStG („übersteigen“)"
+[fall.gegeben]
+anschaffungskosten_gebaeude = "180000.00"
+uebergang = "2021-07-01"
+massnahmen = [{ leistung = "2022-03-10", netto = "27000.00" }]
+[fall.erwartet]
+grenze = "27000.00"
+summe_im_zeitraum = "27000.00"
+anschaffungsnahe_herstellungskosten = false
+
+[[fall]]
+id = "est-v-010"
+klasse = "15-Prozent-Regel, Grenze im dritten Jahr überschritten: alle Aufwendungen des Zeitraums sind Herstellungskosten, auch die der Vorjahre; sie erhöhen die Bemessungsgrundlage der Abschreibung."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“"
+norm = "§ 6 Abs. 1 Nr. 1a EStG; BMF vom 26.01.2026 Rn. 68"
+[fall.gegeben]
+anschaffungskosten_gebaeude = "180000.00"
+uebergang = "2021-07-01"
+massnahmen = [{ leistung = "2022-03-10", netto = "9000.00" }, { leistung = "2024-05-20", netto = "21000.00" }]
+[fall.erwartet]
+grenze = "27000.00"
+summe_im_zeitraum = "30000.00"
+anschaffungsnahe_herstellungskosten = true
+sofort_abziehbar = "0.00"
+bemessungsgrundlage_abschreibung = "210000.00"
+bescheide_der_vorjahre_zu_aendern = true
+
+[[fall]]
+id = "est-v-011"
+klasse = "15-Prozent-Regel: jährlich übliche Erhaltungsarbeiten (Wartung der Heizung) zählen nicht mit."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“"
+norm = "§ 6 Abs. 1 Nr. 1a Satz 2 EStG; BMF vom 26.01.2026 Rn. 60"
+[fall.gegeben]
+anschaffungskosten_gebaeude = "180000.00"
+uebergang = "2021-07-01"
+massnahmen = [{ leistung = "2022-03-10", netto = "26500.00" }, { leistung = "2023-10-01", netto = "800.00", art = "jährliche Wartung der Heizungsanlage" }]
+[fall.erwartet]
+grenze = "27000.00"
+summe_im_zeitraum = "26500.00"
+anschaffungsnahe_herstellungskosten = false
+
+[[fall]]
+id = "est-v-012"
+klasse = "Verbilligte Vermietung unter 50 Prozent: Werbungskosten anteilig gekürzt (Beispiel der Anleitung 2025)."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Verbilligte Vermietung, Zeilen 87 und 88“"
+norm = "§ 21 Abs. 2 Satz 1 EStG; R 21.3 EStR"
+[fall.gegeben]
+jahr = 2025
+vereinbarte_miete = "270.00"
+umlagen = "150.00"
+ortsuebliche_kaltmiete = "900.00"
+umlagefaehige_kosten = "150.00"
+werbungskosten = "4920.00"
+[fall.erwartet]
+quote_prozent = "40.00"
+zeile_87_kuerzung_prozent = "60.00"
+abziehbare_werbungskosten = "1968.00"
+
+[[fall]]
+id = "est-v-013"
+klasse = "Verbilligte Vermietung ab 66 Prozent: voll entgeltlich, keine Kürzung."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Verbilligte Vermietung, Zeilen 87 und 88“"
+norm = "§ 21 Abs. 2 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+vereinbarte_miete = "800.00"
+umlagen = "150.00"
+ortsuebliche_kaltmiete = "1250.00"
+umlagefaehige_kosten = "150.00"
+[fall.erwartet]
+quote_prozent = "67.86"
+kuerzung = false
+
+[[fall]]
+id = "est-v-014"
+klasse = "Verbilligte Vermietung zwischen 50 und 66 Prozent (64,29 Prozent): keine Rechnung, sondern Markierung; es kommt auf die Überschussprognose an."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Verbilligte Vermietung, Zeilen 87 und 88“"
+norm = "§ 21 Abs. 2 EStG; BMF vom 08.10.2004"
+erwartet_ablehnung = "Quote 64,29 Prozent: Die Wissensbasis führt den Bereich von 50 bis unter 66 Prozent als StB-Frage (Überschussprognose). Das Programm zeigt die Quote als Hinweis und kürzt die Werbungskosten nicht von sich aus."
+[fall.gegeben]
+jahr = 2025
+vereinbarte_miete = "750.00"
+umlagen = "150.00"
+ortsuebliche_kaltmiete = "1250.00"
+umlagefaehige_kosten = "150.00"
+
+[[fall]]
+id = "est-v-015"
+klasse = "Zufluss: die Miete für Januar, die am 29. Dezember eingeht, gehört als regelmäßig wiederkehrende Einnahme kurz vor Jahresbeginn in das neue Jahr."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Einnahmen, Zeilen 13 bis 32“"
+norm = "§ 11 Abs. 1 Satz 1 und 2 EStG"
+[fall.gegeben]
+zahlung = { art = "Miete für Januar 2026", eingang = "2025-12-29", betrag = "750.00" }
+[fall.erwartet]
+jahr_der_einnahme = 2026
+
+[[fall]]
+id = "est-v-016"
+klasse = "Zufluss: eine Nachzahlung aus der Nebenkostenabrechnung zählt im Jahr des Eingangs, eine Erstattung an den Mieter mit Minuszeichen."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Einnahmen, Zeilen 13 bis 32“"
+norm = "§ 11 Abs. 1 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+erstattung_an_mieter_aus_abrechnung_2024 = "80.00"
+[fall.erwartet]
+zeile_21 = "-80"
+
+[[fall]]
+id = "est-v-017"
+klasse = "Verlust aus Vermietung: mindert die Summe der Einkünfte, bei Zusammenveranlagung auch die des Ehegatten."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Überschuss, Zurechnung und Verlust“"
+norm = "§ 2 Abs. 3, § 26b EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+einkuenfte_person_a_arbeitslohn = "57394.00"
+einkuenfte_person_b_arbeitslohn = "34770.00"
+ueberschuss_anlage_v_person_b = "-3000.00"
+[fall.erwartet]
+summe_der_einkuenfte = "89164.00"
+
+[[fall]]
+id = "est-v-018"
+klasse = "Wohnung gehört beiden Ehegatten je zur Hälfte: hälftige Zurechnung in Zeile 86."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Überschuss, Zurechnung und Verlust“"
+norm = "§ 21 EStG; Anleitung zur Anlage V 2025"
+[fall.gegeben]
+jahr = 2025
+ueberschuss_zeile_85 = "1700"
+eigentum = "je zur Hälfte"
+[fall.erwartet]
+zurechnung_person_a = "850"
+zurechnung_person_b = "850"
+
+[[fall]]
+id = "est-v-019"
+klasse = "Fahrten zum Objekt mit dem eigenen Pkw: 0,30 Euro je gefahrenem Kilometer, als sonstige Kosten."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Laufende Kosten und Fahrten, Zeilen 73 bis 82“"
+norm = "§ 9 Abs. 3, Abs. 1 Satz 3 Nr. 4a EStG"
+[fall.gegeben]
+jahr = 2025
+fahrten = 4
+einfache_strecke_km = 25
+[fall.erwartet]
+gefahrene_km = 200
+zeile_82 = "60"

@@ -1,0 +1,209 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/beispiele.toml of the knowledge base
+# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Die drei durchgerechneten Beispiele der Wissensbasis von den Eingaben bis zur Abrechnung, Veranlagungszeitraum 2025.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Eingaben stehen vollständig im genannten kb-Dokument (Abschnitt „Annahmen“); hier stehen die Eckdaten und alle Sollwerte.
+
+[[fall]]
+id = "est-bsp-001"
+klasse = "Muster-Haushalt 2025, Zusammenveranlagung: zwei Arbeitslöhne, ein Kind, Werbungskosten, Vorsorge, Kinderbetreuung, Spenden, Krankheitskosten unter der zumutbaren Belastung, Günstigerprüfung (Kindergeld), Splitting, § 35a EStG, Erstattung; Antragsveranlagung."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitte „Annahmen“ und „Zusammenveranlagung“"
+norm = "R 2 EStR; §§ 9, 9a, 10, 10b, 31, 32a Abs. 5, 33, 35a, 36, 46 Abs. 2 Nr. 8 EStG; § 3 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+person_a = { bruttoarbeitslohn = "60000.00", lohnsteuer = "10000.00", rentenversicherung_arbeitnehmer = "5580.00", rentenversicherung_arbeitgeber = "5580.00", krankenversicherung = "4800.00", pflegeversicherung = "1100.00", arbeitslosenversicherung = "780.00", entfernung_km = 30, arbeitstage_betrieb = 150, tage_zu_hause = 70, arbeitsmittel = "200.00", fortbildung = "500.00", kontofuehrung = "16.00" }
+person_b = { bruttoarbeitslohn = "36000.00", lohnsteuer = "4500.00", rentenversicherung_arbeitnehmer = "3348.00", rentenversicherung_arbeitgeber = "3348.00", krankenversicherung = "2900.00", pflegeversicherung = "650.00", arbeitslosenversicherung = "470.00", entfernung_km = 8, arbeitstage_betrieb = 200, kontofuehrung = "16.00" }
+gemeinsam = { kind = "8 Jahre, ganzes Jahr im Haushalt", kinderbetreuung = "3000.00", spenden = "500.00", krankheitskosten = "1500.00", handwerker_arbeitskosten = "1000.00", haushaltsnahe_dienstleistungen_arbeitskosten = "500.00", haftpflicht = "100.00", kirchensteuer = false }
+[fall.erwartet]
+werbungskosten_person_a = "2606.00"
+werbungskosten_person_b = "1230.00"
+einkuenfte_person_a = "57394.00"
+einkuenfte_person_b = "34770.00"
+gesamtbetrag_der_einkuenfte = "92164.00"
+sonderausgaben = "20970.00"
+zumutbare_belastung = "3021"
+abzug_aussergewoehnliche_belastungen = "0.00"
+einkommen = "71194.00"
+guenstigerpruefung = { steuer_a = "11896", steuer_b = "9062", entlastung = "2834", kindergeldanspruch = "3060", ergebnis = "Kindergeld" }
+zu_versteuerndes_einkommen = "71194"
+tarifliche_einkommensteuer = "11896"
+ermaessigung_35a = "300.00"
+hinzurechnung_kindergeld = "0.00"
+festzusetzende_einkommensteuer = "11596.00"
+bemessungsgrundlage_solidaritaetszuschlag = "8762"
+solidaritaetszuschlag = "0.00"
+kirchensteuer = "0.00"
+anzurechnende_lohnsteuer = "14500.00"
+erstattung = "2904.00"
+art_der_veranlagung = "Antrag"
+eingang_bis = "2029-12-31"
+
+[[fall]]
+id = "est-bsp-002"
+klasse = "Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: eigene Vorsorgeaufwendungen, gemeinsam bezahlte Aufwendungen auf Antrag je zur Hälfte, Grundtarif, zumutbare Belastung nach dem eigenen Gesamtbetrag der Einkünfte; bestimmt bis zu Steuer A und B je Person, das Ergebnis der Günstigerprüfung und alles danach ist offen."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Einzelveranlagung zum Vergleich“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“"
+norm = "§ 26a Abs. 1 und 2, § 31 Satz 4, § 32a Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
+kandidaten = ["Prüfung je Elternteil getrennt (Rechnung der kb): Person A Freibeträge, zu versteuerndes Einkommen 39.856, festzusetzende Einkommensteuer 8.654,00; Person B Kindergeld, 26.538, 3.191,00; zusammen 11.845,00, Zusammenveranlagung 249,00 günstiger", "Träfe das nicht zu, ändert sich nach der kb die Steuer von Person A um höchstens 42 Euro"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+antrag_haelftige_aufteilung = true
+person_a = { bruttoarbeitslohn = "60000.00", lohnsteuer = "10000.00", rentenversicherung_arbeitnehmer = "5580.00", rentenversicherung_arbeitgeber = "5580.00", krankenversicherung = "4800.00", pflegeversicherung = "1100.00", arbeitslosenversicherung = "780.00", entfernung_km = 30, arbeitstage_betrieb = 150, tage_zu_hause = 70, arbeitsmittel = "200.00", fortbildung = "500.00", kontofuehrung = "16.00" }
+person_b = { bruttoarbeitslohn = "36000.00", lohnsteuer = "4500.00", rentenversicherung_arbeitnehmer = "3348.00", rentenversicherung_arbeitgeber = "3348.00", krankenversicherung = "2900.00", pflegeversicherung = "650.00", arbeitslosenversicherung = "470.00", entfernung_km = 8, arbeitstage_betrieb = 200, kontofuehrung = "16.00" }
+gemeinsam = { kind = "8 Jahre, ganzes Jahr im Haushalt", kinderbetreuung = "3000.00", spenden = "500.00", krankheitskosten = "1500.00", handwerker_arbeitskosten = "1000.00", haushaltsnahe_dienstleistungen_arbeitskosten = "500.00", haftpflicht = "100.00", kirchensteuer = false }
+[fall.erwartet]
+person_a = { gesamtbetrag_der_einkuenfte = "57394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1631", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "44656.00", steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "10000.00" }
+person_b = { gesamtbetrag_der_einkuenfte = "34770.00", sonderausgaben = "8232.00", zumutbare_belastung = "889", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "26538.00", steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "4500.00" }
+festzusetzende_einkommensteuer = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+unterschied_zur_zusammenveranlagung = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+
+[[fall]]
+id = "est-bsp-003"
+klasse = "Erweiterter Muster-Haushalt 2025, Zusammenveranlagung: zusätzlich Anlage V (Überschuss 1.700) und Anlage S (Gewinn 6.000); Pflichtveranlagung, höhere zumutbare Belastung, Günstigerprüfung bleibt beim Kindergeld."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025-erweitert.md, Abschnitte „Zusätzliche Annahmen“ bis „Zusammenveranlagung“"
+norm = "R 2 EStR; §§ 18, 21, 25 Abs. 4, 46 Abs. 2 Nr. 1 EStG und die Normen des Basisbeispiels"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+basis = "Eingaben wie est-bsp-001"
+zusaetzlich = { person_a = { freiberuflicher_nebenbetrieb = { betriebseinnahmen = "9000.00", betriebsausgaben = "3000.00", kleinunternehmer = true } }, person_b = { vermietete_wohnung = "wie est-v-001: Einnahmen 10.920, Werbungskosten 9.220" } }
+[fall.erwartet]
+einkuenfte_person_a = "63394.00"
+einkuenfte_person_b = "36470.00"
+anlage_s_zeile_6 = "6000"
+anlage_v_zeile_85 = "1700"
+gesamtbetrag_der_einkuenfte = "99864.00"
+sonderausgaben = "20970.00"
+zumutbare_belastung = "3329"
+abzug_aussergewoehnliche_belastungen = "0.00"
+einkommen = "78894.00"
+guenstigerpruefung = { steuer_a = "14288", steuer_b = "11322", entlastung = "2966", kindergeldanspruch = "3060", ergebnis = "Kindergeld" }
+zu_versteuerndes_einkommen = "78894"
+tarifliche_einkommensteuer = "14288"
+ermaessigung_35 = "0.00"
+ermaessigung_35a = "300.00"
+hinzurechnung_kindergeld = "0.00"
+festzusetzende_einkommensteuer = "13988.00"
+bemessungsgrundlage_solidaritaetszuschlag = "11022"
+solidaritaetszuschlag = "0.00"
+kirchensteuer = "0.00"
+anzurechnende_lohnsteuer = "14500.00"
+erstattung = "512.00"
+art_der_veranlagung = "Pflicht"
+abgabefrist = "2026-07-31"
+elektronische_abgabe_pflicht = true
+unterschied_zum_basisbeispiel = { zu_versteuerndes_einkommen = "7700", festzusetzende_einkommensteuer = "2392.00" }
+
+[[fall]]
+id = "est-bsp-004"
+klasse = "Erweiterter Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: jeder hat die selbst erzielten Einkünfte (Nebenbetrieb bei A, Wohnung bei B); bestimmt bis zu Steuer A und B, danach offen wie im Basisbeispiel."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025-erweitert.md, Abschnitt „Einzelveranlagung zum Vergleich“"
+norm = "§ 26a Abs. 1 und 2, § 31 Satz 4 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
+kandidaten = ["Prüfung je Elternteil getrennt (Rechnung der kb): Person A Freibeträge, 45.856, festzusetzende Einkommensteuer 10.631,00, Nachzahlung 631,00; Person B Kindergeld, 28.238, 3.658,00, Erstattung 842,00; zusammen 14.289,00, Zusammenveranlagung 301,00 günstiger"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+antrag_haelftige_aufteilung = true
+basis = "Eingaben wie est-bsp-003"
+[fall.erwartet]
+person_a = { gesamtbetrag_der_einkuenfte = "63394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1871", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "50656.00", steuer_a = "10924", steuer_b = "9251", entlastung = "1673", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "10000.00" }
+person_b = { gesamtbetrag_der_einkuenfte = "36470.00", sonderausgaben = "8232.00", zumutbare_belastung = "940", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "28238.00", steuer_a = "3808", steuer_b = "2515", entlastung = "1293", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "4500.00" }
+festzusetzende_einkommensteuer = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+unterschied_zur_zusammenveranlagung = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+
+[[fall]]
+id = "est-bsp-005"
+klasse = "Abwandlung Gewerbebetrieb 2025, Zusammenveranlagung: Gewinn 40.000, Hebesatz 450 Prozent; Günstigerprüfung kippt zu den Freibeträgen, § 35 EStG mit dem Vierfachen des Messbetrags (Höchstbetrag nicht berührt), dann § 35a EStG, dann Kindergeld; Nachzahlung."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025-erweitert.md, Abschnitt „Abwandlung: Gewerbebetrieb statt freiberuflicher Tätigkeit (Anlage G, § 35 EStG)“"
+norm = "§ 15, § 35 Abs. 1 EStG; § 11 GewStG; R 2 Abs. 2 EStR; BMF vom 03.11.2016"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
+anmerkung = "Der Ermäßigungshöchstbetrag 6.741,17 bindet nicht; seine Rundung und seine Wirkung auf die Günstigerprüfung führt die kb als [nicht verifiziert] (hier ohne Einfluss). Die Gewerbesteuer ist vor dem Bescheid der Gemeinde vorläufig."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+basis = "Eingaben wie est-bsp-001"
+zusaetzlich = { person_a = { gewerbebetrieb = { gewinn = "40000.00", hebesatz_prozent = 450, hinzurechnungen_und_kuerzungen = "keine (Annahme)" } }, person_b = { vermietete_wohnung = "wie est-v-001: Einnahmen 10.920, Werbungskosten 9.220" } }
+[fall.erwartet]
+einkuenfte_person_a = "97394.00"
+einkuenfte_person_b = "36470.00"
+anlage_g = { zeile_6 = "40000", gewerbeertrag = "40000", freibetrag = "24500", messbetrag = "542", hebesatz = "450", gewerbesteuer = "2439" }
+gesamtbetrag_der_einkuenfte = "133864.00"
+sonderausgaben = "20970.00"
+zumutbare_belastung = "4689"
+abzug_aussergewoehnliche_belastungen = "0.00"
+einkommen = "112894.00"
+guenstigerpruefung = { steuer_a = "26102", steuer_b = "22560", entlastung = "3542", kindergeldanspruch = "3060", ergebnis = "Freibeträge" }
+zu_versteuerndes_einkommen = "103294"
+tarifliche_einkommensteuer = "22560"
+anrechnungsvolumen_35 = "2168.00"
+ermaessigungshoechstbetrag_35 = "6741.17"
+ermaessigung_35 = "2168.00"
+ermaessigung_35a = "300.00"
+hinzurechnung_kindergeld = "3060.00"
+festzusetzende_einkommensteuer = "23152.00"
+bemessungsgrundlage_solidaritaetszuschlag = "20092"
+solidaritaetszuschlag = "0.00"
+kirchensteuer = "0.00"
+anzurechnende_lohnsteuer = "14500.00"
+nachzahlung = "8652.00"
+verbleibende_gewerbesteuerbelastung = "271.00"
+
+[[fall]]
+id = "est-bsp-006"
+klasse = "Rentnerin 2025, alleinstehend: gesetzliche Rente mit festem steuerfreien Teil, private Rente mit Ertragsanteil, Pauschbetrag, Kranken- und Pflegeversicherung, Sonderausgaben-Pauschbetrag, Grundtarif, Erklärungspflicht, Nachzahlung. Jeder Zwischenwert amtlich bestätigt."
+quelle_kb = "kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitte „Annahmen“ bis „Veranlagung 2025“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a, § 9a Satz 1 Nr. 3, § 10 Abs. 1 Nr. 3, § 10c, § 24a Satz 2 Nr. 2, § 32a Abs. 1 EStG; § 56 EStDV"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24 (alle Zwischenwerte); BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (17.473, alleinstehend: 1.022; Solidaritätszuschlag 0,00)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+person = { geburtsdatum = "1957-03-15", kinder = 0, kirchensteuer = false }
+gesetzliche_rente = { rentenbeginn = "2023-03-01", jahresbetrag_2024 = "23000.00", jahresbetrag_2025 = "24000.00", rentenanpassungsbetrag = "1000.00" }
+private_rente = { rentenbeginn = "2022-04-01", jahresbetrag = "3000.00" }
+krankenversicherung_eigener_anteil = "2040.00"
+krankengeldanspruch = false
+pflegeversicherung = "864.00"
+haftpflicht = "96.00"
+[fall.erwartet]
+steuerfreier_teil = "4025.00"
+steuerpflichtiger_teil_gesetzliche_rente = "19975.00"
+ertragsanteil_private_rente = "540.00"
+werbungskosten_pauschbetrag = "102.00"
+sonstige_einkuenfte = "20413.00"
+altersentlastungsbetrag = "0.00"
+gesamtbetrag_der_einkuenfte = "20413.00"
+erklaerungspflicht = true
+abgabefrist = "2026-07-31"
+vorsorgeaufwendungen = "2904.00"
+sonderausgaben_pauschbetrag = "36.00"
+zu_versteuerndes_einkommen = "17473"
+tarifliche_einkommensteuer = "1022"
+festzusetzende_einkommensteuer = "1022.00"
+solidaritaetszuschlag = "0.00"
+kirchensteuer = "0.00"
+nachzahlung = "1022.00"
+anlage_r = { zeile_4 = "24000", zeile_5 = "1000", zeile_6 = "2023-03-01", zeile_13 = "3000", zeile_14 = "2022-04-01" }
+anlage_vorsorgeaufwand = { zeile_16 = "2040", zeile_18 = "864" }
+
+[[fall]]
+id = "est-bsp-007"
+klasse = "Rentnerin, Abwandlung A: nur gesetzliche Rente, Gesamtbetrag der Einkünfte unter dem Grundfreibetrag; keine Erklärungspflicht, keine Steuer."
+quelle_kb = "kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Abwandlungen an der Grenze“"
+norm = "§ 56 Satz 1 Nr. 2 Buchst. a EStDV; § 32a Abs. 1 EStG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (9.862, alleinstehend: 0)"
+[fall.gegeben]
+jahr = 2025
+jahresbetrag = "14000.00"
+steuerfreier_teil_festgeschrieben = "2300.00"
+kranken_und_pflegeversicherung = "1700.00"
+[fall.erwartet]
+gesamtbetrag_der_einkuenfte = "11598.00"
+erklaerungspflicht = false
+zu_versteuerndes_einkommen = "9862"
+tarifliche_einkommensteuer = "0"

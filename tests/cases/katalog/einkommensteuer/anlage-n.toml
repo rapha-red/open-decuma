@@ -1,0 +1,111 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-n.toml of the knowledge base
+# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkünfte aus nichtselbständiger Arbeit 2025 und 2026: Werbungskosten, soweit die Beispiele sie brauchen.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+
+[[fall]]
+id = "est-n-001"
+klasse = "Entfernungspauschale 2025 über 20 Kilometer: 0,30 Euro für die ersten 20, 0,38 Euro ab dem 21. Kilometer."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Entfernungspauschale“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 Satz 8 EStG (Fassung 2025)"
+[fall.gegeben]
+jahr = 2025
+entfernung_km = 30
+arbeitstage_erste_taetigkeitsstaette = 150
+verkehrsmittel = "eigener Pkw"
+[fall.erwartet]
+entfernungspauschale = "1470.00"
+
+[[fall]]
+id = "est-n-002"
+klasse = "Entfernungspauschale 2026: 0,38 Euro ab dem ersten Kilometer."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Entfernungspauschale“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 EStG (Fassung 2026)"
+[fall.gegeben]
+jahr = 2026
+entfernung_km = 30
+arbeitstage_erste_taetigkeitsstaette = 150
+verkehrsmittel = "eigener Pkw"
+[fall.erwartet]
+entfernungspauschale = "1710.00"
+
+[[fall]]
+id = "est-n-003"
+klasse = "Tagespauschale 6 Euro je Tag unter dem Höchstbetrag."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Tagespauschale und Arbeitszimmer“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c, § 9 Abs. 5 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+tage_ueberwiegend_zu_hause = 70
+[fall.erwartet]
+tagespauschale = "420.00"
+
+[[fall]]
+id = "est-n-004"
+klasse = "Tagespauschale am Höchstbetrag: mehr als 210 Tage ergeben 1.260 Euro."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Tagespauschale und Arbeitszimmer“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c EStG"
+[fall.gegeben]
+jahr = 2025
+tage_ueberwiegend_zu_hause = 225
+[fall.erwartet]
+tagespauschale = "1260.00"
+
+[[fall]]
+id = "est-n-005"
+klasse = "Nachgewiesene Werbungskosten über dem Arbeitnehmer-Pauschbetrag: angesetzt werden die nachgewiesenen."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“"
+norm = "§ 9, § 9a Satz 1 Nr. 1 Buchst. a EStG"
+[fall.gegeben]
+jahr = 2025
+bruttoarbeitslohn = "60000.00"
+entfernungspauschale = "1470.00"
+tagespauschale = "420.00"
+arbeitsmittel = "200.00"
+fortbildung = "500.00"
+kontofuehrung = "16.00"
+[fall.erwartet]
+werbungskosten = "2606.00"
+einkuenfte_nichtselbstaendige_arbeit = "57394.00"
+
+[[fall]]
+id = "est-n-006"
+klasse = "Nachgewiesene Werbungskosten unter 1.230 Euro: der Arbeitnehmer-Pauschbetrag wird angesetzt."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“"
+norm = "§ 9a Satz 1 Nr. 1 Buchst. a EStG"
+[fall.gegeben]
+jahr = 2025
+bruttoarbeitslohn = "36000.00"
+entfernungspauschale = "480.00"
+kontofuehrung = "16.00"
+[fall.erwartet]
+werbungskosten = "1230.00"
+einkuenfte_nichtselbstaendige_arbeit = "34770.00"
+
+[[fall]]
+id = "est-n-007"
+klasse = "Arbeitslohn unter 1.230 Euro: der Pauschbetrag wird nur bis zur Höhe der Einnahmen abgezogen, kein Verlust durch den Pauschbetrag."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“ (Rechenregel)"
+norm = "§ 9a Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+bruttoarbeitslohn = "800.00"
+[fall.erwartet]
+werbungskosten = "800.00"
+einkuenfte_nichtselbstaendige_arbeit = "0.00"
+
+[[fall]]
+id = "est-n-008"
+klasse = "Öffentliche Verkehrsmittel: Ticketkosten über der Entfernungspauschale werden statt der Pauschale angesetzt."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Entfernungspauschale“ (Rechenregel max(Pauschale; Ticketkosten))"
+norm = "§ 9 Abs. 2 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+entfernung_km = 10
+arbeitstage_erste_taetigkeitsstaette = 200
+verkehrsmittel = "öffentliche Verkehrsmittel"
+ticketkosten = "900.00"
+[fall.erwartet]
+entfernungspauschale = "600.00"
+angesetzt = "900.00"

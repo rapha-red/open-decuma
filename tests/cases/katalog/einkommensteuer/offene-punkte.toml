@@ -1,0 +1,247 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/offene-punkte.toml of the knowledge base
+# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkommensteuer: Fälle, die die Wissensbasis offen lässt. Das Programm muss ablehnen oder nachfragen, statt zu rechnen.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# kandidaten nennt Lesarten, die die kb erwähnt; sie sind keine Sollwerte.
+
+[[fall]]
+id = "est-offen-001"
+klasse = "Günstigerprüfung bei Einzelveranlagung von Ehegatten: Entlastung bei einem Elternteil über, beim anderen unter dem halben Kindergeld."
+quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Offene Punkte“; kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Was das Beispiel nicht zeigt“"
+norm = "§ 31 Satz 4 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)."
+bestimmt = "Steuer A und Steuer B je Elternteil (siehe est-kind-006)."
+kandidaten = ["je Elternteil getrennt", "einheitlich"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+entlastung_person_a = "1572"
+entlastung_person_b = "1264"
+halbes_kindergeld = "1530"
+
+[[fall]]
+id = "est-offen-002"
+klasse = "Günstigerprüfung mit zwei Kindern, bei denen die Entlastung nur für eines über dem Kindergeld liegen kann."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“"
+norm = "§ 31 Satz 4 EStG; H 31 EStH mit BFH vom 28.04.2010, III R 86/07"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb sagt nur, dass je Kind einzeln geprüft wird; in welcher Reihenfolge die Freibeträge der Kinder abgezogen werden und wie die Entlastung je Kind gemessen wird, nennt sie nicht."
+bestimmt = "Steuer ohne Freibeträge: Splitting auf 95.000 Euro."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 2
+einkommen = "95000.00"
+
+[[fall]]
+id = "est-offen-003"
+klasse = "Ermäßigungshöchstbetrag des § 35 EStG, der bindet und keinen vollen Cent ergibt."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Offene Punkte“"
+norm = "§ 35 Abs. 1 Satz 2 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Rundung des Ermäßigungshöchstbetrags (Cent oder Euro, Richtung) ist in der kb [nicht verifiziert]; rechnerisch 3.333,33..."
+bestimmt = "Anrechnungsvolumen 10.568,00; der Höchstbetrag bindet."
+kandidaten = ["3333.33", "3333.34", "3333", "3334"]
+[fall.gegeben]
+jahr = 2025
+betriebe = [{ messbetrag = "2642", gewerbesteuer = "10568.00" }]
+geminderte_tarifliche_einkommensteuer = "10000.00"
+summe_positive_gewerbliche_einkuenfte = "100000.00"
+summe_aller_positiven_einkuenfte = "300000.00"
+
+[[fall]]
+id = "est-offen-004"
+klasse = "§ 35 EStG mit bindendem Höchstbetrag und Kind: welche tarifliche Steuer (mit oder ohne Freibeträge) der Höchstbetrag verwendet und ob die Ermäßigung in die Günstigerprüfung eingeht."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Offene Punkte“"
+norm = "§ 35 Abs. 1, § 31 Satz 4 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Wirkung des Höchstbetrags auf die Günstigerprüfung für Kinder: in der kb [nicht verifiziert]."
+bestimmt = "Steuer A 26.102, Steuer B 22.560, Anrechnungsvolumen 3.600,00."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+einkommen = "112894.00"
+summe_positive_gewerbliche_einkuenfte = "10000.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+betriebe = [{ messbetrag = "900", gewerbesteuer = "3600.00" }]
+
+[[fall]]
+id = "est-offen-005"
+klasse = "Gebäudeabschreibung im Jahr der Anschaffung, Übergang mitten im Monat."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes“ (Beginn, Jahr des Kaufs, Ende) und „Offene Punkte“"
+norm = "§ 7 Abs. 4 EStG; R 7.4 Abs. 2 Satz 1 EStR"
+erwartet_status = "nicht_berechenbar"
+grund = "Ob zeitanteilig nach vollen Monaten oder nach Tagen gerechnet wird, ist in der kb [nicht verifiziert]."
+bestimmt = "Satz 2 Prozent, Jahresbetrag 3.600; nur ein zeitanteiliger Teil ist abziehbar."
+kandidaten = ["1800 (sechs Monate ab Juli)", "1500 (fünf volle Monate)", "1676 (170 von 365 Tagen, abgerundet)"]
+[fall.gegeben]
+jahr = 2025
+fertigstellung = 1995
+gebaeudeanteil = "180000.00"
+uebergang = "2025-07-15"
+vermietet_ab = "2025-07-15"
+
+[[fall]]
+id = "est-offen-006"
+klasse = "Verteilung nach § 82b EStDV, die keine vollen Eurobeträge ergibt (10.000 Euro auf drei Jahre)."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Offene Punkte“"
+norm = "§ 82b Abs. 1 EStDV"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Rundung der Jahresanteile auf volle Euro ist in der kb [nicht verifiziert]; die Summe der Anteile muss 10.000 ergeben."
+kandidaten = ["3333, 3333, 3334", "3334, 3333, 3333"]
+[fall.gegeben]
+jahr = 2025
+erhaltungsaufwand = "10000.00"
+verteilung_jahre = 3
+
+[[fall]]
+id = "est-offen-007"
+klasse = "Regelmäßige Fahrten zum Mietobjekt (wöchentlich): Kilometersatz für gefahrene Kilometer oder Entfernungspauschale wie bei einer ersten Tätigkeitsstätte."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Laufende Kosten und Fahrten“ und „Offene Punkte“"
+norm = "§ 9 Abs. 3, Abs. 1 Satz 3 Nr. 4 und 4a EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Wann ein häufig aufgesuchtes Mietobjekt wie eine erste Tätigkeitsstätte behandelt wird, ist in der kb [nicht verifiziert] und bei regelmäßigen Fahrten StB-Frage."
+kandidaten = ["750.00 (2.500 gefahrene Kilometer * 0,30)", "395.00 (50 * (20 * 0,30 + 5 * 0,38))"]
+[fall.gegeben]
+jahr = 2025
+fahrten = 50
+einfache_strecke_km = 25
+
+[[fall]]
+id = "est-offen-008"
+klasse = "Steuerpflichtiger Teil der Rente mit Cent: Rundung auf volle Euro."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung“ (Abgleich) und „Offene Punkte“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Rechnerisch 18.360 * 83,5 Prozent = 15.330,60. Der Alterseinkünfte-Rechner des Bayerischen Landesamts für Steuern weist 15.330 aus; ob und wie das Finanzamt rundet, ist in der kb [nicht verifiziert]."
+bestimmt = "Besteuerungsanteil 83,5 Prozent; steuerfreier Teil rechnerisch 3.029,40."
+kandidaten = ["15330.60", "15330"]
+[fall.gegeben]
+jahr = 2026
+rentenbeginn = "2025-07-01"
+jahresbetrag = "18360.00"
+
+[[fall]]
+id = "est-offen-009"
+klasse = "Steuerfreier Teil der Rente ist nicht bekannt, nur der Rentenanpassungsbetrag aus der Rentenbezugsmitteilung."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung“ (Rentenanpassungsbetrag) und „Offene Punkte“"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 4 bis 7, § 22a Abs. 1 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Gleichung steuerpflichtig = (Rentenbetrag - Anpassungsbetrag) * Satz + Anpassungsbetrag ist eine eigene Ableitung der kb und als Rechenweg der Verwaltung [nicht verifiziert]. Das Programm darf sie nur als gekennzeichnete Ersatzrechnung zeigen."
+kandidaten = ["16106.00 ((20.000 - 2.300) * 78 Prozent + 2.300)"]
+[fall.gegeben]
+jahr = 2025
+rentenbeginn = "2019-05-01"
+jahresbetrag = "20000.00"
+rentenanpassungsbetrag = "2300.00"
+
+[[fall]]
+id = "est-offen-010"
+klasse = "Arbeitnehmer mit Nebeneinkünften zwischen 410 und 820 Euro, der aus anderem Grund veranlagt wird: Härteausgleich."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Pflichten, die mit Gewinneinkünften entstehen“; kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Überschuss, Zurechnung und Verlust“"
+norm = "§ 46 Abs. 3 und 5 EStG; § 70 EStDV"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt nur, dass zwischen 410 und 820 Euro „stufenweise besteuert“ wird; die Formel des § 70 EStDV gibt sie nicht wieder."
+bestimmt = "Bis 410 Euro bleiben die Einkünfte außer Ansatz; über 820 Euro kein Härteausgleich."
+[fall.gegeben]
+jahr = 2025
+arbeitslohn_mit_lohnsteuerabzug = true
+anderer_veranlagungsgrund = true
+einkuenfte_ohne_lohnsteuerabzug = "600.00"
+
+[[fall]]
+id = "est-offen-011"
+klasse = "Pflichtveranlagung nach § 46 Abs. 2 Nr. 3 EStG in der für 2025 geltenden Fassung."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitte „Veranlagung und Erklärungspflicht“ und „Offene Punkte“"
+norm = "§ 46 Abs. 2 Nr. 3 EStG a. F., § 52 Abs. 36 Satz 3 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Der Grenzbetrag des Arbeitslohns in der Fassung für 2025 ist in der kb [nicht verifiziert]."
+[fall.gegeben]
+jahr = 2025
+arbeitslohn = "14000.00"
+beim_lohnsteuerabzug_beruecksichtigte_vorsorgepauschale = "1900.00"
+abziehbare_vorsorgeaufwendungen = "1500.00"
+
+[[fall]]
+id = "est-offen-012"
+klasse = "Kirchensteuer mit Kappung, Mindestbetrag oder besonderem Kirchgeld in glaubensverschiedener Ehe."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Kirchensteuer“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Offene Punkte“"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+erwartet_status = "nicht_berechenbar"
+grund = "Kappung, Mindestbeträge, besonderes Kirchgeld und Halbteilung sind in der kb [nicht verifiziert]; auch die Rundung der Kirchensteuer ist nicht belegt."
+bestimmt = "Satz 9 Prozent (8 Prozent in Bayern und Baden-Württemberg) auf die Einkommensteuer mit Kinderfreibeträgen, ohne § 35 EStG."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+land = "Nordrhein-Westfalen"
+person_a_kirchensteuerpflichtig = true
+person_b_kirchensteuerpflichtig = false
+zu_versteuerndes_einkommen = "250000.00"
+
+[[fall]]
+id = "est-offen-013"
+klasse = "Vorauszahlungen für die Folgejahre aus einer festgesetzten Steuer, die nicht durch vier teilbar ist."
+quelle_kb = "kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Schritt 7“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Rechenschema nach R 2 EStR“"
+norm = "§ 37 Abs. 1, 3 und 5 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Rundung der vierteljährlichen Vorauszahlungen ist in der kb [nicht verifiziert]."
+bestimmt = "Vorauszahlungen werden festgesetzt (mindestens 400 Euro im Jahr und 100 Euro je Termin); Termine 10. März, 10. Juni, 10. September, 10. Dezember."
+kandidaten = ["255.50", "255", "256"]
+[fall.gegeben]
+jahr = 2025
+festzusetzende_einkommensteuer = "1022.00"
+anrechnungsbetraege = "0.00"
+
+[[fall]]
+id = "est-offen-014"
+klasse = "Lohnersatzleistungen über 410 Euro: Progressionsvorbehalt."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Offene Punkte“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Vergleich Einzel- gegen Zusammenveranlagung“"
+norm = "§ 32b EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt den Progressionsvorbehalt, enthält aber keine Rechenregel für den besonderen Steuersatz. Ein amtlicher Rechner dafür besteht (Bayerisches Landesamt für Steuern), wurde aber nicht ausgewertet."
+bestimmt = "Pflichtveranlagung nach § 46 Abs. 2 Nr. 1 EStG."
+[fall.gegeben]
+jahr = 2025
+zu_versteuerndes_einkommen = "30000.00"
+elterngeld = "8000.00"
+
+[[fall]]
+id = "est-offen-015"
+klasse = "Rentner mit Einkünften aus Vermietung: Altersentlastungsbetrag auf die Vermietungseinkünfte."
+quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Wann Rentner eine Erklärung abgeben müssen“ und „Offene Punkte“"
+norm = "§ 24a EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb hat den Altersentlastungsbetrag der Höhe nach (Prozentsatz und Höchstbetrag nach dem Jahr der Vollendung des 64. Lebensjahrs) nicht ausgewertet."
+bestimmt = "Die Leibrenten bleiben außer Betracht; Bemessung allenfalls aus den 5.000 Euro."
+[fall.gegeben]
+jahr = 2025
+geburtsdatum = "1957-03-15"
+einkuenfte = [{ art = "Leibrenten", betrag = "20413.00" }, { art = "Vermietung und Verpachtung", betrag = "5000.00" }]
+
+[[fall]]
+id = "est-offen-016"
+klasse = "Verlust, der die Summe der Einkünfte negativ macht: Verlustrücktrag und Verlustvortrag."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Überschuss, Zurechnung und Verlust“; kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Verlust aus dem Betrieb“"
+norm = "§ 10d EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Der Verlustabzug nach § 10d EStG ist in der kb nur genannt, nicht ausgeführt."
+bestimmt = "Summe der Einkünfte minus 25.000,00; tarifliche Einkommensteuer 2025: 0."
+[fall.gegeben]
+jahr = 2025
+einkuenfte = [{ art = "selbständige Arbeit", betrag = "-30000.00" }, { art = "Vermietung und Verpachtung", betrag = "5000.00" }]
+
+[[fall]]
+id = "est-offen-017"
+klasse = "Kapitalerträge über dem Sparer-Pauschbetrag mit Antrag auf Günstigerprüfung (Anlage KAP)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Vordrucke 2025“ (letzter Absatz) und „Rechenschema nach R 2 EStR“"
+norm = "§ 32d Abs. 6, § 20 Abs. 9 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Anlage KAP und § 32d EStG behandelt die kb noch nicht."
+[fall.gegeben]
+jahr = 2025
+kapitalertraege = "5000.00"
+einbehaltene_kapitalertragsteuer = "1000.00"
+antrag_guenstigerpruefung = true
