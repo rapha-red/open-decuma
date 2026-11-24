@@ -35,6 +35,8 @@ Commands:
           Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
   account.passwort_aendern
           Change your password; needs the current one.
+  account.passwort_mit_wiederherstellungscode
+          Set a new password with your e-mail address and an unused recovery code; ends every session.
   account.passwort_vergessen
           Send a link to set a new password. Answers the same whether the address has an Account or not.
   account.passwort_zuruecksetzen
@@ -145,6 +147,8 @@ Commands:
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
   installation.einrichtungscode_erzeugen
           Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
+  installation.einrichtungscode_lesen
+          The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links

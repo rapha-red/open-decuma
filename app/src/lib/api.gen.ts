@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password with your e-mail address and an unused recovery code; ends every session. */
+        post: operations["account.passwort_mit_wiederherstellungscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.passwort_vergessen": {
         parameters: {
             query?: never;
@@ -1381,6 +1398,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones. */
+        post: operations["installation.einrichtungscode_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/installation.flags": {
         parameters: {
             query?: never;
@@ -2395,6 +2429,13 @@ export interface components {
         };
         Code6: {
             code: string;
+        };
+        CodePayload: {
+            code: string;
+        };
+        CodeStand: {
+            /** @description offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one). */
+            zustand: string;
         };
         Codes: {
             /** @description Shown once; each works once in place of the code of the second factor. */
@@ -3516,6 +3557,12 @@ export interface components {
             /** Format: date */
             von: string;
             zustand: string;
+        };
+        MitCodePayload: {
+            /** @description An unused recovery code of the second factor. */
+            code: string;
+            email: string;
+            neues_passwort: string;
         };
         Neu: {
             /** Format: uuid */
@@ -4730,6 +4777,43 @@ export interface operations {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
                     payload?: components["schemas"]["PasswortAendernPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MitCodePayload"];
                 };
             };
         };
@@ -7713,6 +7797,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FristenListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["CodePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeStand"];
                 };
             };
             /** @description Problem */

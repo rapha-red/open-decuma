@@ -1863,6 +1863,8 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
         .await
         .unwrap();
     let code = l["code"].as_str().unwrap().to_string();
+    let stand = |c: &str| i.query("installation.einrichtungscode_lesen", None, None, json!({ "code": c }));
+    assert_eq!(stand(&code).await.1["zustand"], "offen");
     assert!(
         l["link"]
             .as_str()
@@ -1889,6 +1891,7 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "single use");
+    assert_eq!(stand(&code).await.1["zustand"], "benutzt");
     // The account counts as confirmed: no mail, and it creates a Mandant at once.
     assert!(post(&i).is_empty());
     let (s, r) = i
@@ -1928,6 +1931,7 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
         )
         .await;
     assert_eq!(s, 409, "expired");
+    assert_eq!(stand(l["code"].as_str().unwrap()).await.1["zustand"], "abgelaufen");
     // Only the hash is stored, and the Command-Log holds no code or link.
     let mut admin = i.admin().await;
     let stored: String = sqlx::query_scalar(
@@ -1941,7 +1945,8 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
         .await
         .unwrap();
-    for _ in 0..4 {
+    assert_eq!(stand("AAAA-BBBB-CCCC").await.1["zustand"], "unbekannt");
+    for _ in 0..3 {
         let (s, _) = i
             .cmd(
                 "account.registrieren",

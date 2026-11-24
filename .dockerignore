@@ -3,3 +3,6 @@ target
 app/dist
 app/test-results
 .git
+.env
+backups
+.setup.log

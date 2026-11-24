@@ -1842,6 +1842,30 @@
         ],
         "type": "object"
       },
+      "CodePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "CodeStand": {
+        "properties": {
+          "zustand": {
+            "description": "offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zustand"
+        ],
+        "type": "object"
+      },
       "Codes": {
         "properties": {
           "codes": {
@@ -5450,6 +5474,27 @@
           "version",
           "betrag",
           "aktion"
+        ],
+        "type": "object"
+      },
+      "MitCodePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "An unused recovery code of the second factor.",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "neues_passwort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "neues_passwort"
         ],
         "type": "object"
       },
@@ -9064,6 +9109,75 @@
           "flag": null,
           "freigabeklasse": null,
           "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account"
+        }
+      }
+    },
+    "/v1/commands/account.passwort_mit_wiederherstellungscode": {
+      "post": {
+        "operationId": "account.passwort_mit_wiederherstellungscode",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MitCodePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a new password with your e-mail address and an unused recovery code; ends every session.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
           "scope": "account"
@@ -14927,6 +15041,75 @@
           "idempotent": false,
           "kind": "query",
           "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/installation.einrichtungscode_lesen": {
+      "post": {
+        "operationId": "installation.einrichtungscode_lesen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CodePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeStand"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.",
+        "tags": [
+          "installation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation"
         }
       }
     },

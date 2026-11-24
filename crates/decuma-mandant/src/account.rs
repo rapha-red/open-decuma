@@ -338,6 +338,77 @@ impl Command for Anmelden {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct MitCodePayload {
+    pub email: String,
+    /// An unused recovery code of the second factor.
+    pub code: String,
+    pub neues_passwort: String,
+}
+
+/// A new password with the e-mail address and a recovery code, for an installation that cannot
+/// mail a reset link. The code is used up; every session ends; the second factor stays. Unknown
+/// address and wrong code read alike and count as failed sign-ins.
+pub struct PasswortMitCode;
+
+impl Command for PasswortMitCode {
+    const NAME: &'static str = "account.passwort_mit_wiederherstellungscode";
+    const DESCRIPTION: &'static str =
+        "Set a new password with your e-mail address and an unused recovery code; ends every session.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["code", "neues_passwort"];
+    type Payload = MitCodePayload;
+    type Output = Ok_;
+    async fn handle(p: MitCodePayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
+        passwort_regel(&p.neues_passwort)?;
+        let seit = ctx.now - FEHLER_FENSTER;
+        if let Some(addr) = ctx.address.clone() {
+            let n: i64 =
+                sqlx::query_scalar("select count(*) from anmeldefehler_adresse where adresse = $1 and at > $2")
+                    .bind(addr)
+                    .bind(seit)
+                    .fetch_one(ctx.db())
+                    .await?;
+            if n >= FEHLER_PRO_ADRESSE {
+                return Err(gedrosselt());
+            }
+        }
+        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
+            .bind(normalise_email(&p.email))
+            .fetch_optional(ctx.db())
+            .await?;
+        let Some(id) = id.map(AccountId) else {
+            fehler_merken(ctx, None).await;
+            return Err(code_wrong());
+        };
+        ctx.set_target(Target::Account(id)).await?;
+        let n: i64 = sqlx::query_scalar("select count(*) from anmeldefehler where account_id = $1 and at > $2")
+            .bind(id.0)
+            .bind(seit)
+            .fetch_one(ctx.db())
+            .await?;
+        if n >= FEHLER_PRO_ACCOUNT {
+            return Err(gedrosselt());
+        }
+        if !code_einloesen(ctx, id, &p.code).await? {
+            fehler_merken(ctx, Some(id)).await;
+            return Err(code_wrong());
+        }
+        sqlx::query("update account set passwort_hash = $2 where account_id = $1")
+            .bind(id.0)
+            .bind(passwort_hash(&p.neues_passwort)?)
+            .execute(ctx.db())
+            .await?;
+        sqlx::query("update sitzung set beendet_am = $1 where beendet_am is null")
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]

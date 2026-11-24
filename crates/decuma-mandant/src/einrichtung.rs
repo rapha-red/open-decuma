@@ -72,8 +72,7 @@ fn code_ungueltig() -> Error {
         .next_de("Mach auf dem Server einen neuen Link: docker compose exec decuma decuma einrichtungslink")
 }
 
-/// Uses up an Einrichtungscode; a wrong one is counted outside the transaction, which fails.
-async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
+async fn gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
     let fehler: i64 = sqlx::query_scalar("select count(*) from einrichtungscode_fehler where at > $1")
         .bind(ctx.now - FEHLER_FENSTER)
         .fetch_one(ctx.db())
@@ -84,6 +83,23 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
             .next("Wait 5 minutes, then open the link again.")
             .next_de("Warte 5 Minuten und öffne den Link dann noch einmal."));
     }
+    Ok(())
+}
+
+/// Counts a wrong code outside the transaction, which fails.
+async fn fehler_merken(ctx: &Ctx) {
+    if let Err(e) = sqlx::query("insert into einrichtungscode_fehler (at) values ($1)")
+        .bind(ctx.now)
+        .execute(&ctx.pool)
+        .await
+    {
+        tracing::warn!(error = %e, "wrong Einrichtungscode not recorded");
+    }
+}
+
+/// Uses up an Einrichtungscode.
+async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
+    gesperrt(ctx).await?;
     let n = sqlx::query(
         "update einrichtungscode set eingeloest_am = $2
          where code_hash = $1 and eingeloest_am is null and gueltig_bis > $2",
@@ -96,13 +112,7 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
     if n == 1 {
         return Ok(());
     }
-    if let Err(e) = sqlx::query("insert into einrichtungscode_fehler (at) values ($1)")
-        .bind(ctx.now)
-        .execute(&ctx.pool)
-        .await
-    {
-        tracing::warn!(error = %e, "wrong Einrichtungscode not recorded");
-    }
+    fehler_merken(ctx).await;
     Err(code_ungueltig())
 }
 
@@ -117,7 +127,10 @@ pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>
     }
     let r = ctx.services.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r);
     if r == Registrierung::Offen {
-        return Ok(false);
+        // Opened by the operator and no mail can reach the address: nobody could ever confirm it.
+        let zustellt =
+            ctx.services.get::<Sammler>().is_ok() || ctx.services.get::<Postausgang>().is_ok_and(|p| p.0.zustellt());
+        return Ok(!zustellt);
     }
     Err(if eingerichtet(ctx).await? {
         Error::new(Code::NotAllowed, "registration on this installation is closed")
@@ -187,6 +200,52 @@ impl Command for CodeErzeugen {
             link: format!("{basis}/#/einrichtung?code={code}"),
             code: Some(format!("{}-{}-{}", &code[..4], &code[4..8], &code[8..])),
             gueltig_bis,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodePayload {
+    pub code: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct CodeStand {
+    /// offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).
+    pub zustand: String,
+}
+
+/// What the page behind an Einrichtungslink shows before anything is typed.
+pub struct CodeLesen;
+
+impl Command for CodeLesen {
+    const NAME: &'static str = "installation.einrichtungscode_lesen";
+    const DESCRIPTION: &'static str = "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["code"];
+    type Payload = CodePayload;
+    type Output = CodeStand;
+    async fn handle(p: CodePayload, ctx: &mut Ctx) -> Result<CodeStand, Error> {
+        gesperrt(ctx).await?;
+        let row: Option<(DateTime<Utc>, Option<DateTime<Utc>>)> =
+            sqlx::query_as("select gueltig_bis, eingeloest_am from einrichtungscode where code_hash = $1")
+                .bind(sha256(code_norm(&p.code).as_bytes()))
+                .fetch_optional(ctx.db())
+                .await?;
+        let zustand = match row {
+            None => {
+                fehler_merken(ctx).await;
+                "unbekannt"
+            }
+            Some((_, Some(_))) => "benutzt",
+            Some((bis, None)) if bis <= ctx.now => "abgelaufen",
+            Some(_) => "offen",
+        };
+        Ok(CodeStand {
+            zustand: zustand.into(),
         })
     }
 }
