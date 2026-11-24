@@ -295,3 +295,20 @@ bruttoarbeitslohn = "60000"
 [[fall.gegeben.haushalt.aufwendungen]]
 art = "handwerker"
 betrag = "12000"
+
+[[fall]]
+id = "est.audit.gewerbe-ohne-hebesatz"
+titel = "Gewerbebetrieb über dem Freibetrag ohne Hebesatz: Rückfrage statt einer Erklärung ohne Anrechnung"
+klasse = "§ 35 EStG, Gewerbeertrag über 24.500 Euro, Hebesatz und Bescheid fehlen"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Gewerbesteueranrechnung, § 35 EStG"
+norm = "§ 35 Abs. 1 EStG; § 11 Abs. 1, § 16 Abs. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__35.html"
+herleitung = "Gewinn 100.000 über dem Freibetrag 24.500: Messbetrag größer null, die Anrechnung und die Zeilen der Anlage G zur Gewerbesteuer brauchen den Hebesatz. Ohne ihn rechnete die Engine stillschweigend ohne Anrechnung."
+erwartet_offen = ["hebesatz_fehlt"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "100000"

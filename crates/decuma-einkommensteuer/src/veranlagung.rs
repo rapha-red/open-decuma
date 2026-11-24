@@ -398,6 +398,12 @@ pub const EINKUNFTSART_FEHLT: Offen = offen(
     "Für einen Betrieb fehlt die Einkunftsart (Gewerbebetrieb oder selbständige Arbeit). Trage sie beim Betrieb ein.",
     "A Betrieb has no Einkunftsart (Gewerbebetrieb or selbständige Arbeit). Enter it on the Betrieb.",
 );
+pub const HEBESATZ_FEHLT: Offen = offen(
+    "hebesatz_fehlt",
+    true,
+    "Für den Gewerbebetrieb fehlt der Hebesatz der Gemeinde; ohne ihn fehlen die Angaben zur Anrechnung der Gewerbesteuer. Trage ihn beim Betrieb ein.",
+    "The Gewerbebetrieb has no Hebesatz of its municipality; without it the entries for the Gewerbesteuer credit are missing. Enter it on the Betrieb.",
+);
 pub const GUENSTIGER_EINZEL: Offen = offen(
     "guenstigerpruefung_einzelveranlagung",
     false,
@@ -757,6 +763,13 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             }
             let mut g = None;
             let mut aus_bescheid = false;
+            if b.einkunftsart == Some(Einkunftsart::Gewerbebetrieb)
+                && b.hebesatz.is_none()
+                && b.gewerbesteuer_bescheid.is_none()
+                && b.gewinn > p.d("gewerbe", "freibetrag")?
+            {
+                push(&mut offen_alle, HEBESATZ_FEHLT);
+            }
             if b.einkunftsart == Some(Einkunftsart::Gewerbebetrieb) {
                 if let (Some(mb), Some(gs)) = (b.messbetrag_bescheid, b.gewerbesteuer_bescheid) {
                     aus_bescheid = true;
