@@ -1076,3 +1076,27 @@ async fn austritt_ends_the_settlement_after_the_last_month() {
     assert_eq!(nummern(&feb), [1], "{feb}");
     i.ende().await;
 }
+
+/// Audit: the stop action only ends an employment, never extends or resumes it. A later Austritt
+/// after a recorded one is refused, so the open stop Command cannot stand in for
+/// arbeitnehmer.aendern.
+#[tokio::test]
+async fn austritt_never_moves_a_recorded_end_later() {
+    let i = start("2026-01-15T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    let austritt = |ende: &str| json!({ "arbeitnehmer_id": anna, "ende": ende });
+    i.ok(&t, &m, "arbeitnehmer.austritt_erfassen", austritt("2026-01-31"))
+        .await;
+    let (s, r) = i
+        .cmd(&t, &m, "arbeitnehmer.austritt_erfassen", austritt("2026-03-31"))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    let (_, maerz) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-03" })).await;
+    assert_eq!(
+        maerz["ergebnis"]["abrechnungen"].as_array().unwrap().len(),
+        1,
+        "{maerz}"
+    );
+    i.ende().await;
+}

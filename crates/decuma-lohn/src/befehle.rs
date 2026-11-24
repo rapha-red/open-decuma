@@ -468,6 +468,16 @@ impl Command for AustrittErfassen {
             .next("Give the last day of the employment, on or after the latest state.")
             .next_de("letzten Tag der Beschäftigung angeben, frühestens am Tag des letzten Stands"));
         }
+        // A stop action never extends: moving a recorded end later is arbeitnehmer.aendern.
+        if stand.ende.is_some_and(|e| p.ende > e) {
+            return Err(Error::new(
+                Code::Conflict,
+                "the Austritt lies after the recorded end of the employment",
+            )
+            .de("Der Austritt liegt nach dem schon erfassten Ende der Beschäftigung.")
+            .next("To move the end later, change the Arbeitnehmer (arbeitnehmer.aendern).")
+            .next_de("Arbeitnehmer ändern, um das Ende später zu legen"));
+        }
         stand.ende = Some(p.ende);
         // Payroll reads the state of the month end: valid from the month of the Austritt.
         let monat = p.ende.with_day(1).unwrap_or(p.ende);
