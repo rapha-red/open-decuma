@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The one way a refusal is shown: `detail` and `next_step` exactly as the instance sent them,
-  // in the caller's language, so a person reads what an agent reads. No wording of the app.
+  // The one way a refusal is shown: `detail` and `next_step` as the instance sent them, in the
+  // caller's language, without the Command names meant for agents (api.ts ohneBefehle).
   import { Problem } from './api'
   import { t } from './i18n.svelte'
 

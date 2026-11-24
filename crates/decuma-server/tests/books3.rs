@@ -1495,3 +1495,61 @@ async fn mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels()
     );
     i.ende().await;
 }
+
+/// R8 (D-240): an Entwurf has no number; an issued Rechnung counts in the Voranmeldung under
+/// Soll without being sent and starts no due date of the Mahnwesen while unsent; sending twice
+/// keeps its one number.
+#[tokio::test(flavor = "multi_thread")]
+async fn issuing_is_not_sending() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let (t, m) = i.mandant("r8@example.com", false).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let p = i.produkt(&t, &m, "100.00").await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p, "menge": "1" }] }),
+        )
+        .await;
+    assert!(e["nummer"].is_null(), "an Entwurf has no number: {e}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(r["nummer"], "RE-2026-0001");
+    let w = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await["stand"]["werte"]
+        .clone();
+    assert_eq!(
+        w["81"],
+        json!("100"),
+        "issued, not sent: in the Voranmeldung under Soll"
+    );
+    // Unsent and long past the due date: not overdue, no Mahnung.
+    let t = i.uhr("2026-06-01T09:00:00Z", "r8@example.com").await;
+    let l = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
+    assert_eq!(l["zustand"], "ausgestellt");
+    assert_eq!(i.q(&t, &m, "mahnung.liste", json!({})).await["gesamt"], 0);
+    for _ in 0..2 {
+        let s = i
+            .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+            .await;
+        assert_eq!(s["nummer"].as_str().unwrap_or("RE-2026-0001"), "RE-2026-0001");
+    }
+    let l = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
+    assert_eq!(l["nummer"], "RE-2026-0001", "sending twice gives no second number");
+    let n = i.q(&t, &m, "rechnung.liste", json!({})).await;
+    assert_eq!(n["gesamt"], 1);
+    i.ende().await;
+}

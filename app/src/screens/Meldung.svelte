@@ -76,7 +76,7 @@
         <p class="quiet">
           {app.mandant?.anzeigename} · {t('meldung.meta', { von: datum(m.zeitraum.von), bis: datum(m.zeitraum.bis) })}
           · <span class="status {zustandKlasse(m.zustand)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand)}</span></span>
-          {#if m.berichtigte_anmeldung}· {t('meldung.berichtigt')}{/if}
+          {#if m.berichtigte_anmeldung}{' · '}{t('meldung.berichtigt')}{/if}
         </p>
         {#if m.frist}<FristZeile frist={m.frist} />{/if}
       </div>

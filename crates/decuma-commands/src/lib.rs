@@ -236,6 +236,33 @@ pub enum Sprache {
 }
 
 impl Sprache {
+    /// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
+    pub fn eur(self, b: Betrag) -> String {
+        let mut v = b.abs();
+        v.rescale(2);
+        let s = v.to_string();
+        let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
+        let (tausend, komma) = if self == Sprache::De { ('.', ',') } else { (',', '.') };
+        let mut g = String::new();
+        for (i, c) in ganz.chars().enumerate() {
+            if i > 0 && (ganz.len() - i) % 3 == 0 {
+                g.push(tausend);
+            }
+            g.push(c);
+        }
+        let minus = if b.is_sign_negative() && !b.is_zero() { "-" } else { "" };
+        match self {
+            Sprache::De => format!("{minus}{g}{komma}{cent} €"),
+            Sprache::En => format!("{minus}EUR {g}.{cent}"),
+        }
+    }
+    /// A day as text: "15.09.2026" in German, "15 Sep 2026" in English.
+    pub fn tag(self, d: chrono::NaiveDate) -> String {
+        match self {
+            Sprache::De => d.format("%d.%m.%Y").to_string(),
+            Sprache::En => d.format("%-d %b %Y").to_string(),
+        }
+    }
     pub fn pick<'a>(self, en: &'a str, de: &'a str) -> &'a str {
         match self {
             Sprache::De => de,
@@ -1125,8 +1152,8 @@ impl Executor {
         let res = async {
             let mut tx = begin(&self.pool, call.target).await?;
             sqlx::query(sqlx::AssertSqlSafe(format!(
-                "insert into {prefix}command_attempt (id, {col}, at, actor, command, payload, begruendung, code, message)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)"
+                "insert into {prefix}command_attempt (id, {col}, at, actor, command, payload, begruendung, code, message, message_de)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"
             )))
             .bind(Uuid::new_v4())
             .bind(call.target.id())
@@ -1137,6 +1164,7 @@ impl Executor {
             .bind(&call.begruendung)
             .bind(e.code.as_str())
             .bind(&e.message)
+            .bind(&e.message_de)
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;

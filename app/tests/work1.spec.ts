@@ -197,7 +197,8 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   await sheet.getByRole('button', { name: 'Regel anlegen' }).click()
   await expect(page).toHaveURL(/#\/konto\/automatisierung\/regeln\/[0-9a-f-]{36}$/)
   const id = page.url().split('/').at(-1)!
-  const regel = (await api(page.request, 'queries', 'regel.lesen', { regel_id: id }, h)).body
+  // The sentence comes in the language of the request (the app sends de).
+  const regel = (await api(page.request, 'queries', 'regel.lesen', { regel_id: id }, { ...h, 'Accept-Language': 'de' })).body
   const detail = page.getByRole('dialog', { name: 'Energie buchen' })
   await expect(detail.getByTestId('satz')).toHaveText(regel.satz)
   expect(regel.satz).toContain('Muster Energie')
@@ -205,7 +206,7 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
   expect(json).toEqual({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung, aktion: regel.aktion })
   // One created through the API reads the same in the list.
-  const viaApi = await api(page.request, 'commands', 'regel.anlegen', { regel: json }, h)
+  const viaApi = await api(page.request, 'commands', 'regel.anlegen', { regel: json }, { ...h, 'Accept-Language': 'de' })
   ok(viaApi)
   expect(viaApi.body.satz).toBe(regel.satz)
 
@@ -225,7 +226,7 @@ test('Probelauf gegen den Seed: die Anzahl der Fälle, die Datenbank bleibt glei
   await anmelden(page, ERIKA, SEED_PW)
   await expect(page).toHaveURL(/#\/startseite$/)
   const h = { 'Decuma-Mandant': await seedMandant(page.request) }
-  const regeln = (await api(page.request, 'queries', 'regel.liste', {}, h)).body.zeilen
+  const regeln = (await api(page.request, 'queries', 'regel.liste', {}, { ...h, 'Accept-Language': 'de' })).body.zeilen
   const r = regeln.find((x: { name: string }) => x.name === 'Kontierung Telefon Muster AG')
   const zaehlen = async () => [(await api(page.request, 'queries', 'journal.liste', {}, h)).body.alle, (await api(page.request, 'queries', 'eingang.liste', {}, h)).body.alle, (await api(page.request, 'queries', 'regel.verlauf', { regel_id: r.regel_id }, h)).body.length]
   const vorher = await zaehlen()

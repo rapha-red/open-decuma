@@ -336,6 +336,20 @@ legend {
 .naechster .btn {
   flex: none;
 }
+.naechster {
+  flex-wrap: wrap;
+}
+/* A Rückfrage with long answers: the answers take their own line and wrap. */
+.naechster > .actions,
+.naechster > .field {
+  flex: 1 1 100%;
+}
+.naechster .actions .btn {
+  flex: 0 1 auto;
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
 .naechster .label {
   font-size: var(--fs-xs);
   font-weight: var(--fw-bold);
@@ -348,14 +362,6 @@ legend {
   border-top: var(--hairline);
   padding-top: var(--s4);
   margin-top: var(--s5);
-}
-.beta {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-2);
-  border: var(--hairline);
-  border-radius: var(--r);
-  padding: 0 var(--s1);
 }
 .term {
   background: none;
@@ -585,9 +591,6 @@ dialog::backdrop {
   color: var(--ink);
 }
 .rail .side .lbl,
-.rail .side .beta {
-  display: none;
-}
 .rail .brand {
   flex-direction: column;
 }
@@ -1330,6 +1333,9 @@ fieldset.zeile {
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   gap: var(--s5);
 }
+.vorgang.ohne-beleg {
+  grid-template-columns: minmax(0, 1fr);
+}
 .dokument {
   background: var(--chrome);
   padding: var(--s4);
@@ -1402,6 +1408,10 @@ td.betrag {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: var(--s2);
   align-items: end;
+}
+/* A form row of equal fields: as many columns as fit, each wide enough for its label. */
+.satz.zwei {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
 }
 .storno {
   color: var(--ink-2);

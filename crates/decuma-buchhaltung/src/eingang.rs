@@ -1153,6 +1153,10 @@ pub struct Rueckfrage {
     /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<crate::bank::VorgelegteZeile>,
+    /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+    /// kurs.erfassen and this rueckfrage_id.
+    pub waehrung: Option<String>,
+    pub monat: Option<String>,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1330,6 +1334,8 @@ impl Command for VorgangLesen {
                     .as_ref()
                     .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
                     .unwrap_or_default(),
+                waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
+                monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
@@ -1938,7 +1944,19 @@ impl Command for RueckfrageBeantworten {
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
-            erledigen(ctx, vorgang, "doppelt", None).await?;
+            // The file stays filed; the reason names the Beleg it repeats (D-231).
+            let nr: Option<i64> = sqlx::query_scalar(
+                "select b.nummer from rueckfrage r join beleg b on b.id = r.andere_beleg_id where r.id = $1",
+            )
+            .bind(p.rueckfrage_id)
+            .fetch_optional(ctx.db())
+            .await?;
+            let notiz = nr.map(|n| format!("Derselbe Beleg wie Beleg {n}"));
+            erledigen(ctx, vorgang, "doppelt", notiz.as_deref()).await?;
+        } else if art == "dublette_inhalt" {
+            // "Nein, ein anderer": a Beleg of its own; its Vorschlag waits for the person (D-231).
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
         } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {
             // No Beleg of the business (verdict 7a): closed without a Buchung.
             erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;

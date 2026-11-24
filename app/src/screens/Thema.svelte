@@ -13,6 +13,7 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Choice from './Choice.svelte'
   import Klein from '../lib/Klein.svelte'
+  import { cent, dezimal, eingabe } from '../lib/buch'
 
   let { thema, info, stand, gruppe, geaendert }: { thema: Thema; info: MandantInfo; stand: Stand | null; gruppe: Gruppe; geaendert: () => void } = $props()
 
@@ -47,7 +48,7 @@
   let giltAb = $state(heute())
   // The values of the fields of this sheet by date, newest first: what stays for earlier dates.
   type Eintrag = { feld: string; gueltig_ab: string; wert: unknown; erfasst_am: string }
-  const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart', 'taetigkeit_beginn', 'kleinunternehmer_verzicht'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
+  const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart', 'taetigkeit_beginn', 'kleinunternehmer_verzicht', 'gesamtumsatz_vorjahr'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
   let verlauf = $state<Eintrag[]>([])
   // Tätigkeitsbeginn (it decides the year of foundation and its lower limit), a Stammdatum of the
   // Betrieb, and the Verzicht on § 19 UStG, read from the history.
@@ -55,6 +56,11 @@
   let beginnVorher = ''
   let verzicht = $state(false)
   let verzichtVorher = $state(false)
+  // Gesamtumsatz des Vorjahres (8b919e4): typed by a person, never assumed; empty at the start.
+  // Stored from 1 January of the year it decides (e-invoice transition, Kleinunternehmer limit).
+  const jahr = Number(heute().slice(0, 4))
+  let vorjahr = $state('')
+  let vorjahrVorher = ''
   const ladeVerlauf = () =>
     AB[thema] &&
     query('stammdaten.verlauf', {}).then((r: Eintrag[]) => {
@@ -62,6 +68,8 @@
       // The Beginn is the Stammdatum of the Betrieb (the earliest one).
       beginn = beginnVorher = info.betriebe.map((b) => b.taetigkeit_beginn).filter((d): d is string => !!d).sort()[0] ?? ''
       verzicht = verzichtVorher = verlauf.some((e) => e.feld === 'kleinunternehmer_verzicht' && e.wert === true)
+      const v = verlauf.find((e) => e.feld === 'gesamtumsatz_vorjahr' && e.gueltig_ab === `${jahr}-01-01`)
+      vorjahr = vorjahrVorher = v ? eingabe(cent(String(v.wert))) : ''
     })
   ladeVerlauf()
 
@@ -98,6 +106,11 @@
             if (beginn === giltAb) p.taetigkeit_beginn = true
             else await command('stammdaten.ab_setzen', { gueltig_ab: beginn, taetigkeit_beginn: true })
             beginnVorher = beginn
+            gesendet = true
+          }
+          if (vorjahr.trim() && vorjahr !== vorjahrVorher) {
+            await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, gesamtumsatz_vorjahr: dezimal(cent(vorjahr) ?? 0) })
+            vorjahrVorher = vorjahr
             gesendet = true
           }
           if (ust === 'ja' && verzicht && !verzichtVorher) p.kleinunternehmer_verzicht = true
@@ -161,6 +174,10 @@
         ]}
       />
       {#if ust === 'klein'}<Klein immer />{/if}
+      <div class="field">
+        <label for="vorjahr" use:tip={t('feld.gesamtumsatz_vorjahr.tip')}>{t('feld.gesamtumsatz_vorjahr', { jahr: jahr - 1 })}</label>
+        <input id="vorjahr" inputmode="decimal" bind:value={vorjahr} placeholder={t('feld.gesamtumsatz_vorjahr.leer')} />
+      </div>
       {#if ust === 'klein' || verzicht}
         <div class="field">
           <label for="beginn" use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label>

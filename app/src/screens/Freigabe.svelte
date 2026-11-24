@@ -5,7 +5,7 @@
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
-  import { command } from '../lib/api'
+  import { command, ohneBefehle } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -141,7 +141,7 @@
         <h1>{t('hand.titel')}</h1>
         <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.freigabe?.am ?? '') })}</span></p>
       </div>
-      {#each warnungen as w (w.code)}<p class="note attn">{w.text}</p>{/each}
+      {#each warnungen as w (w.code)}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
       <Naechster text={t('hand.naechster')} attn />
       {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
@@ -161,7 +161,7 @@
     <main class="col">
       <div class="head">
         <h1>{t(entfaellt ? 'organ.entfaellt' : m.versionen.length ? 'fr.titel.again' : 'fr.titel')}</h1>
-        <p class="quiet">{m.bezeichnung}{#if m.frist} · {t('frist.faellig', { datum: datum(m.frist.abgabe_bis) })}{/if}</p>
+        <p class="quiet">{m.bezeichnung}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist.abgabe_bis) })}{/if}</p>
       </div>
       <Organkreis {m} neu={laden} />
       {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}

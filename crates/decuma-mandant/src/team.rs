@@ -247,9 +247,12 @@ impl Command for TeamListe {
                 laeuft_ab_am: None,
             });
         }
-        let ids: Vec<Uuid> = sqlx::query_scalar("select id from zugriff order by erteilt_am")
-            .fetch_all(ctx.db())
-            .await?;
+        // The former Zugriff of a person who became Inhaber is not a row of its own.
+        let ids: Vec<Uuid> =
+            sqlx::query_scalar("select id from zugriff where mitglied is distinct from $1 order by erteilt_am")
+                .bind(inhaber)
+                .fetch_all(ctx.db())
+                .await?;
         for id in ids {
             let z = zugriff(ctx, id).await?;
             out.push(Teamzeile {
@@ -453,6 +456,97 @@ impl Command for Entziehen {
             schluessel_widerrufen: n,
         })
     }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Uebertragen {
+    /// The new Inhaber.
+    pub account_id: Uuid,
+    /// The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.
+    pub zugriff_id: Uuid,
+}
+
+/// "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
+/// Zugriff is accepted and active, at once, with the second factor. The former Inhaber stays as a
+/// team member with Verwalten and without the Freigabe; the new Inhaber decides from then on.
+pub struct InhaberschaftUebertragen;
+
+impl Command for InhaberschaftUebertragen {
+    const NAME: &'static str = "inhaberschaft.uebertragen";
+    const DESCRIPTION: &'static str = "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
+    const ZWEITER_FAKTOR: bool = true;
+    type Payload = ZugriffId;
+    type Output = Uebertragen;
+    async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<Uebertragen, Error> {
+        let ich = human(&ctx.actor)?;
+        let z = zugriff(ctx, p.zugriff_id).await.map_err(|_| nur_teammitglied())?;
+        if z.zustand != "erteilt" || z.nur_lesen {
+            return Err(nur_teammitglied());
+        }
+        sqlx::query("select set_config('decuma.account_id', $1, true)")
+            .bind(ich.0.to_string())
+            .execute(ctx.db())
+            .await?;
+        let alt: (String, Option<String>) =
+            sqlx::query_as("select email, anzeigename from account where account_id = $1")
+                .bind(ich.0)
+                .fetch_one(ctx.db())
+                .await?;
+        sqlx::query("update mandant set inhaber_account_id = $1")
+            .bind(z.account_id)
+            .execute(ctx.db())
+            .await?;
+        sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
+            .bind(z.zugriff_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let zugriff_id = Uuid::new_v4();
+        sqlx::query(
+            "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am)
+             values ($1, $2, $3, $4, $5, $6, 'erteilt', $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(zugriff_id)
+        .bind(ich.0)
+        .bind(alt.1.unwrap_or_else(|| alt.0.clone()))
+        .bind(normalise_email(&alt.0))
+        .bind(json!(Rechte {
+            lohn: true,
+            ..Rechte::STANDARD
+        }))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        for (account, art) in [(ich.0, "zugriff"), (z.account_id, "inhaber")] {
+            sqlx::query("select set_config('decuma.account_id', $1, true)")
+                .bind(account.to_string())
+                .execute(ctx.db())
+                .await?;
+            sqlx::query("update account_mandant set art = $3 where account_id = $1 and mandant = $2")
+                .bind(account)
+                .bind(ctx.target.id())
+                .bind(art)
+                .execute(ctx.db())
+                .await?;
+        }
+        Ok(Uebertragen {
+            account_id: z.account_id,
+            zugriff_id,
+        })
+    }
+}
+
+fn nur_teammitglied() -> Error {
+    Error::new(
+        Code::Conflict,
+        "the ownership goes only to a team member who accepted the invitation and whose Zugriff is active",
+    )
+    .de("Die Inhaberschaft geht nur an ein Teammitglied, das die Einladung angenommen hat und dessen Zugriff aktiv ist.")
+    .next("Choose a team member from the team list; a pending invitation is accepted first.")
+    .next_de("Wähle ein Teammitglied aus dem Team; eine offene Einladung muss erst angenommen werden.")
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

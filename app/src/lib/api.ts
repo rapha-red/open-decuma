@@ -17,6 +17,10 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 
 export type Warnung = { code: string; text: string }
 
+/** The instance names the Command of a next step in brackets for agents ("(bankkonto.aendern)");
+ * a person never reads Command names (D-262), so the app drops those brackets. */
+export const ohneBefehle = (s: string) => s.replace(/\s*\([a-z_]{3,}\.[a-z_]{3,}[^()]*\)/g, '')
+
 /** A refusal of the instance as it arrived: its stable code, what is wrong and what to do next. */
 export class Problem extends Error {
   code: string
@@ -26,8 +30,8 @@ export class Problem extends Error {
   constructor(p: { code: string; detail?: string; next_step?: string; status?: number; title?: string }) {
     super(p.detail ?? p.title ?? p.code)
     this.code = p.code
-    this.detail = p.detail ?? p.title ?? p.code
-    this.next_step = p.next_step
+    this.detail = ohneBefehle(p.detail ?? p.title ?? p.code)
+    this.next_step = p.next_step && ohneBefehle(p.next_step)
     this.status = p.status ?? 0
   }
 }
@@ -94,7 +98,9 @@ async function call(kind: 'commands' | 'queries', name: string, payload: unknown
   }
   if (!res.ok) throw await problem(res, name)
   const text = await res.text()
-  return text ? JSON.parse(text) : null
+  const r = text ? JSON.parse(text) : null
+  if (Array.isArray(r?.warnungen)) for (const w of r.warnungen as Warnung[]) w.text = ohneBefehle(w.text)
+  return r
 }
 
 export function command<N extends CommandName>(

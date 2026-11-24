@@ -1,7 +1,7 @@
 // What the Steuern screens share: the shapes of Filing 1 (docs/app-contract.md, sections
 // "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
 import { command, query, type QueryName, type Schemas } from './api'
-import { t, monat } from './i18n.svelte'
+import { t, hat, monat } from './i18n.svelte'
 import type { Key } from './strings'
 
 type S = Schemas
@@ -46,21 +46,11 @@ export const aktion = (s: Schritt | null | undefined) => (s && s.href ? t(`schri
 
 /** A plain label of a Kennzahl (the key the Formulardefinition names), else the official wording. */
 export function labelVon(k: { label: string; bezeichnung: string }) {
-  try {
-    return t(k.label as Key)
-  } catch {
-    return k.bezeichnung
-  }
+  return hat(k.label) ? t(k.label as Key) : k.bezeichnung
 }
 
 /** A rounding parameter in words: "Bemessungsgrundlage in vollen Euro: kaufmännisch gerundet". */
 export function rundung(r: Rundungsparameter) {
-  const w = (k: string, fallback: string) => {
-    try {
-      return t(k as Key)
-    } catch {
-      return fallback
-    }
-  }
+  const w = (k: string, fallback: string) => (hat(k) ? t(k as Key) : fallback)
   return t('meldung.rundung', { name: w(`rundung.${r.name}`, r.name), wert: w(`rundung.wert.${r.wert}`, r.wert) })
 }

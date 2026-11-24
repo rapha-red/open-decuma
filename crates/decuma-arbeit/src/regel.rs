@@ -158,11 +158,16 @@ impl RegelDaten {
         registry.get(&self.aktion.command).and_then(|e| e.freigabeklasse)
     }
 
-    pub fn satz(&self) -> String {
-        let wenn = ereignisse::typ(&self.ausloeser).map_or(self.ausloeser.as_str(), |t| t.beschreibung);
-        match &self.bedingung {
-            Some(b) => format!("Wenn {wenn} und {}, dann {}.", b.satz(), self.aktion.command),
-            None => format!("Wenn {wenn}, dann {}.", self.aktion.command),
+    /// The Regel as a sentence in the language of the request, without Command names.
+    pub fn satz(&self, sp: Sprache) -> String {
+        let wenn = ereignisse::typ(&self.ausloeser).map_or(self.ausloeser.as_str(), |t| t.beschreibung(sp));
+        let dann = aktion_wort(&self.aktion.command, sp);
+        let feld = |f: &str| ereignisse::feld_wort(f, sp);
+        match (&self.bedingung, sp) {
+            (Some(b), Sprache::De) => format!("Wenn {wenn} und {}, dann {dann}.", b.satz(sp, &feld)),
+            (Some(b), Sprache::En) => format!("When {wenn} and {}, then {dann}.", b.satz(sp, &feld)),
+            (None, Sprache::De) => format!("Wenn {wenn}, dann {dann}."),
+            (None, Sprache::En) => format!("When {wenn}, then {dann}."),
         }
     }
 
@@ -174,6 +179,35 @@ impl RegelDaten {
     fn gilt(&self, typ: &Typ, w: &Map<String, Value>) -> bool {
         self.bedingung.as_ref().is_none_or(|b| b.gilt(w, typ.felder))
     }
+}
+
+/// The action of a Regel in words. A person never reads a Command name (D-262); a Command
+/// without words reads as "eine Aktion ausführen", its name stays in the Regel's data.
+pub fn aktion_wort(command: &str, sp: Sprache) -> &'static str {
+    let (en, de) = match command {
+        "buchung.erfassen" => ("book the Beleg", "den Beleg buchen"),
+        "buchung.buchen" => ("post a Buchung", "eine Buchung buchen"),
+        "bankumsaetze.passende_zuordnen" => ("match the fitting bank transactions", "passende Bankumsätze zuordnen"),
+        "bankumsatz.zuordnen" => ("match the bank transaction", "den Bankumsatz zuordnen"),
+        "webhook.senden" => ("send a webhook", "einen Webhook senden"),
+        "rechnung.ausstellen" => ("issue the Rechnung", "die Rechnung ausstellen"),
+        "rechnung.senden" => ("send the Rechnung", "die Rechnung senden"),
+        "serie.ausfuehren" => ("create the recurring Rechnung", "die wiederkehrende Rechnung erstellen"),
+        "mahnung.erstellen" => ("create a Mahnung", "eine Mahnung erstellen"),
+        "mahnung.senden" => ("send the Mahnung", "die Mahnung senden"),
+        "beleg.zuordnen" => ("attach the Beleg to a Buchung", "den Beleg einer Buchung zuordnen"),
+        "vorgang.ohne_buchung_erledigen" => (
+            "close the Vorgang without a Buchung",
+            "den Vorgang ohne Buchung erledigen",
+        ),
+        "rueckfrage.beantworten" => ("answer the Rückfrage", "die Rückfrage beantworten"),
+        "zahlung.erfassen" => ("record a payment", "eine Zahlung erfassen"),
+        "belegdaten.korrigieren" => ("correct the Belegdaten", "die Belegdaten korrigieren"),
+        "kassenbuch.eintragen" => ("make an entry in the Kassenbuch", "einen Eintrag ins Kassenbuch machen"),
+        "geschaeftspartner.anlegen" => ("create a Geschäftspartner", "einen Geschäftspartner anlegen"),
+        _ => ("run an action", "eine Aktion ausführen"),
+    };
+    sp.pick(en, de)
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -207,7 +241,7 @@ type Row = (
 const SPALTEN_SQL: &str =
     "id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, erstellt_am, geaendert_am";
 
-fn aus_zeile(r: Row) -> Result<Regel, Error> {
+fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
     let (regel_id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, erstellt_am, geaendert_am) = r;
     let intern = |e: serde_json::Error| Error::new(Code::Internal, e.to_string());
     let regel = RegelDaten {
@@ -219,7 +253,7 @@ fn aus_zeile(r: Row) -> Result<Regel, Error> {
     };
     Ok(Regel {
         regel_id,
-        satz: regel.satz(),
+        satz: regel.satz(sp),
         pruefsumme: regel.pruefsumme(),
         regel,
         aktiv,
@@ -236,7 +270,10 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    aus_zeile(r.ok_or_else(|| Error::new(Code::NotFound, "no such Regel").de("Diese Regel gibt es nicht."))?)
+    aus_zeile(
+        r.ok_or_else(|| Error::new(Code::NotFound, "no such Regel").de("Diese Regel gibt es nicht."))?,
+        ctx.sprache,
+    )
 }
 
 /// A team member sets up only what they could run themselves: the Regel acts later as a Regel,
@@ -467,7 +504,11 @@ impl Command for RegelListe {
         )))
         .fetch_all(ctx.db())
         .await?;
-        let mut r = rows.into_iter().map(aus_zeile).collect::<Result<Vec<_>, _>>()?;
+        let sp = ctx.sprache;
+        let mut r = rows
+            .into_iter()
+            .map(|r| aus_zeile(r, sp))
+            .collect::<Result<Vec<_>, _>>()?;
         ohne_lohnvorlagen(ctx, &mut r).await?;
         q.anwenden(r, &LISTE)
     }
@@ -525,7 +566,11 @@ impl Command for Testen {
         .bind(&p.regel.ausloeser)
         .fetch_all(ctx.db())
         .await?;
-        let andere = andere.into_iter().map(aus_zeile).collect::<Result<Vec<_>, _>>()?;
+        let sp = ctx.sprache;
+        let andere = andere
+            .into_iter()
+            .map(|r| aus_zeile(r, sp))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut faelle = vec![];
         let mut treffer = 0;
         let mut ueberschneidung: Option<String> = None;
@@ -612,6 +657,8 @@ pub struct Objekt {
 pub struct Tat {
     pub at: DateTime<Utc>,
     pub command: String,
+    /// The Command in words, in the language of the request.
+    pub aktion: String,
     /// ok, or the code of the refusal.
     pub ergebnis: String,
     pub objekt: Objekt,
@@ -644,10 +691,11 @@ impl Command for Verlauf {
         .fetch_all(ctx.db())
         .await?;
         let versuche: Vec<(DateTime<Utc>, String, String, String)> = sqlx::query_as(
-            "select at, command, code, message from command_attempt
+            "select at, command, code, case when $2 then coalesce(message_de, message) else message end from command_attempt
              where actor->>'kind' = 'regel' and actor->>'id' = $1",
         )
         .bind(p.regel_id.to_string())
+        .bind(ctx.sprache == Sprache::De)
         .fetch_all(ctx.db())
         .await?;
         let mut out: Vec<Tat> = log
@@ -655,6 +703,7 @@ impl Command for Verlauf {
             .filter(|(_, _, c, _)| !c.starts_with("bestaetigung.") && !c.starts_with("regel."))
             .map(|(seq, at, command, r)| Tat {
                 at,
+                aktion: aktion_wort(&command, ctx.sprache).into(),
                 command,
                 ergebnis: "ok".into(),
                 objekt: Objekt {
@@ -667,6 +716,7 @@ impl Command for Verlauf {
             })
             .chain(versuche.into_iter().map(|(at, command, code, message)| Tat {
                 at,
+                aktion: aktion_wort(&command, ctx.sprache).into(),
                 command,
                 ergebnis: code,
                 objekt: Objekt {
@@ -797,7 +847,7 @@ impl Command for EntwurfAusVorgang {
             },
         };
         Ok(Entwurf {
-            satz: regel.satz(),
+            satz: regel.satz(ctx.sprache),
             regel,
         })
     }
@@ -823,7 +873,7 @@ impl Command for Vorlagen {
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Vorlage>;
-    async fn handle(_: Leer, _: &mut Ctx) -> Result<Vec<Vorlage>, Error> {
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Vorlage>, Error> {
         let regel = RegelDaten {
             name: "Passende Bankumsätze zuordnen".into(),
             art: Art::Automatisierung,
@@ -848,12 +898,12 @@ impl Command for Vorlagen {
         Ok(vec![
             Vorlage {
                 vorlage: "bankumsatz_passt_zuordnen".into(),
-                satz: regel.satz(),
+                satz: regel.satz(ctx.sprache),
                 regel,
             },
             Vorlage {
                 vorlage: "kleindifferenz_erlassen".into(),
-                satz: klein.satz(),
+                satz: klein.satz(ctx.sprache),
                 regel: klein,
             },
         ])
@@ -942,6 +992,7 @@ type BRow = (
 );
 
 async fn bestaetigungen(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Vec<Bestaetigung>, Error> {
+    let sp = ctx.sprache;
     let rows: Vec<BRow> = sqlx::query_as(
         "select b.id, b.regel_id, r.name, b.command, b.payload, b.zustand, b.erstellt_am, b.entschieden_am
          from bestaetigung b join regel r on r.id = b.regel_id
@@ -955,7 +1006,10 @@ async fn bestaetigungen(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Vec<Bestaetig
         .map(
             |(bestaetigung_id, regel_id, regel_name, command, payload, zustand, erstellt_am, entschieden_am)| {
                 Bestaetigung {
-                    satz: format!("Regel \"{regel_name}\" möchte {command} ausführen."),
+                    satz: match sp {
+                        Sprache::De => format!("Regel \"{regel_name}\" möchte {}.", aktion_wort(&command, sp)),
+                        Sprache::En => format!("Regel \"{regel_name}\" wants to {}.", aktion_wort(&command, sp)),
+                    },
                     bestaetigung_id,
                     regel_id,
                     regel_name,
@@ -1155,7 +1209,7 @@ impl Engine {
         let w = ereignisse::werte(&mut tx, typ, &event.payload).await?;
         let mut auftraege = vec![];
         for r in rows {
-            let r = aus_zeile(r)?;
+            let r = aus_zeile(r, Sprache::De)?;
             if !r.regel.gilt(typ, &w) {
                 continue;
             }
@@ -1248,4 +1302,30 @@ impl Consumer for Engine {
 /// The field types of a trigger, for tests and callers outside this module.
 pub fn felder(typ: &str) -> Option<&'static [(&'static str, Feldtyp)]> {
     ereignisse::typ(typ).map(|t| t.felder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sentence of a Regel reads in the language of the request and never names a Command
+    /// or a field key (D-262).
+    #[test]
+    fn regel_sentence_in_both_languages_without_command_names() {
+        let r: RegelDaten = serde_json::from_value(json!({
+            "name": "Telefon", "art": "kontierungsregel", "ausloeser": "vorgang.bereit",
+            "bedingung": { "alle": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
+                                    { "feld": "brutto", "op": "kleiner_gleich", "wert": "119.00" }] },
+            "aktion": { "command": "buchung.erfassen", "payload": {} }
+        }))
+        .unwrap();
+        assert_eq!(
+            r.satz(Sprache::De),
+            "Wenn ein Beleg gelesen wurde und Aussteller enthält \"Muster\" und Bruttobetrag höchstens \"119.00\", dann den Beleg buchen."
+        );
+        assert_eq!(
+            r.satz(Sprache::En),
+            "When a Beleg was read and issuer contains \"Muster\" and gross amount at most \"119.00\", then book the Beleg."
+        );
+    }
 }

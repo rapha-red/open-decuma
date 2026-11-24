@@ -91,24 +91,7 @@ pub fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
 
 /// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
 pub fn eur(b: Betrag, sp: Sprache) -> String {
-    let mut v = b.abs();
-    v.rescale(2);
-    let s = v.to_string();
-    let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
-    let (tausend, komma) = if sp == Sprache::De { ('.', ',') } else { (',', '.') };
-    let mut g = String::new();
-    for (i, c) in ganz.chars().enumerate() {
-        if i > 0 && (ganz.len() - i) % 3 == 0 {
-            g.push(tausend);
-        }
-        g.push(c);
-    }
-    let minus = if b < Betrag::ZERO { "-" } else { "" };
-    tx(
-        sp,
-        format!("{minus}EUR {g}.{cent}"),
-        format!("{minus}{g}{komma}{cent} €"),
-    )
+    sp.eur(b)
 }
 
 const MONATE: [&str; 12] = [
@@ -181,10 +164,10 @@ pub(crate) fn zeitraum(v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
     let falsch = || {
         validation(
             format!("{meldung} is not a Meldung of this Mandant: names are ustva-<year>-<mm> or ustva-<year>-Q<n>, by the Voranmeldungszeitraum of the master data"),
-            format!("{meldung} ist keine Meldung dieses Mandanten: Namen sind ustva-<Jahr>-<MM> oder ustva-<Jahr>-Q<n>, nach dem Voranmeldungszeitraum der Stammdaten."),
+            "Für diesen Zeitraum gibt es keine Voranmeldung: er passt nicht zum Voranmeldungszeitraum in den Stammdaten.",
         )
         .next("List the Meldungen (meldung.liste); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
-        .next_de("Lies die Liste der Meldungen (meldung.liste); den Voranmeldungszeitraum stellst du unter Steuern > Einstellungen ein.")
+        .next_de("Öffne die Voranmeldung unter Steuern > Meldungen; den Voranmeldungszeitraum stellst du unter Steuern > Einstellungen ein.")
     };
     let jahr: i32 = meldung
         .strip_prefix("ustva-")

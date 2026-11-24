@@ -9,7 +9,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { wer } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -18,8 +18,9 @@
   import Confirm from '../lib/Confirm.svelte'
   import NichtRelevant from '../lib/NichtRelevant.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
 
@@ -213,6 +214,18 @@
       await laden()
     })
 
+  // kurs_fehlt: the official monthly rate as the publication states it, with its source.
+  const kurs = $state({ kurs: '', am: '', fundstelle: '' })
+  const kursEintragen = (e: SubmitEvent) => (
+    e.preventDefault(),
+    tun(async () => {
+      const r = await command('kurs.erfassen', { waehrung: offen!.waehrung!, monat: offen!.monat!, kurs: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), rueckfrage_id: offen!.rueckfrage_id })
+      zaehlen()
+      if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
+      await laden()
+    })
+  )
+
   let korrekturFrage = $state(false)
   const speichern = (buchenAuch = false) =>
     tun(async () => {
@@ -231,9 +244,9 @@
   const zustand = $derived(v ? t(`zustand.${v.zustand}` as Key) : '')
 </script>
 
-<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v ? wer(v.erstellt_von) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
   <Refusal {error} />
-  <div class="vorgang">
+  <div class="vorgang" class:ohne-beleg={!beleg && !andere}>
     <div>
       {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{/if}
       {#if beleg?.eigenbeleg}
@@ -287,6 +300,17 @@
                 </ul>
                 <button class="btn primary" disabled={busy}>{t('vorgang.datieren')}</button>
               </form>
+            {:else if offen.art === 'kurs_fehlt'}
+              <!-- R3 (D-280): no euros without the official monthly rate; the person types it with its source. -->
+              <form class="kurs" onsubmit={kursEintragen}>
+                <p class="quiet small">{t('fxq.line')}</p>
+                <div class="satz zwei">
+                  <label class="field"><span>{t('fxq.kurs', { cur: offen.waehrung ?? '' })}</span><input inputmode="decimal" bind:value={kurs.kurs} required /></label>
+                  <label class="field"><span>{t('fxq.am')}</span><input type="date" bind:value={kurs.am} required /></label>
+                </div>
+                <label class="field"><span>{t('fxq.quelle')}</span><input bind:value={kurs.fundstelle} placeholder={t('fxq.quelle.ph')} required /></label>
+                <div class="actions left"><button class="btn primary" disabled={busy}>{t('fxq.do')}</button></div>
+              </form>
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
@@ -329,7 +353,7 @@
         {#if v.erledigt}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
       {/if}
 
-      {#if bd || bearbeitbar}
+      {#if bd || (bearbeitbar && beleg)}
         <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
           <h3>{t('vorgang.belegdaten')}</h3>
           {#each KOPF as k (k)}
@@ -365,11 +389,7 @@
             <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
-            <label class="field">
-              <span>{t('bezahlt.frage')}</span>
-              <select bind:value={f.bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
-            </label>
-            <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
+            <WieBezahlt bind:value={f.bezahlt} />
           {/if}
           {#if bearbeitbar && bd}
             <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={f.begruendung} /></label>
@@ -393,7 +413,7 @@
         <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t('vorgang.korrektur_speichern')}</button>
       {/if}
       {#if bearbeitbar && !gebucht && zeilen.length && !offen}
-        <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen} onclick={buchen}>{t('karte.passt')}</button>
+        <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen || frageOffen(zeilen, liste)} onclick={buchen}>{t('karte.passt')}</button>
       {/if}
     {/if}
   {/snippet}

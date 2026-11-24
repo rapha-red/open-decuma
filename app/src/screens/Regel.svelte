@@ -203,7 +203,7 @@
     {/if}
     {#if regel.aktiv}
       <p class="quiet">{t('rn.pausieren.l')}</p>
-    {:else if vorschau?.anzahl}
+    {:else if vorschau?.anzahl || vorschau?.zeitraeume.some((z) => z.zustand === 'uebermittelt')}
       <p class="actions left"><a class="btn" href={`${basis}/regeln/${regel.regel_id}/ruecknahme`}>{t('rn.do')}</a><span class="quiet">{t('rn.do.l')}</span></p>
     {:else if vorschau}
       <p class="quiet">{t('rn.nichts')}</p>
@@ -225,14 +225,14 @@
       <legend>{t('regel.wenn')}</legend>
       <div class="field">
         <label for="r-ausloeser">{t('regel.ereignis')}</label>
-        <select id="r-ausloeser" bind:value={ausloeser}>{#each typen as x (x.typ)}<option value={x.typ}>{x.beschreibung} ({x.typ})</option>{/each}</select>
+        <select id="r-ausloeser" bind:value={ausloeser}>{#each typen as x (x.typ)}<option value={x.typ}>{x.beschreibung}</option>{/each}</select>
       </div>
       {#if bedingungJson !== null}
         <div class="field"><label for="r-bed">{t('regel.bedingung.json')}</label><textarea id="r-bed" class="mono" rows="6" bind:value={bedingungJson}></textarea></div>
       {:else}
         {#each leaves as l, i (i)}
           <div class="bausteine">
-            <div class="field"><label for={`r-f-${i}`}>{t('regel.feld')}</label><select id={`r-f-${i}`} bind:value={l.feld}>{#each typ?.felder ?? [] as f (f.name)}<option value={f.name}>{f.name}</option>{/each}</select></div>
+            <div class="field"><label for={`r-f-${i}`}>{t('regel.feld')}</label><select id={`r-f-${i}`} bind:value={l.feld}>{#each typ?.felder ?? [] as f (f.name)}<option value={f.name}>{f.label}</option>{/each}</select></div>
             <div class="field"><label for={`r-o-${i}`}>{t('regel.op')}</label><select id={`r-o-${i}`} bind:value={l.op}>{#each OPS[feldTyp(l.feld)] as o (o)}<option value={o}>{t(`regel.op.${o}` as Key)}</option>{/each}</select></div>
             <div class="field"><label for={`r-w-${i}`}>{t('regel.wert')}</label><input id={`r-w-${i}`} bind:value={l.wert} required autocomplete="off" /></div>
             <button type="button" class="link-btn" onclick={() => leaves.splice(i, 1)}>{t('regel.bedingung.weg')}<span class="sr"> {i + 1}</span></button>
@@ -279,7 +279,7 @@
           {#each taten as x, i (i)}
             <li class="row static">
               <span class="row-label">{datum(x.at, true)}</span>
-              <span class="row-value"><code>{x.command}</code> · {x.ergebnis === 'ok' ? t('regel.tat.ok') : x.ergebnis}{#if x.detail} · {x.detail}{/if}</span>
+              <span class="row-value">{x.aktion} · {x.ergebnis === 'ok' ? t('regel.tat.ok') : t('regel.tat.abgelehnt')}{#if x.detail}{' · '}{x.detail}{/if}</span>
               {#if x.objekt.buchung_id}<a class="btn" href={dorthin(`/auswertungen/journal/${x.objekt.buchung_id}`)}>{t('regel.tat.korrigieren')}</a>
               {:else if x.objekt.vorgang_id}<a class="btn" href={`#/eingang/${x.objekt.vorgang_id}`}>{t('regel.tat.vorgang')}</a>{:else}<span></span>{/if}
             </li>

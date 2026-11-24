@@ -301,6 +301,8 @@ Commands:
           Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).
   hinweis.uebernehmen
           Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.
+  inhaberschaft.uebertragen
+          Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.
   installation.einrichtungscode_erzeugen
           Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
   installation.einrichtungscode_lesen

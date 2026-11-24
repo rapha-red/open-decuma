@@ -3180,3 +3180,124 @@ async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
     i.ende().await;
 }
+
+/// R1 "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
+/// Zugriff is accepted, only by the Inhaber, only with the second factor, at once; the former
+/// Inhaber stays with Verwalten and gives no Freigabe afterwards.
+#[tokio::test]
+async fn ownership_goes_to_an_accepted_team_member_only_and_the_former_inhaber_keeps_verwalten() {
+    let i = start().await;
+    let (t, m) = i.gmbh("alt@example.com").await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let (neu, z) = i.mitglied(&t, &m, "neu@example.com", Value::Null).await;
+    let (andere, z2) = i.mitglied(&t, &m, "andere@example.com", Value::Null).await;
+    i.faktor("andere@example.com", &andere).await;
+    let offen = i
+        .ok(&t, &m, "zugriff.einladen", json!({ "email": "offen@example.com" }))
+        .await;
+    // A pending invitation is no team member: refused.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "inhaberschaft.uebertragen",
+            json!({ "zugriff_id": offen["einladung_id"] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    // Anyone but the Inhaber: refused, also a team member with Verwalten and the second factor.
+    let (s, r) = i
+        .cmd(&andere, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": z }))
+        .await;
+    assert_eq!(s, 403, "{r}");
+    // A revoked Zugriff is no team member either.
+    i.ok(&t, &m, "zugriff.entziehen", json!({ "zugriff_id": z2 })).await;
+    let (s, r) = i
+        .cmd(&t, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": z2 }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    // Transferred at once; the new Inhaber is the team list's Inhaber.
+    let alt_id = i
+        .ok(&t, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": z }))
+        .await["zugriff_id"]
+        .clone();
+    let team = i.q(&neu, &m, "team.liste", json!({})).await;
+    let zeilen = team["zeilen"].as_array().unwrap();
+    assert_eq!(zeilen[0]["art"], "inhaber");
+    assert_eq!(zeilen[0]["email"], "neu@example.com");
+    let alt = zeilen.iter().find(|x| x["email"] == "alt@example.com").unwrap();
+    assert_eq!(alt["id"], alt_id);
+    assert_eq!(
+        (
+            alt["rechte"]["verwalten"].as_bool(),
+            alt["rechte"]["freigabe"].as_bool()
+        ),
+        (Some(true), Some(false))
+    );
+    assert!(
+        !zeilen
+            .iter()
+            .any(|x| x["email"] == "neu@example.com" && x["art"] == "teammitglied")
+    );
+    // The former Inhaber: Verwalten works, the Freigabe does not, the transfer neither.
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "anzeigename": "Muster Zwei GmbH" }),
+    )
+    .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.freigeben",
+            json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let (s, _) = i
+        .cmd(&t, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": alt_id }))
+        .await;
+    assert_eq!(s, 403);
+    i.ende().await;
+}
+
+/// R1: the transfer is a critical action; an Inhaber without a second factor is refused.
+#[tokio::test]
+async fn ownership_transfer_needs_the_second_factor() {
+    let i = start().await;
+    assert_eq!(
+        i.anon(
+            "commands",
+            "account.registrieren",
+            json!({ "email": "ohne@example.com", "passwort": PASSWORT })
+        )
+        .await
+        .0,
+        200
+    );
+    let link = i.post_an("ohne@example.com").last().unwrap().link.clone().unwrap();
+    let token = link.split("token=").nth(1).unwrap();
+    i.anon("commands", "account.email_bestaetigen", json!({ "token": token }))
+        .await;
+    let t = i.anmelden("ohne@example.com").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.anlegen",
+            &t,
+            None,
+            json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let (_, z) = i.mitglied(&t, &m, "neu@example.com", Value::Null).await;
+    let (s, r) = i
+        .cmd(&t, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": z }))
+        .await;
+    assert_eq!(r["code"].as_str(), Some("second_factor_required"), "{s} {r}");
+    let team = i.q(&t, &m, "team.liste", json!({})).await;
+    assert_eq!(team["zeilen"][0]["email"], "ohne@example.com", "nothing changed");
+    i.ende().await;
+}

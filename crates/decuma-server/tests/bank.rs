@@ -642,7 +642,7 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     let neu = |n: u32| json!({ "name": format!("Konto {n}"), "iban": iban(n), "anfangssaldo": "5000.00", "eroeffnet_am": "2026-11-01" });
     let a = i.ok(&t, &m, "bankkonto.anlegen", neu(1)).await;
     assert_eq!(codes(&a), ["anfangssaldo_nicht_gebucht"]);
-    assert!(a["warnungen"][0]["text"].as_str().unwrap().contains("5000.00"), "{a}");
+    assert!(a["warnungen"][0]["text"].as_str().unwrap().contains("5.000,00 €"), "{a}");
     let b = i.ok(&t, &m, "bankkonto.anlegen", neu(2)).await;
     assert_eq!(codes(&b), ["anfangssaldo_nicht_gebucht", "konto_geteilt"]);
     // Answer 3 of the requirements session: a neutral fact, the reason, the next step as an offer.
