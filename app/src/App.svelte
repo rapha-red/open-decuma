@@ -5,7 +5,7 @@
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
-  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
@@ -22,6 +22,8 @@
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
   import Druck from './screens/Druck.svelte'
+  import Einladung from './screens/Einladung.svelte'
+  import Benachrichtigungen from './screens/Benachrichtigungen.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -78,6 +80,7 @@
   $effect(() => {
     void route.path
     if (bereit && app.mandant && app.info && !privat()) zaehlen()
+    if (bereit && app.mandant) glocke()
   })
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
@@ -101,6 +104,12 @@
   })
 </script>
 
+{#snippet bell()}
+  <a class="icon-btn bell" href="#/benachrichtigungen" aria-label={t('nt.titel') + (zaehler.glocke ? `: ${zaehler.glocke}` : '')} aria-current={isActive('/benachrichtigungen') ? 'page' : undefined} use:tip={t('nt.tip')}>
+    <Icon name="glocke" />{#if zaehler.glocke}<span class="badge" aria-hidden="true">{zaehler.glocke}</span>{/if}
+  </a>
+{/snippet}
+
 {#snippet wordmark()}
   <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
   <span class="beta" use:tip={t('beta.tip')}>{t('beta.label')}</span>
@@ -112,6 +121,8 @@
       {#if bereit}{#key route.path}{#if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
+    {:else if s[0] === 'einladung'}
+      {#key route.path + (route.query.token ?? '')}<Einladung />{/key}
     {:else}
       {#key route.path + (route.query.token ?? "")}<Auth />{/key}
     {/if}
@@ -121,6 +132,7 @@
     <nav class="side" aria-label={t('nav.label')}>
       <div class="brand">
         {@render wordmark()}
+        {@render bell()}
         <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
@@ -147,9 +159,13 @@
     <header class="mtop">
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
+      {@render bell()}
     </header>
 
     <main class="main" bind:this={main} id="main">
+      {#if app.meiner?.art === 'teammitglied'}
+        <p class="als-team"><strong>{t('shell.als_team', { mandant: app.meiner.mandant_anzeigename })}</strong> · <span use:tip={t('recht.freigabe.tip')}>{t(app.meiner.freigabe_erlaubt ? 'shell.freigabe_ja' : 'shell.freigabe_nein')}</span></p>
+      {/if}
       {#key app.mandant?.mandant_id}
         {#if !known(route.path)}
           <section class="page">
@@ -165,6 +181,7 @@
         {:else if s[0] === 'steuern'}<Steuern />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
+        {:else if s[0] === 'benachrichtigungen'}<Benachrichtigungen />
         {/if}
       {/key}
     </main>

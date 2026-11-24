@@ -1,0 +1,58 @@
+<script lang="ts">
+  // Konto > Automatisierung > Schnittstellen: tabs for the API-Schlüssel, the webhooks (outbound and
+  // the inbound address), the Ereignisse with their deliveries, and how to connect CLI and MCP.
+  // Technical lists: no export menu.
+  import { t, datum } from '../lib/i18n.svelte'
+  import { seg } from '../lib/router.svelte'
+  import type { Key } from '../lib/strings'
+  import { tip } from '../lib/tip'
+  import { toast } from '../lib/toast.svelte'
+  import { app } from '../lib/app.svelte'
+  import Table, { type Col } from '../lib/Table.svelte'
+  import Schluessel from './Schluessel.svelte'
+  import Webhooks from './Webhooks.svelte'
+  import { query, type Schemas } from '../lib/api'
+
+  const s = $derived(seg())
+  const TABS = ['schluessel', 'webhooks', 'ereignisse', 'cli']
+  const tab = $derived(TABS.includes(s[3]) ? s[3] : 'schluessel')
+  const STATUS = ['zugestellt', 'fehlgeschlagen', 'offen', 'ohne_webhook']
+  const cols: Col<Schemas['Ereigniszeile']>[] = [
+    { key: 'typ', label: t('ereignis.typ'), value: (e) => e.typ, options: [] },
+    { key: 'at', label: t('ereignis.zeit'), sort: true, date: true, value: (e) => datum(e.at, true) },
+    { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`ereignis.status.${x}` as Key)]), value: (e) => t(`ereignis.status.${e.status}` as Key) },
+    { key: 'seq', label: t('ereignis.nr'), sort: true, value: (e) => String(e.seq) },
+  ]
+  let typen = $state<[string, string][]>([])
+  query('ereignis.typen', {}).then((x) => (typen = x.map((y) => [y.typ, y.typ])), () => {})
+  const ereignisCols = $derived(cols.map((c) => (c.key === 'typ' ? { ...c, options: typen } : c)))
+  const befehle = $derived([
+    ['CLI', `decuma login --url ${location.origin} --email ${app.account?.email ?? ''}`],
+    ['MCP', `claude mcp add decuma --env DECUMA_URL=${location.origin} --env DECUMA_API_KEY=<API-Schlüssel> -- decuma mcp`],
+  ])
+  const kopieren = async (x: string) => {
+    await navigator.clipboard.writeText(x).catch(() => {})
+    toast(t('toast.kopiert'))
+  }
+</script>
+
+<h2 class="section-title">{t('schnittstellen.titel')}</h2>
+<nav class="tabs sub" aria-label={t('schnittstellen.titel')}>
+  {#each TABS as k (k)}<a href={`#/konto/automatisierung/schnittstellen/${k}`} aria-current={tab === k ? 'page' : undefined} use:tip={t(`schnittstellen.tab.${k}.tip` as Key)}>{t(`schnittstellen.tab.${k}` as Key)}</a>{/each}
+</nav>
+{#if tab === 'webhooks'}
+  <Webhooks />
+{:else if tab === 'ereignisse'}
+  <p class="lead">{t('ereignis.lead')}</p>
+  <Table label={t('schnittstellen.tab.ereignisse')} columns={ereignisCols} liste="ereignis.liste" />
+{:else if tab === 'cli'}
+  <p class="lead">{t('cli.lead')}</p>
+  <ul class="rows">
+    {#each befehle as [was, cmd] (was)}
+      <li class="row static"><span class="row-label">{was}</span><code class="row-value mono">{cmd}</code><button type="button" class="btn" onclick={() => kopieren(cmd)}>{t('aktion.kopieren')}<span class="sr"> {was}</span></button></li>
+    {/each}
+  </ul>
+  <p class="quiet">{t('cli.schluessel')} <a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a></p>
+{:else}
+  <Schluessel />
+{/if}

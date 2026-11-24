@@ -18,7 +18,13 @@ export const app = $state({
   info: null as Schemas['MandantInfo'] | null,
   /** Profi-Ansicht: account numbers and Steuerschlüssel, remembered per Account. */
   profi: false,
+  /** The caller's Zugriff on the active Mandant: Inhaber or team member with its rights. */
+  meiner: null as Schemas['Meiner'] | null,
 })
+
+/** A team member without "Verwalten" works in the books only; Konto keeps the tab Du. */
+export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
+export const inhaber = () => !app.meiner || app.meiner.art === 'inhaber'
 
 /** A Mandant "Privat" (no Betrieb) collects Belege and has no Journal. */
 export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person' && !app.info.betriebe.length
@@ -71,7 +77,9 @@ export function waehlen(m: MandantKurz | null) {
   app.mandant = m
   mandantHeader.id = m?.mandant_id ?? ''
   app.info = null
+  app.meiner = null
   if (m) query('mandant.lesen', {}).then((i) => app.mandant?.mandant_id === i.mandant_id && (app.info = i), () => {})
+  if (m) query('zugriff.meiner', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)
   } catch {
@@ -99,7 +107,14 @@ export function abgemeldet() {
 export const istProblem = (e: unknown): e is Problem => e instanceof Problem
 
 /** Open Vorgänge of the Eingang (amber while a Rückfrage waits). */
-export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false })
+export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false, glocke: 0 })
+
+/** The count on the bell: unread notifications of the caller. */
+export async function glocke() {
+  if (!app.mandant) return
+  const z = await query('benachrichtigung.zaehler', {}).catch(() => null)
+  if (z) zaehler.glocke = z.ungelesen
+}
 
 export async function zaehlen() {
   if (!app.mandant || privat()) return

@@ -1,13 +1,15 @@
 <script lang="ts">
-  // Konto with its groups as tabs (routes). In this block: Unternehmen (or Privat), Automatisierung, Du.
+  // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung, Du.
+  // A team member without "Verwalten" sees Du only.
   import { query } from '../lib/api'
-  import { app } from '../lib/app.svelte'
+  import { app, verwaltet } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { gruppe, type MandantInfo } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import Unternehmen from './Unternehmen.svelte'
-  import Schluessel from './Schluessel.svelte'
+  import Team from './Team.svelte'
+  import Automatisierung from './Automatisierung.svelte'
   import Du from './Du.svelte'
 
   const s = $derived(seg())
@@ -17,10 +19,16 @@
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
   const tabs = $derived([
-    ['unternehmen', privat ? t('konto.tab.privat') : t('konto.tab.unternehmen'), privat ? t('konto.tab.privat.tip') : t('konto.tab.unternehmen.tip')],
-    ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
+    ...(verwaltet()
+      ? [
+          ['unternehmen', privat ? t('konto.tab.privat') : t('konto.tab.unternehmen'), privat ? t('konto.tab.privat.tip') : t('konto.tab.unternehmen.tip')],
+          ['team', t('konto.tab.team'), t('konto.tab.team.tip')],
+          ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
+        ]
+      : []),
     ['du', t('konto.tab.du'), t('konto.tab.du.tip')],
   ])
+  const gesperrt = $derived(!verwaltet() && s[1] !== 'du')
 </script>
 
 <section class="page">
@@ -33,10 +41,14 @@
       <a href={`#/konto/${k}`} aria-current={s[1] === k ? 'page' : undefined} use:tip={hint}>{label}</a>
     {/each}
   </nav>
-  {#if s[1] === 'unternehmen'}
+  {#if gesperrt}
+    <p class="note">{t('team.kein_verwalten')}</p>
+  {:else if s[1] === 'unternehmen'}
     <Unternehmen {info} {error} {neu} />
+  {:else if s[1] === 'team'}
+    <Team />
   {:else if s[1] === 'automatisierung'}
-    <Schluessel />
+    <Automatisierung />
   {:else if s[1] === 'du'}
     <Du />
   {/if}

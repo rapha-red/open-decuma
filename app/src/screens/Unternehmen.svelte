@@ -15,6 +15,8 @@
   import Mandanten from './Mandanten.svelte'
   import Daten from './Daten.svelte'
   import Bank from './Bank.svelte'
+  import Email from './Email.svelte'
+  import { toast } from '../lib/toast.svelte'
   import Klein from '../lib/Klein.svelte'
 
   let { info, error, neu }: { info: MandantInfo | null; error: unknown; neu: () => void } = $props()
@@ -31,6 +33,13 @@
     )
   }
   laden()
+  let adresse = $state<string | null>(null)
+  const adresseLaden = () => app.mandant && query('email_empfang.lesen', {}).then((e) => (adresse = e.adresse ?? null), () => {})
+  adresseLaden()
+  const kopieren = async () => {
+    await navigator.clipboard.writeText(adresse ?? '').catch(() => {})
+    toast(t('toast.kopiert'))
+  }
 
   const g = $derived(info ? gruppe(info) : 'firma')
   const fehlt = (feld: string) => bereit.flatMap((b) => b.fehlend).find((f) => f.feld === feld)?.text
@@ -106,6 +115,7 @@
               {/each}
             </ul>
           {/if}
+          {#if adresse}<p class="actions left"><span class="quiet">{t('email.karte')}</span> <code>{adresse}</code><button type="button" class="link-btn" onclick={kopieren}>{t('aktion.kopieren')}</button></p>{/if}
           {#if g !== 'privat'}<Klein />{/if}
         </article>
         {#if erstes}
@@ -139,6 +149,7 @@
           <h2 class="list-head">{t('konto.verbindungen')}</h2>
           <ul class="rows">
             <li><a class="row" href="#/konto/unternehmen/bank"><span class="row-label">{t('bank.titel')}</span><span class="row-value">{t('bank.wert')}</span><Icon name="right" size={16} /></a></li>
+            <li><a class="row" href="#/konto/unternehmen/email"><span class="row-label">{t('email.titel')}</span><span class="row-value">{adresse ?? t('email.wert.ohne')}</span><Icon name="right" size={16} /></a></li>
           </ul>
         {/if}
         <h2 class="list-head">{t('konto.daten_mandanten')}</h2>
@@ -155,6 +166,8 @@
   <Mandanten neu={s[3] === 'neu'} />
 {:else if s[2] === 'bank'}
   <Bank />
+{:else if s[2] === 'email'}
+  <Email geaendert={adresseLaden} />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
 {:else if info && stand && isThema(s[2])}
