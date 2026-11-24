@@ -1009,6 +1009,16 @@ impl Command for Buchen {
     const IDEMPOTENT: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
+    /// The sum of the Soll lines as typed.
+    fn betrag(p: &ManuelleBuchung) -> Option<Betrag> {
+        Some(
+            p.zeilen
+                .iter()
+                .filter(|z| z.seite == Seite::Soll)
+                .map(|z| z.betrag)
+                .sum(),
+        )
+    }
     async fn handle(p: ManuelleBuchung, ctx: &mut Ctx) -> Result<Gebucht, Error> {
         manuell(ctx, p, None).await
     }

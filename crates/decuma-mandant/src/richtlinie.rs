@@ -5,6 +5,7 @@
 //! Inhaber only" ignores the policy (checked by the executor); the Agent is always asked for
 //! money and external communication; an API-Schlüssel never acts outside its Freigabeklassen.
 
+use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::{
     Access, Actor, BoxFuture, Code, Command, Ctx, Decision, Entry, Error, Freigabeklasse, Kind, Policy, Target,
 };
@@ -29,6 +30,153 @@ fn not_found() -> Error {
     Error::new(Code::NotFound, "no such Mandant or Account")
 }
 
+/// The capabilities of a team member (ADR 0030).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rechte {
+    #[serde(default)]
+    pub belege_buchen: bool,
+    #[serde(default)]
+    pub rechnungen: bool,
+    #[serde(default)]
+    pub berichte_exportieren: bool,
+    #[serde(default)]
+    pub freigabe: bool,
+}
+
+impl Rechte {
+    /// What an invitation grants unless it says otherwise: everything but the Freigabe.
+    pub const STANDARD: Rechte = Rechte {
+        belege_buchen: true,
+        rechnungen: true,
+        berichte_exportieren: true,
+        freigabe: false,
+    };
+    pub fn hat(&self, recht: &str) -> bool {
+        match recht {
+            "belege_buchen" => self.belege_buchen,
+            "rechnungen" => self.rechnungen,
+            "berichte_exportieren" => self.berichte_exportieren,
+            "freigabe" => self.freigabe,
+            _ => false,
+        }
+    }
+}
+
+/// The capability an entry needs from a team member: `Ok(None)` for none, `Err(())` when it is
+/// the Inhaber's alone.
+pub fn recht_fuer(entry: &Entry) -> Result<Option<&'static str>, ()> {
+    if entry.kind == Kind::Query {
+        return Ok(None);
+    }
+    Ok(Some(match entry.freigabeklasse {
+        Some(Freigabeklasse::Filing) => "freigabe",
+        _ if entry.name.contains("export") => "berichte_exportieren",
+        Some(Freigabeklasse::ExternalCommunication) => "rechnungen",
+        _ if entry.name.starts_with("rechnung.") || entry.name.starts_with("mahnung.") => "rechnungen",
+        Some(Freigabeklasse::LedgerWrite | Freigabeklasse::Money) => "belege_buchen",
+        None if entry.fuer_team => return Ok(None),
+        None => return Err(()),
+    }))
+}
+
+/// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect).
+pub(crate) async fn zugriff_rechte(db: &mut PgConnection, account: Uuid) -> Result<Option<Rechte>, Error> {
+    let row: Option<(serde_json::Value, bool)> =
+        sqlx::query_as("select rechte, nur_lesen from zugriff where mitglied = $1 and zustand = 'erteilt'")
+            .bind(account)
+            .fetch_optional(db)
+            .await?;
+    Ok(row.map(|(r, nur_lesen)| {
+        if nur_lesen {
+            Rechte::default()
+        } else {
+            serde_json::from_value(r).unwrap_or_default()
+        }
+    }))
+}
+
+async fn ist_inhaber(db: &mut PgConnection, m: Uuid, account: Uuid) -> Result<bool, Error> {
+    let inhaber: Option<Option<Uuid>> =
+        sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
+            .bind(m)
+            .fetch_optional(db)
+            .await?;
+    Ok(inhaber.flatten() == Some(account))
+}
+
+fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
+    let (en, de) = match recht {
+        Some(r) => (
+            format!(
+                "{} needs the capability {r}, which your Zugriff does not include",
+                entry.name
+            ),
+            format!("{} braucht das Recht {r}; dein Zugriff enthält es nicht.", entry.name),
+        ),
+        None => (
+            format!("{} is for the Inhaber of the Mandant", entry.name),
+            format!("{} darf nur der Inhaber des Mandanten ausführen.", entry.name),
+        ),
+    };
+    Error::new(Code::NotAllowed, en)
+        .de(de)
+        .next("Ask the Inhaber for the capability.")
+        .next_de("den Inhaber um das Recht bitten")
+}
+
+/// A team member may run the entry with these rights (`not_allowed` naming the capability).
+fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
+    match recht_fuer(entry) {
+        Ok(None) => Ok(()),
+        Ok(Some(r)) if rechte.hat(r) => Ok(()),
+        Ok(Some(r)) => Err(recht_fehlt(entry, Some(r))),
+        Err(()) => Err(recht_fehlt(entry, None)),
+    }
+}
+
+/// Values of the condition of a Freigaberichtlinie row: the amount of the Command and its name.
+pub const POLICY_FELDER: &[(&str, Feldtyp)] = &[("betrag", Feldtyp::Betrag), ("command", Feldtyp::Text)];
+
+async fn zeile(
+    db: &mut PgConnection,
+    kind: &str,
+    id: Option<Uuid>,
+    klasse: Freigabeklasse,
+    entry: &Entry,
+    payload: &serde_json::Value,
+) -> Result<Option<Decision>, Error> {
+    let row: Option<(String, Option<serde_json::Value>)> = sqlx::query_as(
+        "select entscheidung, bedingung from freigaberichtlinie
+         where freigabeklasse = $3 and ((actor_id = $2) or (actor_id is null and actor_kind = $1))
+         order by actor_id nulls last limit 1",
+    )
+    .bind(kind)
+    .bind(id)
+    .bind(klasse_str(klasse))
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(entscheidung, bedingung)| {
+        let gilt = match bedingung.map(serde_json::from_value::<Bedingung>) {
+            None => true,
+            Some(Ok(b)) => {
+                let mut w = serde_json::Map::new();
+                if let Some(betrag) = (entry.betrag)(payload) {
+                    w.insert("betrag".into(), betrag.to_string().into());
+                }
+                w.insert("command".into(), entry.name.into());
+                b.gilt(&w, POLICY_FELDER)
+            }
+            Some(Err(_)) => false,
+        };
+        if entscheidung == "allow" && gilt {
+            Decision::Allow
+        } else {
+            Decision::AskHuman
+        }
+    }))
+}
+
 impl Policy for Richtlinie {
     fn admit<'a>(
         &'a self,
@@ -39,15 +187,14 @@ impl Policy for Richtlinie {
         Box::pin(async move {
             match (actor, target) {
                 (Actor::Human { account_id }, Target::Mandant(m)) => {
-                    let inhaber: Option<Option<Uuid>> =
-                        sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
-                            .bind(m.0)
-                            .fetch_optional(db)
-                            .await?;
-                    if inhaber.flatten() == Some(account_id.0) {
-                        Ok(Access::Inhaber)
-                    } else {
-                        Err(not_found())
+                    if ist_inhaber(db, m.0, account_id.0).await? {
+                        return Ok(Access::Inhaber);
+                    }
+                    // A Zugriff in state erteilt; a revoked one answers like a Mandant that does
+                    // not exist.
+                    match zugriff_rechte(db, account_id.0).await? {
+                        Some(r) => Ok(Access::Zugriff { freigabe: r.freigabe }),
+                        None => Err(not_found()),
                     }
                 }
                 (Actor::Human { account_id }, Target::Account(a)) if *account_id == a => Ok(Access::Inhaber),
@@ -72,14 +219,34 @@ impl Policy for Richtlinie {
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
-        _target: Target,
+        target: Target,
         entry: &'a Entry,
+        payload: &'a serde_json::Value,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async move {
             let (kind, id) = match actor {
+                Actor::Human { account_id } => {
+                    let Target::Mandant(m) = target else {
+                        return Ok(Decision::Allow);
+                    };
+                    if ist_inhaber(db, m.0, account_id.0).await? {
+                        return Ok(Decision::Allow);
+                    }
+                    let Some(rechte) = zugriff_rechte(db, account_id.0).await? else {
+                        return Err(not_found());
+                    };
+                    recht_pruefen(entry, &rechte)?;
+                    // The team member column: without a row, the capabilities decide.
+                    return Ok(match entry.freigabeklasse {
+                        Some(k) => zeile(db, "teammitglied", None, k, entry, payload)
+                            .await?
+                            .unwrap_or(Decision::Allow),
+                        None => Decision::Allow,
+                    });
+                }
                 // The installation's own jobs and verified provider webhooks; "human Inhaber only"
                 // still refuses them (checked by the executor before the policy).
-                Actor::Human { .. } | Actor::System { .. } => return Ok(Decision::Allow),
+                Actor::System { .. } => return Ok(Decision::Allow),
                 Actor::Anonymous => {
                     return Ok(if entry.public {
                         Decision::Allow
@@ -91,6 +258,20 @@ impl Policy for Richtlinie {
                 Actor::Regel { id } => ("regel", *id),
                 Actor::Agent { id } => ("agent", *id),
             };
+            if kind == "api_schluessel" {
+                // A key a team member created acts within that member's capabilities as they are.
+                let ersteller: Option<Option<Uuid>> =
+                    sqlx::query_scalar("select erstellt_von from api_schluessel where id = $1")
+                        .bind(id)
+                        .fetch_optional(&mut *db)
+                        .await?;
+                if let (Some(Some(account)), Target::Mandant(m)) = (ersteller, target)
+                    && !ist_inhaber(db, m.0, account).await?
+                {
+                    let rechte = zugriff_rechte(db, account).await?.unwrap_or_default();
+                    recht_pruefen(entry, &rechte)?;
+                }
+            }
             let Some(klasse) = entry.freigabeklasse else {
                 // Administration (master data and the like): within an API-Schlüssel's Mandant;
                 // a Regel or the Agent asks.
@@ -112,21 +293,13 @@ impl Policy for Richtlinie {
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
             }
-            let row: Option<String> = sqlx::query_scalar(
-                "select entscheidung from freigaberichtlinie
-                 where freigabeklasse = $3 and ((actor_id = $2) or (actor_id is null and actor_kind = $1))
-                 order by actor_id nulls last limit 1",
-            )
-            .bind(kind)
-            .bind(id)
-            .bind(klasse_str(klasse))
-            .fetch_optional(db)
-            .await?;
-            Ok(if row.as_deref() == Some("allow") {
-                Decision::Allow
-            } else {
-                Decision::AskHuman
-            })
+            // Fixed in code: a Regel and the Agent never act alone in the class of the Übermittlung.
+            if kind != "api_schluessel" && klasse == Freigabeklasse::Filing {
+                return Ok(Decision::AskHuman);
+            }
+            Ok(zeile(db, kind, Some(id), klasse, entry, payload)
+                .await?
+                .unwrap_or(Decision::AskHuman))
         })
     }
 
@@ -156,7 +329,7 @@ impl Policy for Richtlinie {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Regel {
-    /// api_schluessel, regel or agent; a human Inhaber is always allowed.
+    /// api_schluessel, regel, agent or teammitglied; a human Inhaber is always allowed.
     pub actor_kind: String,
     /// A specific Actor of that kind; none means every Actor of the kind.
     #[serde(default)]
@@ -164,14 +337,34 @@ pub struct Regel {
     pub freigabeklasse: Freigabeklasse,
     /// allow or ask.
     pub entscheidung: String,
-    /// Conditions come with the Regel engine; until then only unconditional rows.
+    /// The row decides only when this holds (fields `betrag`, `command`); otherwise it asks.
     #[serde(default)]
-    pub bedingung: Option<serde_json::Value>,
+    pub bedingung: Option<Bedingung>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Leer {}
+
+async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
+    let rows: Vec<(String, Option<Uuid>, String, String, Option<serde_json::Value>)> = sqlx::query_as(
+        "select actor_kind, actor_id, freigabeklasse, entscheidung, bedingung from freigaberichtlinie
+         order by actor_kind, actor_id nulls first, freigabeklasse",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    rows.into_iter()
+        .map(|(actor_kind, actor_id, k, entscheidung, b)| {
+            Ok(Regel {
+                actor_kind,
+                actor_id,
+                freigabeklasse: serde_json::from_value(serde_json::Value::String(k)).map_err(crate::internal)?,
+                entscheidung,
+                bedingung: b.map(serde_json::from_value).transpose().map_err(crate::internal)?,
+            })
+        })
+        .collect()
+}
 
 pub struct Lesen;
 
@@ -182,30 +375,15 @@ impl Command for Lesen {
     type Payload = Leer;
     type Output = Vec<Regel>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
-        let rows: Vec<(String, Option<Uuid>, String, String)> = sqlx::query_as(
-            "select actor_kind, actor_id, freigabeklasse, entscheidung from freigaberichtlinie
-             order by actor_kind, actor_id nulls first, freigabeklasse",
-        )
-        .fetch_all(ctx.db())
-        .await?;
-        rows.into_iter()
-            .map(|(actor_kind, actor_id, k, entscheidung)| {
-                Ok(Regel {
-                    actor_kind,
-                    actor_id,
-                    freigabeklasse: serde_json::from_value(serde_json::Value::String(k)).map_err(crate::internal)?,
-                    entscheidung,
-                    bedingung: None,
-                })
-            })
-            .collect()
+        zeilen(ctx).await
     }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetzenPayload {
-    /// The complete new policy; it replaces the rows.
+    /// The complete new policy without the fixed rows of Freigabeklasse filing; it replaces the
+    /// other rows.
     pub regeln: Vec<Regel>,
 }
 
@@ -214,49 +392,263 @@ pub struct Gesetzt {
     pub regeln: usize,
 }
 
+fn fest() -> Error {
+    Error::new(
+        Code::Validation,
+        "the rows of Freigabeklasse filing are fixed: only a human of the Mandant gives a Freigabe",
+    )
+    .de("Die Zeile Übermittlung ist fest: nur ein Mensch des Mandanten gibt eine Freigabe.")
+    .next("Leave the rows of filing out; they cannot be changed.")
+    .next_de("Lass die Zeile Übermittlung weg; sie lässt sich nicht ändern.")
+}
+
+fn regel_pruefen(r: &Regel) -> Result<(), Error> {
+    if r.freigabeklasse == Freigabeklasse::Filing {
+        return Err(fest());
+    }
+    if !["api_schluessel", "regel", "agent", "teammitglied"].contains(&r.actor_kind.as_str()) {
+        return Err(Error::new(
+            Code::Validation,
+            "actor_kind is api_schluessel, regel, agent or teammitglied",
+        ));
+    }
+    if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
+        return Err(Error::new(Code::Validation, "entscheidung is allow or ask"));
+    }
+    if let Some(b) = &r.bedingung {
+        b.pruefen(POLICY_FELDER)?;
+    }
+    Ok(())
+}
+
+async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
+    let mandant = ctx.target.id();
+    sqlx::query("delete from freigaberichtlinie where freigabeklasse <> 'filing'")
+        .execute(ctx.db())
+        .await?;
+    for r in regeln {
+        sqlx::query(
+            "insert into freigaberichtlinie (mandant_id, id, actor_kind, actor_id, freigabeklasse, entscheidung, bedingung)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(mandant)
+        .bind(Uuid::new_v4())
+        .bind(&r.actor_kind)
+        .bind(r.actor_id)
+        .bind(klasse_str(r.freigabeklasse))
+        .bind(&r.entscheidung)
+        .bind(r.bedingung.as_ref().map(|b| serde_json::to_value(b).expect("serialises")))
+        .execute(ctx.db())
+        .await
+        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")))?;
+    }
+    Ok(())
+}
+
 pub struct Setzen;
 
 impl Command for Setzen {
     const NAME: &'static str = "freigaberichtlinie.setzen";
-    const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only).";
+    const DESCRIPTION: &'static str =
+        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = SetzenPayload;
     type Output = Gesetzt;
     async fn handle(p: SetzenPayload, ctx: &mut Ctx) -> Result<Gesetzt, Error> {
-        for r in &p.regeln {
-            if r.bedingung.is_some() {
-                return Err(Error::new(
-                    Code::Validation,
-                    "conditions come with the Regel engine; only unconditional rows",
-                ));
-            }
-            if !["api_schluessel", "regel", "agent"].contains(&r.actor_kind.as_str()) {
-                return Err(Error::new(
-                    Code::Validation,
-                    "actor_kind is api_schluessel, regel or agent",
-                ));
-            }
-            if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
-                return Err(Error::new(Code::Validation, "entscheidung is allow or ask"));
-            }
-        }
-        let mandant = ctx.target.id();
-        sqlx::query("delete from freigaberichtlinie").execute(ctx.db()).await?;
-        for r in &p.regeln {
-            sqlx::query(
-                "insert into freigaberichtlinie (mandant_id, id, actor_kind, actor_id, freigabeklasse, entscheidung)
-                 values ($1, $2, $3, $4, $5, $6)",
-            )
-            .bind(mandant)
-            .bind(Uuid::new_v4())
-            .bind(&r.actor_kind)
-            .bind(r.actor_id)
-            .bind(klasse_str(r.freigabeklasse))
-            .bind(&r.entscheidung)
-            .execute(ctx.db())
-            .await
-            .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")))?;
-        }
+        p.regeln.iter().try_for_each(regel_pruefen)?;
+        schreiben(ctx, &p.regeln).await?;
         Ok(Gesetzt { regeln: p.regeln.len() })
+    }
+}
+
+// ---------- the table of the screen ----------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Spalte {
+    Teammitglied,
+    Regel,
+    Agent,
+    ApiSchluessel,
+}
+
+impl Spalte {
+    const ALLE: [Spalte; 4] = [
+        Spalte::Teammitglied,
+        Spalte::Regel,
+        Spalte::Agent,
+        Spalte::ApiSchluessel,
+    ];
+    fn kind(self) -> &'static str {
+        match self {
+            Spalte::Teammitglied => "teammitglied",
+            Spalte::Regel => "regel",
+            Spalte::Agent => "agent",
+            Spalte::ApiSchluessel => "api_schluessel",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Entscheidung {
+    DarfAllein,
+    FragtNach,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zelle {
+    pub entscheidung: Entscheidung,
+    /// "darf allein bis": above it the Actor asks.
+    pub bis_betrag: Option<decuma_core::Betrag>,
+    /// The row Übermittlung: "nur ein Mensch des Mandanten", not changeable.
+    pub fest: bool,
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Tabellenzeile {
+    pub freigabeklasse: Freigabeklasse,
+    pub zellen: std::collections::BTreeMap<String, Zelle>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Tabelle {
+    pub zeilen: Vec<Tabellenzeile>,
+}
+
+const KLASSEN: [Freigabeklasse; 4] = [
+    Freigabeklasse::LedgerWrite,
+    Freigabeklasse::Money,
+    Freigabeklasse::ExternalCommunication,
+    Freigabeklasse::Filing,
+];
+
+fn bis_betrag(b: &Option<Bedingung>) -> Option<decuma_core::Betrag> {
+    match b {
+        Some(Bedingung::Vergleich {
+            feld,
+            op: Op::KleinerGleich,
+            wert,
+        }) if feld == "betrag" => wert.as_str().and_then(|w| w.parse().ok()),
+        _ => None,
+    }
+}
+
+async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
+    let rows = zeilen(ctx).await?;
+    let zeilen = KLASSEN
+        .iter()
+        .map(|k| Tabellenzeile {
+            freigabeklasse: *k,
+            zellen: Spalte::ALLE
+                .iter()
+                .map(|s| {
+                    let row = rows
+                        .iter()
+                        .find(|r| r.actor_id.is_none() && r.actor_kind == s.kind() && r.freigabeklasse == *k);
+                    let zelle = if *k == Freigabeklasse::Filing {
+                        Zelle {
+                            entscheidung: Entscheidung::FragtNach,
+                            bis_betrag: None,
+                            fest: true,
+                            text: Some(
+                                ctx.sprache
+                                    .pick("only a human of the Mandant", "nur ein Mensch des Mandanten")
+                                    .into(),
+                            ),
+                        }
+                    } else {
+                        // Without a row a team member works within the capabilities; the others ask.
+                        let allein = match row {
+                            Some(r) => r.entscheidung == "allow",
+                            None => *s == Spalte::Teammitglied,
+                        };
+                        Zelle {
+                            entscheidung: if allein {
+                                Entscheidung::DarfAllein
+                            } else {
+                                Entscheidung::FragtNach
+                            },
+                            bis_betrag: row.and_then(|r| bis_betrag(&r.bedingung)),
+                            fest: false,
+                            text: None,
+                        }
+                    };
+                    (s.kind().to_string(), zelle)
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(Tabelle { zeilen })
+}
+
+pub struct TabelleLesen;
+
+impl Command for TabelleLesen {
+    const NAME: &'static str = "freigaberichtlinie.tabelle";
+    const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Tabelle;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Tabelle, Error> {
+        tabelle(ctx).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZellePayload {
+    pub freigabeklasse: Freigabeklasse,
+    pub spalte: Spalte,
+    pub entscheidung: Entscheidung,
+    /// With darf_allein: up to this amount; above it the Actor asks.
+    #[serde(default)]
+    pub bis_betrag: Option<decuma_core::Betrag>,
+}
+
+pub struct ZelleSetzen;
+
+impl Command for ZelleSetzen {
+    const NAME: &'static str = "freigaberichtlinie.zelle_setzen";
+    const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = ZellePayload;
+    type Output = Tabelle;
+    async fn handle(p: ZellePayload, ctx: &mut Ctx) -> Result<Tabelle, Error> {
+        if p.freigabeklasse == Freigabeklasse::Filing {
+            return Err(fest());
+        }
+        let mut rows: Vec<Regel> = zeilen(ctx)
+            .await?
+            .into_iter()
+            .filter(|r| {
+                r.freigabeklasse != Freigabeklasse::Filing
+                    && !(r.actor_id.is_none()
+                        && r.actor_kind == p.spalte.kind()
+                        && r.freigabeklasse == p.freigabeklasse)
+            })
+            .collect();
+        rows.push(Regel {
+            actor_kind: p.spalte.kind().into(),
+            actor_id: None,
+            freigabeklasse: p.freigabeklasse,
+            entscheidung: if p.entscheidung == Entscheidung::DarfAllein {
+                "allow"
+            } else {
+                "ask"
+            }
+            .into(),
+            bedingung: match (p.entscheidung, p.bis_betrag) {
+                (Entscheidung::DarfAllein, Some(b)) => Some(Bedingung::Vergleich {
+                    feld: "betrag".into(),
+                    op: Op::KleinerGleich,
+                    wert: b.to_string().into(),
+                }),
+                _ => None,
+            },
+        });
+        schreiben(ctx, &rows).await?;
+        tabelle(ctx).await
     }
 }
