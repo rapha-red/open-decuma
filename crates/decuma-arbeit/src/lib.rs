@@ -12,6 +12,7 @@ pub mod eingang;
 pub mod ereignisse;
 pub mod mime;
 pub mod regel;
+pub mod ruecknahme;
 pub mod smtp;
 pub mod webhook;
 pub mod webpush;
@@ -34,6 +35,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<regel::BestaetigungListe>(),
         entry::<regel::Annehmen>(),
         entry::<regel::Ablehnen>(),
+        entry::<ruecknahme::VorschauLesen>(),
+        entry::<ruecknahme::Zuruecknehmen>(),
+        entry::<ruecknahme::Vormerken>(),
+        entry::<ruecknahme::RuecknahmenLesen>(),
+        entry::<ruecknahme::ErneutAnwenden>(),
         entry::<webhook::Anlegen>(),
         entry::<webhook::Aendern>(),
         entry::<webhook::Rotieren>(),

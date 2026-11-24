@@ -20,13 +20,14 @@ pub const WEB_PUSH: decuma_commands::Flag = decuma_commands::Flag {
     description: "Notifications by web push through the browser vendor's push service (VAPID keys of the operator).",
 };
 
-pub const ANLAESSE: [&str; 6] = [
+pub const ANLAESSE: [&str; 7] = [
     "rueckfrage_offen",
     "freigabe_bereit",
     "freigabe_angefragt",
     "frist_naht",
     "webhook_pausiert",
     "uebermittlung_bestaetigt",
+    "regel_zurueckgenommen",
 ];
 
 struct Anlass {
@@ -101,6 +102,17 @@ fn anlass(e: &Event) -> Option<Anlass> {
             text: format!("Die Meldung {} wurde übermittelt.", s(p, "meldung")),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Freigabe,
+        },
+        // One message for a whole Rücknahme, not one per Storno.
+        "regel.zurueckgenommen" => Anlass {
+            anlass: "regel_zurueckgenommen",
+            schluessel: s(p, "ruecknahme_id"),
+            text: format!(
+                "Eine Regel wurde zurückgenommen: {} Buchungen storniert, die Vorgänge liegen im Eingang.",
+                p.get("anzahl").map(|a| a.to_string()).unwrap_or_default()
+            ),
+            link: Some(format!("#/konto/automatisierung/regeln/{}", s(p, "regel_id"))),
+            an: An::Alle,
         },
         _ => return None,
     })

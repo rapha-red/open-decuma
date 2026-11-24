@@ -616,6 +616,7 @@ dependencies = [
  "decuma-commands",
  "decuma-core",
  "decuma-mandant",
+ "decuma-meldung",
  "decuma-ports",
  "decuma-store",
  "hex",

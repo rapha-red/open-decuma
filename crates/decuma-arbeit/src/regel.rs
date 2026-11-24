@@ -127,6 +127,15 @@ impl RegelDaten {
                 format!("Unbekannter Befehl {c:?}, oder einer, den eine Regel nicht ausführen kann."),
             ));
         }
+        // A Regel that takes back Regeln is a loop by design (Work 1b).
+        if registry.get(c).and_then(|e| e.freigabeklasse) == Some(Freigabeklasse::Sammelkorrektur)
+            || c == "regel.erneut_anwenden"
+        {
+            return Err(Error::new(Code::Validation, format!("a Regel cannot issue {c}"))
+                .de(format!("Eine Regel kann {c} nicht ausführen."))
+                .next("Choose another action.")
+                .next_de("andere Aktion wählen"));
+        }
         if self.art == Art::WebhookAktion && c != "webhook.senden" {
             return Err(ungueltig(
                 "a Webhook-Aktion issues webhook.senden".into(),
@@ -335,6 +344,13 @@ impl Command for Aktivieren {
                 "regel_ungetestet",
                 "The Regel is on without a test run of its current definition (regel.testen).",
                 "Die Regel ist an, ohne dass ihre aktuelle Fassung getestet wurde (Testlauf).",
+            );
+        }
+        if crate::ruecknahme::unveraendert(ctx, p.regel_id).await? {
+            ctx.warn(
+                "regel_unveraendert_nach_ruecknahme",
+                "The Regel is on again unchanged since its Rücknahme; it acts as before.",
+                "Die Regel ist seit ihrer Rücknahme unverändert wieder an; sie handelt wie vorher.",
             );
         }
         sqlx::query("update regel set aktiv = true, pausiert_grund = null, geaendert_am = $2 where id = $1")
@@ -1064,13 +1080,21 @@ impl Engine {
         if rows.is_empty() {
             return Ok(());
         }
-        let quelle: Option<Option<String>> = sqlx::query_scalar(
-            "select l.begruendung from command_log l join event e on e.log_seq = l.seq where e.id = $1",
+        // Events of a Rücknahme (its own and those of its Stornos, also when a person confirmed
+        // it) are marked by their log entry; no Regel reacts to them.
+        let quelle: Option<(Option<String>, bool)> = sqlx::query_as(
+            "select l.begruendung, l.command = 'regel.zuruecknehmen' or exists(select 1 from bestaetigung b
+               where l.command = 'bestaetigung.annehmen' and b.id::text = l.payload->>'bestaetigung_id'
+                 and b.command = 'regel.zuruecknehmen')
+             from command_log l join event e on e.log_seq = l.seq where e.id = $1",
         )
         .bind(event.id)
         .fetch_optional(&mut *tx)
         .await?;
-        let neu = tiefe(quelle.flatten().as_deref()) + 1;
+        if quelle.as_ref().is_some_and(|q| q.1) {
+            return Ok(());
+        }
+        let neu = tiefe(quelle.and_then(|q| q.0).as_deref()) + 1;
         let w = ereignisse::werte(&mut tx, typ, &event.payload).await?;
         let mut auftraege = vec![];
         for r in rows {

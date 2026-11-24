@@ -304,9 +304,23 @@ impl Policy for Richtlinie {
                     Decision::AskHuman
                 });
             };
+            // The cell Regel of Sammelkorrektur is fixed: a Regel never takes back Regeln.
+            if kind == "regel" && klasse == Freigabeklasse::Sammelkorrektur {
+                return Err(Error::new(Code::NotAllowed, "a Regel never runs a Sammelkorrektur")
+                    .de("Eine Regel führt nie eine Sammelkorrektur aus."));
+            }
             if kind == "api_schluessel" {
                 let klassen = key_klassen(db, id).await?.unwrap_or_default();
-                if !klassen.iter().any(|k| k == klasse_str(klasse)) {
+                // A Sammelkorrektur is a ledger write in scope; its own row decides below.
+                let noetig = if klasse == Freigabeklasse::Sammelkorrektur {
+                    Freigabeklasse::LedgerWrite
+                } else {
+                    klasse
+                };
+                if !klassen
+                    .iter()
+                    .any(|k| k == klasse_str(klasse) || k == klasse_str(noetig))
+                {
                     return Err(Error::new(
                         Code::NotAllowed,
                         "outside the Freigabeklassen of this API-Schlüssel",
@@ -449,12 +463,25 @@ fn fest() -> Error {
     .next_de("Lass die Zeile Übermittlung weg; sie lässt sich nicht ändern.")
 }
 
+fn nie() -> Error {
+    Error::new(
+        Code::Validation,
+        "the cell Regel of Sammelkorrektur is fixed: a Regel never takes back Regeln",
+    )
+    .de("Die Zelle Regel der Sammelkorrektur ist fest: eine Regel nimmt nie Regeln zurück.")
+    .next("Leave this cell out; it cannot be changed.")
+    .next_de("Lass diese Zelle weg; sie lässt sich nicht ändern.")
+}
+
 fn regel_pruefen(r: &Regel) -> Result<(), Error> {
     if !["api_schluessel", "regel", "agent", "teammitglied"].contains(&r.actor_kind.as_str()) {
         return Err(Error::new(
             Code::Validation,
             "actor_kind is api_schluessel, regel, agent or teammitglied",
         ));
+    }
+    if r.actor_kind == "regel" && r.freigabeklasse == Freigabeklasse::Sammelkorrektur {
+        return Err(nie());
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
         return Err(Error::new(Code::Validation, "entscheidung is allow or ask"));
@@ -561,10 +588,11 @@ pub struct Tabelle {
     pub zeilen: Vec<Tabellenzeile>,
 }
 
-const KLASSEN: [Freigabeklasse; 4] = [
+const KLASSEN: [Freigabeklasse; 5] = [
     Freigabeklasse::LedgerWrite,
     Freigabeklasse::Money,
     Freigabeklasse::ExternalCommunication,
+    Freigabeklasse::Sammelkorrektur,
     Freigabeklasse::Filing,
 ];
 
@@ -602,6 +630,13 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                                     .into(),
                             ),
                         }
+                    } else if *k == Freigabeklasse::Sammelkorrektur && *s == Spalte::Regel {
+                        Zelle {
+                            entscheidung: Entscheidung::FragtNach,
+                            bis_betrag: None,
+                            fest: true,
+                            text: Some(ctx.sprache.pick("never", "nie").into()),
+                        }
                     } else {
                         // Without a row a team member works within the capabilities; the others ask.
                         let allein = match row {
@@ -631,7 +666,7 @@ pub struct TabelleLesen;
 
 impl Command for TabelleLesen {
     const NAME: &'static str = "freigaberichtlinie.tabelle";
-    const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
+    const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Tabelle;
@@ -662,6 +697,9 @@ impl Command for ZelleSetzen {
     async fn handle(p: ZellePayload, ctx: &mut Ctx) -> Result<Tabelle, Error> {
         if p.freigabeklasse == Freigabeklasse::Filing {
             return Err(fest());
+        }
+        if p.freigabeklasse == Freigabeklasse::Sammelkorrektur && p.spalte == Spalte::Regel {
+            return Err(nie());
         }
         let mut rows: Vec<Regel> = zeilen(ctx)
             .await?

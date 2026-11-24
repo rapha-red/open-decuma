@@ -15,6 +15,7 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::Filing => "filing",
         Freigabeklasse::Money => "money",
         Freigabeklasse::ExternalCommunication => "external_communication",
+        Freigabeklasse::Sammelkorrektur => "sammelkorrektur",
     }
 }
 
@@ -79,7 +80,7 @@ impl Command for Anlegen {
             for k in &p.freigabeklassen {
                 let ok = match k {
                     Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
-                    Freigabeklasse::ExternalCommunication => r.hat("bearbeiten"),
+                    Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
                     Freigabeklasse::Filing => false,
                 };
                 if !ok {
