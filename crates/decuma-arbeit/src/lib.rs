@@ -72,6 +72,7 @@ pub fn consumers(exec: &Executor) -> Vec<Arc<dyn Consumer>> {
             exec: exec.clone(),
             netz,
         }),
+        Arc::new(benachrichtigung::Benachrichtiger { exec: exec.clone() }),
     ]
 }
 

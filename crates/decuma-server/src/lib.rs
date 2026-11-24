@@ -312,7 +312,7 @@ impl App {
         let netz = decuma_arbeit::webhook::Netz::from_env().map_err(anyhow::Error::msg)?;
         let mut email = decuma_arbeit::eingang::EmailEmpfang::from_env().map_err(anyhow::Error::msg)?;
         if dev && email.domain.is_none() {
-            email.domain = Some("belege.localhost".into());
+            email.domain = Some("example.net".into());
         }
         let mut services = Services::default()
             .with(zeitzone)
@@ -573,6 +573,10 @@ struct Schritt {
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]
     abfrage: bool,
+    /// After the step the outbox is delivered (the Regel engine, webhooks, notifications), as
+    /// the server would.
+    #[serde(default)]
+    zustellen: bool,
 }
 
 fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String, serde_json::Value>) -> Result<()> {
@@ -604,6 +608,17 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     let mut exec = app.exec.clone();
     let clock = Arc::new(SettableClock::new(seed.zeit));
     exec.clock = clock.clone();
+    // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
+    // network, the same every time.
+    let netz = decuma_arbeit::webhook::Netz {
+        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").map_err(anyhow::Error::msg)?,
+        aufloesen: Arc::new(|_, port| {
+            Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
+        }),
+    };
+    exec.services = Arc::new((*exec.services).clone().with(netz));
+    let dispatcher =
+        decuma_commands::outbox::Dispatcher::new(exec.pool.clone(), clock.clone(), decuma_arbeit::consumers(&exec));
     let id = |vars: &std::collections::BTreeMap<String, serde_json::Value>, n: &String| -> Result<Uuid> {
         vars.get(n)
             .and_then(|v| v.as_str())
@@ -645,6 +660,9 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             exec.execute(call).await
         }
         .with_context(|| format!("seed step {}", s.command))?;
+        if s.zustellen {
+            while dispatcher.run_once().await.map_err(|e| anyhow::anyhow!(e.message))? > 0 {}
+        }
         for (var_name, field) in s.merke {
             let v = out
                 .pointer(&format!("/{}", field.replace('.', "/")))

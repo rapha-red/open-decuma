@@ -8212,7 +8212,7 @@
         "additionalProperties": false,
         "properties": {
           "regeln": {
-            "description": "The complete new policy without the fixed rows of Freigabeklasse filing; it replaces the\nother rows.",
+            "description": "The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays\nwith a human of the Mandant whatever a row of filing says).",
             "items": {
               "$ref": "#/components/schemas/Regel"
             },
@@ -15634,7 +15634,7 @@
             "cookie": []
           }
         ],
-        "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed.",
+        "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.",
         "tags": [
           "freigaberichtlinie"
         ],

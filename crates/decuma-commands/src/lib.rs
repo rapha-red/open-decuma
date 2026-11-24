@@ -359,8 +359,8 @@ pub trait Command: Send + Sync + 'static {
     const SECRET: &'static [&'static str] = &[];
     /// Callable without credentials (registration, sign-in, the installation's flags).
     const PUBLIC: bool = false;
-    /// An administration Command (no Freigabeklasse) a team member may run too; otherwise
-    /// administration is the Inhaber's.
+    /// An administration Command for persons (no Freigabeklasse) that a team member may run too;
+    /// otherwise administration is the Inhaber's. Not offered to programs (MCP tool list).
     const FUER_TEAM: bool = false;
     /// A critical Command (ADR 0036): a person without a second factor is refused with
     /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
@@ -752,6 +752,19 @@ pub trait Policy: Send + Sync {
         entry: &'a Entry,
         payload: &'a Value,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
+    /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
+    /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
+    /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
+    /// the Mandant gives a Freigabe.
+    fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(false) })
+    }
     /// Whether the Actor could ever execute the entry on the target; a Command that only needs
     /// a human's confirmation stays visible. Filters the MCP tools.
     fn visible<'a>(
@@ -933,7 +946,14 @@ impl Executor {
             }
         }
         (entry.validate)(&call.payload)?;
-        if entry.human_inhaber_only && !access.human_inhaber_only_passes(&call.actor, entry) {
+        let durch_richtlinie = entry.human_inhaber_only
+            && entry.freigabeklasse == Some(Freigabeklasse::Filing)
+            && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
+            && self
+                .policy
+                .freigabe_ohne_menschen(&mut tx, &call.actor, call.target)
+                .await?;
+        if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
             return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
         }
         // A person's call through REST, CLI or MCP carries a session; one without is the

@@ -737,6 +737,7 @@ pub struct EinladungId {
 }
 
 async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Error> {
+    #[allow(clippy::type_complexity)]
     let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
         sqlx::query_as("select email, angenommen_am, zurueckgezogen_am from einladung where id = $1")
             .bind(id)
@@ -831,7 +832,9 @@ struct Gefunden {
 /// secret; an unknown or wrong token is `not_found`.
 async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
     let unbekannt = || Error::new(Code::NotFound, "unknown invitation link").de("Diesen Einladungslink gibt es nicht.");
-    let (mandant, id, secret) = parse_token(t.trim(), "de").ok_or_else(unbekannt)?;
+    // The token, or the whole link of the invitation.
+    let t = t.trim().rsplit("token=").next().unwrap_or_default();
+    let (mandant, id, secret) = parse_token(t, "de").ok_or_else(unbekannt)?;
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
         .execute(ctx.db())
@@ -978,7 +981,7 @@ async fn annehmen(
     g: Gefunden,
 ) -> Result<Angenommen, Error> {
     offen_pruefen(&g)?;
-    if normalise_email(&email) != g.email {
+    if normalise_email(email) != g.email {
         return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
                 .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
                 .next("Sign out and sign in with the invited address, or ask for an invitation to this address.")

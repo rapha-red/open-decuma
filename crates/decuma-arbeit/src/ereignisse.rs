@@ -214,6 +214,7 @@ impl Command for EreignisListe {
     type Payload = Listenabfrage;
     type Output = Liste<Ereigniszeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Ereigniszeile>, Error> {
+        #[allow(clippy::type_complexity)]
         let rows: Vec<(Uuid, i64, String, DateTime<Utc>, Option<String>)> = sqlx::query_as(
             "select e.id, e.seq, e.type, e.at,
                     (select case when bool_or(z.status = 'fehlgeschlagen') then 'fehlgeschlagen'

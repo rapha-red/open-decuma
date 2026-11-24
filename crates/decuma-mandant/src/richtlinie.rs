@@ -65,6 +65,7 @@ impl Rechte {
 
 /// The capability an entry needs from a team member: `Ok(None)` for none, `Err(())` when it is
 /// the Inhaber's alone.
+#[allow(clippy::result_unit_err)]
 pub fn recht_fuer(entry: &Entry) -> Result<Option<&'static str>, ()> {
     if entry.kind == Kind::Query {
         return Ok(None);
@@ -169,7 +170,8 @@ async fn zeile(
             }
             Some(Err(_)) => false,
         };
-        if entscheidung == "allow" && gilt {
+        // `freigabe` (class filing only) allows as well, and also the Freigabe itself (D-260).
+        if (entscheidung == "allow" || entscheidung == "freigabe") && gilt {
             Decision::Allow
         } else {
             Decision::AskHuman
@@ -293,13 +295,35 @@ impl Policy for Richtlinie {
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
             }
-            // Fixed in code: a Regel and the Agent never act alone in the class of the Übermittlung.
-            if kind != "api_schluessel" && klasse == Freigabeklasse::Filing {
-                return Ok(Decision::AskHuman);
-            }
             Ok(zeile(db, kind, Some(id), klasse, entry, payload)
                 .await?
                 .unwrap_or(Decision::AskHuman))
+        })
+    }
+
+    fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        _target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async move {
+            let (kind, id) = match actor {
+                Actor::ApiSchluessel { id } => ("api_schluessel", *id),
+                Actor::Regel { id } => ("regel", *id),
+                Actor::Agent { id } => ("agent", *id),
+                _ => return Ok(false),
+            };
+            // The row "Freigabe": entscheidung `freigabe` in the Freigabeklasse filing. The
+            // shipped policy has none and no Command of the open layer writes one.
+            Ok(sqlx::query_scalar(
+                "select exists(select 1 from freigaberichtlinie where freigabeklasse = 'filing'
+                   and entscheidung = 'freigabe' and ((actor_id = $2) or (actor_id is null and actor_kind = $1)))",
+            )
+            .bind(kind)
+            .bind(id)
+            .fetch_one(db)
+            .await?)
         })
     }
 
@@ -311,7 +335,8 @@ impl Policy for Richtlinie {
         entry: &'a Entry,
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
-            if entry.human_inhaber_only && !matches!(actor, Actor::Human { .. }) {
+            // FUER_TEAM Commands are for persons (their handlers refuse programs).
+            if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                 return false;
             }
             match (actor, entry.freigabeklasse) {
@@ -347,6 +372,7 @@ pub struct Regel {
 pub struct Leer {}
 
 async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
+    #[allow(clippy::type_complexity)]
     let rows: Vec<(String, Option<Uuid>, String, String, Option<serde_json::Value>)> = sqlx::query_as(
         "select actor_kind, actor_id, freigabeklasse, entscheidung, bedingung from freigaberichtlinie
          order by actor_kind, actor_id nulls first, freigabeklasse",
@@ -382,8 +408,8 @@ impl Command for Lesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetzenPayload {
-    /// The complete new policy without the fixed rows of Freigabeklasse filing; it replaces the
-    /// other rows.
+    /// The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
+    /// with a human of the Mandant whatever a row of filing says).
     pub regeln: Vec<Regel>,
 }
 
@@ -403,9 +429,6 @@ fn fest() -> Error {
 }
 
 fn regel_pruefen(r: &Regel) -> Result<(), Error> {
-    if r.freigabeklasse == Freigabeklasse::Filing {
-        return Err(fest());
-    }
     if !["api_schluessel", "regel", "agent", "teammitglied"].contains(&r.actor_kind.as_str()) {
         return Err(Error::new(
             Code::Validation,
@@ -421,9 +444,10 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
     Ok(())
 }
 
+/// Replaces the rows; a row `freigabe` (D-260) is data no Command writes and stays.
 async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
     let mandant = ctx.target.id();
-    sqlx::query("delete from freigaberichtlinie where freigabeklasse <> 'filing'")
+    sqlx::query("delete from freigaberichtlinie where entscheidung <> 'freigabe'")
         .execute(ctx.db())
         .await?;
     for r in regeln {
@@ -449,8 +473,7 @@ pub struct Setzen;
 
 impl Command for Setzen {
     const NAME: &'static str = "freigaberichtlinie.setzen";
-    const DESCRIPTION: &'static str =
-        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed.";
+    const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = SetzenPayload;
     type Output = Gesetzt;
@@ -623,7 +646,7 @@ impl Command for ZelleSetzen {
             .await?
             .into_iter()
             .filter(|r| {
-                r.freigabeklasse != Freigabeklasse::Filing
+                r.entscheidung != "freigabe"
                     && !(r.actor_id.is_none()
                         && r.actor_kind == p.spalte.kind()
                         && r.freigabeklasse == p.freigabeklasse)
