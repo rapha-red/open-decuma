@@ -38,7 +38,15 @@ fn pruefeintabellen_auszug() {
         (100000, [23248, 21634, 15012, 30157, 30689, 28820, 18590]),
     ];
     for (brutto, werte_zeile) in zeilen {
-        let faelle = [(false, 1), (false, 2), (false, 3), (false, 5), (false, 6), (true, 1), (true, 3)];
+        let faelle = [
+            (false, 1),
+            (false, 2),
+            (false, 3),
+            (false, 5),
+            (false, 6),
+            (true, 1),
+            (true, 3),
+        ];
         for ((besondere, stkl), soll) in faelle.into_iter().zip(werte_zeile) {
             let e = if besondere {
                 Eingabe {
@@ -66,7 +74,12 @@ fn pruefeintabellen_auszug() {
                 }
             };
             let ist = lohnsteuer::pap(&w, &e).unwrap().LSTLZZ / d(100);
-            assert_eq!(ist, d(soll), "{brutto} {} class {stkl}", if besondere { "besondere" } else { "allgemein" });
+            assert_eq!(
+                ist,
+                d(soll),
+                "{brutto} {} class {stkl}",
+                if besondere { "besondere" } else { "allgemein" }
+            );
             if stkl == 1 {
                 // Steuerklasse IV has the values of class I in both tables.
                 let iv = lohnsteuer::pap(&w, &Eingabe { STKL: 4, ..e }).unwrap().LSTLZZ / d(100);

@@ -1,0 +1,54 @@
+# The Konto of each Kategorie the payroll run posts to, Kontenrahmen SKR04 (ADR 0040, decision 7):
+# the functions of the Buchungssätze of kb lohn/beispiel-muster-gmbh-lohn-2026.md (step 6) with the
+# Konten of kb jahresabschluss/beispiel-muster-gmbh-2026.md and jahresabschluss/abschlussbuchungen.md.
+# A Kategorie without an entry (Löhne für geringfügig Beschäftigte, Pauschsteuer) refuses the run
+# and names it. The run posts only to Konten the Kontenplan of the Betrieb holds.
+art = "lohn"
+kennung = "konten_skr04"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "konto.lohn.gehaelter"
+wert = "6020"
+status = "endgueltig"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+
+[[eintrag]]
+schluessel = "konto.lohn.geschaeftsfuehrergehalt"
+wert = "6024"
+status = "endgueltig"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+
+[[eintrag]]
+schluessel = "konto.lohn.soziale_aufwendungen"
+wert = "6110"
+status = "endgueltig"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
+
+[[eintrag]]
+schluessel = "konto.lohn.verbindlichkeiten_lohnsteuer"
+wert = "3730"
+status = "endgueltig"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+
+[[eintrag]]
+schluessel = "konto.lohn.verbindlichkeiten_soziale_sicherheit"
+wert = "3740"
+status = "endgueltig"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+
+[[eintrag]]
+schluessel = "konto.lohn.verbindlichkeiten_lohn_gehalt"
+wert = "3720"
+status = "endgueltig"
+norm = "§ 266 Abs. 3 C. 8. HGB"

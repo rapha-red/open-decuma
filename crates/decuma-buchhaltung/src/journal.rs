@@ -128,7 +128,7 @@ impl Plan {
 /// The Kontenplan of a Betrieb: the Kontenrahmen version it started from (on its first Buchung or
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
-pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
+pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
     let row: Option<NaiveDate> = sqlx::query_scalar("select kontenrahmen_ab from kontenplan where betrieb_id = $1")
         .bind(betrieb)
         .fetch_optional(ctx.db())
@@ -516,7 +516,7 @@ pub struct Neu {
 /// Posts a Buchung: every Konto in the Kontenplan, Soll equals Haben, at least one Beleg or
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
-pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
+pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.zeilen.len() < 2 {
         return Err(validation(
             "a Buchung has at least two lines",
@@ -722,7 +722,7 @@ pub(crate) fn eigenbeleg_pruefen(plan: &Plan, key: &str) -> Result<(), Error> {
 
 /// Writes an Eigenbeleg as a Beleg without pages, with the fields the GoBD name: a number assigned
 /// here, date, amount, recipient, purpose, author and why no document from outside exists.
-pub(crate) async fn eigenbeleg_anlegen(
+pub async fn eigenbeleg_anlegen(
     ctx: &mut Ctx,
     e: &EigenbelegEingabe,
     datum: NaiveDate,
@@ -1056,7 +1056,7 @@ pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
         .collect()
 }
 
-pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)

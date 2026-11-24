@@ -19,6 +19,7 @@ decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
 decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
 decuma-mcp = { version = "0.1.0", path = "../decuma-mcp" }
 decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

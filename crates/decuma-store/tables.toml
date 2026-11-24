@@ -46,6 +46,13 @@ zuordnung = "a link between a Bankumsatz and a Buchung; it ends by a row of zuor
 zuordnung_loesung = "Zuordnung lösen is a fact with its Storno"
 bankumsatz_vorgang = "the Vorgang of a Bankumsatz is a fact"
 umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
+# Lohn 1 (ADR 0040)
+krankenkasse = "a Krankenkasse changes by a new state with its valid-from date"
+arbeitnehmer = "the identity of an Arbeitnehmer; his data are dated states"
+arbeitnehmer_stand = "a state of an Arbeitnehmer is appended, never overwritten"
+lohn_einstellung = "payroll settings of a Betrieb are appended with their valid-from date"
+lohnlauf = "a settled month never changes; a correction is a row of its own"
+lohnlauf_korrektur = "a correction of a run is a fact with its Storno"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -61,6 +68,12 @@ wiederherstellungscode = "only an Account with a second factor writes it; the re
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
+krankenkasse = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
+arbeitnehmer = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
+arbeitnehmer_stand = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
+lohn_einstellung = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
+lohnlauf = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
+lohnlauf_korrektur = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

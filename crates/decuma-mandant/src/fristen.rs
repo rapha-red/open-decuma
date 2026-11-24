@@ -500,6 +500,28 @@ pub async fn frist_der_meldung(ctx: &mut Ctx, meldungsart: &str, zeitraum: Zeitr
     mit_daten(ctx, &verlauf, &kalender, meldungsart, zeitraum).await
 }
 
+/// The Frist of a Meldungsart and period with the Land given by the caller (payroll: the Land of
+/// the Betriebsstätte, its Finanzamt), without a Dauerfristverlängerung.
+pub async fn frist_mit_land(
+    ctx: &mut Ctx,
+    meldungsart: &str,
+    zeitraum: Zeitraum,
+    land: Option<Land>,
+) -> Result<Frist, Error> {
+    let regel = regel(ctx, meldungsart, zeitraum.bis).await?;
+    let kalender = kalender(ctx).await?;
+    berechnen(
+        meldungsart,
+        zeitraum,
+        &regel,
+        &kalender,
+        land,
+        false,
+        ctx.heute(),
+        ctx.sprache,
+    )
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListePayload {

@@ -2,6 +2,7 @@
 //! Sozialversicherung with Umlagen, Minijob and Übergangsbereich, one month of a Betrieb with its
 //! Buchungssätze. Every year value is rule data (`regelwerk/lohn-*.toml`, [`werte::Werte`]).
 
+pub mod befehle;
 pub mod lohnsteuer;
 pub mod minijob;
 pub mod monat;
