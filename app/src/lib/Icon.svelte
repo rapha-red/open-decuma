@@ -20,6 +20,7 @@
     hochladen: 'M12 16V4M7 9l5-5 5 5M4 20h16',
     erledigen: 'M4 7l2 2 3-3M12 8h8M4 15l2 2 3-3M12 16h8',
     links: 'M15 6l-6 6 6 6',
+    kopieren: 'M8 8h12v12H8zM16 8V4H4v12h4',
     steuern: 'M3 16h14M5 16V8M10 16V8M15 16V8M3 8l7-4 7 4z',
   }
   export type IconName = keyof typeof P

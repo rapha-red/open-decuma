@@ -7,6 +7,8 @@ export const ROUTES = [
   '/anmelden/passwort/neu',
   '/registrieren',
   '/registrieren/bestaetigen',
+  '/einrichtung',
+  '/einrichtung/zweiter-faktor',
   '/start',
   '/startseite',
   '/startseite/scannen',
@@ -60,11 +62,11 @@ export const REDIRECTS: Record<string, string> = {
 }
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
-export const BARE = ['anmelden', 'registrieren', 'start']
+export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
 export const vollbild = (s: string[]) => s[0] === 'steuern' && s[2] === 'freigabe'
 /** Routes that need no session. */
-export const PUBLIC = ['anmelden', 'registrieren']
+export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung']
 
 export function known(path: string) {
   const s = path.split('/')
