@@ -32,6 +32,13 @@ Everything committed here is world-readable forever, including git history. A le
 - The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository, not public yet; `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced in CI.
 - No German tax law, deadline, threshold, ELSTER Kennzahl or portal behaviour from memory: cite the primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) with URL and retrieval date. Unverified statements carry "[nicht verifiziert]"; judgment calls carry "StB-Frage".
 
+## Tests
+
+- Test-driven for logic that matters (bookkeeping, tax calculation, filings, Fristen, payroll, money): the case first, from the kb document and the norm, then the code.
+- Thought-out tests instead of many: one case per equivalence class with its source, a coverage matrix of the rule data; the suite fails when a rule has no case. No tests for trivia.
+- Every audit finding becomes a case. A disagreement between a case catalog and the engine is settled at the source, never by adjusting the expected value to the code.
+- Run locally before any merge (`scripts/gate.sh`) and report the summary lines. How: skill `.claude/skills/domain-tests`, `docs/testing.md`.
+
 ## Conventions
 
 - English prose in code, docs and commits; German terms for legal and tax concepts without a precise English equivalent (Voranmeldung, Vorsteuer, Kennzahl, Kontenrahmen, Gesellschafterbeschluss). The kb content itself is German.
