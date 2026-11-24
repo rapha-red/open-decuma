@@ -36,6 +36,13 @@
   let error = $state<unknown>(null)
   let busy = $state(false)
   const n = (a: string) => v.nicht_ruecknehmbar.filter((x) => x.art === a).length
+  // Sent by this Regel: Rechnungen (issued by a series or sent) and Mahnungen, as the prototype counts them.
+  const verschickt = (p: string) => v.nicht_ruecknehmbar.filter((x) => x.art !== 'stammdaten' && x.command.startsWith(p)).length
+  /** The change of the Zahllast of a period when its Buchungen are reversed: Vorsteuer back, Umsatzsteuer off. */
+  function zahllast(z: { umsatzsteuer: string | number; vorsteuer: string | number }) {
+    const d = Math.round((Number(z.vorsteuer) - Number(z.umsatzsteuer)) * 100) / 100
+    return d === 0 ? t('rn.z.gleich') : t(d > 0 ? 'rn.z.steigt' : 'rn.z.sinkt', { betrag: geld(String(Math.abs(d).toFixed(2))) })
+  }
 
   async function los(e: SubmitEvent) {
     e.preventDefault()
@@ -67,8 +74,8 @@
         <h3 id="rn-z" class="label">{t('rn.zeitraeume')}</h3>
         <ul class="zeilen">
           {#each v.zeitraeume as z (z.meldung)}
-            <li>
-              <span>{z.bezeichnung}</span><span class="quiet">{t(`rn.z.${z.zustand}` as Key)}</span><span class="quiet num">{t('rn.z.zeile', { n: z.anzahl, ust: geld(z.umsatzsteuer), vst: geld(z.vorsteuer) })}</span>
+            <li class="zr">
+              <span class="strong">{z.bezeichnung}</span><span class="quiet">{t(fest.includes(z.meldung) ? 'rn.z.uebermittelt.ein' : (`rn.z.${z.zustand}` as Key))}</span><span class="quiet num voll">{t(z.anzahl === 1 ? 'rn.z.n.1' : 'rn.z.n', { n: z.anzahl })} · {zahllast(z)}</span>
               {#if z.zustand === 'uebermittelt' || fest.includes(z.meldung)}
                 <label class="ein"><input type="checkbox" checked={fest.includes(z.meldung)} onchange={(e) => einbeziehen(z.meldung, e.currentTarget.checked)} /> {t('rn.z.einbeziehen')}</label>
               {#if fest.includes(z.meldung)}<span class="ein strong">{t('rn.z.folge', { zeitraum: z.bezeichnung.replace(/^Voranmeldung /, '') })}</span>{/if}
@@ -95,7 +102,7 @@
     <section aria-labelledby="rn-l">
       <h3 id="rn-l" class="label">{t('rn.liste')}</h3>
       <p>{t('rn.liste.line')}</p>
-      <p class="quiet">{t('rn.liste.n', { r: n('rechnung_ausgestellt'), g: n('extern_gesendet'), s: n('stammdaten') })}</p>
+      <p class="quiet">{t('rn.liste.n', { r: verschickt('rechnung.') + verschickt('serie.'), m: verschickt('mahnung.') })}{#if n('stammdaten')}{' · '}{t('rn.liste.stammdaten', { s: n('stammdaten') })}{/if}</p>
     </section>
     <Warnungen warnungen={v.warnungen.filter((w) => w.code !== 'uebersprungen')} />
     <div class="field">
@@ -130,6 +137,17 @@
   }
   .ein {
     grid-column: 1 / -1;
+  }
+  /* A period: name and state on one line, the count and the Zahllast below, the choice under it. */
+  .zeilen li.zr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--s3, 12px);
+    row-gap: var(--s1, 4px);
+  }
+  .zr .voll,
+  .zr .ein {
+    flex: 1 1 100%;
   }
   .field textarea {
     width: 100%;

@@ -7,7 +7,7 @@ use base64::Engine;
 use chrono::{Datelike, NaiveDate};
 use decuma_belege::Ablage;
 use decuma_commands::liste::Spalten;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -239,13 +239,16 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
     .await?;
     let differenz = anfangssaldo - gebucht;
     if !differenz.is_zero() {
+        let (de, en) = (Sprache::De, Sprache::En);
         ctx.warn(
             "anfangssaldo_nicht_gebucht",
             &format!(
-                "The opening balance {anfangssaldo} is not booked: Konto {konto} stands at {gebucht} before {eroeffnet_am}, {differenz} apart from the bank. Until the opening values of the books are taken over, the Konto differs from the bank balance by this amount."
+                "The opening balance {} is not booked: Konto {konto} stands at {} before {}, {} apart from the bank. Until the opening values of the books are taken over, the Konto differs from the bank balance by this amount.",
+                en.eur(anfangssaldo), en.eur(gebucht), en.tag(eroeffnet_am), en.eur(differenz)
             ),
             &format!(
-                "Der Anfangssaldo {anfangssaldo} ist nicht gebucht: Konto {konto} steht vor dem {eroeffnet_am} bei {gebucht}, {differenz} Abstand zur Bank. Bis die Eröffnungswerte der Bücher übernommen sind, weicht das Konto um diesen Betrag vom Banksaldo ab."
+                "Der Anfangssaldo {} ist nicht gebucht: Konto {konto} steht vor dem {} bei {}, {} Abstand zur Bank. Bis die Eröffnungswerte der Bücher übernommen sind, weicht das Konto um diesen Betrag vom Banksaldo ab.",
+                de.eur(anfangssaldo), de.tag(eroeffnet_am), de.eur(gebucht), de.eur(differenz)
             ),
         );
         // ja-wechsel-015: nothing is booked on its own; a Bilanz asks how the books start (kb
@@ -263,8 +266,8 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
                 &["konto_neu", "jahr_ab_beginn", "salden_uebernehmen"],
                 serde_json::json!({
                     "bankkonto_id": id, "konto": konto, "differenz": differenz,
-                    "frage_de": format!("Wie beginnen die Bücher für Konto {konto}? Der Anfangssaldo {anfangssaldo} am {eroeffnet_am} ist nicht gebucht."),
-                    "frage_en": format!("How do the books start for Konto {konto}? The opening balance {anfangssaldo} on {eroeffnet_am} is not booked."),
+                    "frage_de": format!("Wie beginnen die Bücher für Konto {konto}? Der Anfangssaldo {} am {} ist nicht gebucht.", de.eur(anfangssaldo), de.tag(eroeffnet_am)),
+                    "frage_en": format!("How do the books start for Konto {konto}? The opening balance {} on {} is not booked.", en.eur(anfangssaldo), en.tag(eroeffnet_am)),
                     "zeile": format!("Anfangssaldo Konto {konto}"), "betrag": differenz,
                 }),
             )
@@ -283,8 +286,8 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
         let namen = andere.join(", ");
         ctx.warn(
             "konto_geteilt",
-            &format!("Konto {konto} is also the Konto of the Bankkonto {namen}. Its balance can therefore no longer be compared with one statement. If you like: create an own Konto per Bankkonto (konto.anlegen, then bankkonto.aendern)."),
-            &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}. Sein Saldo lässt sich deshalb nicht mehr mit einem einzelnen Kontoauszug vergleichen. Wenn du möchtest: eigenes Konto je Bankkonto anlegen (konto.anlegen, dann bankkonto.aendern)."),
+            &format!("Konto {konto} is also the Konto of the Bankkonto {namen}. Its balance can therefore no longer be compared with one statement. If you like: create an own Konto for each Bankkonto and assign it to this Bankkonto."),
+            &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}. Sein Saldo lässt sich deshalb nicht mehr mit einem einzelnen Kontoauszug vergleichen. Wenn du möchtest: eigenes Konto je Bankkonto anlegen und diesem Bankkonto zuordnen."),
         );
     }
     Ok(())

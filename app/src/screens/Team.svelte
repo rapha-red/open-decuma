@@ -235,7 +235,7 @@
       {#if person.verlauf.length}
         <ul class="rows taten">
           {#each person.verlauf as e (e.seq)}
-            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value"><code>{e.command}</code>{#if e.begruendung} · {e.begruendung}{/if}</span></li>
+            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value"><code>{e.command}</code>{#if e.begruendung}{' · '}{e.begruendung}{/if}</span></li>
           {/each}
         </ul>
       {:else}

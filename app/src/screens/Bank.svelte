@@ -2,7 +2,7 @@
   // Konto > Unternehmen > Bank: the ways bank data arrives in this build, exactly as the instance
   // names them (file import and the API; no connection that does not exist), and the Bankkonten
   // with Konto, balance and the remembered profile: add, change, close.
-  import { command, query, type Schemas } from '../lib/api'
+  import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
@@ -12,6 +12,7 @@
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
 
   const zurueck = '#/konto/unternehmen'
   let konten = $state<Bankkonto[]>([])
@@ -28,6 +29,7 @@
   /** The form: a new Bankkonto (`id` empty) or a change of one. */
   let form = $state<{ id: string; name: string; iban: string; konto: string; anfangssaldo: string; eroeffnet_am: string } | null>(null)
   let busy = $state(false)
+  let warnungen = $state<Warnung[]>([])
   const neu = () => (form = { id: '', name: '', iban: '', konto: '1800', anfangssaldo: eingabe(0), eroeffnet_am: heute() })
   const aendern = (k: Bankkonto) => (form = { id: k.bankkonto_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.anfangssaldo))), eroeffnet_am: k.eroeffnet_am })
   async function speichern(e: SubmitEvent) {
@@ -35,13 +37,15 @@
     if (!form) return
     busy = true
     error = null
+    warnungen = []
     try {
       const saldo = dezimal(cent(form.anfangssaldo) ?? 0)
       const iban = form.iban.replace(/\s/g, '').toUpperCase()
-      if (!form.id) await command('bankkonto.anlegen', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
+      let r: { warnungen?: Warnung[] }
+      if (!form.id) r = await command('bankkonto.anlegen', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
       else {
         const k = konten.find((x) => x.bankkonto_id === form!.id)!
-        await command('bankkonto.aendern', {
+        r = await command('bankkonto.aendern', {
           bankkonto_id: k.bankkonto_id,
           name: form.name.trim() !== k.name ? form.name.trim() : undefined,
           iban: iban !== k.iban ? iban : undefined,
@@ -51,6 +55,7 @@
         })
       }
       toast(t('toast.gespeichert'))
+      warnungen = r.warnungen ?? []
       form = null
       await laden()
     } catch (err) {
@@ -88,9 +93,9 @@
     {#each konten as k (k.bankkonto_id)}
       <li class="konto" data-testid="bankkonto">
         <div>
-          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am} · <span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
+          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
           <span class="mono small">{k.iban}</span><br />
-          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.betrag), datum: datum(k.saldo.datum) })}{#if profilName(k.profil_id)} · {t('bank.profil', { name: profilName(k.profil_id)! })}{/if}</span>
+          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.betrag), datum: datum(k.saldo.datum) })}{#if profilName(k.profil_id)}{' · '}{t('bank.profil', { name: profilName(k.profil_id)! })}{/if}</span>
         </div>
         {#if !k.geschlossen_am}
           <div class="actions">
@@ -116,6 +121,7 @@
       </div>
     </form>
   {/if}
+  <Warnungen {warnungen} />
   <Refusal {error} />
 
   {#snippet foot()}

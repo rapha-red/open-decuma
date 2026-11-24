@@ -25,7 +25,7 @@
         <li data-hinweis={h.code ?? h.id}>
           <div>
             <strong>{h.titel}</strong><br /><span class="small">{detail ? h.text : ohneNorm(h.text)}</span>
-            <details open={detail}><summary class="small">{t('es.h.woher')}</summary><p class="small">{h.norm}{#if kb(h)} · <Quelle kb={KB[kb(h)!]} />{/if}</p></details>
+            <details open={detail}><summary class="small">{t('es.h.woher')}</summary><p class="small">{h.norm}{#if kb(h)}{' · '}<Quelle kb={KB[kb(h)!]} />{/if}</p></details>
           </div>
           <span class="num"><strong>{Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}</strong></span>
           <span class="actions">

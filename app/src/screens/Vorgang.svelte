@@ -208,9 +208,9 @@
   const zustand = $derived(v ? t(`zustand.${v.zustand}` as Key) : '')
 </script>
 
-<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v ? wer(v.erstellt_von) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
   <Refusal {error} />
-  <div class="vorgang">
+  <div class="vorgang" class:ohne-beleg={!beleg && !andere}>
     <div>
       {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{/if}
       {#if beleg?.eigenbeleg}
@@ -277,7 +277,7 @@
         {#if v.erledigt}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
       {/if}
 
-      {#if bd || bearbeitbar}
+      {#if bd || (bearbeitbar && beleg)}
         <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
           <h3>{t('vorgang.belegdaten')}</h3>
           {#each KOPF as k (k)}

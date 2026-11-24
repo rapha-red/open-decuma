@@ -30,8 +30,15 @@ export function setLang(l: Lang) {
 document.documentElement.lang = state.lang
 
 /** The text of a key in the chosen language, with `{name}` placeholders filled. */
+/** Whether a key built at run time exists. */
+export const hat = (key: string) => key in S
+
+// A key built at run time (`grund.${x}`) may be missing: fall back to German, then to an empty
+// text, and never throw, so one unknown code cannot break a screen.
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return S[key][state.lang].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+  const e = S[key] as { de: string; en: string } | undefined
+  if (!e) console.warn('missing text', key)
+  return (e?.[state.lang] ?? e?.de ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
 }
 
 export function datum(iso: string | null | undefined, withTime = false): string {

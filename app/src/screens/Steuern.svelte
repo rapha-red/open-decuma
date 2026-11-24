@@ -115,7 +115,7 @@
                 {#if f.dauerfristverlaengerung || f.feiertagspruefung === 'ohne_feiertagspruefung'}
                   <p class="quiet klein">
                     {#if f.dauerfristverlaengerung}{t('frist.dfv')}{/if}
-                    {#if f.dauerfristverlaengerung && f.feiertagspruefung === 'ohne_feiertagspruefung'} · {/if}
+                    {#if f.dauerfristverlaengerung && f.feiertagspruefung === 'ohne_feiertagspruefung'}{' · '}{/if}
                     {#if f.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={f.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
                   </p>
                 {/if}

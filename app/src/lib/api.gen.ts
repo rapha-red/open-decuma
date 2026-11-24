@@ -7452,7 +7452,7 @@ export interface components {
             ergebnis: string;
             /**
              * @description The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-             *     jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+             *     jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
              */
             grund?: string | null;
             naechster_schritt?: string | null;
@@ -7521,6 +7521,8 @@ export interface components {
             zustand: components["schemas"]["Zustand"];
         };
         Feld6: {
+            /** @description The field in words, in the language of the request. */
+            label: string;
             name: string;
             typ: components["schemas"]["Feldtyp"];
         };
@@ -11392,6 +11394,8 @@ export interface components {
             summen: components["schemas"]["Summe"][];
         };
         Tat: {
+            /** @description The Command in words, in the language of the request. */
+            aktion: string;
             /** Format: date-time */
             at: string;
             command: string;

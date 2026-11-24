@@ -8377,7 +8377,7 @@
             "type": "string"
           },
           "grund": {
-            "description": "The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,\njahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.",
+            "description": "The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,\njahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.",
             "type": [
               "string",
               "null"
@@ -8625,6 +8625,10 @@
       },
       "Feld6": {
         "properties": {
+          "label": {
+            "description": "The field in words, in the language of the request.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -8634,6 +8638,7 @@
         },
         "required": [
           "name",
+          "label",
           "typ"
         ],
         "type": "object"
@@ -21084,6 +21089,10 @@
       },
       "Tat": {
         "properties": {
+          "aktion": {
+            "description": "The Command in words, in the language of the request.",
+            "type": "string"
+          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -21116,6 +21125,7 @@
         "required": [
           "at",
           "command",
+          "aktion",
           "ergebnis",
           "objekt"
         ],

@@ -90,6 +90,7 @@
           <span><span class="option-label">{t(`dubletten.${d}`)}</span><span class="quiet">{t(`dubletten.${d}.zeile`)}</span></span>
         </label>
       {/each}
+      <p class="quiet">{t('dubletten.gilt')}</p>
     </fieldset>
     <Refusal {error} />
     <Profile />

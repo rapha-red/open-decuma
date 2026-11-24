@@ -161,32 +161,36 @@ impl Bedingung {
         }
     }
 
-    /// The condition in words, for the sentence of a Regel.
-    pub fn satz(&self) -> String {
+    /// The condition in words, for the sentence of a Regel; `feld` names a field in words.
+    pub fn satz(&self, sp: crate::Sprache, feld: &dyn Fn(&str) -> String) -> String {
+        let (und, oder, nicht) = match sp {
+            crate::Sprache::De => (" und ", " oder ", "nicht "),
+            crate::Sprache::En => (" and ", " or ", "not "),
+        };
         match self {
-            Bedingung::Alle { alle } => alle.iter().map(Bedingung::satz).collect::<Vec<_>>().join(" und "),
+            Bedingung::Alle { alle } => alle.iter().map(|b| b.satz(sp, feld)).collect::<Vec<_>>().join(und),
             Bedingung::Eines { eines } => format!(
                 "({})",
-                eines.iter().map(Bedingung::satz).collect::<Vec<_>>().join(" oder ")
+                eines.iter().map(|b| b.satz(sp, feld)).collect::<Vec<_>>().join(oder)
             ),
-            Bedingung::Nicht { nicht } => format!("nicht {}", nicht.satz()),
-            Bedingung::Vergleich { feld, op, wert } => {
+            Bedingung::Nicht { nicht: n } => format!("{nicht}{}", n.satz(sp, feld)),
+            Bedingung::Vergleich { feld: f, op, wert } => {
                 let w = match wert {
                     Value::Array(a) => a.iter().filter_map(as_text).collect::<Vec<_>>().join(", "),
                     w => as_text(w).unwrap_or_default(),
                 };
-                let o = match op {
-                    Op::Gleich => "ist",
-                    Op::Ungleich => "ist nicht",
-                    Op::Kleiner => "kleiner als",
-                    Op::KleinerGleich => "höchstens",
-                    Op::Groesser => "größer als",
-                    Op::GroesserGleich => "mindestens",
-                    Op::Enthaelt => "enthält",
-                    Op::BeginntMit => "beginnt mit",
-                    Op::EinesVon => "ist eines von",
+                let (en, de) = match op {
+                    Op::Gleich => ("is", "ist"),
+                    Op::Ungleich => ("is not", "ist nicht"),
+                    Op::Kleiner => ("less than", "kleiner als"),
+                    Op::KleinerGleich => ("at most", "höchstens"),
+                    Op::Groesser => ("greater than", "größer als"),
+                    Op::GroesserGleich => ("at least", "mindestens"),
+                    Op::Enthaelt => ("contains", "enthält"),
+                    Op::BeginntMit => ("begins with", "beginnt mit"),
+                    Op::EinesVon => ("is one of", "ist eines von"),
                 };
-                format!("{feld} {o} \"{w}\"")
+                format!("{} {} \"{w}\"", feld(f), sp.pick(en, de))
             }
         }
     }
