@@ -48,6 +48,11 @@ pub struct Feld {
     /// A tax computed from the Bemessungsgrundlage of this field.
     #[serde(default)]
     pub aus: Option<String>,
+    /// A Vorsteuer that is the deductible part of the tax declared in these fields (§ 15 Abs. 1
+    /// Satz 1 Nr. 3 and 4 UStG): their reported sum when the lines prove full deduction, else the
+    /// booked sum.
+    #[serde(default)]
+    pub abzug_von: Vec<String>,
     #[serde(default)]
     pub plus: Vec<String>,
     #[serde(default)]
@@ -147,11 +152,24 @@ impl Definition {
         };
         let namen: BTreeSet<&str> = d.felder.iter().map(|f| f.schluessel.as_str()).collect();
         for f in &d.felder {
-            for r in f.aus.iter().chain(&f.plus).chain(&f.minus) {
+            for r in f.aus.iter().chain(&f.abzug_von).chain(&f.plus).chain(&f.minus) {
                 // A sum may only name fields above it, so one pass in order computes everything.
                 let pos = d.felder.iter().position(|g| &g.schluessel == r);
                 if pos.is_none_or(|p| p >= d.felder.iter().position(|g| g.schluessel == f.schluessel).unwrap()) {
                     return Err(format!("{} names {r}, which is not a field above it", f.schluessel));
+                }
+            }
+            if !f.abzug_von.is_empty() {
+                // The proof compares booked tax and Vorsteuer: both must select the same keys.
+                let keys = |namen: &[String]| -> BTreeSet<&str> {
+                    d.felder
+                        .iter()
+                        .filter(|g| namen.contains(&g.schluessel))
+                        .flat_map(|g| g.auswahl.iter().flat_map(|a| a.schluessel.iter().map(String::as_str)))
+                        .collect()
+                };
+                if keys(&f.abzug_von) != keys(std::slice::from_ref(&f.schluessel)) {
+                    return Err(format!("{}: abzug_von selects other keys than the field", f.schluessel));
                 }
             }
             if !["euro", "cent", "angabe", "datum"].contains(&f.einheit.as_str()) {
@@ -333,6 +351,25 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 .map(|(satz, s)| cent(*s * *satz / Betrag::ONE_HUNDRED))
                 .sum();
             (summe, steuer)
+        } else if !f.abzug_von.is_empty() {
+            // Vorsteuer of § 13b and Erwerb is the declared tax itself, as far as deductible
+            // (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG; Abschnitt 13b.15 Abs. 3 Satz 2, 15.10 Abs. 2 UStAE;
+            // kb rundung-und-berechnung-voranmeldung.md). Full deduction is proven when no line of
+            // these keys is booked as not deductible and the booked Vorsteuer equals the booked
+            // tax; then it is the declared tax and the difference is zero. Otherwise the booked sum
+            // (rounding of a deductible part: not verified, the Meldung shows a Hinweis).
+            let von = || werte.iter().filter(|w| f.abzug_von.contains(&w.feld.schluessel));
+            let nicht_abziehbar = e.zeilen.iter().any(|z| {
+                f.auswahl.iter().any(|a| {
+                    let a = Auswahl {
+                        rolle: "nicht_abziehbar".into(),
+                        ..a.clone()
+                    };
+                    zaehlt(z, &a, e)
+                })
+            });
+            let voll = !nicht_abziehbar && summe == von().map(|w| w.exakt).sum::<Betrag>();
+            (summe, if voll { von().map(|w| w.gemeldet).sum() } else { summe })
         } else if !f.plus.is_empty() {
             let s = f.plus.iter().map(|k| get(k)).sum::<Betrag>() - f.minus.iter().map(|k| get(k)).sum::<Betrag>();
             (s, s)

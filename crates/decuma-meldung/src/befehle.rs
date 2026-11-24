@@ -545,12 +545,12 @@ fn hinweis(code: &str, text: String) -> Hinweis {
     }
 }
 
-/// The tax the recipient owes is computed as rate times the exact sum of the Bemessungsgrundlagen
-/// (parameter `steuer_basis`), its Vorsteuer is the booked sum: the two can differ by cents
-/// (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99). The kb states both "Kz 67 equals the
-/// deductible § 13b tax" and "Vorsteuer as booked, never recomputed" (rundung-und-berechnung-
-/// voranmeldung.md, Empfehlungen) and settles neither base [nicht verifiziert], so no rule is
-/// applied: the difference is shown (open point of #114).
+/// Kz 67 and 61 are the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG;
+/// kb rundung-und-berechnung-voranmeldung.md): with full deduction proven from the lines the
+/// Formulardefinition (`abzug_von`) reports the declared tax and the difference is zero. When
+/// the lines do not prove it (a line not deductible, or booked Vorsteuer and tax differ), the
+/// booked Vorsteuer is reported and the difference is shown here; how a deductible part is
+/// rounded is not verified.
 fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
     let e = &s.b.ergebnis;
     let wert = |k: &str| e.wert(k).map_or(Betrag::ZERO, |w| w.gemeldet);
@@ -581,8 +581,8 @@ fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
             code,
             tx(
                 sp,
-                format!("{name_en} ({}) and Kennzahl {vst} ({}) differ by {de}. The tax is computed as rate times the exact sum of the Bemessungsgrundlagen, the Vorsteuer is taken as booked; which rounding is right is not verified [nicht verifiziert]. Check the difference before the Freigabe; with full Vorsteuerabzug it is usually rounding.", eur(summe, sp), eur(wert(vst), sp)),
-                format!("{name_de} ({}) und Kennzahl {vst} ({}) weichen um {de} ab. Die Steuer ist Steuersatz mal centgenaue Summe der Bemessungsgrundlagen, die Vorsteuer ist der gebuchte Betrag; welche Rundung richtig ist, ist nicht verifiziert [nicht verifiziert]. Prüfe die Differenz vor der Freigabe; bei vollem Vorsteuerabzug ist sie meist Rundung.", eur(summe, sp), eur(wert(vst), sp)),
+                format!("{name_en} ({}) and Kennzahl {vst} ({}) differ by {de}. The Buchungen do not show full Vorsteuerabzug (a line is booked as not deductible, or the booked Vorsteuer differs from the booked tax), so the booked Vorsteuer is reported; how a deductible part is rounded is not verified [nicht verifiziert]. Check the difference before the Freigabe.", eur(summe, sp), eur(wert(vst), sp)),
+                format!("{name_de} ({}) und Kennzahl {vst} ({}) weichen um {de} ab. Die Buchungen zeigen keinen vollen Vorsteuerabzug (eine Zeile ist als nicht abziehbar gebucht, oder die gebuchte Vorsteuer weicht von der gebuchten Steuer ab), deshalb gilt die gebuchte Vorsteuer; wie ein abziehbarer Teil gerundet wird, ist nicht verifiziert [nicht verifiziert]. Prüfe die Differenz vor der Freigabe.", eur(summe, sp), eur(wert(vst), sp)),
             ),
         ));
     }

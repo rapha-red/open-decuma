@@ -14,7 +14,12 @@
 #   Values: `auswahl` (Buchungszeilen by Steuerschlüssel, role and the side that counts as plus;
 #   a line counts in the Meldezeitraum of its deciding day), `aus` (a tax computed from the
 #   Bemessungsgrundlage of that field, per rate of the key, by the parameter `steuer_basis`; the
-#   booked tax of `auswahl` is its exact value), `plus` and `minus` (a sum of reported values),
+#   booked tax of `auswahl` is its exact value), `abzug_von` (a Vorsteuer that is the deductible
+#   part of the tax declared in the named fields, § 15 Abs. 1 Satz 1 Nr. 3 and 4 UStG: when no
+#   line of its keys in the period has the role nicht_abziehbar and its booked sum equals the
+#   booked tax of those fields, the reported value is their reported sum; otherwise the booked
+#   sum; `auswahl` selects the Vorsteuer lines and must name the same keys as those fields),
+#   `plus` and `minus` (a sum of reported values),
 #   `quelle_wert` (berichtigte_anmeldung: 1 on a Berichtigung; sondervorauszahlung: the record of
 #   the year in the Meldung that deducts it).
 # - pruefung: a check over fields (`code` vorzeichen: not negative, or pflicht: always filled; `felder`), run on every
@@ -379,8 +384,12 @@ einheit = "cent"
 label = "ustva.kz61"
 bezeichnung = "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)"
 auswahl = [{ schluessel = ["IGE_19", "IGE_7"], rolle = "vorsteuer", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 39; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
-hinweis = "Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]."
+abzug_von = ["z25.steuer", "z26.steuer"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 39; § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 2 Satz 1 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)"
+hinweis = "Abziehbar ist die für den Erwerb geschuldete Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 61 die Steuer der Zeilen 25 und 26, die Differenz ist null (die gebuchte Summe steht daneben). Ist eine Buchungszeile nicht abziehbar oder weicht die gebuchte Vorsteuer von der gebuchten Steuer ab, gilt die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert]. Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "67"
@@ -392,7 +401,12 @@ einheit = "cent"
 label = "ustva.kz67"
 bezeichnung = "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)"
 auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7", "RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST", "RC_GRESTG"], rolle = "vorsteuer", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 41; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Kennzahl 67 gleich der Summe der abziehbaren § 13b-Steuer)"
+abzug_von = ["47", "74", "85"]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 41; § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)"
+hinweis = "Abziehbar ist die angemeldete § 13b-Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 67 die Summe der Kennzahlen 47, 74 und 85, die Differenz ist null (die gebuchte Summe steht daneben). Ist eine Buchungszeile nicht abziehbar oder weicht die gebuchte Vorsteuer von der gebuchten Steuer ab, gilt die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert]."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "z45"
