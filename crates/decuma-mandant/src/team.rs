@@ -389,7 +389,6 @@ pub struct NurLesen;
 
 impl Command for NurLesen {
     const NAME: &'static str = "zugriff.nur_lesen";
-    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str =
         "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).";
     const HUMAN_INHABER_ONLY: bool = true;
