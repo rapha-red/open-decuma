@@ -180,8 +180,7 @@ url = "https://www.gesetze-im-internet.de/estg/__5.html"
 abgerufen_am = 2026-11-23
 
 # Parameters (no source gives a rule; each is listed on the reservation list and never shown):
-# the rounding of the first and last year's twelfths; whether a GWG shows as an Abgang in the
-# Anlagenspiegel of its year (the value of the kb's worked example: no); the time share of the
+# the rounding of the first and last year's twelfths; the time share of the
 # Abschreibung in the year of an Abgang (offered as a Rückfrage, the person confirms the amount).
 [[eintrag]]
 schluessel = "rundung_zwoelftel"
@@ -189,11 +188,6 @@ wert = "kaufmaennisch"
 verifiziert = false
 norm = "§ 7 Abs. 1 Satz 1 und 4 EStG (no rounding rule)"
 
-[[eintrag]]
-schluessel = "gwg_als_abgang"
-wert = "nein"
-verifiziert = false
-norm = "§ 284 Abs. 3 HGB (presentation)"
 
 [[eintrag]]
 schluessel = "abgang_zeitanteil"

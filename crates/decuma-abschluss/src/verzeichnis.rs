@@ -210,10 +210,13 @@ pub struct Spiegelzeile {
     pub abschreibungen_ende: Betrag,
     pub buchwert_ende: Betrag,
     pub buchwert_vorjahr: Betrag,
+    /// A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage).
+    pub frage_gwg_als_abgang: bool,
 }
 
 /// The Anlagenspiegel of the Wirtschaftsjahr `jahr` for the assets of one position. A GWG shows as
-/// an Abgang in its year only when the parameter says so (`gwg_als_abgang`).
+/// an Abgang in its year only by the person's answer (`gwg_als_abgang`); the kb leaves the
+/// presentation open, so without an answer the row is computed without and `frage` is set.
 pub fn spiegel(
     position: &str,
     anlagen: &[Anlage],
@@ -221,6 +224,7 @@ pub fn spiegel(
     r: &Regeln,
     wj_monat: u32,
     f: anlage::Rundung,
+    gwg_als_abgang: Option<bool>,
 ) -> Spiegelzeile {
     let mut z = Spiegelzeile {
         position: position.into(),
@@ -231,12 +235,15 @@ pub fn spiegel(
         let weg = a
             .abgang
             .map(|t| afa::wj_jahr(t, wj_monat))
-            .or_else(|| (a.behandlung() == Behandlung::Gwg && r.gwg_als_abgang).then_some(zugang));
+            .or_else(|| (a.behandlung() == Behandlung::Gwg && gwg_als_abgang == Some(true)).then_some(zugang));
         if zugang > jahr || weg.is_some_and(|w| w < jahr) {
             continue;
         }
         let vor = a.kumuliert(jahr - 1, r, wj_monat, f);
         let jetzt = a.afa(jahr, r, wj_monat, f);
+        if zugang == jahr && a.behandlung() == Behandlung::Gwg && gwg_als_abgang.is_none() {
+            z.frage_gwg_als_abgang = true;
+        }
         if zugang == jahr {
             z.zugaenge += a.anschaffungskosten;
         } else {

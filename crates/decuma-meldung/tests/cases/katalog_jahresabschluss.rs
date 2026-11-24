@@ -645,7 +645,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 voll_im_ersten_jahr: false,
                 abgang: Some(t),
             };
-            let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung);
+            let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung, None);
             for (k, ist) in [
                 ("afa_2028", x.afa),
                 ("restbuchwert_aufwand", x.restbuchwert),
@@ -674,7 +674,15 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 voll_im_ersten_jahr: false,
                 abgang: None,
             };
-            let sp = verzeichnis::spiegel("aktiva.A.II.3", std::slice::from_ref(&anl), 2028, j, 1, grenzen.rundung);
+            let sp = verzeichnis::spiegel(
+                "aktiva.A.II.3",
+                std::slice::from_ref(&anl),
+                2028,
+                j,
+                1,
+                grenzen.rundung,
+                None,
+            );
             let (bestand, _) = verzeichnis::verzeichnisse(anl.behandlung());
             if !bestand
                 || sp.anschaffungskosten_ende != anl.anschaffungskosten
@@ -765,7 +773,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     abgang: None,
                 },
             ];
-            let sp = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung);
+            let sp = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, None);
             for (k, ist) in [
                 ("anschaffungskosten_beginn", sp.anschaffungskosten_beginn),
                 ("zugaenge", sp.zugaenge),
@@ -781,11 +789,17 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             if !diff.is_empty() {
                 return Err(format!("computed part: {}", diff.join("; ")));
             }
-            // Open field: the product shows it by the parameter gwg_als_abgang (ticket #131).
-            return Err(format!(
-                "open field darstellung_des_sofortabzugs: shown by the parameter gwg_als_abgang = {} (Anschaffungskosten am Ende {}, Abschreibungen kumuliert {})",
-                j.gwg_als_abgang, sp.anschaffungskosten_ende, sp.abschreibungen_ende
-            ));
+            // Open field: asked (Rückfrage), never set silently; both answers give the candidates.
+            let mit = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, Some(true));
+            let status = e["darstellung_des_sofortabzugs"].get("status").and_then(Value::as_str);
+            if !sp.frage_gwg_als_abgang
+                || status != Some("nicht_berechenbar")
+                || (sp.anschaffungskosten_ende, sp.abschreibungen_ende) != (Betrag::from(6000), Betrag::from(2700))
+                || (mit.anschaffungskosten_ende, mit.abschreibungen_ende, mit.buchwert_ende)
+                    != (Betrag::from(5400), Betrag::from(2100), sp.buchwert_ende)
+            {
+                diff.push(format!("open field: engine {sp:?} / {mit:?}"));
+            }
         }
         id if id.starts_with("ja-anlage-0") && (25..=32).contains(&id[10..].parse::<u32>().unwrap_or(0)) => {
             return Err("Not built: degressive Abschreibung and the schedule for electric vehicles are not offered (ticket #131, unsupported cases)".into());

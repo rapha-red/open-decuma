@@ -15,10 +15,6 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "rounding: the twelfths of the first year to the cent (kaufmaennisch, default) or cut; the last year takes the rest, so the plan sums to the cost; both variants run against ja-anlage-016",
     ),
     (
-        "abschluss-jahresabschluss-2026-01-01/gwg_als_abgang",
-        "report: whether a GWG shows as an Abgang in the Anlagenspiegel of its year (value of the worked example: no); the book value is the same either way, no tax or filing value depends on it",
-    ),
-    (
         "abschluss-jahresabschluss-2026-01-01/abgang_zeitanteil",
         "gated: the share of the year of an Abgang is offered as a Rückfrage with its amount; the person confirms it before anything is used (ja-anlage-034)",
     ),

@@ -48,7 +48,6 @@ pub struct Regeln {
     pub konten: Konten,
     pub rueckstellungen: Vec<RueckstellungArt>,
     pub rundung: Rundung,
-    pub gwg_als_abgang: bool,
     pub zeitanteil: Zeitanteil,
     /// (art, kennung, gueltig_ab) of every version read: stored with a Jahresabschluss.
     pub versionen: Vec<(String, String, NaiveDate)>,
@@ -116,7 +115,6 @@ impl Regeln {
                 .collect::<Result<_, _>>()
                 .map_err(|e| format!("rueckstellung: {e}"))?,
             rundung: Rundung::aus(wert("rundung_zwoelftel")?).ok_or("rundung_zwoelftel")?,
-            gwg_als_abgang: wert("gwg_als_abgang")? == "ja",
             zeitanteil: Zeitanteil::aus(wert("abgang_zeitanteil")?).ok_or("abgang_zeitanteil")?,
             versionen: vec![],
         })

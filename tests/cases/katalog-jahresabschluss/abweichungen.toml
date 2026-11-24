@@ -54,11 +54,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
-id = "ja-anlage-039"
-urteil = "rueckfrage"
-herleitung = "Computed part passes (Anschaffungskosten, Zugänge, Abschreibungen, Buchwerte). Open field darstellung_des_sofortabzugs: #131 makes it a parameter with the value of the worked example (gwg_als_abgang = nein: Anschaffungskosten am Ende 6.000,00, Abschreibungen kumuliert 2.700,00; the Buchwert 3.300,00 is the same in both readings and no tax depends on it), the catalog marks it nicht_berechenbar. Asked: may a presentation-only point be a silent parameter (ADR 0039 gate rule) or must the Anlagenspiegel ask?"
-
-[[abweichung]]
 id = "ja-bilanz-005"
 urteil = "nicht_gebaut"
 herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
