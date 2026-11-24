@@ -811,6 +811,7 @@ async fn an_posten(
                 };
                 extra = crate::skonto::pruefen_und_zeilen(ctx, p, betrag, u.buchungstag).await?;
             }
+
             _ if !diff.is_zero()
                 && posten.len() == 1
                 && crate::skonto::ausserhalb(ctx, &posten[0], betrag, u.buchungstag).await? => {}
@@ -888,12 +889,25 @@ async fn an_posten(
             }
             _ if !diff.is_zero() => {
                 let (en, de) = if diff > Betrag::ZERO {
+                    // Up to the Kleindifferenz parameter the waiver of the rest is offered; it is
+                    // never booked by itself (posten.rest_erlassen).
+                    let angebot = crate::ausfall::kleindifferenz_grenze(ctx, u.buchungstag).await?;
+                    let (klein_en, klein_de) = if posten.len() == 1
+                        && crate::ausgaben::rest_erlassen_anbieten(diff, angebot)
+                    {
+                        (
+                            ", or posten.rest_erlassen when the rest is waived for good",
+                            ", oder Rest erlassen (posten.rest_erlassen), wenn auf den Rest endgültig verzichtet wird",
+                        )
+                    } else {
+                        ("", "")
+                    };
                     (
                         format!(
-                            "The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee."
+                            "The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee{klein_en}."
                         ),
                         format!(
-                            "Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt."
+                            "Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt{klein_de}."
                         ),
                     )
                 } else {
@@ -931,6 +945,9 @@ async fn an_posten(
     )
     .await?;
     verknuepfen(ctx, u, g.buchung_id, true).await?;
+    if let ([(p, _)], true) = (teile.as_slice(), passend) {
+        crate::ausfall::rest_offen_melden(ctx, p.posten_id, u.buchungstag).await?;
+    }
     let ueber = passend && teile.last().is_some_and(|(p, b)| *b > p.rest);
     if ueber {
         let b = betrieb(ctx, None).await?;
@@ -1438,6 +1455,8 @@ impl Command for Klaeren {
                     text: None,
                     geschaeftspartner_id: None,
                     bewirtung: None,
+                    gesellschafter_id: None,
+                    erstattet: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

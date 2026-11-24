@@ -23,8 +23,6 @@ Generated from `regelwerk/formulardefinition-ustva-2026-01-01.toml` by `crates/d
 | 59 | 43 | Neue Fahrzeuge: nicht unterstützt |
 | 64 | 44 | Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt |
 | 65 | 46 | Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt |
-| 50 | 51 | Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt |
-| 37 | 52 | Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt |
 | 29 | 53 | Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten |
 | 26 | 54 | Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten |
 | 500 | 55 | Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten |

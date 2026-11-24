@@ -89,6 +89,9 @@ pub struct Buchung {
     /// the line on the opposite side with its key, dated on the change.
     #[serde(default)]
     pub minderung: bool,
+    /// The reduction is a write-off for uncollectability (Kennzahl 50 or 37).
+    #[serde(default)]
+    pub uneinbringlich: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
@@ -205,10 +208,11 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             let a = journal::ableiten(
                 &plan,
                 &Basis {
-                    konto: if regel.richtung == "ausgang" {
-                        "ertrag"
-                    } else {
-                        "aufwand"
+                    // The Konto marks a write-off for uncollectability for `lesen`.
+                    konto: match (b.uneinbringlich, regel.richtung == "ausgang") {
+                        (true, _) => "uneinbringlich",
+                        (false, true) => "ertrag",
+                        (false, false) => "aufwand",
                     }
                     .into(),
                     seite: if (regel.richtung == "ausgang") != b.minderung {
@@ -311,6 +315,7 @@ pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec
     let st = Stammdaten(g);
     let mut out = vec![];
     for (n, (datum, zeilen)) in buchungen.iter().enumerate() {
+        let uneinbringlich = zeilen.iter().any(|l| l.konto == "uneinbringlich");
         for (pos, l) in zeilen.iter().enumerate() {
             let Some(key) = &l.steuerschluessel else { continue };
             let mut zeile = Zeile {
@@ -333,6 +338,7 @@ pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec
                 satz: None,
                 ist_bei_zahlung: false,
                 ist: false,
+                uneinbringlich,
             };
             decuma_meldung::einordnen(&mut zeile, r.regel(key), l.leistung_meldedatum, z, None, |d| st.ist(d));
             out.push(zeile);

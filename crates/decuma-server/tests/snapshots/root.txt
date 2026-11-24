@@ -281,6 +281,10 @@ Commands:
           One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
   geschaeftspartner.liste
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
+  gesellschafter.anlegen
+          Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
+  gesellschafter.liste
+          The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
   hinweis.beiseite
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
   hinweis.erfassen
@@ -421,6 +425,8 @@ Commands:
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
+  posten.rest_erlassen
+          Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).
   privat.stamm_entfernen
           Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
   privat.stamm_setzen
@@ -536,7 +542,7 @@ Commands:
   stammdaten.gueltig
           The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
   stammdaten.setzen
-          Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
+          Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
   stammdaten.verlauf
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   steuern.einstellungen
@@ -549,6 +555,8 @@ Commands:
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   ustidnr.pruefen
           Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
+  verbindlichkeit.ausbuchen
+          The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
   verlauf.lesen
           One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
   verlauf.liste

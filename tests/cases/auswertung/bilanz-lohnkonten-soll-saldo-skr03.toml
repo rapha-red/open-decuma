@@ -1,0 +1,18 @@
+titel = "Lohn Konten (skr03): a debit balance on the Sozialversicherung and the Lohn Konto stands as Forderung, the Lohnsteuer Konto with its credit balance stays a liability (catalog lohn-konten-003)"
+kb = "lohn/lohnkonten-skr03-skr04.md, Ergebnis und Konten je Funktion; jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite"
+norm = "§ 246 Abs. 2 Satz 1, § 266 Abs. 2 B. II. 4. und Abs. 3 C. 8. HGB"
+bericht = "bilanz"
+kontenrahmen = "skr03"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-12-15"
+zeilen = [["1742", "s", "22.50"], ["1200", "h", "22.50"]]
+[[buchung]]
+datum = "2026-12-15"
+zeilen = [["1740", "s", "100.00"], ["1200", "h", "100.00"]]
+[[buchung]]
+datum = "2026-12-15"
+zeilen = [["1200", "s", "2154.32"], ["1741", "h", "2154.32"]]
+[erwartet]
+werte = { "aktiva.B.II.4" = "122.50", "passiva.C.8" = "2154.32" }

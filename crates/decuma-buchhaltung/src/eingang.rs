@@ -801,6 +801,8 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             text: None,
             geschaeftspartner_id: None,
             bewirtung: None,
+            gesellschafter_id: None,
+            erstattet: None,
         },
     })
 }
@@ -1919,6 +1921,9 @@ impl Command for RueckfrageBeantworten {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             erledigen(ctx, vorgang, "doppelt", None).await?;
+        } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {
+            // No Beleg of the business (verdict 7a): closed without a Buchung.
+            erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;

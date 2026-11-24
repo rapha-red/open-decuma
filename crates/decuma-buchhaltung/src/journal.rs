@@ -686,12 +686,72 @@ pub struct Neu {
 /// Posts a Buchung: every Konto in the Kontenplan, Soll equals Haben, at least one Beleg or
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
+/// The Mandantenart a Konto is reserved to, by its SKR04 function: the Privatkonten and the
+/// unentgeltliche Wertabgabe of an Einzelunternehmen (2101, 2131, 2181, 4640; the lists mark 2101 and
+/// 2181 "nur Einzelunternehmen", Fußnote 22; the Wertabgabe of a company's asset is refused, verdict
+/// 5c) and the Vollhafter blocks of a Personengesellschaft (2100, 2180 and their per-Gesellschafter
+/// numbers 2 to 8; kb jahresabschluss/gliederung-bilanz-und-guv.md, verdict 11).
+pub fn konto_nur_fuer(plan: &Plan, konto: &str) -> Option<&'static str> {
+    let k = plan.konten.get(konto)?;
+    let skr04 = if plan.version.kennung == KONTENRAHMEN {
+        k.nummer.as_str()
+    } else {
+        k.skr04.as_deref().unwrap_or("")
+    };
+    if ["2101", "2131", "2181", "4640"].contains(&skr04) {
+        return Some("natuerliche_person");
+    }
+    let (entnahme, einlage) = if plan.version.kennung == KONTENRAHMEN {
+        ("210", "218")
+    } else {
+        ("180", "189")
+    };
+    let n = k.nummer.as_str();
+    let block = |p: &str| n.len() == 4 && n.starts_with(p) && matches!(n.as_bytes()[3], b'0' | b'2'..=b'8');
+    (block(entnahme) || block(einlage)).then_some("personengesellschaft")
+}
+
+async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Result<(), Error> {
+    let nur: Vec<(&str, &'static str)> = zeilen
+        .iter()
+        .filter_map(|z| Some((z.konto.as_str(), konto_nur_fuer(plan, &z.konto)?)))
+        .collect();
+    let Some(_) = nur.first() else { return Ok(()) };
+    let art: String = sqlx::query_scalar("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    match nur.iter().find(|(_, a)| *a != art) {
+        None => Ok(()),
+        Some((konto, "natuerliche_person")) => Err(validation(
+            format!("Konto {konto} belongs to an Einzelunternehmen: Privatkonten and the unentgeltliche Wertabgabe are not booked for this Mandant"),
+            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt für diesen Mandanten nicht."),
+        )
+        .next(if art == "personengesellschaft" {
+            "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
+        } else {
+            "Clarify with your Steuerberater how the private use or the payment is booked."
+        })
+        .next_de(if art == "personengesellschaft" {
+            "Buche private Vorgänge auf den Konten des Gesellschafters (gesellschafter.anlegen)."
+        } else {
+            "Kläre mit deinem Steuerberater, wie die private Nutzung oder die Zahlung gebucht wird."
+        })),
+        Some((konto, _)) => Err(validation(
+            format!("Konto {konto} is a Privatkonto of a Gesellschafter of a Personengesellschaft"),
+            format!("Das Konto {konto} ist ein Privatkonto eines Gesellschafters einer Personengesellschaft."),
+        )),
+    }
+}
+
 pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.zeilen.len() < 2 {
         return Err(validation(
             "a Buchung has at least two lines",
             "Eine Buchung hat mindestens zwei Zeilen.",
         ));
+    }
+    if neu.storno_von.is_none() {
+        rechtsform_pruefen(ctx, plan, &neu.zeilen).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
@@ -885,7 +945,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
 
 /// The festgeschriebenen Meldezeiträume (Filing 1: an accepted Übermittlung) that contain one of
 /// the days, with the Transferticket of their newest transmitted version.
-async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
+pub(crate) async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
     if tage.is_empty() {
         return Ok(vec![]);
     }

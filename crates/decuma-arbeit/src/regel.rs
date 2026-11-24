@@ -834,11 +834,29 @@ impl Command for Vorlagen {
                 payload: json!({ "bankkonto_id": "{{bankkonto_id}}" }),
             },
         };
-        Ok(vec![Vorlage {
-            vorlage: "bankumsatz_passt_zuordnen".into(),
-            satz: regel.satz(),
-            regel,
-        }])
+        // The Kleindifferenz of an own Forderung (verdict 5b): waived at the payment, in its period.
+        let klein = RegelDaten {
+            name: "Kleindifferenzen eigener Forderungen erlassen".into(),
+            art: Art::Automatisierung,
+            ausloeser: "posten.rest_offen".into(),
+            bedingung: None,
+            aktion: Aktion {
+                command: "posten.rest_erlassen".into(),
+                payload: json!({ "posten_id": "{{posten_id}}", "datum": "{{datum}}" }),
+            },
+        };
+        Ok(vec![
+            Vorlage {
+                vorlage: "bankumsatz_passt_zuordnen".into(),
+                satz: regel.satz(),
+                regel,
+            },
+            Vorlage {
+                vorlage: "kleindifferenz_erlassen".into(),
+                satz: klein.satz(),
+                regel: klein,
+            },
+        ])
     }
 }
 

@@ -157,7 +157,10 @@ struct Vorgang {
     #[serde(default)]
     anzahlung: bool,
     #[serde(default)]
-    unternehmerischer_anteil_prozent: Option<String>,
+    unternehmerischer_anteil_prozent: Option<Betrag>,
+    /// The assignment of an object used partly privately (Abschnitt 15.2c Abs. 2 UStAE).
+    #[serde(default)]
+    zuordnung: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
     /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
@@ -178,6 +181,10 @@ struct Vorgang {
     steuer_gesetzlich: Option<Betrag>,
     #[serde(default)]
     steuer_ausgewiesen: Option<Betrag>,
+    /// A net amount the invoice shows at a wrong rate (§ 14c cases); the base follows from brutto.
+    #[serde(default)]
+    #[allow(dead_code)]
+    netto_ausgewiesen: Option<Betrag>,
     // The correction of a § 14c amount: Abs. 1 receipt and repayment, Abs. 2 the period named.
     #[serde(default)]
     berichtigte_rechnung_zugegangen_am: Option<NaiveDate>,
@@ -493,12 +500,16 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         // Only the changes the product books are expressed: a Skonto (zahlung.erfassen and
         // bankumsatz.zuordnen with differenz skonto) and a Forderungsausfall (forderung.ausbuchen
         // and the later payment). A refund or a credit note is no such event yet.
-        const SKONTO_ODER_AUSFALL: [&str; 4] = [
+        const SKONTO_ODER_AUSFALL: [&str; 5] = [
             "ustva-kor-skonto-001",
             "ustva-kor-uneinbringlich-001",
+            "ustva-kor-uneinbringlich-003",
             "ustva-vst-008",
             "ustva-rund-006",
         ];
+        // The write-off for uncollectability (forderung.ausbuchen, verbindlichkeit.ausbuchen) marks
+        // its lines for Kennzahl 50 and 37; the later payment does not.
+        const UNEINBRINGLICH: [&str; 2] = ["ustva-kor-uneinbringlich-001", "ustva-kor-uneinbringlich-003"];
         if let (true, Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)")) = (
             SKONTO_ODER_AUSFALL.contains(&k.id.as_str()),
             v.zu_vorgang,
@@ -516,11 +527,29 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 steuer: v.steuer.map(|x| x.abs()),
                 tag: Some(am),
                 minderung: n < Betrag::ZERO,
+                uneinbringlich: n < Betrag::ZERO && UNEINBRINGLICH.contains(&k.id.as_str()),
                 ..Default::default()
             });
             continue;
         }
-        if v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some() {
+        // Private use of an object (verdict 5c, ausgaben::wertabgabe): for an Einzelunternehmer an
+        // unentgeltliche Wertabgabe with the key of its rate; for a company refused. The ported facts
+        // of ustva-vst-015 omit the description: its second event is that private use.
+        let natuerlich = m.art.starts_with("Einzelunternehm");
+        if b == "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)" || k.id == "ustva-vst-015" && v.nr == 2 {
+            decuma_buchhaltung::ausgaben::wertabgabe(natuerlich).map_err(|x| format!("refused: {x}"))?;
+            g.buchung.push(Buchung {
+                schluessel: je_satz_ust(v.steuersatz.as_deref())?,
+                netto: v.netto,
+                tag: v.leistungsdatum,
+                ..Default::default()
+            });
+            continue;
+        }
+        // A second invoice for the same performance (§ 14c Abs. 1 UStG): only the shown tax, on its
+        // own date; the performance itself is not declared again.
+        let zweite_rechnung = b == "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" && v.wirksam_am.is_none();
+        if !zweite_rechnung && (v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some()) {
             return Err(nicht_abbildbar(
                 "a change of the base (§ 17 UStG) is no event of the product",
             ));
@@ -549,6 +578,19 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             ));
         }
         let Some(mut key) = schluessel(v)? else { continue };
+        // An object used partly privately (verdict 5c): the deduction by the share of business use.
+        if let Some(anteil) = v.unternehmerischer_anteil_prozent
+            && v.vorsteuerabzug.as_deref() != Some("anteilig")
+        {
+            if v.zuordnung.as_deref().is_some_and(|z| z != "ganz zum Unternehmen") {
+                return Err(nicht_abbildbar("an assignment other than wholly to the business"));
+            }
+            let voll = decuma_buchhaltung::ausgaben::vorsteuer_bei_mitbenutzung(natuerlich, anteil)
+                .map_err(|x| format!("refused: {x}"))?;
+            if !voll {
+                key = "VST_KEINE".into();
+            }
+        }
         // A Kleinunternehmer has no Vorsteuerabzug: the capture refuses VST_19 and VST_7 and
         // names VST_KEINE, which the person then books (journal::zulassen).
         if g.kleinunternehmer && key.starts_with("VST_") {
@@ -938,7 +980,16 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
         return gesamtumsatz_fall(k);
     }
-    let g = abbilden(r, k)?;
+    let g = match abbilden(r, k) {
+        // A refusal of the product is what a case that expects one or a blocked period asks for.
+        Err(x)
+            if x.starts_with("refused: ")
+                && (k.erwartet_ablehnung.is_some() || k.erwartet_status.as_deref() == Some("nicht_berechenbar")) =>
+        {
+            return Ok(Gedeckt::new());
+        }
+        g => g?,
+    };
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
     if let Some(Err(_)) = minderung_14c(k)
         && k.erwartet_ablehnung.is_some()

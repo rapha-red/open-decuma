@@ -7,12 +7,14 @@
 //! and the golden files.
 
 mod abdeckung;
+mod ausgaben;
 mod einnahmen;
 mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_fristen;
+mod katalog_jahresabschluss;
 mod katalog_lohn;
 mod katalog_rechnungen;
 mod kategorien;
@@ -286,8 +288,9 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
 // einnahmen first: its writer cases produce the files the oracle checks (target/orakel/).
-const DOMAENEN: [(&str, Runner); 5] = [
+const DOMAENEN: [(&str, Runner); 6] = [
     ("einnahmen", einnahmen::fall),
+    ("ausgaben", ausgaben::fall),
     ("lohn", katalog_lohn::eigener_fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
@@ -400,6 +403,7 @@ fn main() {
         "katalog-offene-posten",
         "katalog-lohn",
         "katalog-rechnungen",
+        "katalog-jahresabschluss",
     ]
     .into_iter()
     .map(|d| (d, katalog_fristen::alle(&r, d)))

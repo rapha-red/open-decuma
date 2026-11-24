@@ -16,6 +16,7 @@ KATALOGE = {
     "lohn": "katalog-lohn",
     "rechnungen": "katalog-rechnungen",
     "kategorien": "katalog/kategorien",
+    "jahresabschluss": "katalog-jahresabschluss",
 }
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
 # The category catalog keeps its class sentence and reasons (its runner reads them); help texts,

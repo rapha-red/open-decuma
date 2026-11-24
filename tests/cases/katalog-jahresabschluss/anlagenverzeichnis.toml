@@ -1,0 +1,318 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/anlagenverzeichnis.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-anlage-001"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "250.00", lieferung = "2026-05-12" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Sofortabzug", aufwand_2026 = "250.00", verzeichnis_geringwertige = false, sammelposten = false }
+
+[[fall]]
+id = "ja-anlage-002"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“; kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Ergebnis“"
+norm = "§ 6 Abs. 2 Satz 1, 4 und 5 EStG"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "250.01", lieferung = "2026-05-12" }, wahl_des_jahres = "Sofortabzug" }
+erwartet = { behandlung = "Sofortabzug", aufwand_2026 = "250.01", verzeichnis_geringwertige = true }
+
+[[fall]]
+id = "ja-anlage-003"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“"
+norm = "§ 6 Abs. 2 Satz 1 EStG („800 Euro nicht übersteigen“)"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "800.00", lieferung = "2026-11-03" }, wahl_des_jahres = "Sofortabzug" }
+erwartet = { behandlung = "Sofortabzug", aufwand_2026 = "800.00", verzeichnis_geringwertige = true }
+
+[[fall]]
+id = "ja-anlage-004"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“ (letzte Tabellenzeile)"
+norm = "§ 6 Abs. 2 Satz 1, § 7 Abs. 1 EStG"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "800.01", lieferung = "2026-11-03" }, wahl_des_jahres = "Sofortabzug" }
+erwartet = { behandlung = "Abschreibung über die Nutzungsdauer", sofortabzug = false, sammelposten = false, bestandsverzeichnis = true }
+
+[[fall]]
+id = "ja-anlage-005"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“"
+norm = "§ 6 Abs. 2a Satz 1 und 2 EStG"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "900.00", lieferung = "2026-12-15" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Sammelposten", aufloesung = [{ jahr = 2026, betrag = "180.00" }, { jahr = 2027, betrag = "180.00" }, { jahr = 2028, betrag = "180.00" }, { jahr = 2029, betrag = "180.00" }, { jahr = 2030, betrag = "180.00" }], bestandsverzeichnis = false }
+
+[[fall]]
+id = "ja-anlage-006"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Rechtsgrundlagen“ (§ 6 Abs. 2a Satz 1)"
+norm = "§ 6 Abs. 2a Satz 1 EStG („250 Euro, aber nicht 1 000 Euro“ übersteigen)"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "1000.00", lieferung = "2026-03-02" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Sammelposten", aufloesung_je_jahr = "200.00", jahre = [2026, 2027, 2028, 2029, 2030] }
+
+[[fall]]
+id = "ja-anlage-007"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Geringwertige Wirtschaftsgüter und Sammelposten“"
+norm = "§ 6 Abs. 2a Satz 1, § 7 Abs. 1 EStG"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "1000.01", lieferung = "2026-03-02" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Abschreibung über die Nutzungsdauer", sammelposten = false, bestandsverzeichnis = true }
+
+[[fall]]
+id = "ja-anlage-008"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Folgen für die Software“ (Wahl je Wirtschaftsjahr einheitlich, Software erzwingt das)"
+norm = "§ 6 Abs. 2a Satz 5 EStG"
+erwartet_ablehnung = true
+gegeben = { vorhanden = [{ anschaffungskosten = "900.00", lieferung = "2026-02-10", behandlung = "Sammelposten" }], neu = { anschaffungskosten = "600.00", lieferung = "2026-09-01", gewuenscht = "Sofortabzug" } }
+
+[[fall]]
+id = "ja-anlage-009"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Anschaffungskosten“ und „Geringwertige Wirtschaftsgüter und Sammelposten“"
+norm = "§ 6 Abs. 2 Satz 1, § 9b Abs. 1 EStG"
+gegeben = { rechnung = { brutto = "952.00", steuer = "152.00", netto = "800.00" }, vorsteuerabzug = "voll", wahl_des_jahres = "Sofortabzug" }
+erwartet = { anschaffungskosten = "800.00", behandlung = "Sofortabzug" }
+
+[[fall]]
+id = "ja-anlage-010"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Anschaffungskosten“ (Umkehrschluss)"
+norm = "§ 9b Abs. 1, § 6 Abs. 2 Satz 1 EStG"
+gegeben = { rechnung = { brutto = "952.00", steuer = "152.00", netto = "800.00" }, vorsteuerabzug = "keiner", wahl_des_jahres = "Sofortabzug" }
+erwartet = { anschaffungskosten = "952.00", behandlung = "Abschreibung über die Nutzungsdauer", sofortabzug = false }
+
+[[fall]]
+id = "ja-anlage-011"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ (letzter Absatz) und „Offene Punkte“"
+norm = "§ 6 Abs. 2 Satz 2 EStG"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { anschaffungskosten = "400.00", lieferung = "2026-06-01" }, wahl_des_jahres = "Sofortabzug" }
+
+[[fall]]
+id = "ja-anlage-012"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH (synthetisch)“"
+norm = "§ 7 Abs. 1 Satz 1, 2 und 4 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2400.00", lieferung = "2025-01-01" }, methode = "linear", nutzungsdauer_jahre = 3 }
+erwartet = { plan = [{ jahr = 2025, afa = "800.00", buchwert = "1600.00" }, { jahr = 2026, afa = "800.00", buchwert = "800.00" }, { jahr = 2027, afa = "800.00", buchwert = "0.00" }], summe_afa = "2400.00" }
+
+[[fall]]
+id = "ja-anlage-013"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Lineare AfA“ und „AfA-Plan der Muster GmbH (synthetisch)“"
+norm = "§ 7 Abs. 1 Satz 4 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3000.00", lieferung = "2026-07-01" }, methode = "linear", nutzungsdauer_jahre = 3 }
+erwartet = { plan = [{ jahr = 2026, afa = "500.00", buchwert = "2500.00" }, { jahr = 2027, afa = "1000.00", buchwert = "1500.00" }, { jahr = 2028, afa = "1000.00", buchwert = "500.00" }, { jahr = 2029, afa = "500.00", buchwert = "0.00" }], summe_afa = "3000.00" }
+
+[[fall]]
+id = "ja-anlage-014"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Anschaffungskosten“ (Lieferung, nicht Rechnungs- oder Zahlungsdatum) und „Lineare AfA“ (nach Monaten, nicht nach Tagen)"
+norm = "§ 7 Abs. 1 Satz 4 EStG; R 7.4 Abs. 1 Satz 1 bis 3 EStR"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3000.00", rechnungsdatum = "2026-06-20", lieferung = "2026-07-31", zahlung = "2026-08-14" }, methode = "linear", nutzungsdauer_jahre = 3 }
+erwartet = { anschaffungsmonat = "2026-07", volle_monate_davor = 6, afa_2026 = "500.00", buchwert_2026 = "2500.00" }
+
+[[fall]]
+id = "ja-anlage-015"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Lineare AfA“"
+norm = "§ 7 Abs. 1 Satz 4 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3600.00", lieferung = "2026-12-28" }, methode = "linear", nutzungsdauer_jahre = 3 }
+erwartet = { volle_monate_davor = 11, afa_2026 = "100.00", afa_2027 = "1200.00", afa_2028 = "1200.00", afa_2029 = "1100.00" }
+
+[[fall]]
+id = "ja-anlage-016"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Folgen für die Software“ (letztes Jahr mit dem Rest; Summe der AfA gleich Anschaffungskosten, auf den Cent)"
+norm = "§ 7 Abs. 1 Satz 1 und 4 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3000.00", lieferung = "2026-02-10" }, methode = "linear", nutzungsdauer_jahre = 3 }
+erwartet = { variante_kaufmaennisch = { afa_2026 = "916.67", afa_2027 = "1000.00", afa_2028 = "1000.00", afa_2029 = "83.33", summe_afa = "3000.00" }, variante_abgeschnitten = { afa_2026 = "916.66", afa_2027 = "1000.00", afa_2028 = "1000.00", afa_2029 = "83.34", summe_afa = "3000.00" } }
+
+[[fall]]
+id = "ja-anlage-017"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitte „Ergebnis“ und „Anwendung“ (Laptop 1.200,00); kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Nutzungsdauer“ und „Folgen für die Software“"
+norm = "BMF vom 22.02.2022, Rz. 1, 1.1, 1.2, 1.4 und 2"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "1200.00", lieferung = "2026-10-05" }, entscheidung_des_nutzers = "Nutzungsdauer ein Jahr, volle Abschreibung im Anschaffungsjahr" }
+erwartet = { vorschlag_nutzungsdauer_jahre = 1, herkunft_nutzungsdauer = "BMF-Schreiben vom 22.02.2022", afa_2026 = "1200.00", buchwert_2026 = "0.00", geringwertiges_wirtschaftsgut = false, sammelposten = false, bestandsverzeichnis = true }
+
+[[fall]]
+id = "ja-anlage-018"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nutzungsdauer“ (die volle Abschreibung wird nicht beanstandet, Rz. 1.4, ist also eine Abweichung von § 7 Abs. 1 Satz 4 EStG)"
+norm = "§ 7 Abs. 1 Satz 4 EStG; BMF vom 22.02.2022, Rz. 1 und 1.4"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "1200.00", lieferung = "2026-10-05" }, entscheidung_des_nutzers = "Nutzungsdauer ein Jahr, Abschreibung nach Monaten" }
+erwartet = { afa_2026 = "300.00", afa_2027 = "900.00", buchwert_2027 = "0.00" }
+
+[[fall]]
+id = "ja-anlage-019"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Ergebnis“; kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nutzungsdauer“"
+norm = "BMF vom 22.02.2022, Rz. 1 und 1.4"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3000.00", lieferung = "2026-04-01" }, entscheidung_des_nutzers = "Nutzungsdauer ein Jahr, volle Abschreibung im Anschaffungsjahr" }
+erwartet = { vorschlag_nutzungsdauer_jahre = 1, afa_2026 = "3000.00", bestandsverzeichnis = true }
+
+[[fall]]
+id = "ja-anlage-020"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nutzungsdauer“ (letzter Punkt); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinweise und offene Punkte“"
+norm = "BMF vom 22.02.2022, Rz. 1.2 und 8"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2400.00", lieferung = "2026-01-15" }, entscheidung_des_nutzers = "nicht ein Jahr" }
+
+[[fall]]
+id = "ja-anlage-021"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nutzungsdauer“ (Beispiele aus der Tabelle)"
+norm = "BMF vom 15.12.2000, AfA-Tabelle AV"
+gegeben = { wirtschaftsgueter = ["Personenkraftwagen", "Mobilfunkendgerät", "Großrechner", "Büromöbel"] }
+erwartet = { vorschlag = [{ wirtschaftsgut = "Personenkraftwagen", fundstelle = "4.2.1", jahre = 6 }, { wirtschaftsgut = "Mobilfunkendgerät", fundstelle = "6.13.2.2", jahre = 5 }, { wirtschaftsgut = "Großrechner", fundstelle = "6.14.3.1", jahre = 7 }, { wirtschaftsgut = "Büromöbel", fundstelle = "6.15", jahre = 13 }] }
+
+[[fall]]
+id = "ja-anlage-022"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Nutzungsdauer“ und „Lineare AfA“"
+norm = "§ 7 Abs. 1 Satz 1, 2 und 4 EStG; AfA-Tabelle AV 6.15"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2600.00", lieferung = "2026-04-20" }, methode = "linear", nutzungsdauer_jahre = 13 }
+erwartet = { jahresbetrag = "200.00", afa_2026 = "150.00", buchwert_2026 = "2450.00" }
+
+[[fall]]
+id = "ja-anlage-023"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nutzungsdauer“ (letzter Punkt)"
+norm = "BMF vom 22.02.2022, Rz. 2 und 3; AfA-Tabelle AV 6.14.3.1"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "20000.00", lieferung = "2026-01-10" } }
+
+[[fall]]
+id = "ja-anlage-024"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Lineare AfA“ und „Offene Punkte“ (Nutzungsdauer im Einzelfall: StB-Frage)"
+norm = "§ 7 Abs. 1 Satz 1 und 2 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2400.00", lieferung = "2025-01-10" }, nutzungsdauer_jahre_bisher = 6, nutzungsdauer_jahre_neu_ab_2027 = 4 }
+
+[[fall]]
+id = "ja-anlage-025"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Degressive AfA, gesonderte Illustration“"
+norm = "§ 7 Abs. 2 Satz 1 bis 3 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2026-07-01" }, methode = "degressiv", nutzungsdauer_jahre = 5 }
+erwartet = { linearer_satz = "20", degressiver_satz = "30", afa_2026 = "1500.00", restwert_2026 = "8500.00", afa_2027 = "2550.00", restwert_2027 = "5950.00", vergleich_linear_2026 = "1000.00" }
+
+[[fall]]
+id = "ja-anlage-026"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“"
+norm = "§ 7 Abs. 2 Satz 2 EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "20000.00", lieferung = "2026-01-08" }, methode = "degressiv", nutzungsdauer_jahre = 20 }
+erwartet = { degressiver_satz = "15", afa_2026 = "3000.00", restwert_2026 = "17000.00", afa_2027 = "2550.00" }
+
+[[fall]]
+id = "ja-anlage-027"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (zweite Tabellenzeile)"
+norm = "§ 52 Abs. 15 Satz 4 EStG; § 7 Abs. 2 EStG in der Fassung des Gesetzes vom 27.03.2024"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2024-07-01" }, methode = "degressiv", nutzungsdauer_jahre = 5 }
+erwartet = { degressiver_satz = "20", afa_2024 = "1000.00", restwert_2024 = "9000.00", afa_2025 = "1800.00" }
+
+[[fall]]
+id = "ja-anlage-028"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (vierte Tabellenzeile) und „Folgen für die Software“"
+norm = "§ 7 Abs. 2 Satz 1, § 52 Abs. 15 Satz 4 EStG"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2025-06-30" }, methode = "degressiv", nutzungsdauer_jahre = 5 }
+
+[[fall]]
+id = "ja-anlage-029"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (dritte Tabellenzeile) und „Offene Punkte“"
+norm = "§ 52 Abs. 15 Satz 4 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2021-03-01" }, methode = "degressiv", nutzungsdauer_jahre = 8 }
+
+[[fall]]
+id = "ja-anlage-030"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (Wechsel) und „Degressive AfA, gesonderte Illustration“"
+norm = "§ 7 Abs. 3 EStG"
+gegeben = { restwert_zum_wechsel = "5950.00", wechsel_zum = "2028-01-01", restnutzungsdauer_jahre = "3.5" }
+erwartet = { afa_2028 = "1700.00", afa_2029 = "1700.00", afa_2030 = "1700.00", afa_2031 = "850.00", summe = "5950.00" }
+
+[[fall]]
+id = "ja-anlage-031"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (Wechsel)"
+norm = "§ 7 Abs. 3 Satz 3 EStG"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2026-07-01", methode_bisher = "linear" }, gewuenscht_ab_2027 = "degressiv" }
+
+[[fall]]
+id = "ja-anlage-032"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (Elektrofahrzeuge)"
+norm = "§ 7 Abs. 2a EStG"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "40000.00", lieferung = "2026-11-16" }, methode = "Staffel für Elektrofahrzeuge (Wahl)" }
+erwartet = { plan = [{ jahr = 2026, afa = "30000.00" }, { jahr = 2027, afa = "4000.00" }, { jahr = 2028, afa = "2000.00" }, { jahr = 2029, afa = "2000.00" }, { jahr = 2030, afa = "1200.00" }, { jahr = 2031, afa = "800.00" }], summe_afa = "40000.00" }
+
+[[fall]]
+id = "ja-anlage-033"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Lineare AfA“ (Gebäude) und „Offene Punkte“"
+norm = "§ 7 Abs. 4 EStG; R 7.4 Abs. 2 Satz 1 EStR"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "300000.00", uebergang = "2026-09-15", satz = "3" } }
+
+[[fall]]
+id = "ja-anlage-034"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Abgang eines Anlageguts“ und „Offene Punkte“"
+norm = "R 7.4 Abs. 8 Satz 1 EStR"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "3000.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3, buchwert_zum_2026_12_31 = "2500.00" }, abgang = { datum = "2027-05-20", art = "Verkauf", erloes_netto = "1400.00" } }
+
+[[fall]]
+id = "ja-anlage-035"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Abgang eines Anlageguts“"
+norm = "R 5.4 Abs. 4 EStR; § 284 Abs. 3 Satz 2 und 3 Nr. 3 HGB"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2400.00", lieferung = "2025-01-01", buchwert_zum_2027_12_31 = "0.00", abschreibungen_kumuliert = "2400.00" }, abgang = { datum = "2028-03-10", art = "Verkauf", erloes_netto = "200.00" } }
+erwartet = { afa_2028 = "0.00", restbuchwert_aufwand = "0.00", ertrag = "200.00", tag_des_abgangs = "2028-03-10", anlagenspiegel_abgang_anschaffungskosten = "2400.00", anlagenspiegel_abgang_abschreibungen = "2400.00" }
+
+[[fall]]
+id = "ja-anlage-036"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Welches Verzeichnis wer führen muss“ und „Folgen für die Software“"
+norm = "R 5.4 Abs. 1 Satz 2 und 4 EStR"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "2400.00", lieferung = "2025-01-01", abschreibungen_kumuliert = "2400.00" }, stichtag = "2028-12-31", abgang_erfasst = false }
+erwartet = { im_bestandsverzeichnis = true, bilanzwert = "0.00" }
+
+[[fall]]
+id = "ja-anlage-037"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Abgang eines Anlageguts“"
+norm = "§ 6 Abs. 2a Satz 3 EStG"
+gegeben = { sammelposten = { jahr_der_bildung = 2026, zugang = "1000.00" }, abgang = { datum = "2027-08-01", art = "Verkauf", erloes_netto = "300.00" } }
+erwartet = { aufloesung_2027 = "200.00", aufloesung_2028 = "200.00", restbuchwert_aufwand = "0.00", ertrag = "300.00", bestand_sammelposten_2027 = "600.00" }
+
+[[fall]]
+id = "ja-anlage-038"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Welches Verzeichnis wer führen muss“ (Tabelle und die zwei Punkte darunter)"
+norm = "R 5.4 Abs. 1 Satz 3 EStR; § 6 Abs. 2 Satz 4 und 5 EStG; BMF vom 22.02.2022, Rz. 1.2"
+gegeben = { wirtschaftsgueter = [{ nr = 1 }, { nr = 2 }, { nr = 3 }] }
+erwartet = { verzeichnisse = [{ nr = 1, bestandsverzeichnis = false, verzeichnis_geringwertige = true }, { nr = 2, bestandsverzeichnis = false, verzeichnis_geringwertige = false }, { nr = 3, bestandsverzeichnis = true, verzeichnis_geringwertige = false }] }
+
+[[fall]]
+id = "ja-anlage-039"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH (synthetisch)“ (Entwicklung des Anlagevermögens)"
+norm = "§ 284 Abs. 3 HGB"
+gegeben = { bestand_vorjahr = [{ anschaffungskosten = "2400.00", abschreibungen_kumuliert = "800.00" }], zugaenge = [{ anschaffungskosten = "3000.00" }, { anschaffungskosten = "600.00" }], abschreibungen_2026 = [{ betrag = "1300.00" }, { betrag = "600.00" }] }
+erwartet = { anschaffungskosten_beginn = "2400.00", zugaenge = "3600.00", abschreibungen_kumuliert_beginn = "800.00", abschreibungen_des_geschaeftsjahrs = "1900.00", buchwert_ende = "3300.00", buchwert_vorjahr = "1600.00", darstellung_des_sofortabzugs = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-anlage-040"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Degressive AfA für bewegliche Wirtschaftsgüter des Anlagevermögens“ (Sonderabschreibung) und „Offene Punkte“"
+norm = "§ 7g Abs. 5 und 6 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { wirtschaftsgut = { anschaffungskosten = "10000.00", lieferung = "2026-07-01" }, gewuenscht = "Sonderabschreibung 40 Prozent im Anschaffungsjahr" }
+
+[[fall]]
+id = "ja-anlage-041"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Konten und Buchung in SKR04 und SKR03“"
+norm = "§ 6 Abs. 2 Satz 1, 4 und 5 EStG; § 275 Abs. 2 Nr. 7 Buchst. a, § 266 Abs. 2 A. II. 3. HGB; Kontenrahmenlisten 2026 SKR04 Seiten 1 und 22, SKR03 Seiten 2 und 24"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", bezeichnung = "Bürostuhl", anschaffungskosten = "600.00", vorsteuer = "114.00", lieferung = "2026-05-12" }, wahl_des_jahres = "Sofortabzug" }
+erwartet = { buchungen = [{ nr = 1, soll = [{ funktion = "geringwertige Wirtschaftsgüter", skr04 = "0670", skr03 = "0480", betrag = "600.00" }, { funktion = "Vorsteuer 19 Prozent", skr04 = "1406", skr03 = "1576", betrag = "114.00" }], haben = [{ funktion = "Verbindlichkeiten aus Lieferungen und Leistungen", skr04 = "3300", skr03 = "1600", betrag = "714.00" }] }, { nr = 2, soll = [{ funktion = "Sofortabzug des geringwertigen Wirtschaftsguts", skr04 = "6260", skr03 = "4855", betrag = "600.00" }], haben = [{ funktion = "geringwertige Wirtschaftsgüter", skr04 = "0670", skr03 = "0480", betrag = "600.00" }] }], aufwand_2026 = "600.00", guv_posten = "7 a", buchwert_2026_12_31 = "0.00", bilanzposten_bestandskonto = "Aktiva A.II.3" }
+
+[[fall]]
+id = "ja-anlage-042"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Konten und Buchung in SKR04 und SKR03“"
+norm = "§ 6 Abs. 2a Satz 1, 2 und 5 EStG; R 6.13 Abs. 5 Satz 1 und Abs. 6 EStR; Kontenrahmenlisten 2026 SKR04 Seiten 1 und 22, SKR03 Seiten 2 und 24"
+gegeben = { wahl_des_jahres = { 2026 = "Sammelposten", 2027 = "Sammelposten" }, zugaenge = [{ jahr = 2026, anschaffungskosten = "900.00", lieferung = "2026-12-15" }, { jahr = 2027, anschaffungskosten = "500.00", lieferung = "2027-03-01" }] }
+erwartet = { konten = { bestand_skr04 = "0675", bestand_skr03 = "0485", aufwand_skr04 = "6264", aufwand_skr03 = "4862", guv_posten = "7 a", bilanzposten = "Aktiva A.II.3" }, aufloesung = [{ jahr = 2026, aus_2026 = "180.00", aus_2027 = "0.00", summe = "180.00", buchwert_ende = "720.00" }, { jahr = 2027, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "940.00" }, { jahr = 2028, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "660.00" }, { jahr = 2029, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "380.00" }, { jahr = 2030, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "100.00" }, { jahr = 2031, aus_2026 = "0.00", aus_2027 = "100.00", summe = "100.00", buchwert_ende = "0.00" }] }
+
+[[fall]]
+id = "ja-anlage-043"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Folgen für die Software“ (Wahl je Wirtschaftsjahr einheitlich)"
+norm = "§ 6 Abs. 2a Satz 1, 4 und 5 EStG („250 Euro, aber nicht 1 000 Euro übersteigen“)"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "250.01", lieferung = "2026-03-02" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Sammelposten", sofortabzug = false, jahre = [2026, 2027, 2028, 2029, 2030] }
+
+[[fall]]
+id = "ja-anlage-044"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Folgen für die Software“ (Wahl je Wirtschaftsjahr einheitlich; Rückfrage, solange sie nicht getroffen ist)"
+norm = "§ 6 Abs. 2 Satz 1, Abs. 2a Satz 1 und 5 EStG"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "600.00", lieferung = "2026-04-14" }, wahl_des_jahres = "noch nicht getroffen", vorhanden = [] }
+
+[[fall]]
+id = "ja-anlage-045"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Folgen für die Software“ (Auflösung des Sammelpostens, Rundung des Fünftels)"
+norm = "§ 6 Abs. 2a Satz 2 EStG; R 6.13 Abs. 5 und 6 EStR (keine Rundungsvorgabe)"
+gegeben = { sammelposten = { jahr = 2026, wirtschaftsgueter = [{ anschaffungskosten = "333.33", lieferung = "2026-02-10" }, { anschaffungskosten = "400.00", lieferung = "2026-09-01" }], summe = "733.33" } }
+erwartet = { variante_kaufmaennisch = { aufloesung_2026 = "146.67", aufloesung_2027 = "146.67", aufloesung_2028 = "146.67", aufloesung_2029 = "146.67", aufloesung_2030 = "146.65", summe_aufloesung = "733.33" }, variante_abgeschnitten = { aufloesung_2026 = "146.66", aufloesung_2027 = "146.66", aufloesung_2028 = "146.66", aufloesung_2029 = "146.66", aufloesung_2030 = "146.69", summe_aufloesung = "733.33" } }

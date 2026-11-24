@@ -121,6 +121,39 @@ pub fn bewirtung(netto: Betrag, anteil: Betrag) -> (Betrag, Betrag) {
     (netto - nicht, nicht)
 }
 
+/// Whether the Abgleich offers to waive the rest of a Posten (`posten.rest_erlassen`): a positive
+/// rest up to the Kleindifferenz parameter (a product value, rule data `grenze` `kleindifferenz`).
+/// The offer never books anything; the waiver itself takes any amount and a person's answer.
+pub fn rest_erlassen_anbieten(rest: Betrag, grenze: Betrag) -> bool {
+    rest > Betrag::ZERO && rest <= grenze
+}
+
+/// The least business use of an object for which it counts as supplied for the business: "zu
+/// weniger als 10 Prozent" is not (§ 15 Abs. 1 Satz 2 UStG; kb
+/// umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, verdict 5c).
+pub const MINDESTANTEIL_UNTERNEHMEN: Betrag = Betrag::from_parts(10, 0, 0, false, 0);
+
+/// Whether the Vorsteuer of an object an Einzelunternehmer uses partly privately and assigns wholly
+/// to the business is deductible: in full from 10 percent business use, none below. The private
+/// use is then an unentgeltliche Wertabgabe (`wertabgabe`). Anything for a company is refused
+/// (verdict 5c), as are vehicles, land and § 15a corrections, which have no input here.
+pub fn vorsteuer_bei_mitbenutzung(natuerliche_person: bool, anteil_prozent: Betrag) -> Result<bool, &'static str> {
+    if !natuerliche_person {
+        return Err("the private use of an asset of a company is not booked by this product");
+    }
+    Ok(anteil_prozent >= MINDESTANTEIL_UNTERNEHMEN)
+}
+
+/// The Konten (SKR04) of an unentgeltliche Wertabgabe of an Einzelunternehmer (§ 3 Abs. 9a Nr. 1
+/// UStG): Soll 2131, Haben 4640 with the key of its rate, which puts the base in the Kennzahl of the
+/// taxable turnover of that rate in every period of use (no own Kennzahl). Refused for a company.
+pub fn wertabgabe(natuerliche_person: bool) -> Result<(&'static str, &'static str), &'static str> {
+    if !natuerliche_person {
+        return Err("the private use of an asset of a company is not booked by this product");
+    }
+    Ok(("2131", "4640"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -260,6 +260,69 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     let g = f.get("gegeben")?;
     let e = f.get("erwartet");
     let status = s(f, "erwartet_status");
+    // A bank statement of a Bankkonto (verdict 6): read by the bank file reader. An account in a
+    // foreign currency is refused; a EUR account with a movement of foreign origin is read at its
+    // euro amount.
+    if let Some(a) = g.get("auszug") {
+        let ccy = s(a, "kontowaehrung")?;
+        let tag = format!("{}-12-31", a.get("jahr")?.as_integer()?);
+        let bal = |cd: &str, b: decuma_core::Betrag| {
+            format!(
+                r#"<Bal><Tp><CdOrPrtry><Cd>{cd}</Cd></CdOrPrtry></Tp><Amt Ccy="{ccy}">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>"#,
+                b.abs(),
+                if b < decuma_core::Betrag::ZERO { "DBIT" } else { "CRDT" }
+            )
+        };
+        let mut ntry = String::new();
+        for u in a.get("umsaetze")?.as_array()? {
+            let ind = if s(u, "richtung")? == "Soll" { "DBIT" } else { "CRDT" };
+            let ursprung = match (s(u, "ursprungsbetrag"), s(u, "ursprungswaehrung")) {
+                (Some(x), Some(w)) => format!(r#"<AmtDtls><InstdAmt><Amt Ccy="{w}">{x}</Amt></InstdAmt></AmtDtls>"#),
+                _ => String::new(),
+            };
+            ntry += &format!(
+                r#"<Ntry><Amt Ccy="{w}">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>{d}</Dt></BookgDt><NtryDtls><TxDtls><Amt Ccy="{w}">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd>{ursprung}<RmtInf><Ustrd>Umsatz</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"#,
+                w = s(u, "waehrung")?,
+                b = s(u, "betrag")?,
+                d = s(u, "buchungsdatum")?
+            );
+        }
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>{}</Id><Acct><Ccy>{ccy}</Ccy></Acct>{}{}{ntry}</Stmt></BkToCstmrStmt></Document>"#,
+            decuma_buchhaltung::bankformat::CAMT_053_08,
+            a.get("nummer")?.as_integer()?,
+            bal("OPBD", b(a, "anfangssaldo")?),
+            bal("CLBD", b(a, "endsaldo")?)
+        );
+        let r = decuma_buchhaltung::bankformat::lesen(xml.as_bytes(), None);
+        if f.get("erwartet_ablehnung").is_some() {
+            return Some(match r {
+                Err(x) if x.message.contains(ccy) => Ok(()),
+                x => Err(format!(
+                    "expected a refusal naming {ccy}: {:?}",
+                    x.map(|a| a.zeilen.len())
+                )),
+            });
+        }
+        let auszug = match r {
+            Ok(x) => x,
+            Err(x) => return Some(Err(format!("refused: {}", x.message))),
+        };
+        let summe: decuma_core::Betrag = auszug.zeilen.iter().map(|z| z.betrag).sum();
+        let betrag = auszug.zeilen.first().map(|z| z.betrag.abs());
+        return Some(
+            if auszug.anfang.betrag + summe == auszug.ende.betrag
+                && betrag == e.and_then(|e| b(e, "betrag_des_bankumsatzes_eur"))
+            {
+                Ok(())
+            } else {
+                Err(format!(
+                    "read {betrag:?}, balance {} + {summe} vs {}",
+                    auszug.anfang.betrag, auszug.ende.betrag
+                ))
+            },
+        );
+    }
     if id.starts_with("op-waehrung") {
         let beleg = g.get("beleg")?;
         let ist = g
@@ -410,7 +473,166 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             Err(format!("{abzug} {en} {st}, expected {x:?}"))
         });
     }
-    if matches!(id, "op-ausfall-001" | "op-ausfall-002") {
+    // Kleindifferenz (verdict 5b and its follow-ups): within the parameter the waiver is offered;
+    // the shipped Regel, when switched on, waives an own Forderung's rest at the payment; a later
+    // answer waives it on its own day (posten.rest_erlassen), split by the rates of the Rechnung.
+    if let Some(zahlung) = g
+        .get("ereignisse")
+        .and_then(Value::as_array)
+        .and_then(|x| x.iter().find(|x| x.get("regel_fuer_kleindifferenzen").is_some()))
+    {
+        let p = erste_rechnung(g)?;
+        let forderung = s(&p, "art") == Some("Forderung");
+        let rest = b(&p, "offen")? - b(zahlung, "betrag")?;
+        let mut diff = vec![];
+        for n in e?.get("nach_ereignis")?.as_array()? {
+            let nr = n.get("ereignis")?.as_integer()?;
+            // The shipped Regel (switched on: "freigegeben") waives an own Forderung's rest within
+            // the parameter at the payment; anything else waits for a person's answer.
+            let regel = zahlung.get("regel_fuer_kleindifferenzen").filter(|r| {
+                forderung
+                    && r.get("freigegeben").and_then(Value::as_bool) == Some(true)
+                    && b(r, "grenze_je_posten").is_some_and(|gr| a::rest_erlassen_anbieten(rest, gr))
+            });
+            let antwort = g.get("ereignisse")?.as_array()?.iter().find(|x| {
+                x.get("nr").and_then(Value::as_integer) == Some(nr)
+                    && (s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
+                        || regel.is_some() && x.get("regel_fuer_kleindifferenzen").is_some())
+            });
+            let offen = b(n.get("posten")?.as_array()?.first()?, "offen")?;
+            let ust = n.get("umsatzsteuer")?.as_array()?;
+            match antwort {
+                None if offen == rest && ust.is_empty() => {}
+                Some(x) if offen.is_zero() => {
+                    let monat = s(x, "datum")?.get(..7)?.to_string();
+                    let (en, st) = split(rest, b(&p, "netto")?, b(&p, "steuer")?);
+                    let soll: Vec<Value> = ust
+                        .iter()
+                        .map(|u| {
+                            let mut u = u.clone();
+                            u.as_table_mut()?.remove("zeitraum");
+                            Some(u)
+                        })
+                        .collect::<Option<_>>()?;
+                    let ist = if forderung {
+                        format!(
+                            r#"[{{ kennzahl = "81", bemessungsgrundlage = "{}", steuer = "{}" }}]"#,
+                            -en, -st
+                        )
+                    } else {
+                        format!(r#"[{{ kennzahl = "66", vorsteuer = "{}" }}]"#, -st)
+                    };
+                    let ist: Value = toml::from_str::<toml::Table>(&format!("x = {ist}")).ok()?["x"].clone();
+                    if Value::Array(soll) != ist || ust.iter().any(|u| s(u, "zeitraum") != Some(&monat)) {
+                        diff.push(format!("event {nr}: engine {ist} in {monat}, expected {ust:?}"));
+                    }
+                }
+                _ => diff.push(format!(
+                    "event {nr}: the engine leaves {rest} open until a person waives it, expected open {offen}"
+                )),
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
+    // Insolvency of the debtor (Abschnitt 17.1 Abs. 12, 13 and 16 UStAE): the first event that
+    // makes the Entgelt uncollectable writes the Posten off in its month (Kennzahl 81 reduced,
+    // Kennzahl 50 the reduction as a positive amount); later events book nothing.
+    if matches!(id, "op-ausfall-001" | "op-ausfall-006" | "op-ausfall-007") {
+        use decuma_buchhaltung::ausfall::{Befugnis, Insolvenzereignis as I, macht_uneinbringlich};
+        let p = erste_rechnung(g)?;
+        let (netto, steuer, offen) = (b(&p, "netto")?, b(&p, "steuer")?, b(&p, "offen")?);
+        let mut ausgebucht = false;
+        let mut diff = vec![];
+        for n in e?.get("nach_ereignis")?.as_array()? {
+            let nr = n.get("ereignis")?.as_integer()?;
+            let ev = g
+                .get("ereignisse")?
+                .as_array()?
+                .iter()
+                .find(|x| x.get("nr").and_then(Value::as_integer) == Some(nr))?;
+            let art = s(ev, "art")?;
+            let ereignis = if art.contains("vorläufigen Insolvenzverwalters") {
+                I::VorlaeufigerVerwalter(if art.contains("Zustimmungsvorbehalt") {
+                    Befugnis::Zustimmungsvorbehalt
+                } else {
+                    Befugnis::Keine
+                })
+            } else if art.starts_with("Eröffnung") {
+                I::Eroeffnung
+            } else if art.starts_with("Abweisung") {
+                I::AbweisungMangelsMasse
+            } else {
+                I::Antrag
+            };
+            let monat = s(ev, "datum")?.get(..7)?.to_string();
+            let jetzt = !ausgebucht && macht_uneinbringlich(ereignis);
+            ausgebucht |= jetzt;
+            let ist_offen = if ausgebucht { decuma_core::Betrag::ZERO } else { offen };
+            let ust = n.get("umsatzsteuer")?.as_array()?;
+            let (en, st) = split(offen, netto, steuer);
+            let soll_ust = if jetzt {
+                format!(
+                    r#"x = [{{ zeitraum = "{monat}", kennzahl = "81", bemessungsgrundlage = "{}", steuer = "{}" }}]"#,
+                    -en, -st
+                )
+            } else {
+                "x = []".into()
+            };
+            let soll_ust = toml::from_str::<toml::Table>(&soll_ust).ok()?["x"].clone();
+            let kz50 = n.get("zusatzangabe").map(|z| {
+                (
+                    s(z, "zeitraum").map(str::to_string),
+                    b(z, "minderung_der_bemessungsgrundlage"),
+                )
+            });
+            let soll50 = jetzt.then(|| (Some(monat.clone()), Some(en.round())));
+            if b(n.get("posten")?.as_array()?.first()?, "offen") != Some(ist_offen)
+                || Value::Array(ust.clone()) != soll_ust
+                || kz50 != soll50
+            {
+                diff.push(format!(
+                    "event {nr}: engine open {ist_offen}, {soll_ust}, Kz 50 {soll50:?}"
+                ));
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
+    // Skonto on a Rechnung with two rates: the deduction split over the rates in proportion to
+    // their gross amounts, each into Entgelt and tax (kb, "Folgen für die Software").
+    if id == "op-skonto-006" {
+        let r = g.get("ereignisse")?.as_array()?.first()?.clone();
+        let zeilen: Vec<(decuma_core::Betrag, decuma_core::Betrag, decuma_core::Betrag)> = r
+            .get("zeilen")?
+            .as_array()?
+            .iter()
+            .map(|z| Some((b(z, "steuersatz")?, b(z, "netto")?, b(z, "steuer")?)))
+            .collect::<Option<_>>()?;
+        let abzug = a::skonto(b(&r, "brutto")?, b(r.get("skonto")?, "satz")?);
+        let teile = a::aufteilen(
+            abzug,
+            &zeilen
+                .iter()
+                .map(|(satz, n, st)| a::Anteil {
+                    brutto: *n + *st,
+                    satz: Some(*satz),
+                })
+                .collect::<Vec<_>>(),
+        );
+        let nach = e?.get("nach_ereignis")?.as_array()?;
+        let sk = nach.iter().find_map(|n| n.get("skonto"))?;
+        let mut diff = vec![];
+        if b(sk, "brutto") != Some(abzug) {
+            diff.push(format!("Skonto {abzug}"));
+        }
+        for (((satz, _, _), (en, st)), j) in zeilen.iter().zip(&teile).zip(sk.get("je_satz")?.as_array()?) {
+            if (b(j, "steuersatz"), b(j, "entgeltanteil"), b(j, "steueranteil")) != (Some(*satz), Some(*en), Some(*st))
+            {
+                diff.push(format!("{satz} %: engine {en} {st}, expected {j}"));
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
+    if id == "op-ausfall-002" {
         let p = erste_rechnung(g)?;
         let (netto, steuer) = (b(&p, "netto")?, b(&p, "steuer")?);
         let betrag = if id == "op-ausfall-001" {
@@ -536,6 +758,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         "katalog-fristen" => fristen_fall,
         "katalog-lohn" => crate::katalog_lohn::fall,
         "katalog-rechnungen" => crate::katalog_rechnungen::fall,
+        "katalog-jahresabschluss" => crate::katalog_jahresabschluss::fall,
         _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
@@ -597,6 +820,11 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => {
                     e.bestanden += 1;
+                    if verzeichnis == "katalog-jahresabschluss" {
+                        for k in crate::katalog_jahresabschluss::deckt(&id) {
+                            e.gedeckt.entry(k.to_string()).or_default().push(id.clone());
+                        }
+                    }
                     for k in gelesen {
                         e.gedeckt.entry(format!("lohn.{k}")).or_default().push(id.clone());
                     }

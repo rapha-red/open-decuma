@@ -2019,6 +2019,18 @@
       "AusbuchenPayload": {
         "additionalProperties": false,
         "properties": {
+          "befugnis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Befugnis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "With `vorlaeufiger_verwalter`: the powers the court order names."
+          },
           "datum": {
             "format": "date",
             "type": "string"
@@ -2861,6 +2873,37 @@
           "sitzung_id"
         ],
         "type": "object"
+      },
+      "Befugnis": {
+        "description": "The powers of a provisional insolvency administrator the court order names (Abschnitt 17.1\nAbs. 12 and 13 UStAE); `keine` (none of them, or the petition only) makes nothing uncollectable.",
+        "oneOf": [
+          {
+            "enum": [
+              "keine"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "stark",
+            "description": "§ 22 Abs. 1 InsO, the administrative and disposal power passes (Abs. 12 Satz 2).",
+            "type": "string"
+          },
+          {
+            "const": "zustimmungsvorbehalt",
+            "description": "General reservation of consent (Abs. 13).",
+            "type": "string"
+          },
+          {
+            "const": "forderungseinzug",
+            "description": "The right to collect receivables (Abs. 13).",
+            "type": "string"
+          },
+          {
+            "const": "kassenfuehrung",
+            "description": "Authorised to manage the cash (Abs. 13).",
+            "type": "string"
+          }
+        ]
       },
       "Begonnen": {
         "properties": {
@@ -6406,6 +6449,15 @@
             "default": null,
             "description": "Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid \"bar\"."
           },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft: the Gesellschafter of a Privateinlage or Privatentnahme.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kasse_id": {
             "format": "uuid",
             "type": "string"
@@ -6835,6 +6887,13 @@
             ],
             "default": null
           },
+          "erstattet": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "erstattung": {
             "default": false,
             "description": "Money back from the issuer: the Buchung has the opposite sign.",
@@ -6843,6 +6902,15 @@
           "geschaeftspartner_id": {
             "default": null,
             "description": "The Kunde or Lieferant of the Buchung (Books 3), optional.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to \"Wird\nder Betrag erstattet?\" (false: Einlage; true is refused).",
             "format": "uuid",
             "type": [
               "string",
@@ -7138,6 +7206,30 @@
           "frist",
           "schaetzung",
           "belege_hinweis"
+        ],
+        "type": "object"
+      },
+      "ErlassenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "description": "The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.",
+            "format": "date",
+            "type": "string"
+          },
+          "lieferant_verzichtet": {
+            "default": false,
+            "description": "Verbindlichkeit: the person confirms that the supplier waived the rest.",
+            "type": "boolean"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "datum"
         ],
         "type": "object"
       },
@@ -9842,6 +9934,46 @@
         },
         "type": "object"
       },
+      "Gesellschafter": {
+        "properties": {
+          "einlage_konto": {
+            "type": "string"
+          },
+          "entnahme_konto": {
+            "type": "string"
+          },
+          "gesellschafter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gesellschafter_id",
+          "name",
+          "entnahme_konto",
+          "einlage_konto"
+        ],
+        "type": "object"
+      },
+      "GesellschafterNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "haftung": {
+            "$ref": "#/components/schemas/Haftung"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "haftung"
+        ],
+        "type": "object"
+      },
       "Gesendet": {
         "properties": {
           "rechnung_id": {
@@ -10004,8 +10136,18 @@
             "type": "string"
           },
           {
+            "const": "vorlaeufiger_verwalter",
+            "description": "A provisional insolvency administrator was appointed on `datum` with one of the powers of\nAbschnitt 17.1 Abs. 12 and 13 UStAE (`befugnis`); uncollectable from the appointment.",
+            "type": "string"
+          },
+          {
+            "const": "abweisung_mangels_masse",
+            "description": "The petition to open insolvency proceedings was dismissed for lack of assets (Abschnitt 17.1\nAbs. 16 Satz 3 UStAE).",
+            "type": "string"
+          },
+          {
             "const": "uneinbringlich",
-            "description": "The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE).",
+            "description": "The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE); on a\nVerbindlichkeit the debtor's decision that it will not be paid (Satz 13).",
             "type": "string"
           }
         ]
@@ -10393,6 +10535,14 @@
           "nicht_zugeordnet"
         ],
         "type": "object"
+      },
+      "Haftung": {
+        "description": "persönlich haftend (GbR, OHG, PartG, Komplementär) or Kommanditist.",
+        "enum": [
+          "vollhafter",
+          "kommanditist"
+        ],
+        "type": "string"
       },
       "HashPayload": {
         "additionalProperties": false,
@@ -12820,6 +12970,10 @@
         "type": "object"
       },
       "Leer17": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer18": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -15293,11 +15447,23 @@
           "mandantenart": {
             "$ref": "#/components/schemas/Mandantenart"
           },
+          "ort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "personen": {
             "items": {
               "$ref": "#/components/schemas/PersonInfo"
             },
             "type": "array"
+          },
+          "plz": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "registergericht": {
             "type": [
@@ -15312,6 +15478,12 @@
             ]
           },
           "steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strasse": {
             "type": [
               "string",
               "null"
@@ -16726,6 +16898,9 @@
           },
           "text": {
             "type": "string"
+          },
+          "vorsteuer_berichtigt": {
+            "description": "A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability\n(verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}."
           },
           "zahlungen": {
             "items": {
@@ -20212,6 +20387,20 @@
               "null"
             ]
           },
+          "ort": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plz": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "registergericht": {
             "default": null,
             "type": [
@@ -20228,6 +20417,14 @@
           },
           "steuernummer": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strasse": {
+            "default": null,
+            "description": "The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).",
             "type": [
               "string",
               "null"
@@ -22015,6 +22212,25 @@
         ],
         "type": "object"
       },
+      "VerbindlichkeitPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "description": "The day of the decision: the Vorsteuer is corrected in its period.",
+            "format": "date",
+            "type": "string"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "datum"
+        ],
+        "type": "object"
+      },
       "Verification": {
         "properties": {
           "entries": {
@@ -23645,6 +23861,22 @@
             ],
             "default": null,
             "description": "`skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,\npaid within their period; the Posten is settled and the Skonto booked with its tax."
+          },
+          "erstattet": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to \"Wird der Betrag\nerstattet?\" (false: Einlage; true is refused).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "posten": {
             "items": {
@@ -31423,6 +31655,86 @@
         }
       }
     },
+    "/v1/commands/gesellschafter.anlegen": {
+      "post": {
+        "operationId": "gesellschafter.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GesellschafterNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gesellschafter"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.",
+        "tags": [
+          "gesellschafter"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/hinweis.beiseite": {
       "post": {
         "operationId": "hinweis.beiseite",
@@ -31678,7 +31990,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -34632,6 +34944,95 @@
           "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/posten.rest_erlassen": {
+      "post": {
+        "operationId": "posten.rest_erlassen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErlassenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).",
+        "tags": [
+          "posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -37714,7 +38115,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set master data of the Mandant: name, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
+        "summary": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
         "tags": [
           "stammdaten"
         ],
@@ -37809,6 +38210,95 @@
         }
       }
     },
+    "/v1/commands/verbindlichkeit.ausbuchen": {
+      "post": {
+        "operationId": "verbindlichkeit.ausbuchen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VerbindlichkeitPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.",
+        "tags": [
+          "verbindlichkeit"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/voranmeldungszeitraum.pruefen": {
       "post": {
         "operationId": "voranmeldungszeitraum.pruefen",
@@ -37835,7 +38325,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -42783,6 +43273,89 @@
         }
       }
     },
+    "/v1/queries/gesellschafter.liste": {
+      "post": {
+        "operationId": "gesellschafter.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer10"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Gesellschafter"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.",
+        "tags": [
+          "gesellschafter"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/installation.einrichtungscode_lesen": {
       "post": {
         "operationId": "installation.einrichtungscode_lesen",
@@ -42941,7 +43514,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -43102,7 +43675,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -44541,7 +45114,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -44624,7 +45197,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46369,7 +46942,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -46904,7 +47477,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46987,7 +47560,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -47697,7 +48270,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -48023,7 +48596,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"

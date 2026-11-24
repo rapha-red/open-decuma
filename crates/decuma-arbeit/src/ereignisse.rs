@@ -44,6 +44,11 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("buchung_id", Id), ("nummer", Text)],
     },
     Typ {
+        typ: "posten.rest_offen",
+        beschreibung: "nach einer Zahlung bleibt von einer eigenen Forderung ein Rest bis zur Kleindifferenz",
+        felder: &[("posten_id", Id), ("rest", Betrag), ("datum", Datum), ("art", Text)],
+    },
+    Typ {
         typ: "bankumsaetze.eingegangen",
         beschreibung: "Bankumsätze sind eingegangen",
         felder: &[("bankkonto_id", Id), ("anzahl", Text)],

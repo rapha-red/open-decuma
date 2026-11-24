@@ -1,0 +1,28 @@
+# Kleindifferenz (follow-up to verdict 5b): the parameter of the rule data grenze-kleindifferenz
+# decides only when the waiver of a rest is offered; never more, nothing is cleared by itself.
+
+[[fall]]
+id = "ausgaben.kleindifferenz.angebot_2_00"
+titel = "Rest 2,00 nach der Zahlung: Rest erlassen wird angeboten"
+klasse = "at the parameter (included)"
+quelle_kb = "buchfuehrung/skonto-anzahlung-forderungsausfall.md#Folgen für die Software"
+norm = "§ 17 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+deckt = ["grenze.kleindifferenz.angebot"]
+[fall.gegeben]
+rest = "2.00"
+[fall.erwartet]
+angebot = true
+
+[[fall]]
+id = "ausgaben.kleindifferenz.kein_angebot_2_01"
+titel = "Rest 2,01 nach der Zahlung: kein Angebot, der Rest bleibt offen"
+klasse = "above the parameter"
+quelle_kb = "buchfuehrung/skonto-anzahlung-forderungsausfall.md#Folgen für die Software"
+norm = "§ 17 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+deckt = ["grenze.kleindifferenz.angebot"]
+[fall.gegeben]
+rest = "2.01"
+[fall.erwartet]
+angebot = false

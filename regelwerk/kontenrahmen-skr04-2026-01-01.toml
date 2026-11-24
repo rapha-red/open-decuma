@@ -36,7 +36,8 @@
 # - 5923 and 5925 are the list's § 13b Konten at 19 percent (automatic Vorsteuer and Umsatzsteuer
 #   at 19 percent), placed under GuV 5. b); their 7 percent counterparts are not in this subset.
 # - Privateinlagen of an Einzelunternehmen: 2181 (the list's Konto marked for Einzelunternehmen
-#   only); 2180 belongs to the Vollhafter of a Personengesellschaft and has no position yet.
+#   only); 2100 and 2180 are the Privatkonten of the Vollhafter of a Personengesellschaft (one Konto
+#   per Gesellschafter in their block, kb jahresabschluss/gliederung-bilanz-und-guv.md).
 art = "kontenrahmen"
 kennung = "skr04"
 gueltig_ab = 2026-01-01
@@ -1881,6 +1882,112 @@ posten = "GuV 8."
 position = "guv.8"
 norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
 steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+
+# ---------- Books 4 block 3 (verdicts 5 and 11 of decuma-req-2, decuma-plugin e1384eb): Sammelposten dissolution, Vollhafter Privatkonten of a Personengesellschaft, unentgeltliche Wertabgabe, Erlösschmälerungen and Nachlässe of a Kleindifferenz; kb buchfuehrung/hardware-gwg-nutzungsdauer.md, jahresabschluss/gliederung-bilanz-und-guv.md, accounting/konten-je-funktion-skr03-skr04.md ----------
+[[eintrag]]
+schluessel = "6264"
+bezeichnung = "Auflösung des Sammelpostens für Wirtschaftsgüter"
+klasse = 6
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB; § 6 Abs. 2a Satz 2 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "2100"
+bezeichnung = "Entnahmen eines persönlich haftenden Gesellschafters"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Kapitalanteil der persönlich haftenden Gesellschafter)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 120 Abs. 2 HGB"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__120.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "2180"
+bezeichnung = "Einlagen eines persönlich haftenden Gesellschafters"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Kapitalanteil der persönlich haftenden Gesellschafter)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 120 Abs. 2 HGB"
+eigenkapital = "einlage"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__120.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "4640"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung von Gegenständen, 19 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 3 Abs. 9a Nr. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "4710"
+bezeichnung = "Erlösschmälerungen, 7 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "4720"
+bezeichnung = "Erlösschmälerungen, 19 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "5710"
+bezeichnung = "Nachlässe, 7 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "5720"
+bezeichnung = "Nachlässe, 19 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_19"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"

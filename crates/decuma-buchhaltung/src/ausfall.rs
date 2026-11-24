@@ -20,14 +20,59 @@ pub enum Grund {
     /// Insolvency proceedings were opened over the debtor's assets on `datum` (Abschnitt 17.1
     /// Abs. 16 UStAE: uncollectable in full at the latest then).
     Insolvenz,
-    /// The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE).
+    /// A provisional insolvency administrator was appointed on `datum` with one of the powers of
+    /// Abschnitt 17.1 Abs. 12 and 13 UStAE (`befugnis`); uncollectable from the appointment.
+    VorlaeufigerVerwalter,
+    /// The petition to open insolvency proceedings was dismissed for lack of assets (Abschnitt 17.1
+    /// Abs. 16 Satz 3 UStAE).
+    AbweisungMangelsMasse,
+    /// The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE); on a
+    /// Verbindlichkeit the debtor's decision that it will not be paid (Satz 13).
     Uneinbringlich,
+}
+
+/// The powers of a provisional insolvency administrator the court order names (Abschnitt 17.1
+/// Abs. 12 and 13 UStAE); `keine` (none of them, or the petition only) makes nothing uncollectable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Befugnis {
+    /// § 22 Abs. 1 InsO, the administrative and disposal power passes (Abs. 12 Satz 2).
+    Stark,
+    /// General reservation of consent (Abs. 13).
+    Zustimmungsvorbehalt,
+    /// The right to collect receivables (Abs. 13).
+    Forderungseinzug,
+    /// Authorised to manage the cash (Abs. 13).
+    Kassenfuehrung,
+    Keine,
+}
+
+/// Events of an insolvency of the debtor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Insolvenzereignis {
+    Antrag,
+    VorlaeufigerVerwalter(Befugnis),
+    Eroeffnung,
+    AbweisungMangelsMasse,
+}
+
+/// Whether an event makes the Entgelt uncollectable in its period (Abschnitt 17.1 Abs. 16 Satz 1
+/// to 3 UStAE): a provisional administrator with a power of Abs. 12 or 13, the opening, the
+/// dismissal for lack of assets. The petition alone does not (an earlier uncollectability would be
+/// the person's judgement). A Posten written off already is not written off again.
+pub fn macht_uneinbringlich(e: Insolvenzereignis) -> bool {
+    !matches!(
+        e,
+        Insolvenzereignis::Antrag | Insolvenzereignis::VorlaeufigerVerwalter(Befugnis::Keine)
+    )
 }
 
 impl Grund {
     fn as_str(self) -> &'static str {
         match self {
             Grund::Insolvenz => "insolvenz",
+            Grund::VorlaeufigerVerwalter => "vorlaeufiger_verwalter",
+            Grund::AbweisungMangelsMasse => "abweisung_mangels_masse",
             Grund::Uneinbringlich => "uneinbringlich",
         }
     }
@@ -55,6 +100,9 @@ pub struct AusbuchenPayload {
     pub posten_id: Uuid,
     pub datum: NaiveDate,
     pub grund: Grund,
+    /// With `vorlaeufiger_verwalter`: the powers the court order names.
+    #[serde(default)]
+    pub befugnis: Option<Befugnis>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -88,9 +136,21 @@ impl Command for ForderungAusbuchen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Forderung {
             return Err(validation(
-                "only a Forderung is written off",
-                "Ausgebucht wird nur eine Forderung.",
+                "only a Forderung is written off; for a Verbindlichkeit use verbindlichkeit.ausbuchen",
+                "Ausgebucht wird nur eine Forderung; für eine Verbindlichkeit nimm verbindlichkeit.ausbuchen.",
             ));
+        }
+        if p.grund == Grund::VorlaeufigerVerwalter
+            && !macht_uneinbringlich(Insolvenzereignis::VorlaeufigerVerwalter(
+                p.befugnis.unwrap_or(Befugnis::Keine),
+            ))
+        {
+            return Err(validation(
+                "a provisional administrator makes the Entgelt uncollectable only with one of the powers of Abschnitt 17.1 Abs. 12 and 13 UStAE",
+                "Ein vorläufiger Insolvenzverwalter macht das Entgelt nur mit einer der Befugnisse aus Abschnitt 17.1 Abs. 12 und 13 UStAE uneinbringlich.",
+            )
+            .next("Give befugnis as the court order names it; without one, write off at the opening or the dismissal of the petition.")
+            .next_de("Gib die Befugnis laut Beschluss an; ohne eine buchst du bei der Eröffnung oder der Abweisung des Antrags aus."));
         }
         if der_posten(ctx, op.posten_id).await?.is_some() {
             return Err(Error::new(Code::Conflict, "this Forderung is written off already")
@@ -225,4 +285,311 @@ pub(crate) async fn nachzahlung(
     )
     .await?;
     Ok((id, nummer))
+}
+
+/// The Kleindifferenz parameter of the day (rule data `grenze` `kleindifferenz`, entry `angebot`):
+/// up to it the Abgleich offers `posten.rest_erlassen`; it never clears anything by itself.
+pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Result<Betrag, Error> {
+    let v = crate::regeln::version(ctx, "grenze", "kleindifferenz", tag).await?;
+    v.inhalt
+        .iter()
+        .find(|e| e["schluessel"] == "angebot")
+        .and_then(|e| e["betrag"].as_str()?.parse().ok())
+        .ok_or_else(|| crate::internal("grenze kleindifferenz angebot"))
+}
+
+/// After a payment: an own Forderung left with a rest within the Kleindifferenz parameter emits
+/// `posten.rest_offen` (posten_id, rest, datum of the payment). The shipped Regel
+/// `kleindifferenz_erlassen` (off by default) answers it with `posten.rest_erlassen`; a
+/// Verbindlichkeit never emits it, the supplier's waiver needs the person.
+pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveDate) -> Result<(), Error> {
+    let op = zahlung::einer(ctx, posten).await?;
+    if op.art == Art::Forderung
+        && op.ausfall.is_none()
+        && crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, datum).await?)
+    {
+        ctx.emit(
+            "posten.rest_offen",
+            serde_json::json!({ "posten_id": posten, "rest": op.rest.to_string(), "datum": datum, "art": "forderung" }),
+        );
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ErlassenPayload {
+    pub posten_id: Uuid,
+    /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
+    pub datum: NaiveDate,
+    /// Verbindlichkeit: the person confirms that the supplier waived the rest.
+    #[serde(default)]
+    pub lieferant_verzichtet: bool,
+}
+
+/// `posten.rest_erlassen`.
+pub struct RestErlassen;
+
+impl Command for RestErlassen {
+    const NAME: &'static str = "posten.rest_erlassen";
+    const DESCRIPTION: &'static str = "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = ErlassenPayload;
+    type Output = Ausgebucht;
+    async fn handle(p: ErlassenPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {
+        let b = betrieb(ctx, None).await?;
+        let begruendung = ctx.begruendung().map(str::trim).unwrap_or_default().to_string();
+        if begruendung.is_empty() {
+            return Err(validation(
+                "waiving a rest needs a Begründung",
+                "Einen Rest zu erlassen braucht eine Begründung.",
+            )
+            .next("Give the reason (begruendung), for example the agreement with the other side.")
+            .next_de("Gib die Begründung an (begruendung), etwa die Vereinbarung mit der Gegenseite."));
+        }
+        let op = zahlung::einer(ctx, p.posten_id).await?;
+        if op.ausfall.is_some() || op.rest <= Betrag::ZERO {
+            return Err(zahlung::schon_ausgeglichen(&op));
+        }
+        // A Regel waives only the Mandant's own Forderung, and only within the Kleindifferenz
+        // parameter; the supplier's waiver needs a person.
+        if matches!(ctx.actor, decuma_commands::Actor::Regel { .. })
+            && (op.art != Art::Forderung
+                || !crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, p.datum).await?))
+        {
+            return Err(validation(
+                "a Regel waives only a rest of an own Forderung within the Kleindifferenz parameter",
+                "Eine Regel erlässt nur den Rest einer eigenen Forderung bis zur Kleindifferenz.",
+            ));
+        }
+        if op.art == Art::Verbindlichkeit && !p.lieferant_verzichtet {
+            return Err(validation(
+                "a rest of a Verbindlichkeit is waived only by the supplier",
+                "Den Rest einer Verbindlichkeit erlässt nur der Lieferant.",
+            )
+            .next("Confirm that the supplier waived the rest (lieferant_verzichtet), or leave it open.")
+            .next_de("Bestätige, dass der Lieferant auf den Rest verzichtet hat (lieferant_verzichtet), oder lass ihn offen."));
+        }
+        if p.datum > ctx.heute() || p.datum < op.datum {
+            return Err(validation(
+                format!("the day of the waiver lies between {} and today", op.datum),
+                format!("Der Tag des Erlasses liegt zwischen dem {} und heute.", op.datum),
+            ));
+        }
+        if op.art == Art::Forderung && crate::regeln::status(ctx, p.datum).await?.ist {
+            return Err(validation(
+                "a waived rest of own revenue under Istversteuerung is not booked by this product",
+                "Einen erlassenen Rest auf eigene Umsätze bei Istversteuerung bucht dieses Produkt nicht.",
+            )
+            .next("Leave the rest open and clarify it with your Steuerberater.")
+            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
+        }
+        if let Some((meldung, _)) = journal::festgeschrieben(ctx, &[p.datum]).await?.into_iter().next() {
+            return Err(Error::new(
+                Code::Conflict,
+                format!("the waiver counts in the period of its day, and {meldung} is already filed"),
+            )
+            .de(format!(
+                "Der Erlass zählt im Zeitraum seines Tages, und {meldung} ist schon übermittelt."
+            ))
+            .next("Name the day the waiver was agreed if it lies in an open period; otherwise the filed Meldung needs a Berichtigung first.")
+            .next_de("Nenne den Tag, an dem der Erlass vereinbart wurde, wenn er in einem offenen Zeitraum liegt; sonst braucht die übermittelte Meldung zuerst eine Berichtigung."));
+        }
+        let art = op.art;
+        let mut zeilen = korrektur(
+            ctx,
+            &op,
+            op.rest,
+            p.datum,
+            if art == Art::Forderung {
+                Seite::Soll
+            } else {
+                Seite::Haben
+            },
+            &["VST_19", "VST_7", "UST_19", "UST_7"],
+            |key, konto| {
+                match (art, key) {
+                    // § 255 Abs. 1 Satz 3 HGB: a reduction of the price of an asset reduces its cost.
+                    (Art::Verbindlichkeit, _) if konto.starts_with('0') => konto.to_string(),
+                    (Art::Verbindlichkeit, "VST_7") => "5710".into(),
+                    (Art::Verbindlichkeit, _) => "5720".into(),
+                    (Art::Forderung, "UST_7") => "4710".into(),
+                    (Art::Forderung, _) => "4720".into(),
+                }
+            },
+        )
+        .await?;
+        let plan = journal::plan(ctx, b, p.datum, true).await?;
+        let konto = plan.konto_der_rolle(art.rolle())?;
+        zeilen.push(geld(
+            &konto,
+            if art == Art::Forderung {
+                Seite::Haben
+            } else {
+                Seite::Soll
+            },
+            op.rest,
+        ));
+        let (buchung_id, nummer) = journal::buchen(
+            ctx,
+            &plan,
+            Neu {
+                betrieb: b,
+                datum: p.datum,
+                text: format!("Rest erlassen {}", op.text),
+                zeilen,
+                belege: op.beleg_ids.clone(),
+                vorgang: None,
+                storno_von: None,
+                korrektur_von: None,
+                erfassung: None,
+            },
+        )
+        .await?;
+        // The waived rest settles the Posten like a payment of the way `erlass`; a Storno of the
+        // Buchung reopens it.
+        sqlx::query(
+            "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, 'erlass', $8, null, $9)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(buchung_id)
+        .bind(op.posten_id)
+        .bind(art.as_str())
+        .bind(op.rest)
+        .bind(p.datum)
+        .bind(&konto)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Ausgebucht {
+            buchung_id,
+            nummer,
+            posten_id: op.posten_id,
+        })
+    }
+}
+
+/// The lines of the debtor's Vorsteuer correction on `betrag` (gross) of Verbindlichkeit `op` on
+/// `tag`: per key of the Rechnung the tax share on the Vorsteuer Konto on `seite` (Haben: reduced,
+/// Soll: deducted again after a later payment), against the Konto of the line it belongs to.
+pub(crate) async fn vorsteuer_zeilen(
+    ctx: &mut Ctx,
+    op: &OffenerPosten,
+    betrag: Betrag,
+    tag: NaiveDate,
+    seite: Seite,
+) -> Result<Vec<Zeile>, Error> {
+    let alle = korrektur(ctx, op, betrag, tag, seite, &["VST_19", "VST_7"], |_, konto| {
+        konto.to_string()
+    })
+    .await?;
+    let mut out = vec![];
+    let mut gegen: Vec<(String, Betrag)> = vec![];
+    let mut letzte_basis = String::new();
+    for z in alle {
+        match z.rolle {
+            Some(journal::Rolle::Basis) => letzte_basis = z.konto.clone(),
+            Some(journal::Rolle::Vorsteuer) => {
+                match gegen.iter_mut().find(|g| g.0 == letzte_basis) {
+                    Some(g) => g.1 += z.betrag,
+                    None => gegen.push((letzte_basis.clone(), z.betrag)),
+                }
+                out.push(z);
+            }
+            _ => {}
+        }
+    }
+    out.extend(gegen.into_iter().map(|(k, b)| geld(&k, seite.gegen(), b)));
+    Ok(out)
+}
+
+/// `verbindlichkeit.ausbuchen`.
+pub struct VerbindlichkeitAusbuchen;
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VerbindlichkeitPayload {
+    pub posten_id: Uuid,
+    /// The day of the decision: the Vorsteuer is corrected in its period.
+    pub datum: NaiveDate,
+}
+
+impl Command for VerbindlichkeitAusbuchen {
+    const NAME: &'static str = "verbindlichkeit.ausbuchen";
+    const DESCRIPTION: &'static str = "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = VerbindlichkeitPayload;
+    type Output = Ausgebucht;
+    async fn handle(p: VerbindlichkeitPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {
+        let b = betrieb(ctx, None).await?;
+        let begruendung = ctx.begruendung().map(str::trim).unwrap_or_default().to_string();
+        if begruendung.is_empty() || matches!(ctx.actor, decuma_commands::Actor::Regel { .. }) {
+            return Err(validation(
+                "the correction of the Vorsteuer of an unpaid Verbindlichkeit needs a person's reasoned decision",
+                "Die Berichtigung der Vorsteuer einer unbezahlten Verbindlichkeit braucht die begründete Entscheidung einer Person.",
+            )
+            .next("Give the reason (begruendung) why the Verbindlichkeit will not be paid.")
+            .next_de("Gib die Begründung an (begruendung), warum die Verbindlichkeit nicht bezahlt wird."));
+        }
+        let op = zahlung::einer(ctx, p.posten_id).await?;
+        if op.art != Art::Verbindlichkeit {
+            return Err(validation(
+                "only a Verbindlichkeit; for a Forderung use forderung.ausbuchen",
+                "Nur eine Verbindlichkeit; für eine Forderung nimm forderung.ausbuchen.",
+            ));
+        }
+        if op.vorsteuer_berichtigt.is_some() {
+            return Err(Error::new(
+                Code::Conflict,
+                "the Vorsteuer of this Verbindlichkeit is corrected already",
+            )
+            .de("Die Vorsteuer dieser Verbindlichkeit ist schon berichtigt."));
+        }
+        if op.rest <= Betrag::ZERO {
+            return Err(zahlung::schon_ausgeglichen(&op));
+        }
+        if p.datum > ctx.heute() || p.datum < op.datum {
+            return Err(validation(
+                format!("the day of the decision lies between {} and today", op.datum),
+                format!("Der Tag der Entscheidung liegt zwischen dem {} und heute.", op.datum),
+            ));
+        }
+        let zeilen = vorsteuer_zeilen(ctx, &op, op.rest, p.datum, Seite::Haben).await?;
+        let plan = journal::plan(ctx, b, p.datum, true).await?;
+        let (buchung_id, nummer) = journal::buchen(
+            ctx,
+            &plan,
+            Neu {
+                betrieb: b,
+                datum: p.datum,
+                text: format!("Vorsteuerberichtigung, Verbindlichkeit wird nicht bezahlt: {}", op.text),
+                zeilen,
+                belege: op.beleg_ids.clone(),
+                vorgang: None,
+                storno_von: None,
+                korrektur_von: None,
+                erfassung: None,
+            },
+        )
+        .await?;
+        sqlx::query(
+            "insert into forderungsausfall (mandant_id, buchung_id, posten_id, datum, grund, betrag) values ($1, $2, $3, $4, 'uneinbringlich', $5)",
+        )
+        .bind(ctx.target.id())
+        .bind(buchung_id)
+        .bind(op.posten_id)
+        .bind(p.datum)
+        .bind(op.rest)
+        .execute(ctx.db())
+        .await?;
+        Ok(Ausgebucht {
+            buchung_id,
+            nummer,
+            posten_id: op.posten_id,
+        })
+    }
 }

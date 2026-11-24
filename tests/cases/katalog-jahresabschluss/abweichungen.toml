@@ -1,0 +1,302 @@
+# Cases of the ported catalog jahresabschluss (only anlagenverzeichnis and bilanz-guv are ported, for
+# Books 4 block 3) the engine does not run yet. The expectation stays as the catalog states it (ADR 0038).
+
+[[abweichung]]
+id = "ja-anlage-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-009"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-010"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-011"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-017"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-018"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-019"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-020"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-021"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-022"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-023"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-024"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-025"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-026"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-027"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-028"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-029"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-030"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-031"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-032"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-033"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-034"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-035"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-036"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-037"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-038"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-039"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-anlage-040"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-005"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-009"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-010"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-011"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-017"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-018"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-019"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-020"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-021"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-022"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-023"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-024"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+
+[[abweichung]]
+id = "ja-bilanz-025"
+urteil = "nicht_gebaut"
+herleitung = "Not built for Kommanditisten: the Vollhafter Konten 2100/2180 (SKR03 1800/1890) per Gesellschafter and the refusal of 2101/2181 are built and checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten); the Kommanditist Konten 2500/2580/9400/9490 are not in the rule data because a Kommanditist is refused until the Gesellschaftsvertrag classification is stored (verdict 11)."
+
+[[abweichung]]
+id = "ja-bilanz-026"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the three refusals (no Gesellschafter named, Kommanditist, reimbursed outlay) are checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten)."
+
+[[abweichung]]
+id = "ja-bilanz-027"
+urteil = "nicht_gebaut"
+herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."

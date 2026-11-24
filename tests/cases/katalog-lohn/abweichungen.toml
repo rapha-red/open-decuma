@@ -41,4 +41,4 @@ herleitung = "Not expressible: the product has no Abrechnungskreise; every run o
 [[abweichung]]
 id = "lohn-konten-003"
 urteil = "nicht_vergleichbar"
-herleitung = "The Lohn runner has no Bilanz evaluation of balances. The rule data carries the side change the case expects: 3720, 3730, 3740 (SKR04) and 1740, 1741, 1742 (SKR03) stand in Passiva C.8 with position_gegenseite Aktiva B.II.4, per account (verdict 1 of decuma-plugin e1384eb); the per-account side change of the Bilanz is checked by the Reports suite."
+herleitung = "Not expressible in the payroll runner: the side of a Lohn Konto is decided by the Bilanz per Konto; checked in both charts by tests/cases/auswertung/bilanz-lohnkonten-soll-saldo-skr04.toml and -skr03.toml (Aktiva B.II.4 122.50, Passiva C.8 2154.32), run by crates/decuma-auswertung/tests/cases.rs."

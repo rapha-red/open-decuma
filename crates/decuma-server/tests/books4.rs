@@ -25,6 +25,7 @@ fn b(s: &str) -> Betrag {
 }
 
 struct I {
+    clock: Arc<SettableClock>,
     ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
@@ -49,6 +50,7 @@ async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     let router = decuma_server::router(app.clone());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
+        clock,
         ablage_dir,
         db,
         url,
@@ -257,6 +259,20 @@ impl I {
             .find(|w| w["schluessel"] == k)
             .unwrap()
             .clone()
+    }
+    /// Delivers the outbox (the Regel engine among its consumers) until nothing is due.
+    async fn zustellen(&self) {
+        let d = decuma_commands::outbox::Dispatcher::new(
+            self.app.exec.pool.clone(),
+            self.clock.clone(),
+            decuma_arbeit::consumers(&self.app.exec),
+        );
+        for _ in 0..50 {
+            if d.run_once().await.unwrap() == 0 {
+                return;
+            }
+        }
+        panic!("the outbox does not settle");
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -588,6 +604,88 @@ async fn forderungsausfall_and_a_later_quota() {
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("100.00"));
     assert_eq!(i.posten(&t, &m, &posten).await["zustand"], "ausgebucht");
+    // Kennzahl 50 repeats the reduction as a positive amount, only in the month of the write-off.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-09", "50").await["gemeldet"]), b("1000"));
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-11", "50").await,
+        "none at the later quota"
+    );
+    i.ende().await;
+}
+
+async fn kz_leer(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> bool {
+    let l = i.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
+    l["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == k)
+        .is_none_or(|w| dec(&w["gemeldet"]).is_zero())
+}
+
+/// Insolvency events and the debtor's side (catalog op-ausfall-006, ustva-kor-uneinbringlich-003):
+/// a provisional administrator writes off only with a power of Abschnitt 17.1 Abs. 12, 13 UStAE
+/// (Kz 81 minus, Kz 50 in its month); the debtor's reasoned decision reduces Kz 66 and fills Kz 37,
+/// the debt stays open, and a later payment deducts the Vorsteuer of its share again without Kz 37.
+#[tokio::test(flavor = "multi_thread")]
+async fn uneinbringlichkeit_verwalter_und_schuldner() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("schuldner@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [("RE-200", "erloes_inland_19"), ("ER-300", "buerobedarf")] {
+        let (_, r) = i
+            .erfassen(&t, &m, nr, "2026-01-12", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        ids.push(r["buchung_id"].clone());
+    }
+    let mit = |name: &str, p: Value| {
+        let (http, url) = (i.http.clone(), format!("{}/v1/commands/{name}", i.url));
+        let (t, m) = (t.clone(), m.clone());
+        async move {
+            let r = http
+                .post(url)
+                .bearer_auth(t)
+                .header("decuma-mandant", m)
+                .json(&json!({ "payload": p, "begruendung": "Beschluss des Insolvenzgerichts / Entscheidung" }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let (s, _) = mit(
+        "forderung.ausbuchen",
+        json!({ "posten_id": ids[0], "datum": "2026-02-10", "grund": "vorlaeufiger_verwalter" }),
+    )
+    .await;
+    assert_eq!(s, 422, "a provisional administrator without a power");
+    let (s, r) = mit("forderung.ausbuchen", json!({ "posten_id": ids[0], "datum": "2026-02-10", "grund": "vorlaeufiger_verwalter", "befugnis": "zustimmungsvorbehalt" })).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "81").await["exakt"]), b("-1000.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "50").await["gemeldet"]), b("1000"));
+    let (s, r) = mit(
+        "verbindlichkeit.ausbuchen",
+        json!({ "posten_id": ids[1], "datum": "2026-06-15" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "66").await["exakt"]), b("-190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "37").await["gemeldet"]), b("190.00"));
+    assert_eq!(i.posten(&t, &m, &ids[1]).await["rest"], "1190.00", "the debt stays");
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": ids[1], "betrag": "119.00" }], "datum": "2026-10-20", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("19.00"));
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-10", "37").await,
+        "no Kz 37 at the later payment"
+    );
     i.ende().await;
 }
 
@@ -869,5 +967,412 @@ async fn anzahlung_under_soll() {
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-03", "81").await), b("2000.00"));
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-05", "81").await), b("4000.00"));
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-06", "81").await), b("0"));
+    i.ende().await;
+}
+
+/// Rest erlassen (verdict 5b and its follow-up; catalog op-ausgleich-018 to -020): the Abgleich
+/// offers the waiver only up to the Kleindifferenz parameter and clears nothing by itself;
+/// posten.rest_erlassen needs a Begründung, books the change of the base in the period of its own
+/// day (a later one than the payment), split over the rates of a two-rate Rechnung; the supplier's
+/// waiver needs the person's confirmation; a day in a filed period is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn rest_erlassen() {
+    let i = start("2026-12-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("erlass@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [
+        ("RE-7", "erloes_inland_19"),
+        ("RE-8", "erloes_inland_19"),
+        ("ER-31", "buerobedarf"),
+    ] {
+        let (s, r) = i
+            .erfassen(&t, &m, nr, "2026-10-01", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        assert_eq!(s, 200, "{r}");
+        ids.push(r["buchung_id"].clone());
+    }
+    let bel = i.beleg(&t, &m, "RE-9").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Aussteller RE-9", "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01",
+            "rechnungsnummer": "RE-9", "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "100.00", "steuersatz": "19" },
+            { "kategorie": "erloes_inland_7", "netto": "100.00", "steuersatz": "7" }] } }))
+        .await;
+    ids.push(r["buchung_id"].clone());
+    let konto = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-11-02", "1188.81", "Beispiel AG", "RE-7"),
+                ("2026-11-02", "1184.05", "Beispiel AG", "RE-8"),
+            ],
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "posten": [ids[0]] }),
+        )
+        .await;
+    assert_eq!(r["posten"][0]["rest"], "1.19", "never cleared by itself: {r}");
+    assert!(r.to_string().contains("posten.rest_erlassen"), "offered: {r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [ids[1]] }),
+        )
+        .await;
+    assert!(
+        !r.to_string().contains("posten.rest_erlassen"),
+        "above the parameter no offer: {r}"
+    );
+    for (id, betrag) in [(&ids[2], "1188.81"), (&ids[3], "220.00")] {
+        i.ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": id, "betrag": betrag }], "datum": "2026-11-02", "weg": "bank" }),
+        )
+        .await;
+    }
+    let erlass = |id: &Value, datum: &str, verzicht: bool| {
+        let (http, url) = (i.http.clone(), format!("{}/v1/commands/posten.rest_erlassen", i.url));
+        let (t, m) = (t.clone(), m.clone());
+        let p = json!({ "posten_id": id, "datum": datum, "lieferant_verzichtet": verzicht });
+        async move {
+            let r = http
+                .post(url)
+                .bearer_auth(t)
+                .header("decuma-mandant", m)
+                .json(&json!({ "payload": p, "begruendung": "Verzicht vereinbart" }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "posten.rest_erlassen",
+            json!({ "posten_id": ids[0], "datum": "2026-12-05" }),
+        )
+        .await;
+    assert_eq!(s, 422, "without a Begründung");
+    assert_eq!(
+        erlass(&ids[2], "2026-12-05", false).await.0,
+        422,
+        "supplier's waiver not confirmed"
+    );
+    for (id, verzicht) in [(&ids[0], false), (&ids[2], true), (&ids[3], false)] {
+        let (s, r) = erlass(id, "2026-12-05", verzicht).await;
+        assert_eq!(s, 200, "{r}");
+    }
+    assert_eq!(i.posten(&t, &m, &ids[0]).await["rest"], "0.00");
+    // December, the day of the waiver: RE-7 1.00 and RE-9 2.66 (19 %), RE-9 2.65 (7 %), ER-31 0.19.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "81").await["exakt"]), b("-3.66"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "86").await["exakt"]), b("-2.65"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "66").await["exakt"]), b("-0.19"));
+    // A day in a filed period is refused.
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-11" }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.freigeben",
+        json!({ "meldung": "ustva-2026-11", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.uebermitteln",
+        json!({ "meldung": "ustva-2026-11", "weg": "von_hand" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.als_uebermittelt_vermerken",
+        json!({ "meldung": "ustva-2026-11", "transferticket": "et-nov" }),
+    )
+    .await;
+    let (s, e) = erlass(&ids[1], "2026-11-20", false).await;
+    assert!(s == 409 && e["next_step"].is_string(), "{s} {e}");
+    i.ende().await;
+}
+
+/// Wrong recipient (verdict 7a; catalog re-eingang-017 and -018): an invoice with Vorsteuer that
+/// names another person is not booked until the person answers the Rückfrage (an inaccurate name
+/// or address of the Mandant is booked with the warning `empfaenger_ungenau`); "we are meant" books
+/// Kz 66, "for us, made out to someone else" books the gross expense without Vorsteuer, "not for
+/// us" closes the Vorgang without a Buchung. The Mandant's own name asks nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_recipient_rueckfrage() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("empfaenger@example.org", "juristische_person", "soll", false)
+        .await;
+    let erfasse = |nr: &str, empfaenger: &str, beleg: &Value| {
+        json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2026-10-10",
+            "leistungsdatum": "2026-10-05", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-10-10",
+            "empfaenger": empfaenger, "zeilen": [{ "kategorie": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } })
+    };
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" }),
+    )
+    .await;
+    let bel = i.beleg(&t, &m, "ER-0").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", erfasse("ER-0", "muster gmbh", &bel))
+        .await;
+    assert!(
+        r["buchung_id"].is_string() && !codes(&r).contains(&"empfaenger_ungenau".to_string()),
+        "own name: booked at once {r}"
+    );
+    // Inaccurate address or shortened name that still names the Mandant: booked, with a warning.
+    for (nr, name, anschrift) in [
+        ("ER-A", "Muster GmbH", "Musterstrasse 1, 12345 Musterstadt"),
+        ("ER-B", "Muster", "Musterstraße 1, 12345 Musterstadt"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let mut p = erfasse(nr, name, &bel);
+        p["belegdaten"]["empfaenger_anschrift"] = json!(anschrift);
+        let r = i.ok(&t, &m, "buchung.erfassen", p).await;
+        assert!(
+            r["buchung_id"].is_string() && codes(&r).contains(&"empfaenger_ungenau".to_string()),
+            "{nr}: {r}"
+        );
+    }
+    for (nr, antwort) in [
+        ("ER-1", "wir_sind_gemeint"),
+        ("ER-2", "fuer_uns_anderer_empfaenger"),
+        ("ER-3", "nicht_fuer_uns"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i
+            .ok(&t, &m, "buchung.erfassen", erfasse(nr, "Erika Beispiel", &bel))
+            .await;
+        assert!(r["buchung_id"].is_null() && r["rueckfrage_id"].is_string(), "{nr}: {r}");
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "rueckfrage.beantworten",
+                json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": antwort }),
+            )
+            .await;
+        assert_eq!(a["buchung_id"].is_string(), antwort != "nicht_fuer_uns", "{nr}: {a}");
+    }
+    // ER-0, ER-A, ER-B and ER-1 deduct 190.00 each; ER-2 none.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("760.00"));
+    i.ende().await;
+}
+
+/// Personengesellschaft (verdict 11; catalog ja-bilanz-025, -026 and op-zahlstand-010): each
+/// Vollhafter gets own Konten of the blocks 2100 / 2180; a private booking without a named
+/// Gesellschafter, a Kommanditist and a reimbursed outlay are refused; "privat ausgelegt, nein,
+/// Einlage" books the gross amount on the Gesellschafter's Einlage Konto with the Vorsteuer of the
+/// invoice; the Einzelunternehmen Konten 2101 / 2181 are never used.
+#[tokio::test(flavor = "multi_thread")]
+async fn personengesellschaft_privatkonten() {
+    let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ohg@example.org", "personengesellschaft", "soll", false)
+        .await;
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Kommanditist B", "haftung": "kommanditist" }),
+        )
+        .await;
+    assert_eq!(s, 422, "Kommanditist refused");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Gesellschafterin A", "haftung": "vollhafter" }),
+        )
+        .await;
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "gesellschafter.anlegen",
+            json!({ "name": "Gesellschafter C", "haftung": "vollhafter" }),
+        )
+        .await;
+    assert_eq!(
+        (&a["entnahme_konto"], &a["einlage_konto"]),
+        (&json!("2100"), &json!("2180"))
+    );
+    assert_eq!(
+        (&c["entnahme_konto"], &c["einlage_konto"]),
+        (&json!("2102"), &json!("2182"))
+    );
+    let auslage = |nr: &str, beleg: &Value, extra: Value| {
+        let mut p = json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "privat_ausgelegt", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Bürobedarf {nr}"), "belegdatum": "2027-01-12",
+            "leistungsdatum": "2027-01-12", "rechnungsnummer": nr, "rechnung_erhalten_am": "2027-01-12",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } });
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    for (nr, extra) in [
+        ("A-1", json!({})),
+        ("A-2", json!({ "gesellschafter_id": a["gesellschafter_id"] })),
+        (
+            "A-3",
+            json!({ "gesellschafter_id": a["gesellschafter_id"], "erstattet": true }),
+        ),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let (s, r) = i.cmd(&t, &m, "buchung.erfassen", auslage(nr, &bel, extra)).await;
+        assert_eq!(s, 422, "{nr}: {r}");
+    }
+    let bel = i.beleg(&t, &m, "A-4").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            auslage(
+                "A-4",
+                &bel,
+                json!({ "gesellschafter_id": c["gesellschafter_id"], "erstattet": false }),
+            ),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let z = |k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == k)
+            .map(|z| dec(&z["betrag"]))
+    };
+    assert_eq!(
+        (z("2182"), z("1406"), z("2181")),
+        (Some(b("119.00")), Some(b("19.00")), None),
+        "{bu}"
+    );
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "kasse.anlegen",
+            json!({ "name": "Kasse", "anfangsbestand": "1000.00", "eroeffnet_am": "2027-01-01" }),
+        )
+        .await;
+    let eb = json!({ "begruendung": "Barentnahme", "empfaenger": "Gesellschafterin A", "zweck": "privat" });
+    let entnahme = json!({ "kasse_id": k["kasse_id"], "art": "privatentnahme", "datum": "2027-01-15", "betrag": "500.00", "eigenbeleg": eb });
+    let (s, _) = i.cmd(&t, &m, "kassenbuch.eintragen", entnahme.clone()).await;
+    assert_eq!(s, 422, "no Gesellschafter named");
+    let mut mit = entnahme;
+    mit["gesellschafter_id"] = a["gesellschafter_id"].clone();
+    let r = i.ok(&t, &m, "kassenbuch.eintragen", mit).await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert!(
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["konto"] == "2100" && z["seite"] == "soll"),
+        "{bu}"
+    );
+    i.ende().await;
+}
+
+/// The shipped Regel kleindifferenz_erlassen (catalog op-ausgleich-018, -020; D-240 off by
+/// default): switched off nothing is cleared; switched on it waives an own Forderung's rest within
+/// grenze-kleindifferenz at the payment, split in the payment's period, with the Regel as actor;
+/// above the parameter and on the payable side it never fires.
+#[tokio::test(flavor = "multi_thread")]
+async fn kleindifferenz_regel() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("kleinregel@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [
+        ("RE-1", "erloes_inland_19"),
+        ("RE-2", "erloes_inland_19"),
+        ("RE-3", "erloes_inland_19"),
+        ("ER-1", "buerobedarf"),
+    ] {
+        let (s, r) = i
+            .erfassen(&t, &m, nr, "2026-10-01", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        assert_eq!(s, 200, "{r}");
+        ids.push(r["buchung_id"].clone());
+    }
+    let zahle = |id: &Value, betrag: &str| json!({ "posten": [{ "posten_id": id, "betrag": betrag }], "datum": "2026-11-02", "weg": "bank" });
+    // Off (the shipped state): nothing cleared.
+    i.ok(&t, &m, "zahlung.erfassen", zahle(&ids[0], "1188.81")).await;
+    i.zustellen().await;
+    assert_eq!(i.posten(&t, &m, &ids[0]).await["rest"], "1.19", "Regel off");
+    let v = i.q(&t, &m, "regel.vorlagen", json!({})).await;
+    let vorlage = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["vorlage"] == "kleindifferenz_erlassen")
+        .unwrap()
+        .clone();
+    let r = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": vorlage["regel"] }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    for (id, betrag) in [(&ids[1], "1188.81"), (&ids[2], "1184.05"), (&ids[3], "1188.81")] {
+        i.ok(&t, &m, "zahlung.erfassen", zahle(id, betrag)).await;
+    }
+    i.zustellen().await;
+    let mut rest = vec![];
+    for id in &ids {
+        rest.push(i.posten(&t, &m, id).await["rest"].clone());
+    }
+    assert_eq!(rest[1], "0.00", "within the parameter: cleared");
+    assert_eq!(rest[2], "5.95", "above the parameter: open");
+    assert_eq!(rest[3], "1.19", "payable side: never by the Regel");
+    // The split in the payment's period, the Regel as actor of the Buchung.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("-1.00"));
+    let p = i.posten(&t, &m, &ids[1]).await;
+    let erlass = p["zahlungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["weg"] == "erlass")
+        .unwrap()
+        .clone();
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": erlass["buchung_id"] }))
+        .await;
+    assert_eq!(bu["actor"]["kind"], "regel", "{bu}");
     i.ende().await;
 }

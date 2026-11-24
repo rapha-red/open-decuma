@@ -7,6 +7,7 @@ use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
 pub mod abgleich;
+pub mod anlage;
 pub mod ausfall;
 pub mod ausgaben;
 pub mod bank;
@@ -15,6 +16,7 @@ pub mod eingang;
 pub mod erechnung;
 pub mod erechnung_lesen;
 pub mod erfassung;
+pub mod gesellschafter;
 pub mod journal;
 pub mod kasse;
 pub mod kleinunternehmer;
@@ -66,6 +68,10 @@ pub fn commands() -> Vec<Entry> {
         entry::<kasse::KasseAnlegen>(),
         entry::<kasse::KasseListe>(),
         entry::<kasse::Eintragen>(),
+        entry::<gesellschafter::GesellschafterAnlegen>(),
+        entry::<gesellschafter::GesellschafterListe>(),
+        entry::<ausfall::RestErlassen>(),
+        entry::<ausfall::VerbindlichkeitAusbuchen>(),
         entry::<kasse::Stornieren>(),
         entry::<kasse::KassensturzErfassen>(),
         entry::<kasse::Lesen>(),

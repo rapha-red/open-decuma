@@ -1,0 +1,192 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/bilanz-guv.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-bilanz-001"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitte „Summen- und Saldenliste vor Abschlussbuchungen“, „Abschlussbuchungen“ und „Bilanz zum 31.12.2026“"
+norm = "§ 266 Abs. 1 Satz 4, § 265 Abs. 2, § 267a HGB"
+gegeben = { kontenrahmen = "SKR04", groessenklasse = "kleinst", salden_vor_abschluss = [{ konto = "0670", saldo = "600.00" }, { konto = "0690", saldo = "4600.00" }, { konto = "1200", saldo = "28800.00" }, { konto = "1406", saldo = "2584.00" }, { konto = "1407", saldo = "1710.00" }, { konto = "1800", saldo = "84050.32" }, { konto = "2900", saldo = "-25000.00" }, { konto = "2970", saldo = "-10000.00" }, { konto = "3300", saldo = "-2380.00" }, { konto = "3640", saldo = "-20000.00" }, { konto = "3730", saldo = "-2154.32" }, { konto = "3806", saldo = "-38000.00" }, { konto = "3820", saldo = "32000.00" }, { konto = "3837", saldo = "-1710.00" }, { konto = "4336", saldo = "-40000.00" }, { konto = "4400", saldo = "-200000.00" }, { konto = "5923", saldo = "9000.00" }, { konto = "6020", saldo = "60000.00" }, { konto = "6024", saldo = "72000.00" }, { konto = "6110", saldo = "14280.00" }, { konto = "6310", saldo = "9600.00" }, { konto = "6400", saldo = "1500.00" }, { konto = "6805", saldo = "1200.00" }, { konto = "6815", saldo = "800.00" }, { konto = "6825", saldo = "2000.00" }, { konto = "6837", saldo = "6000.00" }, { konto = "6855", saldo = "300.00" }, { konto = "7600", saldo = "4000.00" }, { konto = "7608", saldo = "220.00" }, { konto = "7610", saldo = "4000.00" }], abschlussbuchungen = "ja-abschluss-001 bis ja-abschluss-010", vorjahr = { anlagevermoegen = "1600.00", umlaufvermoegen = "56900.00", eigenkapital = "35000.00", verbindlichkeiten = "23500.00" } }
+erwartet = { summe_soll_vor_abschluss = "339244.32", summe_haben_vor_abschluss = "339244.32", aktiva = [{ posten = "A. Anlagevermögen", betrag = "3300.00", vorjahr = "1600.00" }, { posten = "B. Umlaufvermögen", betrag = "111850.32", vorjahr = "56900.00" }, { posten = "C. Rechnungsabgrenzungsposten", betrag = "1800.00", vorjahr = "0.00" }], passiva = [{ posten = "A. Eigenkapital", betrag = "77194.01", vorjahr = "35000.00" }, { posten = "B. Rückstellungen", betrag = "11205.99", vorjahr = "0.00" }, { posten = "C. Verbindlichkeiten", betrag = "28550.32", vorjahr = "23500.00" }], bilanzsumme = "116950.32", bilanzsumme_vorjahr = "58500.00", eigenkapitalveraenderung = "42194.01" }
+
+[[fall]]
+id = "ja-bilanz-002"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Bilanz zum 31.12.2026“ (Form der kleinen Kapitalgesellschaft)"
+norm = "§ 266 Abs. 1 Satz 3 HGB"
+gegeben = { basis = "Eingaben wie ja-bilanz-001", groessenklasse = "klein" }
+erwartet = { aktiva = [{ posten = "A.II. Sachanlagen", betrag = "3300.00" }, { posten = "B.II. Forderungen und sonstige Vermögensgegenstände", betrag = "27800.00" }, { posten = "B.IV. Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks", betrag = "84050.32" }, { posten = "C. Rechnungsabgrenzungsposten", betrag = "1800.00" }], passiva = [{ posten = "A.I. Gezeichnetes Kapital", betrag = "25000.00" }, { posten = "A.IV. Gewinnvortrag", betrag = "10000.00" }, { posten = "A.V. Jahresüberschuss", betrag = "42194.01" }, { posten = "B. Rückstellungen", betrag = "11205.99" }, { posten = "C. Verbindlichkeiten", betrag = "28550.32" }], bilanzsumme = "116950.32", freiwillige_aufgliederung = { steuerrueckstellungen = "9705.99", sonstige_rueckstellungen = "1500.00", verbindlichkeiten_aus_lieferungen_und_leistungen = "2380.00", sonstige_verbindlichkeiten = "26170.32" } }
+
+[[fall]]
+id = "ja-bilanz-003"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Gewinn- und Verlustrechnung 2026“"
+norm = "§ 275 Abs. 2, § 276 Satz 1, § 265 Abs. 8 HGB"
+gegeben = { basis = "Eingaben wie ja-bilanz-001", groessenklasse = "klein" }
+erwartet = { posten = [{ posten = "Rohergebnis", betrag = "231000.00" }, { posten = "6 a) Löhne und Gehälter", betrag = "132000.00" }, { posten = "6 b) soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung", betrag = "14280.00" }, { posten = "7 a) Abschreibungen auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen", betrag = "1900.00" }, { posten = "8. sonstige betriebliche Aufwendungen", betrag = "22100.00" }, { posten = "13. Zinsen und ähnliche Aufwendungen", betrag = "600.00" }, { posten = "14. Steuern vom Einkommen und vom Ertrag", betrag = "17925.99" }, { posten = "15. Ergebnis nach Steuern", betrag = "42194.01" }, { posten = "17. Jahresüberschuss", betrag = "42194.01" }], rohergebnis_aus = { umsatzerloese = "240000.00", materialaufwand = "9000.00" } }
+
+[[fall]]
+id = "ja-bilanz-004"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Gewinn- und Verlustrechnung 2026“ (Form der Kleinstkapitalgesellschaft); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „GuV der Kleinstkapitalgesellschaft (§ 275 Abs. 5 HGB)“"
+norm = "§ 275 Abs. 5 HGB"
+gegeben = { basis = "Eingaben wie ja-bilanz-001", groessenklasse = "kleinst" }
+erwartet = { posten = [{ posten = "1. Umsatzerlöse", betrag = "240000.00" }, { posten = "3. Materialaufwand", betrag = "9000.00" }, { posten = "4. Personalaufwand", betrag = "146280.00" }, { posten = "5. Abschreibungen", betrag = "1900.00" }, { posten = "6. sonstige Aufwendungen", betrag = "22700.00" }, { posten = "7. Steuern", betrag = "17925.99" }, { posten = "8. Jahresüberschuss", betrag = "42194.01" }] }
+
+[[fall]]
+id = "ja-bilanz-005"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „SKR03: Kontenbereiche je Posten“ (Probe: Muster GmbH 2026 mit SKR03-Konten)"
+norm = "§§ 266, 275 Abs. 2 HGB"
+gegeben = { kontenrahmen = "SKR03", salden_nach_abschluss = [{ konto = "0490", saldo = "3300.00" }, { konto = "1400", saldo = "28800.00" }, { konto = "0998", saldo = "-1000.00" }, { konto = "1200", saldo = "84050.32" }, { konto = "0980", saldo = "1800.00" }, { konto = "0800", saldo = "-25000.00" }, { konto = "0860", saldo = "-10000.00" }, { konto = "0955", saldo = "-275.99" }, { konto = "0956", saldo = "-4412.00" }, { konto = "0963", saldo = "-5018.00" }, { konto = "0977", saldo = "-1500.00" }, { konto = "1600", saldo = "-2380.00" }, { konto = "1665", saldo = "-20600.00" }, { konto = "1741", saldo = "-2154.32" }, { konto = "1789", saldo = "-3416.00" }, { konto = "8336", saldo = "-40000.00" }, { konto = "8400", saldo = "-200000.00" }, { konto = "3123", saldo = "9000.00" }, { konto = "4120", saldo = "60000.00" }, { konto = "4124", saldo = "72000.00" }, { konto = "4130", saldo = "14280.00" }, { konto = "4830", saldo = "1300.00" }, { konto = "4855", saldo = "600.00" }, { konto = "4210", saldo = "9600.00" }, { konto = "4360", saldo = "1500.00" }, { konto = "4920", saldo = "1200.00" }, { konto = "4930", saldo = "800.00" }, { konto = "4950", saldo = "2000.00" }, { konto = "4957", saldo = "1500.00" }, { konto = "4964", saldo = "4200.00" }, { konto = "4970", saldo = "300.00" }, { konto = "2451", saldo = "1000.00" }, { konto = "2120", saldo = "600.00" }, { konto = "2200", saldo = "9018.00" }, { konto = "2208", saldo = "495.99" }, { konto = "4320", saldo = "8412.00" }] }
+erwartet = { aktiva = [{ posten = "A.II", betrag = "3300.00" }, { posten = "B.II", betrag = "27800.00" }, { posten = "B.IV", betrag = "84050.32" }, { posten = "C", betrag = "1800.00" }], passiva = [{ posten = "A.I", betrag = "25000.00" }, { posten = "A.IV", betrag = "10000.00" }, { posten = "A.V", betrag = "42194.01" }, { posten = "B", betrag = "11205.99" }, { posten = "C", betrag = "28550.32" }], guv = [{ posten = "1", betrag = "240000.00" }, { posten = "5", betrag = "9000.00" }, { posten = "6 a", betrag = "132000.00" }, { posten = "6 b", betrag = "14280.00" }, { posten = "7", betrag = "1900.00" }, { posten = "8", betrag = "22100.00" }, { posten = "13", betrag = "600.00" }, { posten = "14", betrag = "17925.99" }], jahresueberschuss = "42194.01", bilanzsumme = "116950.32" }
+
+[[fall]]
+id = "ja-bilanz-006"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Bilanz zum 31.12.2026“ (Vermerke und letzter Absatz)"
+norm = "§ 268 Abs. 5 Satz 1 HGB; § 42 Abs. 3 GmbHG"
+gegeben = { verbindlichkeiten = [{ betrag = "2380.00", faellig = "bis ein Jahr" }, { betrag = "20000.00", faellig = "über ein Jahr", gegenpartei = "Gesellschafter" }, { betrag = "600.00", faellig = "bis ein Jahr", gegenpartei = "Gesellschafter" }, { betrag = "2154.32", faellig = "bis ein Jahr", art = "Steuern" }, { betrag = "3416.00", faellig = "bis ein Jahr", art = "Steuern" }] }
+erwartet = { restlaufzeit_bis_ein_jahr = "8550.32", restlaufzeit_ueber_ein_jahr = "20000.00", gegenueber_gesellschaftern = "20600.00", davon_aus_steuern = "5570.32", davon_im_rahmen_der_sozialen_sicherheit = "0.00" }
+
+[[fall]]
+id = "ja-bilanz-007"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Regel und Beispiel)"
+norm = "§ 246 Abs. 2 Satz 1, § 252 Abs. 1 Nr. 3, § 266 Abs. 2 und 3 HGB; § 16 Abs. 2, § 18 Abs. 3 und 4 UStG"
+gegeben = { salden = [{ konto = "Debitor 10001", saldo = "5000.00" }, { konto = "Debitor 10002 (Überzahlung)", saldo = "-300.00" }, { konto = "Kreditor 70001", saldo = "-2000.00" }, { konto = "Kreditor 70002 (Gutschrift)", saldo = "150.00" }, { konto = "Bank 1", saldo = "8000.00" }, { konto = "Bank 2 (Kontokorrent)", saldo = "-1200.00" }, { konto = "Umsatzsteuer 2026", saldo = "-3800.00" }, { konto = "Vorsteuer 2026", saldo = "1300.00" }, { konto = "Umsatzsteuer-Vorauszahlungen 2026", saldo = "2900.00" }, { konto = "Umsatzsteuer 2025, Restschuld", saldo = "-250.00" }] }
+erwartet = { ausweis = [{ posten = "Aktiva B.II.1", betrag = "5000.00" }, { posten = "Aktiva B.II.4", betrag = "550.00" }, { posten = "Aktiva B.IV", betrag = "8000.00" }, { posten = "Passiva C.2", betrag = "1200.00" }, { posten = "Passiva C.4", betrag = "2000.00" }, { posten = "Passiva C.8", betrag = "550.00" }], umsatzsteuer_2026_in_einem_betrag = "-400.00", summe_aktiva = "13550.00", summe_schulden = "3750.00", probe_summe_aller_salden = "9800.00", falsch_waere = "Saldierung je Kontengruppe: Bilanzsumme um 1.900,00 zu niedrig, kein Ausweis des Kontokorrentkredits" }
+
+[[fall]]
+id = "ja-bilanz-008"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Personenkonten, Folgen für die Software)"
+norm = "§ 246 Abs. 2 Satz 1, § 252 Abs. 1 Nr. 3 HGB"
+gegeben = { sammelkonto_forderungen_saldo = "4700.00", personenkonten = [{ konto = "Debitor 10001", saldo = "5000.00" }, { konto = "Debitor 10002", saldo = "-300.00" }] }
+erwartet = { aktiva_b_ii_1 = "5000.00", passiva_c_8 = "300.00", passiva_c_4 = "0.00" }
+
+[[fall]]
+id = "ja-bilanz-009"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Wertberichtigungen); kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Eröffnungswerte der Muster GmbH“ (Proben)"
+norm = "§ 253 Abs. 4 HGB"
+gegeben = { salden = [{ konto = "1200", saldo = "28800.00" }, { konto = "1246", saldo = "-1000.00" }] }
+erwartet = { aktiva_b_ii_1 = "27800.00", passiva = "0.00" }
+
+[[fall]]
+id = "ja-bilanz-010"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Regel Nr. 3, Folgen für die Software)"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 387 BGB"
+gegeben = { personenkonten = [{ konto = "Debitor 10003, Partner X", saldo = "4000.00" }, { konto = "Kreditor 70003, Partner X", saldo = "-1500.00" }], aufrechnung_gebucht = false }
+erwartet = { aktiva_b_ii_1 = "4000.00", passiva_c_4 = "1500.00", markiert = ["Saldierter Ausweis bei Aufrechnungslage: StB-Frage; eine Saldierung ist eine Buchung des Nutzers"] }
+
+[[fall]]
+id = "ja-bilanz-011"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Rechenregeln“ (Nr. 5)"
+norm = "§ 268 Abs. 3, § 267 Abs. 4a Satz 2 HGB"
+gegeben = { aktivposten_a_bis_e = "50000.00", rueckstellungen_und_verbindlichkeiten = "60000.00", eigenkapital_rechnerisch = "-10000.00" }
+erwartet = { nicht_durch_eigenkapital_gedeckter_fehlbetrag = "10000.00", bilanzsumme_fuer_die_groessenklasse = "50000.00" }
+
+[[fall]]
+id = "ja-bilanz-012"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Rechenregeln“ (Nr. 1)"
+norm = "§ 266 Abs. 1 Satz 1 HGB"
+erwartet_ablehnung = true
+gegeben = { summe_soll = "339244.32", summe_haben = "339244.31" }
+
+[[fall]]
+id = "ja-bilanz-013"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „SKR03: Kontenbereiche je Posten“ (Ohne Posten in der Liste)"
+norm = "§ 266 HGB"
+erwartet_ablehnung = true
+gegeben = { kontenrahmen = "SKR03", konto = { nummer = "1050", saldo = "700.00", zuordnung = "keine" } }
+
+[[fall]]
+id = "ja-bilanz-014"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „GuV der Kleinstkapitalgesellschaft (§ 275 Abs. 5 HGB)“"
+norm = "§ 275 Abs. 5 HGB"
+gegeben = { posten_nach_absatz_2 = [{ posten = "1", betrag = "100000.00" }, { posten = "2 (Verminderung)", betrag = "2000.00" }, { posten = "4", betrag = "500.00" }, { posten = "5", betrag = "30000.00" }, { posten = "6", betrag = "40000.00" }, { posten = "7", betrag = "3000.00" }, { posten = "8", betrag = "10000.00" }, { posten = "11", betrag = "100.00" }, { posten = "13", betrag = "400.00" }, { posten = "14", betrag = "4000.00" }, { posten = "16", betrag = "200.00" }] }
+erwartet = { posten = [{ posten = "1. Umsatzerlöse", betrag = "100000.00" }, { posten = "2. sonstige Erträge", betrag = "600.00" }, { posten = "3. Materialaufwand", betrag = "30000.00" }, { posten = "4. Personalaufwand", betrag = "40000.00" }, { posten = "5. Abschreibungen", betrag = "3000.00" }, { posten = "6. sonstige Aufwendungen", betrag = "12400.00" }, { posten = "7. Steuern", betrag = "4200.00" }, { posten = "8. Jahresüberschuss", betrag = "11000.00" }] }
+
+[[fall]]
+id = "ja-bilanz-015"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Rechenregeln“ (Nr. 4); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinweise und offene Punkte“ (UG)"
+norm = "§ 268 Abs. 1 Satz 2, § 270 Abs. 2, § 275 Abs. 4 HGB; § 5a Abs. 3 GmbHG"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", gezeichnetes_kapital = "25000.00", gewinnvortrag = "10000.00", jahresueberschuss = "42194.01" }
+erwartet = { gesetzliche_ruecklage = "10548.50", bilanzgewinn = "41645.51", eigenkapital = "77194.01", guv_nach_posten_17 = ["Gewinnvortrag 10.000,00", "Einstellung in die gesetzliche Rücklage 10.548,50", "Bilanzgewinn 41.645,51"] }
+
+[[fall]]
+id = "ja-bilanz-016"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Umsatzsteuer dem Besteuerungszeitraum zuordnen, solange die Bücher offen sind: Regeln 2, 3 und 5, Beispiel)"
+norm = "§ 16 Abs. 1 Satz 2 und Abs. 2 Satz 1, § 18 Abs. 1, 3 und 4 UStG"
+gegeben = { summe_der_vorauszahlungen_2026 = "35416.00", zahlungen = [{ datum = "bis 2026-12-31", betrag = "32000.00", begleicht = "Voranmeldungen Januar bis November 2026" }, { datum = "2027-01-11", betrag = "3416.00", begleicht = "Voranmeldung Dezember 2026 abzüglich Berichtigung September" }], abschlussbuchung_der_umsatzsteuerkonten_gebucht = false }
+erwartet = { schuld_2026_am_2026_12_31 = "3416.00", posten = "Passiva C.8", zahlung_vom_2027_01_11_gehoert_zu_jahr = 2026, anrechnung_auf_2027 = "0.00", nach_der_abschlussbuchung = "derselbe Betrag auf dem Konto für das laufende Jahr" }
+
+[[fall]]
+id = "ja-bilanz-017"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Was die Frage der Person bleibt)"
+norm = "§ 18 Abs. 1 und 4 UStG; § 225 Abs. 1 AO"
+erwartet_ablehnung = true
+gegeben = { zahlung = { datum = "2027-01-20", betrag = "1000.00", empfaenger = "Finanzamt", verwendungszweck = "ohne Zeitraum" }, offene_meldungen = [{ meldung = "Voranmeldung Dezember 2026", betrag = "3416.00" }] }
+
+[[fall]]
+id = "ja-bilanz-018"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Einzelunternehmen und Personengesellschaften“ (Eigenkapital des Einzelunternehmens rechnen; was das Produkt zeigen kann)"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+gegeben = { mandant = { art = "Einzelunternehmen, bilanziert" }, kapital_am_jahresanfang = "20000.00", einlagen = "5000.00", entnahmen = "30000.00", jahresergebnis = "40000.00" }
+erwartet = { eigenkapital_am_stichtag = "35000.00", ausweis = "ein Posten Eigenkapital mit der Entwicklung Anfangskapital, Einlagen, Entnahmen, Jahresergebnis", entnahmen_und_einlagen_in_der_guv = false, folgejahr = { kapital = "35000.00", privatkonten = "0.00" }, kapitalkonto_des_vortrags = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-bilanz-019"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Einzelunternehmen und Personengesellschaften“ (Konten in beiden Kontenrahmen); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Ergebnis“"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 2 und 8 EStG"
+gegeben = { funktionen = ["Kapital fest", "Kapital variabel", "Privatentnahmen allgemein", "Privatsteuern", "unentgeltliche Wertabgaben", "Privateinlagen"] }
+erwartet = { konten = [{ funktion = "Kapital fest", skr04 = "2001", skr03 = "0871", bilanz = "Eigenkapital" }, { funktion = "Kapital variabel", skr04 = "2011", skr03 = "0881", bilanz = "Eigenkapital" }, { funktion = "Privatentnahmen allgemein", skr04 = "2101", skr03 = "1801", bilanz = "Eigenkapital, mindernd" }, { funktion = "Privatsteuern", skr04 = "2151", skr03 = "1811", bilanz = "Eigenkapital, mindernd" }, { funktion = "unentgeltliche Wertabgaben", skr04 = "2131", skr03 = "1881", bilanz = "Eigenkapital, mindernd" }, { funktion = "Privateinlagen", skr04 = "2181", skr03 = "1891", bilanz = "Eigenkapital, erhöhend" }], gilt_fuer_gesellschafter_einer_gmbh = false }
+
+[[fall]]
+id = "ja-bilanz-020"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Einzelunternehmen und Personengesellschaften“ (Was das Produkt aus dieser Zuordnung zeigen kann und was noch nicht)"
+norm = "§§ 242, 247 Abs. 1, § 264a Abs. 1, § 264c Abs. 2, § 266 HGB; § 120 HGB; § 4 Abs. 3 EStG"
+gegeben = { mandanten = ["GmbH", "Einzelunternehmen, bilanziert", "Freiberufler mit Einnahmenüberschussrechnung", "offene Handelsgesellschaft mit natürlichen Personen als Vollhafter", "GmbH & Co. KG"] }
+erwartet = { ergebnis = [{ mandant = "GmbH", bilanz = "nach § 266 HGB, GuV nach § 275 HGB in den Formen der Größenklassen" }, { mandant = "Einzelunternehmen, bilanziert", bilanz = "nach § 247 Abs. 1 HGB mit dem Eigenkapital als einem Posten" }, { mandant = "Freiberufler mit Einnahmenüberschussrechnung", bilanz = "keine; ein Bilanzbericht wird nicht angeboten" }, { mandant = "offene Handelsgesellschaft mit natürlichen Personen als Vollhafter", bilanz = "nicht als Abschluss: Aktivposten und Schulden, Eigenkapital nur als ungeteilte Summe; es fehlen Ergebnisverteilung und Kapitalanteile je Gesellschafter" }, { mandant = "GmbH & Co. KG", bilanz = "nicht als Abschluss: Die Eigenkapitalgliederung des § 264c Abs. 2 HGB fehlt" }], grenze_wird_dem_nutzer_genannt = true }
+
+[[fall]]
+id = "ja-bilanz-021"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Einzelunternehmen und Personengesellschaften“ (Konten in beiden Kontenrahmen, zweiter Punkt nach der Tabelle)"
+norm = "§ 120 Abs. 2, § 264c Abs. 1 und 2 HGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Kommanditgesellschaft" }, konto = { bezeichnung = "Verrechnungskonto Gesellschafter A", saldo = "-8000.00", funktion = "nicht zugeordnet" } }
+
+[[fall]]
+id = "ja-bilanz-022"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“ (Solange eine Buchung keinen Gesellschafter trägt: Folgen Nr. 1, 3 und 6)"
+norm = "§ 246 Abs. 2 Satz 1, § 252 Abs. 1 Nr. 3 HGB; § 42 Abs. 3 GmbHG"
+gegeben = { rechtsform = "GmbH", lagen = [{ nr = 1, konten = [{ konto = "Darlehen Gesellschafter A (eigenes Unterkonto)", saldo = "-20000.00" }, { konto = "Forderung gegen Gesellschafter B (eigenes Unterkonto)", saldo = "3000.00" }] }, { nr = 2, konten = [{ konto = "gemeinsames Konto für die Gesellschafter A und B", saldo = "-17000.00", gesellschafter = "nicht zugeordnet" }] }] }
+erwartet = { ergebnis = [{ nr = 1, verbindlichkeiten_gegenueber_gesellschaftern = "20000.00", forderungen_gegen_gesellschafter = "3000.00" }, { nr = 2, abschluss = "gemeldet als Fehler der Stammdaten: Gesellschafterkonto ohne zugeordnete Person; kein Ausweis von 17.000,00 als ein Betrag ohne diesen Hinweis" }] }
+
+[[fall]]
+id = "ja-bilanz-023"
+quelle_kb = "kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitte „Ergebnis“ (letzter Punkt) und „Anwendung“"
+norm = "§ 12 Abs. 1, § 13b Abs. 1, § 16 Abs. 2 UStG"
+gegeben = { vorgaenge = [{ nr = 1, schluessel = "UST_19", netto = "1000.00", steuer = "190.00" }, { nr = 2, schluessel = "RC_EU_19", netto = "100.00" }, { nr = 3, betrag = "190.00" }] }
+erwartet = { buchungen = [{ nr = 1, skr04 = "1200 1190.00 an 4400 1000.00 und 3806 190.00", skr03 = "1400 1190.00 an 8400 1000.00 und 1776 190.00" }, { nr = 2, skr04 = "5923 100.00 und 1407 19.00 an 3300 100.00 und 3837 19.00", skr03 = "3123 100.00 und 1577 19.00 an 1600 100.00 und 1787 19.00" }, { nr = 3, skr04 = "3820 190.00 an 1800 190.00", skr03 = "1780 190.00 an 1200 190.00" }], zahllast = "190.00", konto_und_schluessel_passen_nicht = "Fehler der Buchung" }
+
+[[fall]]
+id = "ja-bilanz-024"
+quelle_kb = "kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“ (Gruppen Erlösminderung, Aufwandsminderung, Forderungsausfall, Ertrag, Zeile Aufmerksamkeiten) und Lesehilfe „Skonto, Nachlass und Forderungsausfall“"
+norm = "§ 275 Abs. 2 Nr. 1, 4, 5 Buchst. a und 8 HGB; Kontenrahmenlisten SKR04 (Art.-Nr. 11175) und SKR03 (Art.-Nr. 11174), Stand 2026-01-01"
+gegeben = { jahr = 2026, kontenrahmen = ["SKR04", "SKR03"] }
+erwartet = { konten = [{ funktion = "gewährte Skonti ohne Satz im Konto", skr04 = "4730", skr03 = "8730", posten = "GuV 1", steuer = "ohne Satz" }, { funktion = "gewährte Skonti 7 Prozent", skr04 = "4731", skr03 = "8731", posten = "GuV 1", steuer = "Umsatzsteuer 7" }, { funktion = "gewährte Skonti 19 Prozent", skr04 = "4736", skr03 = "8736", posten = "GuV 1", steuer = "Umsatzsteuer 19" }, { funktion = "Erlösschmälerungen 19 Prozent", skr04 = "4720", skr03 = "8720", posten = "GuV 1", steuer = "Umsatzsteuer 19" }, { funktion = "erhaltene Skonti ohne Satz im Konto", skr04 = "5730", skr03 = "3730", posten = "GuV 5 a", steuer = "ohne Satz" }, { funktion = "erhaltene Skonti 7 Prozent Vorsteuer", skr04 = "5731", skr03 = "3731", posten = "GuV 5 a", steuer = "Vorsteuer 7" }, { funktion = "erhaltene Skonti 19 Prozent Vorsteuer", skr04 = "5736", skr03 = "3736", posten = "GuV 5 a", steuer = "Vorsteuer 19" }, { funktion = "Nachlässe 19 Prozent Vorsteuer", skr04 = "5720", skr03 = "3720", posten = "GuV 5 a", steuer = "Vorsteuer 19" }, { funktion = "Forderungsverluste ohne Steuerfunktion", skr04 = "6930", skr03 = "2400", posten = "GuV 8", steuer = "keine" }, { funktion = "Forderungsverluste 7 Prozent", skr04 = "6931", skr03 = "2401", posten = "GuV 8", steuer = "Umsatzsteuer 7" }, { funktion = "Forderungsverluste 19 Prozent", skr04 = "6936", skr03 = "2406", posten = "GuV 8", steuer = "Umsatzsteuer 19" }, { funktion = "Erträge aus abgeschriebenen Forderungen", skr04 = "4925", skr03 = "2732", posten = "GuV 4", steuer = "keine" }, { funktion = "sonstige betriebliche Erträge ohne nähere Art", skr04 = "4830", skr03 = "8603", posten = "GuV 4", steuer = "keine" }, { funktion = "Aufmerksamkeiten", skr04 = "6643", skr03 = "4653", posten = "GuV 8", steuer = "keine" }] }
+
+[[fall]]
+id = "ja-bilanz-025"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Privat ausgelegt, Einlage und Entnahme bei der Personengesellschaft“; kb/accounting/konten-je-funktion-skr03-skr04.md, Gruppe Privat"
+norm = "§ 247 Abs. 1, § 264c Abs. 1 und 2 HGB; § 721 BGB, § 126, § 161 Abs. 1 HGB, § 8 Abs. 1 PartGG; Kontenrahmenlisten 2026, Fußnote 22"
+gegeben = { rechtsformen = ["Gesellschaft bürgerlichen Rechts", "offene Handelsgesellschaft", "Kommanditgesellschaft", "Partnerschaftsgesellschaft"] }
+erwartet = { konten = [{ funktion = "Privatentnahmen allgemein, persönlich haftender Gesellschafter", skr04 = "2100", skr03 = "1800", bilanz = "Eigenkapital, Kapitalanteile" }, { funktion = "Privateinlagen, persönlich haftender Gesellschafter", skr04 = "2180", skr03 = "1890", bilanz = "Eigenkapital, Kapitalanteile" }, { funktion = "Auszahlungen allgemein, Kommanditist, Fremdkapital", skr04 = "2500", skr03 = "1900", bilanz = "Schulden, bei Soll-Saldo Forderung" }, { funktion = "Einzahlungen, Kommanditist, Fremdkapital", skr04 = "2580", skr03 = "1990", bilanz = "Schulden, bei Soll-Saldo Forderung" }, { funktion = "Privatentnahmen allgemein, Kommanditist, Eigenkapital", skr04 = "9400", skr03 = "9400", bilanz = "Eigenkapital, Kapitalanteile der Kommanditisten" }, { funktion = "Privateinlagen, Kommanditist, Eigenkapital", skr04 = "9490", skr03 = "9490", bilanz = "Eigenkapital, Kapitalanteile der Kommanditisten" }], nicht_verwenden = [{ skr04 = "2101", skr03 = "1801" }, { skr04 = "2181", skr03 = "1891" }], je_gesellschafter_ein_konto = true, buchungen_bar = [{ vorgang = "persönlich haftender Gesellschafter entnimmt 500,00 aus der Kasse", soll_skr04 = "2100", haben_skr04 = "1600", soll_skr03 = "1800", haben_skr03 = "1000", betrag = "500.00" }, { vorgang = "persönlich haftender Gesellschafter legt 500,00 in die Kasse ein", soll_skr04 = "1600", haben_skr04 = "2180", soll_skr03 = "1000", haben_skr03 = "1890", betrag = "500.00" }] }
+
+[[fall]]
+id = "ja-bilanz-026"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Privat ausgelegt, Einlage und Entnahme bei der Personengesellschaft“ (Was eine Person entscheidet, Folgen für die Software)"
+norm = "§ 264c Abs. 1 und 2 HGB; § 716 Abs. 1 BGB"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "Kommanditgesellschaft", gesellschafter = ["Komplementärin A", "Kommanditist B"] }, eingaben = [{ nr = 1, vorgang = "Barentnahme 500,00", gesellschafter = "nicht angegeben" }, { nr = 2, vorgang = "Barentnahme 500,00", gesellschafter = "Kommanditist B", privatkonto_einordnung = "nicht gespeichert" }, { nr = 3, vorgang = "Komplementärin A zahlt eine Betriebsausgabe von 119,00 privat", antwort = "Der Betrag wird erstattet", konto_fuer_erstattung = "nicht hinterlegt" }] }
+
+[[fall]]
+id = "ja-bilanz-027"
+quelle_kb = "kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Abgleich der Posten einzelner Konten mit der Liste SKR04 (24.11.2026)“; kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Konten mit wechselnder Bilanzseite“"
+norm = "§ 246 Abs. 2 Satz 1, § 266 Abs. 2 B. II. 4. und Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG; Kontenrahmenliste SKR04 2026, Seite 12"
+gegeben = { mandant = { art = "GmbH" }, stichtag = "2026-12-31", salden = [{ konto = "3500", funktion = "sonstige Verbindlichkeiten, Erstattung an Arbeitnehmerin (zu viel erstattet)", saldo = "40.00" }, { konto = "3510", funktion = "Verbindlichkeiten gegenüber Gesellschaftern, Gesellschafter A (zu viel erstattet)", saldo = "250.00" }, { konto = "3510", funktion = "Verbindlichkeiten gegenüber Gesellschaftern, Gesellschafter B", saldo = "-300.00" }] }
+erwartet = { ausweis = [{ posten = "Aktiva B.II.4", betrag = "290.00", davon_gegen_gesellschafter = "250.00" }, { posten = "Passiva C.8", betrag = "300.00", davon_gegenueber_gesellschaftern = "300.00" }] }
