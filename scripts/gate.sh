@@ -29,7 +29,9 @@ step domain-cases cargo test -q -p decuma-meldung --test cases
 grep -E "^(domain cases|oracle cases|format cases|invariants|coverage)" "$log" | sed 's/^/gate: /'
 step cargo-test cargo test --workspace
 grep -hE "^test result" "$log" | awk '{p+=$4; f+=$6} END {print "gate: cargo " p " passed, " f " failed"}'
+step sdk-drift scripts/sdk.sh check
 step app bash -c 'cd app && npm ci --silent && npm run check && npm run build'
 step playwright bash -c 'DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma && cd app && npm test -- --workers=2 --reporter=line'
 tail -3 "$log" | grep -E "passed|failed" | sed 's/^/gate: playwright /'
+step sdk scripts/sdk.sh test
 echo "gate: all green at $(git rev-parse --short HEAD)"

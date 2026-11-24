@@ -3,6 +3,8 @@
 #   quick    pure unit tests, the case files and catalogs, coverage and invariants; no database.
 #            The loop of whoever changes domain logic: seconds once built.
 #   full     the merge gate: scripts/gate.sh (leakguard, fmt, clippy, Regelwerk, all tests, app, Playwright).
+#   sdk      the SDKs regenerated without a difference, their tests against a seeded `decuma dev`.
+#   selfhost the image without ERiC and the compose smoke test (builds the image: minutes).
 #   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +18,8 @@ case "${1:-quick}" in
     cargo test -q -p decuma-meldung --test cases
     ;;
   full) exec scripts/gate.sh ;;
+  sdk) scripts/sdk.sh check && scripts/sdk.sh test ;;
+  selfhost) exec scripts/selfhost-check.sh ;;
   oracles) DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases ;;
-  *) echo "usage: scripts/test.sh quick|full|oracles" >&2; exit 2 ;;
+  *) echo "usage: scripts/test.sh quick|full|oracles|sdk|selfhost" >&2; exit 2 ;;
 esac
