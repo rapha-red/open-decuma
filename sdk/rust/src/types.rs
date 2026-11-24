@@ -853,6 +853,9 @@ pub struct Bankkonto {
     pub profil_id: Option<uuid::Uuid>,
     /// After the last Bankumsatz held (its booking day), else the opening balance.
     pub saldo: Saldo,
+    /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
+    /// is entered (bankimport.saldo_pruefen).
+    pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1651,6 +1654,10 @@ pub struct DateiImport {
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profil_id: Option<uuid::Uuid>,
+    /// Confirms the headings of this file for a saved profile that names none: they are saved in the
+    /// profile (a profile without a header row is saved as such), then the file is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ueberschriften_uebernehmen: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3540,20 +3547,26 @@ pub struct IdPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Import {
-    /// As the file states it.
-    pub anfangssaldo: Saldo,
+    /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anfangssaldo: Option<Saldo>,
     pub bankkonto_id: uuid::Uuid,
     pub beleg_id: uuid::Uuid,
     pub einlieferung_id: uuid::Uuid,
     /// As the file states it.
-    pub endsaldo: Saldo,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endsaldo: Option<Saldo>,
     /// camt.053.001.08, mt940, csv or api.
     pub format: String,
+    /// The Rückfragen the import opened.
+    pub rueckfrage_ids: Vec<uuid::Uuid>,
     /// The Bankkonto after the import.
     pub saldo: Saldo,
     pub umsatz_ids: Vec<uuid::Uuid>,
     pub zeilen_bekannt: u64,
     pub zeilen_neu: u64,
+    /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
+    pub zeilen_vorgelegt: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5510,6 +5523,15 @@ pub struct OffenePostenKurz {
     pub summe_verbindlichkeiten: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffeneSaldenpruefung {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bis: Option<chrono::NaiveDate>,
+    pub rueckfrage_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub von: Option<chrono::NaiveDate>,
+}
+
 /// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
 /// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
 /// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
@@ -5928,6 +5950,9 @@ pub struct Profil {
     pub fusszeilen: Option<u64>,
     pub kodierung: Kodierung,
     pub kopfzeilen: u64,
+    /// The file has no header row; stated instead of `ueberschriften`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ohne_ueberschriften: Option<bool>,
     pub spalten: Spalten,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tausendertrenner: Option<String>,
@@ -6371,6 +6396,8 @@ pub struct Rueckfrage {
     pub art: String,
     pub frage: String,
     pub rueckfrage_id: uuid::Uuid,
+    /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
+    pub zeilen: Vec<VorgelegteZeile>,
     /// offen, beantwortet or zurueckgezogen.
     pub zustand: String,
 }
@@ -6421,6 +6448,23 @@ pub struct Rundungsparameter {
 pub struct Saldo {
     pub betrag: rust_decimal::Decimal,
     pub datum: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaldoGeprueft {
+    pub bankkonto_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bis: Option<chrono::NaiveDate>,
+    pub endsaldo: rust_decimal::Decimal,
+    pub rueckfrage_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaldoPruefung {
+    /// The closing balance the bank statement states for the file's last booking day.
+    pub endsaldo: rust_decimal::Decimal,
+    /// The Rückfrage `saldo_nicht_geprueft` of the import.
+    pub rueckfrage_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6631,8 +6675,9 @@ pub struct Spalten {
     pub iban: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<u64>,
-    /// The balance after the line: a CSV file names no opening and closing balance otherwise.
-    pub saldo: u64,
+    /// The balance after the line; without it the import cannot check the balances of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saldo: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7503,6 +7548,39 @@ pub struct Vorgangszeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgelegtEntscheidung {
+    /// The Rückfrage `bankumsaetze_vorgelegt` of the import.
+    pub rueckfrage_id: uuid::Uuid,
+    /// One answer per line of the Rückfrage.
+    pub zeilen: Vec<ZeileEntscheidung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgelegtEntschieden {
+    pub rueckfrage_id: uuid::Uuid,
+    pub umsatz_ids: Vec<uuid::Uuid>,
+}
+
+/// A line of a file without balances held back because it equals a line held already.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgelegteZeile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankreferenz: Option<String>,
+    pub betrag: rust_decimal::Decimal,
+    pub buchungstag: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub nr: u32,
+    /// Its place in the file.
+    pub position: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valuta: Option<chrono::NaiveDate>,
+    pub verwendungszweck: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorgemerkt {
     pub bestaetigung_id: uuid::Uuid,
 }
@@ -7881,6 +7959,13 @@ pub struct ZeileEingabe {
     /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorsteuer_abziehbar: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZeileEntscheidung {
+    pub nr: u32,
+    /// true: a payment of its own, booked now; false: the same line again, dropped.
+    pub uebernehmen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -8487,6 +8572,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Import>, crate::Error> {
         self.command("bankdatei.importieren", payload, opts).await
     }
+    /// Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
+    pub async fn bankimport_saldo_pruefen(
+        &self,
+        payload: &SaldoPruefung,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<SaldoGeprueft>, crate::Error> {
+        self.command("bankimport.saldo_pruefen", payload, opts).await
+    }
     /// Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
     pub async fn bankkonto_aendern(
         &self,
@@ -8542,6 +8635,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Passende>, crate::Error> {
         self.command("bankumsaetze.passende_zuordnen", payload, opts).await
+    }
+    /// Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.
+    pub async fn bankumsaetze_vorgelegt_entscheiden(
+        &self,
+        payload: &VorgelegtEntscheidung,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+        self.command("bankumsaetze.vorgelegt_entscheiden", payload, opts).await
     }
     /// Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
     pub async fn bankumsatz_klaeren(

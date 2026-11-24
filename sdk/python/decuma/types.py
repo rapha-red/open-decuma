@@ -499,6 +499,7 @@ class Bankkonto(TypedDict):
     name: str
     profil_id: NotRequired[str | None]
     saldo: Saldo
+    saldo_nicht_geprueft: list[OffeneSaldenpruefung]
 
 
 class BankkontoAenderung(TypedDict):
@@ -995,6 +996,7 @@ class DateiImport(TypedDict):
     inhalt: str
     kodierung: NotRequired[Kodierung | None]
     profil_id: NotRequired[str | None]
+    ueberschriften_uebernehmen: NotRequired[bool]
 
 
 class DateiPayload(TypedDict):
@@ -2162,16 +2164,18 @@ class IdPayload(TypedDict):
 
 
 class Import(TypedDict):
-    anfangssaldo: Saldo
+    anfangssaldo: NotRequired[Saldo | None]
     bankkonto_id: str
     beleg_id: str
     einlieferung_id: str
-    endsaldo: Saldo
+    endsaldo: NotRequired[Saldo | None]
     format: str
+    rueckfrage_ids: list[str]
     saldo: Saldo
     umsatz_ids: list[str]
     zeilen_bekannt: int
     zeilen_neu: int
+    zeilen_vorgelegt: int
 
 
 class ImportPayload(TypedDict):
@@ -3441,6 +3445,12 @@ class OffenePostenKurz(TypedDict):
     summe_verbindlichkeiten: Decimal | str
 
 
+class OffeneSaldenpruefung(TypedDict):
+    bis: NotRequired[str | None]
+    rueckfrage_id: str
+    von: NotRequired[str | None]
+
+
 class OffenerBankumsatz(TypedDict):
     "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full."
     bestaetigen: bool
@@ -3692,6 +3702,7 @@ class Profil(TypedDict):
     fusszeilen: NotRequired[int]
     kodierung: Kodierung
     kopfzeilen: int
+    ohne_ueberschriften: NotRequired[bool]
     spalten: Spalten
     tausendertrenner: NotRequired[str | None]
     trennzeichen: str
@@ -3975,6 +3986,7 @@ class Rueckfrage(TypedDict):
     art: str
     frage: str
     rueckfrage_id: str
+    zeilen: list[VorgelegteZeile]
     zustand: str
 
 
@@ -4015,6 +4027,18 @@ class Rundungsparameter(TypedDict):
 class Saldo(TypedDict):
     betrag: Decimal | str
     datum: str
+
+
+class SaldoGeprueft(TypedDict):
+    bankkonto_id: str
+    bis: NotRequired[str | None]
+    endsaldo: Decimal | str
+    rueckfrage_id: str
+
+
+class SaldoPruefung(TypedDict):
+    endsaldo: Decimal | str
+    rueckfrage_id: str
 
 
 class Schaetzung(TypedDict):
@@ -4145,7 +4169,7 @@ class Spalten(TypedDict):
     buchungstag: int
     iban: NotRequired[int | None]
     name: NotRequired[int | None]
-    saldo: int
+    saldo: NotRequired[int | None]
     valuta: NotRequired[int | None]
     verwendungszweck: NotRequired[int | None]
 
@@ -4713,6 +4737,29 @@ class Vorgangszeile(TypedDict):
     zustand: str
 
 
+class VorgelegtEntscheidung(TypedDict):
+    rueckfrage_id: str
+    zeilen: list[ZeileEntscheidung]
+
+
+class VorgelegtEntschieden(TypedDict):
+    rueckfrage_id: str
+    umsatz_ids: list[str]
+
+
+class VorgelegteZeile(TypedDict):
+    "A line of a file without balances held back because it equals a line held already."
+    bankreferenz: NotRequired[str | None]
+    betrag: Decimal | str
+    buchungstag: str
+    iban: NotRequired[str | None]
+    name: NotRequired[str | None]
+    nr: int
+    position: int
+    valuta: NotRequired[str | None]
+    verwendungszweck: str
+
+
 class Vorgemerkt(TypedDict):
     bestaetigung_id: str
 
@@ -4987,6 +5034,11 @@ class ZeileEingabe(TypedDict):
     steuer: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
     vorsteuer_abziehbar: NotRequired[bool | None]
+
+
+class ZeileEntscheidung(TypedDict):
+    nr: int
+    uebernehmen: bool
 
 
 class ZeileErfassung(TypedDict):
@@ -5394,6 +5446,10 @@ class Methods:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def bankimport_saldo_pruefen(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SaldoGeprueft:
+        "Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."
+        return self.command("bankimport.saldo_pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankkonto_aendern(self, payload: BankkontoAenderung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
         "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists."
         return self.command("bankkonto.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -5421,6 +5477,10 @@ class Methods:
     def bankumsaetze_passende_zuordnen(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Passende:
         "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step."
         return self.command("bankumsaetze.passende_zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def bankumsaetze_vorgelegt_entscheiden(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer."
+        return self.command("bankumsaetze.vorgelegt_entscheiden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsatz_klaeren(self, payload: KlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geklaert:
         "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."

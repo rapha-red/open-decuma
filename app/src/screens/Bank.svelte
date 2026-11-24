@@ -70,6 +70,19 @@
   }
   const WEG: Record<string, [string, string]> = { datei_import: ['#/eingang/import', 'bank.weg.datei'], api: ['#/konto/automatisierung/schnittstellen/schluessel', 'bank.weg.api'] }
   const profilName = (id: string | null | undefined) => profile.find((p) => p.profil_id === id)?.name
+  /** The closing balance of the statement for an import without balances, per Rückfrage. */
+  let endsaldo = $state<Record<string, string>>({})
+  async function pruefen(e: SubmitEvent, id: string) {
+    e.preventDefault()
+    error = null
+    try {
+      await command('bankimport.saldo_pruefen', { rueckfrage_id: id, endsaldo: dezimal(cent(endsaldo[id] ?? '') ?? 0) })
+      toast(t('bank.geprueft'))
+      await laden()
+    } catch (err) {
+      error = err
+    }
+  }
 </script>
 
 <Sheet title={t('bank.titel')} sub={t('bank.sub')} close={zurueck} trail={[[t('konto.titel'), zurueck], [t('konto.tab.unternehmen'), zurueck]]}>
@@ -91,6 +104,13 @@
           <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am} · <span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
           <span class="mono small">{k.iban}</span><br />
           <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.betrag), datum: datum(k.saldo.datum) })}{#if profilName(k.profil_id)} · {t('bank.profil', { name: profilName(k.profil_id)! })}{/if}</span>
+          {#each k.saldo_nicht_geprueft as o (o.rueckfrage_id)}
+            <form class="pruefung" data-testid="saldo-nicht-geprueft" onsubmit={(e) => pruefen(e, o.rueckfrage_id)}>
+              <p><span class="mark attn">{t('bank.saldo_nicht_geprueft', { von: datum(o.von ?? ''), bis: datum(o.bis ?? '') })}</span></p>
+              <label class="field"><span>{t('bank.endsaldo', { datum: datum(o.bis ?? '') })}</span><input bind:value={endsaldo[o.rueckfrage_id]} inputmode="decimal" required /></label>
+              <button class="btn">{t('bank.pruefen')}</button>
+            </form>
+          {/each}
         </div>
         {#if !k.geschlossen_am}
           <div class="actions">
@@ -136,6 +156,12 @@
 <style>
   .weg {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pruefung {
+    display: grid;
+    gap: var(--s2);
+    justify-items: start;
+    margin-top: var(--s2);
   }
   .konto {
     display: flex;

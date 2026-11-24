@@ -2488,6 +2488,13 @@
           "saldo": {
             "$ref": "#/components/schemas/Saldo",
             "description": "After the last Bankumsatz held (its booking day), else the opening balance."
+          },
+          "saldo_nicht_geprueft": {
+            "description": "Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance\nis entered (bankimport.saldo_pruefen).",
+            "items": {
+              "$ref": "#/components/schemas/OffeneSaldenpruefung"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2498,7 +2505,8 @@
           "konto",
           "anfangssaldo",
           "eroeffnet_am",
-          "saldo"
+          "saldo",
+          "saldo_nicht_geprueft"
         ],
         "type": "object"
       },
@@ -4957,6 +4965,11 @@
               "string",
               "null"
             ]
+          },
+          "ueberschriften_uebernehmen": {
+            "default": false,
+            "description": "Confirms the headings of this file for a saved profile that names none: they are saved in the\nprofile (a profile without a header row is saved as such), then the file is read.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10571,8 +10584,15 @@
       "Import": {
         "properties": {
           "anfangssaldo": {
-            "$ref": "#/components/schemas/Saldo",
-            "description": "As the file states it."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Saldo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`)."
           },
           "bankkonto_id": {
             "format": "uuid",
@@ -10587,12 +10607,27 @@
             "type": "string"
           },
           "endsaldo": {
-            "$ref": "#/components/schemas/Saldo",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Saldo"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "As the file states it."
           },
           "format": {
             "description": "camt.053.001.08, mt940, csv or api.",
             "type": "string"
+          },
+          "rueckfrage_ids": {
+            "description": "The Rückfragen the import opened.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           },
           "saldo": {
             "$ref": "#/components/schemas/Saldo",
@@ -10614,6 +10649,12 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "zeilen_vorgelegt": {
+            "description": "Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -10623,10 +10664,10 @@
           "format",
           "zeilen_neu",
           "zeilen_bekannt",
-          "anfangssaldo",
-          "endsaldo",
+          "zeilen_vorgelegt",
           "saldo",
-          "umsatz_ids"
+          "umsatz_ids",
+          "rueckfrage_ids"
         ],
         "type": "object"
       },
@@ -16599,6 +16640,32 @@
         ],
         "type": "object"
       },
+      "OffeneSaldenpruefung": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rueckfrage_id"
+        ],
+        "type": "object"
+      },
       "OffenerBankumsatz": {
         "description": "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full.",
         "properties": {
@@ -17867,6 +17934,10 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "ohne_ueberschriften": {
+            "description": "The file has no header row; stated instead of `ueberschriften`.",
+            "type": "boolean"
           },
           "spalten": {
             "$ref": "#/components/schemas/Spalten"
@@ -19223,6 +19294,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "zeilen": {
+            "description": "The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).",
+            "items": {
+              "$ref": "#/components/schemas/VorgelegteZeile"
+            },
+            "type": "array"
+          },
           "zustand": {
             "description": "offen, beantwortet or zurueckgezogen.",
             "type": "string"
@@ -19233,7 +19311,8 @@
           "art",
           "frage",
           "antworten",
-          "zustand"
+          "zustand",
+          "zeilen"
         ],
         "type": "object"
       },
@@ -19388,6 +19467,61 @@
         "required": [
           "betrag",
           "datum"
+        ],
+        "type": "object"
+      },
+      "SaldoGeprueft": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endsaldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "bankkonto_id",
+          "endsaldo"
+        ],
+        "type": "object"
+      },
+      "SaldoPruefung": {
+        "additionalProperties": false,
+        "properties": {
+          "endsaldo": {
+            "description": "The closing balance the bank statement states for the file's last booking day.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rueckfrage_id": {
+            "description": "The Rückfrage `saldo_nicht_geprueft` of the import.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "endsaldo"
         ],
         "type": "object"
       },
@@ -20027,10 +20161,13 @@
             ]
           },
           "saldo": {
-            "description": "The balance after the line: a CSV file names no opening and closing balance otherwise.",
+            "description": "The balance after the line; without it the import cannot check the balances of the file.",
             "format": "uint",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "valuta": {
             "format": "uint",
@@ -20051,8 +20188,7 @@
         },
         "required": [
           "buchungstag",
-          "betrag",
-          "saldo"
+          "betrag"
         ],
         "type": "object"
       },
@@ -22704,6 +22840,110 @@
         ],
         "type": "object"
       },
+      "VorgelegtEntscheidung": {
+        "additionalProperties": false,
+        "properties": {
+          "rueckfrage_id": {
+            "description": "The Rückfrage `bankumsaetze_vorgelegt` of the import.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeilen": {
+            "description": "One answer per line of the Rückfrage.",
+            "items": {
+              "$ref": "#/components/schemas/ZeileEntscheidung"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "zeilen"
+        ],
+        "type": "object"
+      },
+      "VorgelegtEntschieden": {
+        "properties": {
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "umsatz_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "umsatz_ids"
+        ],
+        "type": "object"
+      },
+      "VorgelegteZeile": {
+        "description": "A line of a file without balances held back because it equals a line held already.",
+        "properties": {
+          "bankreferenz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "position": {
+            "description": "Its place in the file.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "valuta": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verwendungszweck": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nr",
+          "position",
+          "buchungstag",
+          "betrag",
+          "verwendungszweck"
+        ],
+        "type": "object"
+      },
       "Vorgemerkt": {
         "properties": {
           "bestaetigung_id": {
@@ -23945,6 +24185,25 @@
           "konto",
           "seite",
           "betrag"
+        ],
+        "type": "object"
+      },
+      "ZeileEntscheidung": {
+        "additionalProperties": false,
+        "properties": {
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uebernehmen": {
+            "description": "true: a payment of its own, booked now; false: the same line again, dropped.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nr",
+          "uebernehmen"
         ],
         "type": "object"
       },
@@ -27084,6 +27343,86 @@
         }
       }
     },
+    "/v1/commands/bankimport.saldo_pruefen": {
+      "post": {
+        "operationId": "bankimport.saldo_pruefen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SaldoPruefung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaldoGeprueft"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.",
+        "tags": [
+          "bankimport"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/bankkonto.aendern": {
       "post": {
         "operationId": "bankkonto.aendern",
@@ -27656,6 +27995,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bankumsaetze.vorgelegt_entscheiden": {
+      "post": {
+        "operationId": "bankumsaetze.vorgelegt_entscheiden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorgelegtEntscheidung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorgelegtEntschieden"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.",
+        "tags": [
+          "bankumsaetze"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false

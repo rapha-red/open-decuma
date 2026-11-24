@@ -446,6 +446,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankimport.saldo_pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused. */
+        post: operations["bankimport.saldo_pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankkonto.aendern": {
         parameters: {
             query?: never;
@@ -559,6 +576,23 @@ export interface paths {
         put?: never;
         /** Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step. */
         post: operations["bankumsaetze.passende_zuordnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bankumsaetze.vorgelegt_entscheiden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer. */
+        post: operations["bankumsaetze.vorgelegt_entscheiden"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5652,6 +5686,11 @@ export interface components {
             profil_id?: string | null;
             /** @description After the last Bankumsatz held (its booking day), else the opening balance. */
             saldo: components["schemas"]["Saldo"];
+            /**
+             * @description Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
+             *     is entered (bankimport.saldo_pruefen).
+             */
+            saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
         };
         BankkontoAenderung: {
             /**
@@ -6429,6 +6468,12 @@ export interface components {
              * @default null
              */
             profil_id?: string | null;
+            /**
+             * @description Confirms the headings of this file for a saved profile that names none: they are saved in the
+             *     profile (a profile without a header row is saved as such), then the file is read.
+             * @default false
+             */
+            ueberschriften_uebernehmen?: boolean;
         };
         DateiPayload: {
             /** @description The content, base64. Not written to the Command-Log. */
@@ -8052,8 +8097,8 @@ export interface components {
             id: string;
         };
         Import: {
-            /** @description As the file states it. */
-            anfangssaldo: components["schemas"]["Saldo"];
+            /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
+            anfangssaldo?: components["schemas"]["Saldo"] | null;
             /** Format: uuid */
             bankkonto_id: string;
             /** Format: uuid */
@@ -8061,9 +8106,11 @@ export interface components {
             /** Format: uuid */
             einlieferung_id: string;
             /** @description As the file states it. */
-            endsaldo: components["schemas"]["Saldo"];
+            endsaldo?: components["schemas"]["Saldo"] | null;
             /** @description camt.053.001.08, mt940, csv or api. */
             format: string;
+            /** @description The Rückfragen the import opened. */
+            rueckfrage_ids: string[];
             /** @description The Bankkonto after the import. */
             saldo: components["schemas"]["Saldo"];
             umsatz_ids: string[];
@@ -8071,6 +8118,11 @@ export interface components {
             zeilen_bekannt: number;
             /** Format: uint */
             zeilen_neu: number;
+            /**
+             * Format: uint
+             * @description Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
+             */
+            zeilen_vorgelegt: number;
         };
         ImportPayload: {
             /** @description The CSV file, base64 (not written to the Command-Log). */
@@ -9960,6 +10012,14 @@ export interface components {
             summe_forderungen: string | number;
             summe_verbindlichkeiten: string | number;
         };
+        OffeneSaldenpruefung: {
+            /** Format: date */
+            bis?: string | null;
+            /** Format: uuid */
+            rueckfrage_id: string;
+            /** Format: date */
+            von?: string | null;
+        };
         /**
          * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
          *     it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
@@ -10357,6 +10417,8 @@ export interface components {
             kodierung: components["schemas"]["Kodierung"];
             /** Format: uint */
             kopfzeilen: number;
+            /** @description The file has no header row; stated instead of `ueberschriften`. */
+            ohne_ueberschriften?: boolean;
             spalten: components["schemas"]["Spalten"];
             tausendertrenner?: string | null;
             trennzeichen: string;
@@ -10793,6 +10855,8 @@ export interface components {
             frage: string;
             /** Format: uuid */
             rueckfrage_id: string;
+            /** @description The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`). */
+            zeilen: components["schemas"]["VorgelegteZeile"][];
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
@@ -10838,6 +10902,24 @@ export interface components {
             betrag: string | number;
             /** Format: date */
             datum: string;
+        };
+        SaldoGeprueft: {
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** Format: date */
+            bis?: string | null;
+            endsaldo: string | number;
+            /** Format: uuid */
+            rueckfrage_id: string;
+        };
+        SaldoPruefung: {
+            /** @description The closing balance the bank statement states for the file's last booking day. */
+            endsaldo: string | number;
+            /**
+             * Format: uuid
+             * @description The Rückfrage `saldo_nicht_geprueft` of the import.
+             */
+            rueckfrage_id: string;
         };
         Schaetzung: {
             erstattung: string | number;
@@ -11032,9 +11114,9 @@ export interface components {
             name?: number | null;
             /**
              * Format: uint
-             * @description The balance after the line: a CSV file names no opening and closing balance otherwise.
+             * @description The balance after the line; without it the import cannot check the balances of the file.
              */
-            saldo: number;
+            saldo?: number | null;
             /** Format: uint */
             valuta?: number | null;
             /** Format: uint */
@@ -11878,6 +11960,39 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        VorgelegtEntscheidung: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage `bankumsaetze_vorgelegt` of the import.
+             */
+            rueckfrage_id: string;
+            /** @description One answer per line of the Rückfrage. */
+            zeilen: components["schemas"]["ZeileEntscheidung"][];
+        };
+        VorgelegtEntschieden: {
+            /** Format: uuid */
+            rueckfrage_id: string;
+            umsatz_ids: string[];
+        };
+        /** @description A line of a file without balances held back because it equals a line held already. */
+        VorgelegteZeile: {
+            bankreferenz?: string | null;
+            betrag: string | number;
+            /** Format: date */
+            buchungstag: string;
+            iban?: string | null;
+            name?: string | null;
+            /** Format: uint32 */
+            nr: number;
+            /**
+             * Format: int32
+             * @description Its place in the file.
+             */
+            position: number;
+            /** Format: date */
+            valuta?: string | null;
+            verwendungszweck: string;
+        };
         Vorgemerkt: {
             /** Format: uuid */
             bestaetigung_id: string;
@@ -12275,6 +12390,12 @@ export interface components {
              * @default null
              */
             vorsteuer_abziehbar?: boolean | null;
+        };
+        ZeileEntscheidung: {
+            /** Format: uint32 */
+            nr: number;
+            /** @description true: a payment of its own, booked now; false: the same line again, dropped. */
+            uebernehmen: boolean;
         };
         ZeileErfassung: {
             /** @default null */
@@ -13652,6 +13773,46 @@ export interface operations {
             };
         };
     };
+    "bankimport.saldo_pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SaldoPruefung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaldoGeprueft"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.aendern": {
         parameters: {
             query?: never;
@@ -13923,6 +14084,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Passende"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsaetze.vorgelegt_entscheiden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorgelegtEntscheidung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorgelegtEntschieden"];
                 };
             };
             /** @description Problem */

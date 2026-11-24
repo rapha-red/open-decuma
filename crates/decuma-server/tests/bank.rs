@@ -541,7 +541,8 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
         )
         .await;
     assert_eq!(s, 422);
-    assert!(r["detail"].as_str().unwrap().contains("Spalte 6"), "{r}");
+    // The headings of the file differ from the profile's: refused before any cell is read.
+    assert!(r["detail"].as_str().unwrap().contains("Waehrung"), "{r}");
     assert!(i.umsaetze(&t, &m).await.as_array().unwrap().is_empty());
 
     let mut kopie = beispiel["profil"].clone();
