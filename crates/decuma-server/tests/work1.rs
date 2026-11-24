@@ -2355,50 +2355,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     .await
     .unwrap();
     assert_eq!(n, 2, "skipped Buchungen are untouched");
-    // ustva-ber-008: with the Umsatzsteuererklärung 2026 transmitted, April is never reversed,
-    // even when included: the person decides (kb berichtigte-voranmeldung-und-153-ao.md, Folge Nr. 7).
-    let jahr: String = sqlx::query_scalar(
-        "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, weg, hash, stand, stammdaten, actor, begonnen_am)
-         values ($1::uuid, gen_random_uuid(), 'ust-2026', 'umsatzsteuererklaerung', '2026-01-01', '2026-12-31', 1, 'extern',
-                 decode(repeat('00', 32), 'hex'), '{}', '{}', '{}', now()) returning id::text",
-    )
-    .bind(&m)
-    .fetch_one(&mut db)
-    .await
-    .unwrap();
-    for q in [
-        "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, uebermittelt_am, actor, erfasst_am)
-         values ($1::uuid, $2::uuid, 'angenommen', 'et-jahr', '2027-06-15', '{}', now())",
-        "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1::uuid, 'ust-2026', 1, $2::uuid)",
-    ] {
-        sqlx::query(q).bind(&m).bind(&jahr).execute(&mut db).await.unwrap();
-    }
-    let vj = i.vorschau(&t, &m, &id, inkl.clone()).await;
-    let fa = vj["faelle"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["bezug"] == "ust-2026")
-        .unwrap_or_else(|| panic!("ustva-ber-008: {vj}"));
-    assert_eq!(fa["grund"], "jahreserklaerung_uebermittelt");
-    assert_eq!(vj["anzahl"], 0, "nothing is reversed: {vj}");
-    // Test only: take the yearly return away again (insert-only tables, triggers off).
-    sqlx::query("set session_replication_role = replica")
-        .execute(&mut db)
-        .await
-        .unwrap();
-    for q in [
-        "delete from uebermittelt where uebermittlung_id = $1::uuid",
-        "delete from uebermittlung_ergebnis where uebermittlung_id = $1::uuid",
-        "delete from uebermittlung where id = $1::uuid",
-    ] {
-        sqlx::query(q).bind(&jahr).execute(&mut db).await.unwrap();
-    }
-    sqlx::query("set session_replication_role = default")
-        .execute(&mut db)
-        .await
-        .unwrap();
-    // rn-17, ustva-ber-004: the Inhaber includes April (the rule data ships): the Storno counts in
+    // rn-17: the Inhaber includes April (the rule data ships): the Storno counts in
     // April, the Meldung needs a Berichtigung with its full values, the transmitted values stay.
     let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
     assert_eq!(vi["anzahl"], 1, "{vi}");
@@ -2435,6 +2392,223 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .await
         .unwrap();
     assert_eq!(jetzt, gesendet, "the transmitted Meldungsstand is unchanged");
+    i.ende().await;
+}
+
+/// Two transmitted Voranmeldungen (April, May 2026) with a Buchung of a paused Regel in each.
+async fn zwei_uebermittelte(i: &I, email: &str) -> (String, String, String, [Value; 2]) {
+    let (t, m) = i.gmbh(email).await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        .await;
+    let id = kontierungsregel(i, &t, &m).await;
+    let april = i.beleg_am(&t, &m, "A-1", "119.00", "2026-04-01").await;
+    i.zustellen().await;
+    i.clock.set("2026-05-13T09:00:00Z".parse().unwrap());
+    let t = i.anmelden(email).await;
+    let mai = i.beleg_am(&t, &m, "M-1", "121.00", "2026-05-12").await;
+    i.zustellen().await;
+    i.clock.set("2026-06-10T09:00:00Z".parse().unwrap());
+    let t = i.anmelden(email).await;
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    for (z, am) in [("ustva-2026-04", "2026-05-08"), ("ustva-2026-05", "2026-06-09")] {
+        // The values as computed, so the period stands as transmitted.
+        let l = i.q(&t, &m, "meldung.lesen", json!({ "meldung": z })).await;
+        let werte: serde_json::Map<String, Value> = l["stand"]["werte"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(k, _)| k.chars().all(|c| c.is_ascii_digit()) && k.as_str() != "10")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        i.ok(
+            &t,
+            &m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": z, "uebermittelt_am": am, "transferticket": format!("et-{z}"), "werte": werte }),
+        )
+        .await;
+        assert_eq!(
+            i.q(&t, &m, "meldung.lesen", json!({ "meldung": z })).await["zustand"],
+            "uebermittelt"
+        );
+    }
+    (t, m, id, [april, mai])
+}
+
+/// rn-17 to rn-19 (requirements session, condition a): a transmitted period is included only by a
+/// human with the Freigabe right and the second factor, one by one; the included period gets the
+/// Berichtigung of exactly that period (ustva-ber-004); a period not ticked stays untouched and is
+/// listed as skipped.
+#[tokio::test]
+async fn transmitted_periods_are_included_one_by_one() {
+    let i = start().await;
+    let (t, m, id, [april, mai]) = zwei_uebermittelte(&i, "einzeln@example.com").await;
+    let mut db = i.admin().await;
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(v["anzahl"], 0, "nothing preselected: {v}");
+    let inkl = json!({ "festgeschrieben": ["ustva-2026-04"] });
+    let p = json!({ "regel_id": id, "auswahl": inkl, "vorschau_hash": "egal", "begruendung": "falsch" });
+    let (tm, _) = i
+        .mitglied(&t, &m, "ohne-freigabe@example.com", json!({ "verwalten": true }))
+        .await;
+    assert_eq!(
+        i.cmd(&tm, &m, "regel.zuruecknehmen", p.clone()).await.1["code"],
+        "needs_human",
+        "without the Freigabe right"
+    );
+    let (tf, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "ohne-faktor@example.com",
+            json!({ "verwalten": true, "freigabe": true }),
+        )
+        .await;
+    assert_eq!(
+        i.cmd(&tf, &m, "regel.zuruecknehmen", p).await.1["code"],
+        "second_factor_required",
+        "without the second factor"
+    );
+    let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
+    assert_eq!(vi["anzahl"], 1, "{vi}");
+    let r = i.ok(&t, &m, "regel.zuruecknehmen", json!({ "regel_id": id, "auswahl": inkl, "vorschau_hash": vi["vorschau_hash"], "begruendung": "falsche Kategorie" })).await;
+    let a = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    assert_eq!(
+        (a["zustand"].as_str(), a["stand"]["werte"]["10"].as_str()),
+        (Some("berichtigung_noetig"), Some("1")),
+        "{a}"
+    );
+    let b = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+        .await;
+    assert_eq!(b["zustand"], "uebermittelt", "May untouched: {b}");
+    let skip = r["uebersprungen"].as_array().unwrap();
+    assert!(
+        skip.iter()
+            .any(|g| g["grund"] == "zeitraum_festgeschrieben" && g["bezug"] == "ustva-2026-05"),
+        "{r}"
+    );
+    let mut storniert = vec![];
+    for v in [&april, &mai] {
+        let b = regel_buchung(&mut db, &v["vorgang_id"]).await;
+        storniert.push(
+            sqlx::query_scalar::<_, bool>("select exists(select 1 from buchung where storno_von::text = $1)")
+                .bind(b)
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+        );
+    }
+    assert_eq!(storniert, [true, false], "April reversed, the May Buchung stays");
+    i.ende().await;
+}
+
+/// ustva-ber-008 (requirements session, condition b): a Buchung in a year whose
+/// Umsatzsteuererklärung is filed in the product or recorded as filed elsewhere, or in a locked
+/// year (I-28), is never reversed, even when its period is included.
+#[tokio::test]
+async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
+    let i = start().await;
+    let (t, m, id, _) = zwei_uebermittelte(&i, "jahr@example.com").await;
+    let mut db = i.admin().await;
+    let inkl = json!({ "festgeschrieben": ["ustva-2026-04", "ustva-2026-05"] });
+    assert_eq!(i.vorschau(&t, &m, &id, inkl.clone()).await["anzahl"], 2);
+    for (fall, grund) in [
+        ("im_produkt", "jahreserklaerung_uebermittelt"),
+        ("extern", "jahreserklaerung_uebermittelt"),
+        ("gesperrt", "jahr_gesperrt"),
+    ] {
+        let neu: Vec<String> = match fall {
+            "gesperrt" => {
+                // Planned Command of Year-end 1 (not built): a direct row of its log entry.
+                let s: String = sqlx::query_scalar(
+                    "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+                     select $1::uuid, max(seq) + 1, now(), '{}', 'jahr.festschreiben', '{\"jahr\": 2026}', '{}',
+                            (array_agg(hash order by seq desc))[1], decode(repeat('11', 32), 'hex')
+                     from command_log where mandant_id = $1::uuid returning seq::text",
+                )
+                .bind(&m)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+                vec![s]
+            }
+            _ => {
+                let freigabe: Option<String> = if fall == "im_produkt" {
+                    Some(sqlx::query_scalar(
+                        "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab, stammdaten, actor, erstellt_am)
+                         values ($1::uuid, gen_random_uuid(), 'ust-2026', 1, decode(repeat('00', 32), 'hex'), '{}', '{}', 'ust', '2026-01-01', '{}', '{}', now()) returning id::text",
+                    )
+                    .bind(&m)
+                    .fetch_one(&mut db)
+                    .await
+                    .unwrap())
+                } else {
+                    None
+                };
+                let u: String = sqlx::query_scalar(
+                    "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, weg, hash, stand, stammdaten, actor, begonnen_am)
+                     values ($1::uuid, gen_random_uuid(), 'ust-2026', 'umsatzsteuererklaerung', '2026-01-01', '2026-12-31', 1, $2::uuid,
+                             case when $2::uuid is null then 'extern' else 'eric' end, decode(repeat('00', 32), 'hex'), '{}', '{}', '{}', now()) returning id::text",
+                )
+                .bind(&m)
+                .bind(&freigabe)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+                for q in [
+                    "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, uebermittelt_am, actor, erfasst_am)
+                     values ($1::uuid, $2::uuid, 'angenommen', 'et-jahr', '2027-06-15', '{}', now())",
+                    "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1::uuid, 'ust-2026', 1, $2::uuid)",
+                ] {
+                    sqlx::query(q).bind(&m).bind(&u).execute(&mut db).await.unwrap();
+                }
+                [Some(u), freigabe].into_iter().flatten().collect()
+            }
+        };
+        let v = i.vorschau(&t, &m, &id, inkl.clone()).await;
+        assert_eq!(v["anzahl"], 0, "{fall}: nothing is reversed: {v}");
+        assert!(
+            v["faelle"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|f| f["grund"] == grund)
+                .count()
+                == 2,
+            "{fall}: {v}"
+        );
+        // Test only: take the row away again (insert-only tables, triggers off).
+        sqlx::query("set session_replication_role = replica")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        for q in [
+            "delete from command_log where mandant_id = $1::uuid and seq::text = $2 and command = 'jahr.festschreiben'",
+            "delete from uebermittelt where mandant_id = $1::uuid and uebermittlung_id::text = $2",
+            "delete from uebermittlung_ergebnis where mandant_id = $1::uuid and uebermittlung_id::text = $2",
+            "delete from uebermittlung where mandant_id = $1::uuid and id::text = $2",
+            "delete from meldung_freigabe where mandant_id = $1::uuid and id::text = $2",
+        ] {
+            for x in &neu {
+                sqlx::query(q).bind(&m).bind(x).execute(&mut db).await.unwrap();
+            }
+        }
+        sqlx::query("set session_replication_role = default")
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
     i.ende().await;
 }
 

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Warnung};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
@@ -88,7 +88,7 @@ pub struct Fall {
     /// Bankumsatz is open again) or ueberspringen.
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-    /// jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    /// jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
     pub grund: Option<String>,
     /// What it depends on: the payment, the later Buchung, the Folgeregel, the Storno or the Meldung.
     pub bezug: Option<String>,
@@ -218,6 +218,10 @@ fn schritt(ctx: &Ctx, grund: &str) -> String {
         "zeitraum_festgeschrieben" => (
             "Correct it on its own; the Meldung then needs a Berichtigung.",
             "Einzeln korrigieren; die Meldung braucht dann eine Berichtigung.",
+        ),
+        "jahr_gesperrt" => (
+            "The year is locked: begin the Berichtigung of the year.",
+            "Das Jahr ist festgeschrieben: Berichtigung des Jahres beginnen.",
         ),
         "jahreserklaerung_uebermittelt" => (
             "The Umsatzsteuererklärung of this year is transmitted: correct the Buchung on its own and the yearly return with it.",
@@ -460,6 +464,13 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     .bind([decuma_meldung::MELDUNGSART, decuma_meldung::JAHRESERKLAERUNG])
     .fetch_all(ctx.db())
     .await?;
+    // A locked year (I-28): `jahr.festschreiben` of Year-end 1 (not built yet; keyed on its planned
+    // name). Nobody includes its Buchungen.
+    let gesperrt: Vec<i32> = sqlx::query_scalar(
+        "select distinct (payload->>'jahr')::int from command_log where command = 'jahr.festschreiben' and payload ? 'jahr'",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     let einbeziehen = festgeschrieben_erlaubt(ctx).await?;
     let fest_von = |art: &str, d: NaiveDate| {
         fest.iter()
@@ -558,36 +569,39 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
             let va = tage.iter().find_map(|d| fest_von(decuma_meldung::MELDUNGSART, *d));
             let jahr = tage.iter().find_map(|d| fest_von(decuma_meldung::JAHRESERKLAERUNG, *d));
             use decuma_meldung::Berichtigung;
-            let grund: Option<(&str, String)> = if let (Berichtigung::Jahreserklaerung, Some(j)) =
-                (decuma_meldung::berichtigung(va.is_some(), jahr.is_some()), jahr.clone())
-            {
-                // Never a berichtigte Voranmeldung on its own: the person decides (kb, Folge Nr. 7).
-                Some(("jahreserklaerung_uebermittelt", j))
-            } else if let Some(m) = va
-                && !(einbeziehen && a.festgeschrieben.contains(&m))
-            {
-                Some(("zeitraum_festgeschrieben", m))
-            } else if let Some(r2) = (!a.mit_folgeregeln)
-                .then(|| posted_by.get(&f.buchung_id).and_then(|s| eigene.get(s)))
-                .flatten()
-                .and_then(|root| folge_lebend.get(root))
-            {
-                Some((
-                    "folgeregel",
-                    alle_regeln.get(r2).map_or(r2.to_string(), |x| x.0.clone()),
-                ))
-            } else if let Some(z) = zahlungen.iter().find(|z| z.0 == f.buchung_id && !rein.contains(&z.1)) {
-                Some((
-                    if z.3 { "posten_ausgeglichen" } else { "folgebuchung" },
-                    format!("Buchung {}", z.2),
-                ))
-            } else if let Some(k) = korrekturen.iter().find(|k| k.0 == f.buchung_id && !rein.contains(&k.1)) {
-                Some(("folgebuchung", format!("Buchung {}", k.2)))
-            } else if let Some(g) = geschwister.iter().find(|g| g.0 == f.buchung_id && !rein.contains(&g.1)) {
-                Some(("beleg_geteilt", format!("Buchung {}", g.2)))
-            } else {
-                None
-            };
+            let grund: Option<(&str, String)> =
+                if let Some(j) = tage.iter().map(|d| d.year()).find(|j| gesperrt.contains(j)) {
+                    Some(("jahr_gesperrt", j.to_string()))
+                } else if let (Berichtigung::Jahreserklaerung, Some(j)) =
+                    (decuma_meldung::berichtigung(va.is_some(), jahr.is_some()), jahr.clone())
+                {
+                    // Never a berichtigte Voranmeldung on its own: the person decides (kb, Folge Nr. 7).
+                    Some(("jahreserklaerung_uebermittelt", j))
+                } else if let Some(m) = va
+                    && !(einbeziehen && a.festgeschrieben.contains(&m))
+                {
+                    Some(("zeitraum_festgeschrieben", m))
+                } else if let Some(r2) = (!a.mit_folgeregeln)
+                    .then(|| posted_by.get(&f.buchung_id).and_then(|s| eigene.get(s)))
+                    .flatten()
+                    .and_then(|root| folge_lebend.get(root))
+                {
+                    Some((
+                        "folgeregel",
+                        alle_regeln.get(r2).map_or(r2.to_string(), |x| x.0.clone()),
+                    ))
+                } else if let Some(z) = zahlungen.iter().find(|z| z.0 == f.buchung_id && !rein.contains(&z.1)) {
+                    Some((
+                        if z.3 { "posten_ausgeglichen" } else { "folgebuchung" },
+                        format!("Buchung {}", z.2),
+                    ))
+                } else if let Some(k) = korrekturen.iter().find(|k| k.0 == f.buchung_id && !rein.contains(&k.1)) {
+                    Some(("folgebuchung", format!("Buchung {}", k.2)))
+                } else if let Some(g) = geschwister.iter().find(|g| g.0 == f.buchung_id && !rein.contains(&g.1)) {
+                    Some(("beleg_geteilt", format!("Buchung {}", g.2)))
+                } else {
+                    None
+                };
             if let Some((g, bezug)) = grund {
                 f.grund = Some(g.into());
                 f.bezug = Some(bezug);
