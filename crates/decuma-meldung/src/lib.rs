@@ -228,7 +228,7 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<V
         let regel =
             r.8.as_ref()
                 .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
-        out.push(Zeile {
+        let mut zeile = Zeile {
             buchung_id: r.0,
             nummer: r.1,
             datum: r.2,
@@ -243,17 +243,38 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<V
             betrieb_id: r.11,
             beleg_ids: r.12,
             bei_zahlung: r.13,
-            satz: regel.and_then(|s| s.satz),
-            ist_bei_zahlung: regel
-                .is_some_and(|s| s.richtung == "ausgang" && s.steuer_schuldet.as_deref() == Some("leistender")),
-            // A transmitted period keeps the Besteuerungsart it was sent with for the days inside it.
-            ist: r.15.or(r.10).is_some_and(|d| match ist_fest {
-                Some(f) if d >= z.von && d <= z.bis => f,
-                _ => v.am::<String>("besteuerungsart", d).as_deref() == Some("ist"),
-            }),
+            satz: None,
+            ist_bei_zahlung: false,
+            ist: false,
+        };
+        einordnen(&mut zeile, regel, r.15, z, ist_fest, |d| {
+            v.am::<String>("besteuerungsart", d).as_deref() == Some("ist")
         });
+        out.push(zeile);
     }
     Ok(out)
+}
+
+/// The rate of a line's key and whether it counts under Istversteuerung: own output tax counts by
+/// the lines posted at payment when Ist applies on the line's Soll deciding day (for a line posted
+/// at payment `leistung_meldedatum`, the day of the Rechnung it settles); a transmitted period
+/// keeps the Besteuerungsart it was sent with (`ist_fest`) for the days inside it.
+pub fn einordnen(
+    zeile: &mut Zeile,
+    regel: Option<&regeln::SchluesselRegel>,
+    leistung_meldedatum: Option<NaiveDate>,
+    z: &Zeitraum,
+    ist_fest: Option<bool>,
+    ist_am: impl Fn(NaiveDate) -> bool,
+) {
+    zeile.satz = regel.and_then(|s| s.satz);
+    zeile.ist_bei_zahlung = regel.is_some_and(|s| s.eigene_steuer());
+    zeile.ist = leistung_meldedatum
+        .or(zeile.meldedatum)
+        .is_some_and(|d| match ist_fest {
+            Some(f) if d >= z.von && d <= z.bis => f,
+            _ => ist_am(d),
+        });
 }
 
 /// One Meldung per Unternehmer: a natürliche Person files over the Betriebe of one Person; a
@@ -290,6 +311,25 @@ pub fn hash(stand: &Value) -> Vec<u8> {
     Sha256::digest(serde_jcs::to_vec(stand).expect("canonical JSON")).to_vec()
 }
 
+/// The Meldungsstand a Freigabe binds (docs/meldungsstand-format.md).
+pub fn stand_json(
+    def: &Definition,
+    steuernummer: &Option<String>,
+    z: &Zeitraum,
+    nummer: i32,
+    werte: &BTreeMap<String, String>,
+) -> Value {
+    json!({
+        "v": 1,
+        "meldungsart": MELDUNGSART,
+        "formular": { "kennung": def.kennung, "gueltig_ab": def.gueltig_ab },
+        "steuernummer": steuernummer,
+        "zeitraum": z.kennung(),
+        "version": nummer,
+        "werte": werte,
+    })
+}
+
 pub(crate) async fn berechnen(
     ctx: &mut Ctx,
     z: &Zeitraum,
@@ -322,16 +362,36 @@ pub(crate) async fn berechnen(
             sprache: ctx.sprache,
         },
     );
+    let mut ergebnis = ergebnis;
+    // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
+    // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
+    // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.
+    let wechsel_frueher: Option<NaiveDate> = sqlx::query_scalar(
+        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+           and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab >= $1 and gueltig_ab < $2",
+    )
+    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
+    .bind(z.von)
+    .fetch_one(ctx.db())
+    .await?;
+    if let Some(d) = wechsel_frueher {
+        ergebnis.pruefungen.push(formular::Pruefung {
+            code: "kz70_folgemeldung".into(),
+            kennzahl: Some("70".into()),
+            ok: false,
+            text: match ctx.sprache {
+                Sprache::De => format!(
+                    "Am {} hast du von der Kleinunternehmer-Regelung zur Regelbesteuerung gewechselt (Kennzahl 70). Ob eine spätere Voranmeldung desselben Jahres das Datum erneut trägt, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.",
+                    d.format("%d.%m.%Y")
+                ),
+                Sprache::En => format!(
+                    "On {d} you changed from the Kleinunternehmer scheme to regular taxation (Kennzahl 70). Whether a later Voranmeldung of the same year carries the date again, Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
+                ),
+            },
+        });
+    }
     let werte = formular::werte(&def, &ergebnis);
-    let stand = json!({
-        "v": 1,
-        "meldungsart": MELDUNGSART,
-        "formular": { "kennung": def.kennung, "gueltig_ab": def.gueltig_ab },
-        "steuernummer": steuernummer,
-        "zeitraum": z.kennung(),
-        "version": nummer,
-        "werte": werte,
-    });
+    let stand = stand_json(&def, steuernummer, z, nummer, &werte);
     let hash = hash(&stand);
     Ok(Berechnet {
         version,
@@ -535,7 +595,7 @@ impl Stand {
 }
 
 /// Values of the fields with a Kennzahl, except Kennzahl 10: what a Berichtigung compares.
-pub(crate) fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+pub fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     d.felder
         .iter()
         .filter(|f| f.kennzahl.is_some() && f.schluessel != "10")
@@ -641,17 +701,24 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
 /// Whether a period is due at all for the Kleinunternehmer status: not a Kleinunternehmer on its
 /// first or last day, or lines of a key a Kleinunternehmer declares too (§ 18 Abs. 4a UStG) lie in it.
 pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen: &[Zeile]) -> Result<bool, Error> {
-    // A change to regular taxation inside the period makes it due (Abschnitt 19.1 Abs. 7 Satz 3 UStAE).
-    if !regeln::status(ctx, z.von).await?.kleinunternehmer || !regeln::status(ctx, z.bis).await?.kleinunternehmer {
+    let von = regeln::status(ctx, z.von).await?.kleinunternehmer;
+    if !von || !regeln::status(ctx, z.bis).await?.kleinunternehmer {
         return Ok(true);
     }
     let (_, keys) = regeln::schluessel(ctx, z.von).await?;
-    Ok(zeilen.iter().any(|l| {
-        l.meldedatum.is_some_and(|d| d >= z.von && d <= z.bis)
-            && keys.iter().any(|k| {
-                k.erklaerung_auch_kleinunternehmer && l.steuerschluessel.as_deref() == Some(k.schluessel.as_str())
-            })
-    }))
+    Ok(meldet(true, z, zeilen, &keys))
+}
+
+/// The pure part of [`kleinunternehmer_meldet`]: `kleinunternehmer` on the first and last day.
+pub fn meldet(kleinunternehmer: bool, z: &Zeitraum, zeilen: &[Zeile], keys: &[regeln::SchluesselRegel]) -> bool {
+    // A change to regular taxation inside the period makes it due (Abschnitt 19.1 Abs. 7 Satz 3 UStAE).
+    !kleinunternehmer
+        || zeilen.iter().any(|l| {
+            l.meldedatum.is_some_and(|d| d >= z.von && d <= z.bis)
+                && keys.iter().any(|k| {
+                    k.erklaerung_auch_kleinunternehmer && l.steuerschluessel.as_deref() == Some(k.schluessel.as_str())
+                })
+        })
 }
 
 /// Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day

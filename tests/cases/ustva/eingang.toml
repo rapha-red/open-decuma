@@ -1,0 +1,363 @@
+# Received services and goods (Eingangsseite): Vorsteuer from invoices, innergemeinschaftlicher
+# Erwerb, § 13b as recipient. Mapping: kb umsatzsteuer/steuerschluessel-und-kennzahlen.md,
+# "Steuerschlüssel der Eingangsseite"; Vorsteuer of § 13b and Erwerb is the declared tax itself as
+# far as deductible: kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "§ 13b und
+# innergemeinschaftlicher Erwerb: Steuer und Vorsteuer".
+
+[[fall]]
+id = "ustva.eingang.vst19"
+titel = "Vorsteuer 19 % aus einer Rechnung"
+klasse = "VST_19"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (VST_19: Kz 66)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-03-17"
+[fall.erwartet]
+werte = { "66" = "19.00", "z45" = "-19.00", "z48" = "-19.00", "83" = "-19.00" }
+
+[[fall]]
+id = "ustva.eingang.vst7.brutto"
+titel = "Vorsteuer 7 % aus einem Bruttobetrag"
+klasse = "VST_7, tax out of the gross"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (VST_7: Kz 66)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1, § 12 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "53.50 gross x 7 / 107 = 3.50."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "VST_7"
+brutto = "53.50"
+tag = "2026-03-18"
+[fall.erwartet]
+werte = { "66" = "3.50", "z45" = "-3.50", "z48" = "-3.50", "83" = "-3.50" }
+
+[[fall]]
+id = "ustva.eingang.vst_keine"
+titel = "Eingangsleistung ohne Vorsteuerabzug: keine Angabe"
+klasse = "VST_KEINE"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (VST_KEINE)"
+norm = "§ 15 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "VST_KEINE"
+netto = "300.00"
+tag = "2026-03-20"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.vorsteuer.spaete_rechnung"
+titel = "Vorsteuer im Zeitraum, in dem Leistung und Rechnung erstmals beide vorliegen"
+klasse = "Vorsteuer by possession of the invoice: the later of the two"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Vorsteuerabzug, geltende Fassung (Abschnitt 15.2 Abs. 2 Satz 6 UStAE)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Performed 20 March, invoice dated 2 April and in the product on 5 April: both are first given in April; 250.00 x 19 % = 47.50."
+[fall.gegeben]
+zeitraum = "2026-04"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "250.00"
+leistung = "2026-03-20"
+rechnung = "2026-04-02"
+eingang = "2026-04-05"
+[fall.erwartet]
+werte = { "66" = "47.50", "z45" = "-47.50", "z48" = "-47.50", "83" = "-47.50" }
+
+[[fall]]
+id = "ustva.eingang.vorsteuer.besitz_im_monat_der_rechnung"
+titel = "Rechnung vom 28.09., erst am 20.10. erfasst, im September erhalten: Vorsteuer September"
+klasse = "Vorsteuer by possession, stated day of receipt"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Berichtigung September; umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Anwendung"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 Satz 6 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+zeitraum = "2026-09"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "400.00"
+leistung = "2026-09-28"
+rechnung = "2026-09-28"
+erhalten = "2026-09-28"
+eingang = "2026-10-20"
+[fall.erwartet]
+werte = { "66" = "76.00", "z45" = "-76.00", "z48" = "-76.00", "83" = "-76.00" }
+
+[[fall]]
+id = "ustva.eingang.vorsteuer.besitz_unbekannt"
+titel = "Rechnungsdatum und Eingang in verschiedenen Monaten, ohne Tag des Erhalts: abgelehnt"
+klasse = "refusal: the month of possession is not settled"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Vorsteuerabzug, geltende Fassung"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 15.2 Abs. 2 Satz 6 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Possession lies between the invoice date (September) and the Eingang (October); the Vorsteuer cannot be placed without the day of receipt."
+[fall.gegeben]
+zeitraum = "2026-09"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "400.00"
+leistung = "2026-09-28"
+rechnung = "2026-09-28"
+eingang = "2026-10-20"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "rechnung_erhalten_am"
+
+[[fall]]
+id = "ustva.eingang.vorsteuer.mehr_als_gesetzlich"
+titel = "Getippte Vorsteuer über der gesetzlich geschuldeten Steuer: abgelehnt"
+klasse = "refusal: only the tax owed by law is deductible"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Rechtsgrundlagen (§ 15 Abs. 1 Satz 1 Nr. 1: die gesetzlich geschuldete Steuer)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "100.00 net at 19 % owes 19.00 by law; 20.00 typed is more."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+steuer = "20.00"
+tag = "2026-03-17"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+
+[[fall]]
+id = "ustva.eingang.ige19"
+titel = "Innergemeinschaftlicher Erwerb 19 % mit Vorsteuer"
+klasse = "IGE_19"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (IGE_19: Kz 89, Zeile 25, Kz 61)"
+norm = "§ 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "1000.00"
+tag = "2026-03-08"
+[fall.erwartet]
+werte = { "89" = "1000", "z25.steuer" = "190.00", "z37" = "190.00", "61" = "190.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.ige7"
+titel = "Innergemeinschaftlicher Erwerb 7 % mit Vorsteuer"
+klasse = "IGE_7"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (IGE_7: Kz 93, Zeile 26, Kz 61)"
+norm = "§ 1a, § 12 Abs. 2, § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_7"
+netto = "200.00"
+tag = "2026-03-09"
+[fall.erwartet]
+werte = { "93" = "200", "z26.steuer" = "14.00", "z37" = "14.00", "61" = "14.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.ige.spaetestens_folgemonat"
+titel = "Erwerb mit später Rechnung: im Zeitraum, in dem der Folgemonat des Erwerbs endet"
+klasse = "IGE, latest period"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (89, 93)"
+norm = "§ 13 Abs. 1 Nr. 6 UStG; Abschnitt 15.10 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "Acquired 15 January, invoice dated 5 March: the month after the Erwerb ends 28 February; 500.00 x 19 % = 95.00, Vorsteuer in the same Voranmeldung."
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "500.00"
+leistung = "2026-01-15"
+rechnung = "2026-03-05"
+[fall.erwartet]
+werte = { "89" = "500", "z25.steuer" = "95.00", "z37" = "95.00", "61" = "95.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.ige_frei"
+titel = "Steuerfreier innergemeinschaftlicher Erwerb"
+klasse = "IGE_FREI"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (IGE_FREI: Kz 91, Zeile 24)"
+norm = "§ 4b UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__4b.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_FREI"
+netto = "300.00"
+tag = "2026-03-07"
+[fall.erwartet]
+werte = { "91" = "300", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_eu19.cloud"
+titel = "Cloud-Dienste eines EU-Unternehmers, § 13b Abs. 1"
+klasse = "RC_EU_19"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Kennzahl 46 (elf Monate je 740,00, Steuer 140,60)"
+norm = "§ 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-03-10"
+[fall.erwartet]
+werte = { "46" = "740", "47" = "140.60", "z37" = "140.60", "67" = "140.60", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_eu7"
+titel = "Sonstige Leistung eines EU-Unternehmers zum ermäßigten Satz, § 13b Abs. 1"
+klasse = "RC_EU_7"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Ergebnis (Steuersatz gehört zum Schlüssel, Abschnitt 13b.13 Abs. 4 Satz 1 UStAE)"
+norm = "§ 13b Abs. 1, § 12 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_7"
+netto = "100.00"
+tag = "2026-03-11"
+[fall.erwartet]
+werte = { "46" = "100", "47" = "7.00", "z37" = "7.00", "67" = "7.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_ausland.rechnung_entscheidet"
+titel = "Werklieferung eines im Ausland ansässigen Unternehmers: Monat der Rechnungsausstellung"
+klasse = "RC_AUSLAND_19, § 13b Abs. 2: invoice, not receipt"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Rechtsgrundlagen (Abschnitt 13b.12 Abs. 1 UStAE, Beispiel: Leistung 18.03., Rechnung 15.04., zugegangen 17.04., Anmeldung April)"
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Dates of the UStAE example; amount chosen: 1,000.00 x 19 % = 190.00."
+[fall.gegeben]
+zeitraum = "2026-04"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_19"
+netto = "1000.00"
+leistung = "2026-03-18"
+rechnung = "2026-04-15"
+eingang = "2026-04-17"
+[fall.erwartet]
+werte = { "84" = "1000", "85" = "190.00", "z37" = "190.00", "67" = "190.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_ausland.mehrere_saetze"
+titel = "§ 13b Abs. 2 mit 19 % und 7 % und Bauleistung: Kennzahl 84 ohne Trennung nach Sätzen"
+klasse = "RC_AUSLAND_7, RC_INLAND_SONST, one Kennzahl for several rates"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Ergebnis (Kennzahl 46, 73 und 84 trennen nicht nach Sätzen)"
+norm = "§ 13b Abs. 2 Nr. 1 und 4, Abs. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "400.00 x 19 % + 100.00 x 7 % + 1,000.00 x 19 % = 76.00 + 7.00 + 190.00 = 273.00."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_19"
+netto = "400.00"
+tag = "2026-03-13"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_7"
+netto = "100.00"
+tag = "2026-03-14"
+[[fall.gegeben.buchung]]
+schluessel = "RC_INLAND_SONST"
+netto = "1000.00"
+tag = "2026-03-15"
+[fall.erwartet]
+werte = { "84" = "1500", "85" = "273.00", "z37" = "273.00", "67" = "273.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_grestg"
+titel = "Umsatz unter das Grunderwerbsteuergesetz, § 13b Abs. 2 Nr. 3"
+klasse = "RC_GRESTG"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Eingangsseite (RC_GRESTG: Kz 73, Kz 74)"
+norm = "§ 13b Abs. 2 Nr. 3 und Abs. 5 Satz 1, § 9 Abs. 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_GRESTG"
+netto = "10000.00"
+tag = "2026-03-12"
+[fall.erwartet]
+werte = { "73" = "10000", "74" = "1900.00", "z37" = "1900.00", "67" = "1900.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.13b_vorsteuer_aus_der_angemeldeten_steuer"
+titel = "Kennzahl 67 und 61 aus der angemeldeten Steuer; eine nicht abziehbare Zeile mit Storno im selben Monat stört nicht"
+klasse = "Vorsteuer of § 13b and Erwerb = the declared tax, rounding of the period"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 3 und 4 UStG; Abschnitt 13b.15 Abs. 3 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Three times 333.33 per key: tax of the exact sum 999.99 x 19 % = 189.9981, 190.00, against 3 x 63.33 = 189.99 booked; full deduction, so Kennzahl 67 and 61 are the declared 190.00 each."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "333.33"
+tag = "2026-03-10"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "333.33"
+tag = "2026-03-11"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "333.33"
+tag = "2026-03-12"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "333.33"
+tag = "2026-03-10"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "333.33"
+tag = "2026-03-11"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "333.33"
+tag = "2026-03-12"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "100.00"
+tag = "2026-03-13"
+vorsteuer_abziehbar = false
+storniert = "2026-03-20"
+[fall.erwartet]
+werte = { "89" = "1000", "z25.steuer" = "190.00", "46" = "1000", "47" = "190.00", "z37" = "380.00", "61" = "190.00", "67" = "190.00", "83" = "0.00" }
+exakt = { "47" = "189.99", "67" = "189.99", "46" = "999.99" }
+
+[[fall]]
+id = "ustva.eingang.13b_abzug_je_feld"
+titel = "Nicht abziehbare EU-Leistung nimmt der Bauleistung den vollen Abzug nicht"
+klasse = "Vorsteuer proof per declared field"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer (abziehbarer Teil der in Kennzahl 47, 74 und 85 angemeldeten Steuer)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 4, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Kennzahl 85: 999.99 x 19 % = 190.00, fully deductible; Kennzahl 47: 100.00 x 19 % = 19.00, not deductible. Kennzahl 67 = 190.00; 83 = 19.00 + 190.00 - 190.00."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_INLAND_SONST"
+netto = "333.33"
+tag = "2026-03-10"
+[[fall.gegeben.buchung]]
+schluessel = "RC_INLAND_SONST"
+netto = "333.33"
+tag = "2026-03-11"
+[[fall.gegeben.buchung]]
+schluessel = "RC_INLAND_SONST"
+netto = "333.33"
+tag = "2026-03-12"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "100.00"
+tag = "2026-03-13"
+vorsteuer_abziehbar = false
+[fall.erwartet]
+werte = { "46" = "100", "47" = "19.00", "84" = "1000", "85" = "190.00", "z37" = "209.00", "67" = "190.00", "z45" = "19.00", "z48" = "19.00", "83" = "19.00" }

@@ -96,3 +96,7 @@ decuma.example.com {
 ## Upgrade
 
 Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.
+
+## Verification
+
+What is tested before a release, which official checks have run and which have not: `docs/verification.md`.

@@ -97,6 +97,20 @@ impl I {
     }
     /// A monthly Mandant with a Steuernummer, the Organkreis answered, and the status given.
     async fn mandant(&self, email: &str, art: &str, besteuerung: &str, ku: bool) -> (String, String) {
+        let (t, m) = self.neu(email, art).await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
+        )
+        .await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
+        (t, m)
+    }
+    /// A Mandant with a Steuernummer and no master data from a date yet.
+    async fn neu(&self, email: &str, art: &str) -> (String, String) {
         self.post(
             "/v1/commands/account.registrieren",
             None,
@@ -148,15 +162,6 @@ impl I {
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;
-        self.ok(
-            &t,
-            &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
-        )
-        .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
-            .await;
         (t, m)
     }
     async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
@@ -958,6 +963,23 @@ async fn kleinunternehmer_threshold() {
     );
     let kz70 = i.kz(&t, &m, "ustva-2026-05", "70").await;
     assert_eq!(kz70["datum"], "2026-05-11");
+    // A later Meldung of the year: whether Kennzahl 70 is entered again is not settled, so its
+    // Freigabe is blocked with a next step (ADR 0039); the Meldung of the change is not.
+    let gate = |l: &Value| {
+        l["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "kz70_folgemeldung" && p["ok"] == false)
+    };
+    assert!(!gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+            .await
+    ));
+    assert!(gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+            .await
+    ));
     i.ende().await;
 
     // A test version with a limit of 50,000: the first payment exceeds it already.
@@ -1341,5 +1363,36 @@ async fn verzicht_from_the_start_of_the_activity() {
         json!({ "ab_jahr": 2026, "widerruf_ab_jahr": 2031 }),
         "{st}"
     );
+    i.ende().await;
+}
+
+/// Onboarding sets the first status "from today": it applies from the Tätigkeitsbeginn in the
+/// current year, else from 1 January of the current year (owner decision, ADR 0028).
+#[tokio::test]
+async fn the_first_status_applies_from_the_taetigkeitsbeginn() {
+    let i = start("2026-03-20T09:00:00Z", regeln(|_| {})).await;
+    for (email, beginn, vorher, ab) in [
+        ("neu@example.com", "2026-02-01", "2026-01-31", "2026-02-10"),
+        ("alt@example.com", "2024-05-01", "2025-12-31", "2026-01-01"),
+    ] {
+        let (t, m) = i.neu(email, "natuerliche_person").await;
+        i.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": beginn, "taetigkeit_beginn": true }),
+        )
+        .await;
+        i.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-03-20", "kleinunternehmer": true }),
+        )
+        .await;
+        let am = |d: &str| i.q(&t, &m, "stammdaten.gueltig", json!({ "datum": d }));
+        assert_eq!(am(ab).await["kleinunternehmer"], true, "{email}");
+        assert_ne!(am(vorher).await["kleinunternehmer"], true, "{email}");
+    }
     i.ende().await;
 }

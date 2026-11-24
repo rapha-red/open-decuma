@@ -245,13 +245,13 @@ pub fn berechnen(
         Some((k, l)) => {
             let land = k.eintraege.iter().find(|e| e.schluessel == land_code(l));
             let name = land.and_then(|e| e.name.clone()).unwrap_or_else(|| land_code(l));
-            let ohne = land.map(|e| e.nicht_geprueft.join("; ")).unwrap_or_default();
-            let ohne = if ohne.is_empty() { String::new() } else { format!("; {ohne}") };
+            // `nicht_geprueft` stays internal (ADR 0039): a holiday left out only makes the shown
+            // Frist earlier, the safe side.
             (
                 Feiertagspruefung::Landesfeiertage,
                 s.pick(
-                    &format!("Statewide public holidays of {name} checked. Not checked: one-off holidays by ordinance{ohne}. For the payment the place of the Finanzkasse counts; the Land of the Finanzamt is used. A holiday not checked can only make the real Frist later than shown."),
-                    &format!("Gesetzliche Feiertage in {name} geprüft. Nicht geprüft: einmalige Feiertage durch Rechtsverordnung{ohne}. Für die Zahlung zählt der Ort der Finanzkasse; gerechnet ist mit dem Land des Finanzamts. Ein nicht geprüfter Feiertag kann die tatsächliche Frist nur später machen als angezeigt."),
+                    &format!("Statewide public holidays of {name} considered, with the Land of the Finanzamt."),
+                    &format!("Gesetzliche Feiertage in {name} berücksichtigt, nach dem Land des Finanzamts."),
                 )
                 .to_string(),
             )
@@ -609,150 +609,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn saturday_sunday_and_holiday_shift() {
-        let (r, k) = daten();
-        let heute = d("2026-01-01");
-        // Q3 2026: the 10th is a Saturday (kb voranmeldungszeitraum-und-fristen.md, Fristen Q3 and Q4).
-        let f = berechnen(
-            "x",
-            quartal(2026, 3),
-            &r,
-            std::slice::from_ref(&k),
-            Some(Land::Hh),
-            false,
-            heute,
-            Sprache::De,
-        )
-        .unwrap();
-        assert_eq!(f.abgabe_bis, d("2026-10-12"));
-        assert_eq!(
-            f.verschoben.iter().map(|v| v.grund.as_str()).collect::<Vec<_>>(),
-            ["sonnabend", "sonntag"]
-        );
-        // Q4 2026: the 10th is a Sunday.
-        let f = berechnen(
-            "x",
-            quartal(2026, 4),
-            &r,
-            std::slice::from_ref(&k),
-            Some(Land::Hh),
-            false,
-            heute,
-            Sprache::De,
-        )
-        .unwrap();
-        assert_eq!((f.abgabe_bis, f.verschoben.len()), (d("2027-01-11"), 1));
-        // kb examples "Beispiele, in denen ein Feiertag verschiebt".
-        let (t, v) = verschieben(d("2026-05-25"), Some((&k, Land::Nw)));
-        assert_eq!((t, v[0].feiertag.as_deref()), (d("2026-05-26"), Some("Pfingstmontag")));
-        assert_eq!(verschieben(d("2027-10-31"), Some((&k, Land::Hh))).0, d("2027-11-01"));
-        assert_eq!(verschieben(d("2027-10-31"), Some((&k, Land::By))).0, d("2027-11-02"));
-        // A holiday only in parts of a Land is not applied: Fronleichnam 2027 in Sachsen.
-        assert_eq!(verschieben(d("2027-05-27"), Some((&k, Land::Sn))).0, d("2027-05-27"));
-        assert_eq!(verschieben(d("2027-05-27"), Some((&k, Land::Nw))).0, d("2027-05-28"));
-    }
-
-    #[test]
-    fn without_land_or_holiday_data_the_frist_is_marked() {
-        let (r, k) = daten();
-        let heute = d("2026-01-01");
-        let f = berechnen(
-            "x",
-            monat(2026, 1),
-            &r,
-            std::slice::from_ref(&k),
-            None,
-            false,
-            heute,
-            Sprache::De,
-        )
-        .unwrap();
-        assert_eq!(f.feiertagspruefung, Feiertagspruefung::OhneFeiertagspruefung);
-        assert!(f.hinweis.contains("Land des Finanzamts fehlt"), "{}", f.hinweis);
-        let f = berechnen(
-            "x",
-            monat(2026, 1),
-            &r,
-            std::slice::from_ref(&k),
-            Some(Land::Sn),
-            false,
-            heute,
-            Sprache::De,
-        )
-        .unwrap();
-        assert_eq!(f.feiertagspruefung, Feiertagspruefung::Landesfeiertage);
-        assert!(f.hinweis.contains("Fronleichnam"), "{}", f.hinweis);
-        // November 2027 with DFV ends in 2028, beyond the holiday data.
-        let f = berechnen(
-            "x",
-            monat(2027, 11),
-            &r,
-            std::slice::from_ref(&k),
-            Some(Land::Sn),
-            true,
-            heute,
-            Sprache::De,
-        )
-        .unwrap();
-        assert_eq!(
-            (f.abgabe_bis, f.feiertagspruefung),
-            (d("2028-01-10"), Feiertagspruefung::OhneFeiertagspruefung)
-        );
-    }
-
-    /// kb umsatzsteuer/dauerfristverlaengerung.md, Abwandlung der Muster GmbH, Schritt 3, and the
-    /// Verzicht after June 2027: June with, July without the extension, both on 10.08.2027.
-    #[test]
-    fn golden_dfv_example_of_the_kb() {
-        let (r, k) = daten();
-        let f = |z, dfv| {
-            berechnen(
-                "x",
-                z,
-                &r,
-                std::slice::from_ref(&k),
-                Some(Land::Be),
-                dfv,
-                d("2026-01-01"),
-                Sprache::De,
-            )
-            .unwrap()
-            .abgabe_bis
-        };
-        assert_eq!(f(monat(2026, 12), false), d("2027-01-11"));
-        assert_eq!(f(monat(2027, 1), true), d("2027-03-10"));
-        assert_eq!(f(monat(2027, 2), true), d("2027-04-12"));
-        assert_eq!(f(monat(2027, 11), true), d("2028-01-10"));
-        assert_eq!(f(monat(2027, 12), true), d("2028-02-10"));
-        assert_eq!(f(monat(2027, 6), true), d("2027-08-10"));
-        assert_eq!(f(monat(2027, 7), false), d("2027-08-10"));
-    }
-
-    #[test]
-    fn today_and_passed_carry_the_consequence() {
-        let (r, k) = daten();
-        let f = |heute| {
-            berechnen(
-                "x",
-                monat(2026, 1),
-                &r,
-                std::slice::from_ref(&k),
-                Some(Land::He),
-                false,
-                d(heute),
-                Sprache::De,
-            )
-            .unwrap()
-        };
-        assert_eq!((f("2026-02-09").lage, f("2026-02-09").folge), (Lage::Offen, None));
-        assert_eq!(f("2026-02-10").lage, Lage::Heute);
-        assert!(f("2026-02-10").folge.unwrap().starts_with("Heute endet"));
-        let a = f("2026-02-11");
-        assert_eq!((a.lage, a.tage), (Lage::Abgelaufen, -1));
-        assert!(a.folge.unwrap().contains("sofort"));
     }
 
     #[test]

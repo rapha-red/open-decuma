@@ -1,0 +1,283 @@
+# Fristen of the Umsatzsteuer-Voranmeldung: 10th day after the period, a month later with
+# Dauerfristverlängerung, moved past Saturday, Sunday and the holidays of the Land of the
+# Finanzamt (kb umsatzsteuer/voranmeldungszeitraum-und-fristen.md, umsatzsteuer/dauerfristverlaengerung.md,
+# fristen/feiertage-und-fristverschiebung.md). The full table of 2026 and 2027 for every Land is
+# checked by the unit test of `decuma_mandant::fristen`.
+
+[[fall]]
+id = "fristen.monat.regel"
+titel = "Januar 2026: 10.02.2026 bei jedem Finanzamt"
+klasse = "month, no shift"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Januar 2026: Di 10.02.2026)"
+norm = "§ 18 Abs. 1 Satz 1 und 4 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+land = "alle"
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-02-10"
+zahlung_bis = "2026-02-10"
+verschoben = []
+lage = "offen"
+tage = 40
+feiertagspruefung = "landesfeiertage"
+
+[[fall]]
+id = "fristen.monat.dauerfristverlaengerung"
+titel = "Januar 2026 mit Dauerfristverlängerung: 10.03.2026"
+klasse = "Dauerfristverlängerung, no shift"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Januar 2026 mit Dauerfristverlängerung: Di 10.03.2026)"
+norm = "§ 46 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+land = "alle"
+dauerfristverlaengerung = true
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-03-10"
+zahlung_bis = "2026-03-10"
+verschoben = []
+
+[[fall]]
+id = "fristen.quartal.sonnabend"
+titel = "III. Quartal 2026: der 10.10. ist ein Sonnabend, Frist Montag 12.10."
+klasse = "quarter, shift past Saturday and Sunday"
+quelle_kb = "umsatzsteuer/voranmeldungszeitraum-und-fristen.md#Fristen Q3 und Q4 2026"
+norm = "§ 108 Abs. 3 AO; § 18 Abs. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+zeitraum = "2026-Q3"
+land = "alle"
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-10-12"
+verschoben = ["sonnabend", "sonntag"]
+
+[[fall]]
+id = "fristen.quartal.sonntag"
+titel = "IV. Quartal 2026: der 10.01.2027 ist ein Sonntag, Frist Montag 11.01.2027"
+klasse = "quarter, shift past Sunday into the next year"
+quelle_kb = "umsatzsteuer/voranmeldungszeitraum-und-fristen.md#Fristen Q3 und Q4 2026"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+zeitraum = "2026-Q4"
+land = "alle"
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2027-01-11"
+verschoben = ["sonntag"]
+
+[[fall]]
+id = "fristen.quartal.dauerfristverlaengerung"
+titel = "III. Quartal 2026 mit Dauerfristverlängerung: 10.11.2026"
+klasse = "quarter with Dauerfristverlängerung"
+quelle_kb = "umsatzsteuer/voranmeldungszeitraum-und-fristen.md#Fristen Q3 und Q4 2026 (Frist mit DFV: Di 10.11.2026)"
+norm = "§ 46 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
+[fall.gegeben]
+zeitraum = "2026-Q3"
+land = "alle"
+dauerfristverlaengerung = true
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-11-10"
+verschoben = []
+
+[[fall]]
+id = "fristen.monat.dauerfristverlaengerung_und_verschiebung"
+titel = "August 2026 mit Dauerfristverlängerung: der 10.10. ist ein Sonnabend, Frist 12.10."
+klasse = "Dauerfristverlängerung from the unshifted end, then shift"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (August 2026 mit Dauerfristverlängerung: Mo 12.10.2026)"
+norm = "§ 46 Satz 1 UStDV; § 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
+[fall.gegeben]
+zeitraum = "2026-08"
+land = "alle"
+dauerfristverlaengerung = true
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-10-12"
+verschoben = ["sonnabend", "sonntag"]
+
+[[fall]]
+id = "fristen.dauerfristverlaengerung.verzicht_nach_juni"
+titel = "Verzicht nach Juni 2027: Juni mit, Juli ohne Verlängerung, beide am 10.08.2027"
+klasse = "Dauerfristverlängerung ends inside the year"
+quelle_kb = "umsatzsteuer/dauerfristverlaengerung.md#Durchgerechnetes Beispiel, Abwandlungen (Verzicht im Lauf des Jahres)"
+norm = "§ 46 Satz 1 UStDV; Abschnitt 18.4 Abs. 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
+[fall.gegeben]
+zeitraum = "2027-06"
+land = "BE"
+dauerfristverlaengerung = true
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2027-08-10"
+
+[[fall]]
+id = "fristen.dauerfristverlaengerung.juli_ohne"
+titel = "Juli 2027 ohne Verlängerung: 10.08.2027"
+klasse = "month after the Verzicht"
+quelle_kb = "umsatzsteuer/dauerfristverlaengerung.md#Durchgerechnetes Beispiel, Abwandlungen (Voranmeldung Juli 2027 ohne Verlängerung am selben Tag)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2027-07"
+land = "BE"
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2027-08-10"
+
+[[fall]]
+id = "fristen.ohne_land"
+titel = "Ohne Land des Finanzamts: nur Sonnabend und Sonntag, gekennzeichnet"
+klasse = "no holiday check without the Land"
+quelle_kb = "umsatzsteuer/voranmeldungszeitraum-und-fristen.md#Regeln für die Software (ohne geprüften Kalender: nur Samstag und Sonntag, als ohne Feiertagsprüfung kennzeichnen)"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2026-02-10"
+feiertagspruefung = "ohne_feiertagspruefung"
+
+[[fall]]
+id = "fristen.ausserhalb_der_feiertagsdaten"
+titel = "November 2027 mit Verlängerung endet 2028, jenseits der Feiertagsdaten: ohne Feiertagsprüfung"
+klasse = "no holiday data for the day"
+quelle_kb = "umsatzsteuer/dauerfristverlaengerung.md#Durchgerechnetes Beispiel, Schritt 3 (Voranmeldung November 2027: Mo 10.01.2028)"
+norm = "§ 46 Satz 1 UStDV; § 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
+[fall.gegeben]
+zeitraum = "2027-11"
+land = "SN"
+dauerfristverlaengerung = true
+heute = "2026-01-01"
+[fall.erwartet]
+abgabe_bis = "2028-01-10"
+feiertagspruefung = "ohne_feiertagspruefung"
+
+[[fall]]
+id = "fristen.lage.am_vortag"
+titel = "Am Vortag: offen, ein Tag, keine Folge"
+klasse = "clock before the end"
+quelle_kb = "umsatzsteuer/voranmeldungszeitraum-und-fristen.md#Abgabe- und Zahlungsfrist"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+land = "HE"
+heute = "2026-02-09"
+[fall.erwartet]
+lage = "offen"
+tage = 1
+folge = false
+
+[[fall]]
+id = "fristen.lage.heute"
+titel = "Am letzten Tag: heute, mit Folge"
+klasse = "clock on the end"
+quelle_kb = "umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Verspätungszuschlag, § 152 AO; Säumniszuschläge, § 240 AO"
+norm = "§ 18 Abs. 1 UStG, § 152 Abs. 1 AO, § 240 Abs. 1 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__240.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+land = "HE"
+heute = "2026-02-10"
+[fall.erwartet]
+lage = "heute"
+tage = 0
+folge = true
+
+[[fall]]
+id = "fristen.lage.abgelaufen"
+titel = "Am Tag danach: abgelaufen, mit Folge"
+klasse = "clock after the end"
+quelle_kb = "umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md#Anwendung (Verspätete Voranmeldung: sofort anmelden)"
+norm = "§ 240 Abs. 1 Satz 3 AO; § 152 Abs. 1 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__240.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+land = "HE"
+heute = "2026-02-11"
+[fall.erwartet]
+lage = "abgelaufen"
+tage = -1
+folge = true
+
+[[fall]]
+id = "fristen.feiertag.bund"
+titel = "Fristende am Pfingstmontag 25.05.2026 läuft am 26.05.2026 ab"
+klasse = "holiday of the Bund"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Bundesweiter Feiertag)"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+fristende = "2026-05-25"
+land = "NW"
+[fall.erwartet]
+tag = "2026-05-26"
+verschoben = ["feiertag"]
+feiertage = ["Pfingstmontag"]
+
+[[fall]]
+id = "fristen.feiertag.land_ohne"
+titel = "Sonntag 31.10.2027 in Hamburg: Montag 01.11.2027"
+klasse = "Land without the holiday"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Landesfeiertag)"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+fristende = "2027-10-31"
+land = "HH"
+[fall.erwartet]
+tag = "2027-11-01"
+verschoben = ["sonntag"]
+
+[[fall]]
+id = "fristen.feiertag.land_mit"
+titel = "Sonntag 31.10.2027 in Bayern: Allerheiligen, Dienstag 02.11.2027"
+klasse = "holiday of the Land"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Landesfeiertag)"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+fristende = "2027-10-31"
+land = "BY"
+[fall.erwartet]
+tag = "2027-11-02"
+verschoben = ["sonntag", "feiertag"]
+feiertage = ["Allerheiligen"]
+
+[[fall]]
+id = "fristen.feiertag.gemeinde_nicht"
+titel = "Fronleichnam 27.05.2027 in Sachsen: nur in Teilen des Landes, verschiebt nicht"
+klasse = "holiday of municipalities only, not applied"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Anwendung (Gemeindefeiertag)"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+fristende = "2027-05-27"
+land = "SN"
+[fall.erwartet]
+tag = "2027-05-27"
+verschoben = []
+
+[[fall]]
+id = "fristen.feiertag.fronleichnam_landesweit"
+titel = "Fronleichnam 27.05.2027 in Nordrhein-Westfalen: Freitag 28.05.2027"
+klasse = "holiday of the Land, statewide"
+quelle_kb = "fristen/feiertage-und-fristverschiebung.md#Feiertage der Länder, Daten 2026 und 2027"
+norm = "§ 108 Abs. 3 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+[fall.gegeben]
+fristende = "2027-05-27"
+land = "NW"
+[fall.erwartet]
+tag = "2027-05-28"
+verschoben = ["feiertag"]
+feiertage = ["Fronleichnam"]

@@ -1,0 +1,296 @@
+# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/storno-14c-17.toml`
+# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+
+[[fall]]
+id = "ustva-kor-skonto-001"
+klasse = "Cash discount granted across a month boundary (Soll): Kz 81 and tax reduced in the period of payment with a minus sign; the invoice period stays."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 1 „Gewährtes Skonto über die Monatsgrenze“ (dort mit Daten des Jahres 2027)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1, Abschnitt 17.1 Abs. 3a UStAE; Anleitung USt 1 E 2026, allgemeiner Teil"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-02-24", rechnungsdatum = "2026-02-24" },
+  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-03", netto = "-200.00", steuer = "-38.00" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" },
+  { kz = "83", zeile = 50, gemeldet = "1900.00" },
+]
+ergebnis = "Zahllast"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [2]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "-200", exakt = "-200.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-38.00" },
+  { kz = "83", zeile = 50, gemeldet = "-38.00" },
+]
+ergebnis = "Überschuss"
+
+[[fall]]
+id = "ustva-kor-rueckzahlung-001"
+klasse = "Agreed price reduction with repayment: the base falls only in the period of the actual repayment, not of the agreement."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Änderung der Bemessungsgrundlage, § 17 UStG“ (Abschnitt 17.1 Abs. 2 UStAE); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Rückzahlung)"
+norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 2 Satz 3 UStAE; Anleitung USt 1 E 2026 zu Zeile 51"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-01-26", brutto = "1190.00" }] },
+  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-05", vereinbart_am = "2026-02-20", netto = "-100.00", steuer = "-19.00" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
+  { kz = "83", zeile = 50, gemeldet = "190.00" },
+]
+ergebnis = "Zahllast"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [2]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "-100", exakt = "-100.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.00" },
+  { kz = "83", zeile = 50, gemeldet = "-19.00" },
+]
+ergebnis = "Überschuss"
+
+[[fall]]
+id = "ustva-kor-uneinbringlich-001"
+klasse = "Bad debt by insolvency: Entgelt uncollectible in full, Kz 81 and tax fall in that period; a later dividend raises them in its period."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 4 „Forderungsausfall“ mit Variante Quote"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 1 und 2 UStG; Abschnitt 17.1 Abs. 16 Satz 1, 2 und 4 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12" },
+  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-04-13", netto = "-1000.00", steuer = "-190.00" },
+  { nr = 3, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-09-10", netto = "100.00", steuer = "19.00" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-01"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
+  { kz = "83", zeile = 50, gemeldet = "190.00" },
+]
+ergebnis = "Zahllast"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = [2]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "-1000", exakt = "-1000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-190.00" },
+  { kz = "50", zeile = 51, status = "nicht_berechenbar", grund = "The additional statement on uncollectibility is only named in the kb; content and sign are not documented." },
+  { kz = "83", zeile = 50, gemeldet = "-190.00" },
+]
+ergebnis = "Überschuss"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-09"
+vorgaenge = [3]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "100", exakt = "100.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "19.00" },
+  { kz = "83", zeile = 50, gemeldet = "19.00" },
+]
+ergebnis = "Zahllast"
+
+[[fall]]
+id = "ustva-kor-uneinbringlich-002"
+klasse = "Open receivable without insolvency: the moment of uncollectibility is a judgment; no correction without the user's explicit decision."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 4 (letzter Absatz) und Abschnitt „Offene Punkte“"
+norm = "§ 17 Abs. 2 Nr. 1 UStG; Abschnitt 17.1 Abs. 5 Satz 2 UStAE"
+erwartet_ablehnung = "Refuse an automatic reduction of Kz 81; the moment of uncollectibility outside insolvency is decided only by the user, with reason and date."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12" },
+]
+
+[[fall]]
+id = "ustva-kor-pauschalwertberichtigung-001"
+klasse = "A general allowance on receivables does not change the return."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Ergebnis“ (pauschale Wertberichtigung)"
+norm = "Abschnitt 17.1 Abs. 5 Satz 9 UStAE"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+nur_arithmetik = true
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", wirksam_am = "2026-12-31", netto = "-500.00" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-12"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-kor-ueberzahlung-001"
+klasse = "Overpayment under Soll: how and when the excess appears in the return is not settled."
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 5 (Kunde zahlt 1.200,00 auf 1.190,00) und Abschnitt „Offene Punkte“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (belegt nur für die Istversteuerung)"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+erwartet_status = "nicht_berechenbar"
+grund = "The whole amount is Entgelt, but the kb names the period only for Ist and leaves the presentation of the tax open."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-02-10", brutto = "1200.00" }] },
+]
+
+[[fall]]
+id = "ustva-kor-gutschrift-eu-001"
+klasse = "Reduction of an Entgelt of Kz 21: § 17 applies by analogy, the reduction goes into Kz 21 of the period of change with a minus sign."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Für Kennzahl 41 und 21 gilt § 17 UStG sinngemäß); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Anwendung“ (Abwandlung Gutschrift)"
+norm = "§ 18b Satz 4, § 17 Abs. 1 Satz 8 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", netto = "2000.00", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-02-25", zahlungen = [{ datum = "2026-02-27", brutto = "2000.00" }] },
+  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-04-14", netto = "-500.00" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "21", zeile = 35, gemeldet = "2000", exakt = "2000.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-04"
+vorgaenge = [2]
+kennzahlen = [
+  { kz = "21", zeile = 35, gemeldet = "-500", exakt = "-500.00" },
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-kor-rueckzahlung-frei-001"
+klasse = "Repayment on tax-free turnover (Kz 48, also 43, 45, 60): the period of the reduction is not settled."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Meldezeitraum je Kennzahl“ (letzter Punkt) und „Offene Punkte“"
+norm = "§ 17 Abs. 1 UStG (steuerpflichtiger Umsatz); Anleitung USt 1 E 2026, allgemeiner Teil"
+erwartet_status = "nicht_berechenbar"
+grund = "§ 17 UStG speaks of taxable turnover; the instruction names no period of an Entgelt change for lines 22, 23, 34, 36."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerfrei ohne Vorsteuerabzug", netto = "2000.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-15", zahlungen = [{ datum = "2026-01-30", brutto = "2000.00" }] },
+  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-04-14", netto = "-500.00" },
+]
+
+[[fall]]
+id = "ustva-kor-14c-001"
+klasse = "Invoice showing tax to a recipient who got no supply (Soll): the amount in Kz 69 in the period of issue, on top of the tax on the real supply; replacement invoices trigger nothing."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „Ergebnis“ und „Entscheidungsregel“ (Spalte Soll)"
+norm = "§ 14c Abs. 2 Satz 1 und 2, § 13 Abs. 1 Nr. 3, § 13 Abs. 1 Nr. 1 Buchst. a UStG; Vordruck USt 1 A 2026 Zeile 47"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-04-15", rechnungsdatum = "2026-07-10" },
+  { nr = 2, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q2"
+vorgaenge = [1, 2]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" },
+  { feld = "Zeile 37", zeile = 37, gemeldet = "1900.00" },
+  { feld = "Zeile 45", zeile = 45, gemeldet = "1900.00" },
+  { kz = "69", zeile = 47, gemeldet = "1900.00" },
+  { feld = "Zeile 48", zeile = 48, gemeldet = "3800.00" },
+  { kz = "83", zeile = 50, gemeldet = "3800.00" },
+]
+ergebnis = "Zahllast"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q3"
+vorgaenge = []
+kennzahlen = [
+  { kz = "83", zeile = 50, gemeldet = "0.00" },
+]
+ergebnis = "null"
+
+[[fall]]
+id = "ustva-kor-14c-002"
+klasse = "The same under Ist: Kz 69 still arises on issue of the invoice; the tax on the supply only at receipt."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „Ergebnis“ (Entstehung) und „Entscheidungsregel“ (Spalte Ist)"
+norm = "§ 13 Abs. 1 Nr. 3 und Nr. 1 Buchst. b, § 14c Abs. 2 UStG"
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-04-15", rechnungsdatum = "2026-07-10", zahlungen = [{ datum = "2026-09-21", brutto = "11900.00" }] },
+  { nr = 2, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
+]
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q2"
+vorgaenge = [2]
+kennzahlen = [
+  { kz = "69", zeile = 47, gemeldet = "1900.00" },
+  { feld = "Zeile 48", zeile = 48, gemeldet = "1900.00" },
+  { kz = "83", zeile = 50, gemeldet = "1900.00" },
+]
+ergebnis = "Zahllast"
+[[fall.erwartet.zeitraum]]
+zeitraum = "2026-Q3"
+vorgaenge = [1]
+kennzahlen = [
+  { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" },
+  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" },
+  { kz = "83", zeile = 50, gemeldet = "1900.00" },
+]
+ergebnis = "Zahllast"
+
+[[fall]]
+id = "ustva-kor-14c-003"
+klasse = "Tax shown without right removed from Kz 69 without the Finanzamt's consent because the invoice was cancelled: not allowed."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „Ergebnis“ (Berichtigung Abs. 2) und „Entscheidungsregel“ (Ohne Zustimmung darf nicht berichtigt werden)"
+norm = "§ 14c Abs. 2 Satz 3 bis 5 UStG; Abschnitt 14c.2 Abs. 3 und 5 UStAE"
+erwartet_ablehnung = "Refuse reducing or leaving out the amount in Kz 69 without the Finanzamt's consent with period and amount."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
+]
+
+[[fall]]
+id = "ustva-kor-14c-004"
+klasse = "Correction of tax shown without right after the Finanzamt's consent: how to enter it is not settled."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Offene Punkte“ (Eintragung der Berichtigung; Berichtigungszeitpunkt ohne Vorsteuerabzug)"
+norm = "§ 14c Abs. 2 Satz 5, § 17 Abs. 1 UStG; Abschnitt 14c.2 Abs. 5 Satz 4 und 8 UStAE"
+erwartet_status = "nicht_berechenbar"
+grund = "Negative amount in Kz 69 or reduction in a corrected return; the period is set by the Finanzamt."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
+]
+
+[[fall]]
+id = "ustva-kor-14c-005"
+klasse = "Tax shown too high to the right recipient (19 instead of 7 %, § 14c Abs. 1): Kennzahl and period of the excess are not settled."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „§ 14c UStG“, „UStAE, Abschnitt 13.7“ und „Voranmeldung 2026“"
+norm = "§ 14c Abs. 1 Satz 1, § 13 Abs. 1 Nr. 3 UStG; Abschnitt 13.7 Satz 1 und 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+grund = "The kb covers only § 14c Abs. 2 for Kz 69 and leaves two periods and the split of Entgelt and excess open for Abs. 1."
+[fall.gegeben]
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
+vorgaenge = [
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-27", rechnungsdatum = "2026-03-03" },
+]

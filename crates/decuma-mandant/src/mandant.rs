@@ -516,6 +516,30 @@ impl Command for StammdatenAbSetzen {
                 .next_de(format!("Setze gueltig_ab auf den 1. Januar {} oder später.", v.year() + 5)));
             }
         }
+        // The first Kleinunternehmer status of a Mandant, set "from today" (onboarding, questionnaire):
+        // the person chose the status for the business, so it applies from the Tätigkeitsbeginn when
+        // that lies in the current year or later, else from 1 January of the current year (owner
+        // decision, ADR 0028). Without a Tätigkeitsbeginn the business counts as older.
+        let mut ku_ab = p.gueltig_ab;
+        if p.kleinunternehmer == Some(true)
+            && p.gueltig_ab == ctx.heute()
+            && !sqlx::query_scalar::<_, bool>(
+                "select exists(select 1 from stammdaten_verlauf where feld = 'kleinunternehmer')",
+            )
+            .fetch_one(ctx.db())
+            .await?
+        {
+            let beginn = match p.taetigkeit_beginn {
+                Some(true) => Some(p.gueltig_ab),
+                _ => sqlx::query_scalar::<_, Option<NaiveDate>>(
+                    "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
+                )
+                .fetch_one(ctx.db())
+                .await?,
+            };
+            let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
+            ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
+        }
         let verzicht = p.kleinunternehmer_verzicht == Some(true);
         let felder = [
             (
@@ -556,12 +580,17 @@ impl Command for StammdatenAbSetzen {
                 .fetch_one(ctx.db())
                 .await?;
             frueher_geaendert |= hat_wert && p.gueltig_ab < ctx.heute();
+            let ab = if feld == "kleinunternehmer" {
+                ku_ab
+            } else {
+                p.gueltig_ab
+            };
             let res = sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
             )
             .bind(ctx.target.id())
             .bind(feld)
-            .bind(p.gueltig_ab)
+            .bind(ab)
             .bind(wert)
             .bind(ctx.now)
             .execute(ctx.db())
