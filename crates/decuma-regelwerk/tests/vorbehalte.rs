@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 /// (item, how it ships). `gated`: the product refuses or asks (a Prüfung, a refusal, a Rückfrage).
 /// `rounding`: worst case a rounding difference within the form's tolerance; silent.
 /// `suggestion`: proposes only, a person confirms every use.
+/// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
         "bwa-standard-2026-01-01",
