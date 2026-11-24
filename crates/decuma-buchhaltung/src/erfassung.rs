@@ -650,6 +650,17 @@ impl Command for Erfassen {
     async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
         erfassen(ctx, p, None, None, None).await
     }
+    /// The gross total of the Beleg, else the sum of its lines (gross, else net).
+    fn betrag(p: &Erfassung) -> Option<Betrag> {
+        p.belegdaten.brutto.or_else(|| {
+            p.belegdaten
+                .zeilen
+                .iter()
+                .map(|z| z.brutto.or(z.netto))
+                .sum::<Option<Betrag>>()
+                .filter(|_| !p.belegdaten.zeilen.is_empty())
+        })
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

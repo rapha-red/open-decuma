@@ -16,8 +16,8 @@ How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing fi
 | What | Where | Proves |
 |---|---|---|
 | Case files, one per equivalence class, with source and norm | `tests/cases/<domain>/*.toml` | Kennzahlen, periods, refusals, Fristen and limits for the given events |
-| Ported case catalog of the knowledge base | `tests/cases/katalog/` | The same, by an independent derivation |
-| Invariants over generated inputs | `crates/decuma-meldung/tests/cases/invarianten.rs` | Every Buchung balances; a Storno cancels across every Kennzahl; values and hash do not depend on line order; Soll and Ist give the same year when every invoice is paid within it; reported value = rounding of the exact value; the ratio band of the interface holds; a missing holiday never moves a Frist later |
+| Ported case catalogs of the knowledge base (Voranmeldung, Fristen, Offene Posten) | `tests/cases/katalog*/` | The same, by an independent derivation; cases of rules the product does not have are listed as not expressible |
+| Invariants over generated inputs | `crates/decuma-meldung/tests/cases/invarianten.rs` | Every Buchung balances; a Storno cancels across every Kennzahl; values and hash do not depend on line order; Soll and Ist give the same year when every invoice is paid within it; reported value = rounding of the exact value; the ratio band of the interface holds; a missing holiday never moves a Frist later (for ends moved forward under § 108 Abs. 3 AO; a due day counted back, such as the social insurance contributions, needs complete holiday data instead) |
 | Coverage of the rule data | `docs/testing/coverage.md` (generated), `tests/cases/abdeckung-ausnahmen.toml` | Every Steuerschlüssel and treatment, form field, check, Frist rule, holiday entry and limit has a case, or an entry with a reason; form lines without a rule are listed as refused |
 | Record check of the Voranmeldung (level 1) | `crates/decuma-meldung/tests/cases/struktur.rs`, format cases in `tests/cases/ustva/format.toml` | Field formats (whole euros, two decimals with a point, no leading zeros or plus sign), element order, required Kennzahl 83, written from the documented format of the data type; runs on the Meldungsstand of every computed case |
 | Golden files of format writers | `tests/cases/golden/` | The exact bytes and hash of the Meldungsstand |
@@ -27,14 +27,17 @@ How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing fi
 
 Design: `docs/adr/0038-domain-test-kit.md`. How to write and run cases: skill `.claude/skills/domain-tests`.
 
-## What runs on every change
+## What runs when
 
-Everything runs on the developer's machine; hosted CI is optional and mirrors it.
+Everything runs on the developer's machine; there is no hosted CI and no scheduled run.
 
-```
-cargo test -p decuma-meldung --test cases   # case files, catalog, invariants, coverage, record check (seconds)
-scripts/gate.sh                             # leakguard, fmt, clippy, Regelwerk check, the above, all tests, app build, Playwright
-```
+| Level | Command | When | Takes |
+|---|---|---|---|
+| quick | `scripts/test.sh quick` | in the loop of every change to domain logic or rule data | seconds once built, no database |
+| full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | before every merge | minutes, needs PostgreSQL and Node |
+| oracles | `scripts/test.sh oracles` | when a format writer changed | the first file 15 to 30 s, cached pinned artefacts |
+
+quick runs the unit tests of the pure crates, the case files and catalogs, the coverage matrix, the invariants and the record check. The catalogs of the knowledge base are ported by `scripts/katalog-port.sh <commit>` (checkout in `DECUMA_KATALOG_REPO`); the commit is recorded in `tests/cases/katalog/QUELLE`, so a bump is one change whose diff shows the changed cases. Every recorded disagreement carries a verdict (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and a reason; quick fails on one without.
 
 The case run prints its own summary lines (`domain cases: ...`, `oracle cases: ...`, `format cases: ...`, `invariants: ...`, `coverage: ...`); those lines, not an exit code, are the evidence in a report or pull request. `UPDATE_SNAPSHOTS=1` rewrites generated files.
 

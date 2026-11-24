@@ -18,9 +18,11 @@ Done when the case suite prints `domain cases: N passed, 0 failed`, `invariants:
 Testing runs on your own machine; hosted CI minutes are not relied on. Before any merge run the case suite and the full gate, and report their summary lines.
 
 ```
-cargo test -p decuma-meldung --test cases          # the case suite, seconds after the build
+scripts/test.sh quick      # in the loop: pure unit tests, cases, catalogs, coverage, invariants (seconds, no database)
+scripts/test.sh full       # before a merge: the gate (leakguard, fmt, clippy, Regelwerk, all tests, app, Playwright)
+scripts/test.sh oracles    # when a format writer changed: the slow format oracles
 UPDATE_SNAPSHOTS=1 cargo test -p decuma-meldung --test cases   # rewrite coverage.md and golden files
-scripts/gate.sh                                    # leakguard, fmt, clippy, Regelwerk, cases, all tests, app, Playwright
+DECUMA_KATALOG_REPO=<checkout> scripts/katalog-port.sh <commit> # re-port the kb catalogs; the diff shows changed cases
 ```
 
 `DECUMA_SEED=<n>` reproduces a failed invariant. Wrong summary text, stale `docs/testing/coverage.md` or an uncovered item fail the run.
@@ -35,7 +37,7 @@ scripts/gate.sh                                    # leakguard, fmt, clippy, Reg
 
 If the kb gives no number, compute it from the norm the kb quotes and write the step into `herleitung`; if the norm does not settle it either, the case expects a refusal (`erwartet_ablehnung`) or a blocked Meldung (`erwartet_status = "nicht_berechenbar"`).
 
-A case that disagrees with the engine is settled at the source, never by changing the expected value to what the code does: keep the expectation, mark it `bekannt_abweichend = "<reason>"` (own cases) or add it with your derivation to `tests/cases/katalog/abweichungen.toml` (ported catalog), and report it.
+A case that disagrees with the engine is settled at the source, never by changing the expected value to what the code does: keep the expectation, mark it `bekannt_abweichend = "<reason>"` (own cases) or add it to the catalog's `abweichungen.toml` with `urteil` (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and `herleitung` (our derivation), and report it.
 
 ## Case template
 

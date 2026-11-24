@@ -56,7 +56,7 @@ Commands:
   api_schluessel.liste
           List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
   api_schluessel.widerrufen
-          Revoke an API-Schlüssel; it is refused from now on.
+          Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankkonto.aendern
@@ -107,6 +107,28 @@ Commands:
           Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
   belege.zip_exportieren
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
+  benachrichtigung.einstellungen
+          Your notification preferences per occasion and channel, and the lead time of Fristen.
+  benachrichtigung.einstellungen_setzen
+          Change your notification preferences.
+  benachrichtigung.fristen_faellig
+          How many reminder Events of the Fristen are due (the job of the installation).
+  benachrichtigung.fristen_pruefen
+          Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).
+  benachrichtigung.gelesen
+          Mark your notifications read (the given ones, or all).
+  benachrichtigung.liste
+          Your notifications in this Mandant (the notification centre behind the bell).
+  benachrichtigung.zaehler
+          The number of your unread notifications in this Mandant (the count on the bell).
+  bestaetigung.ablehnen
+          Decline a Command of a Regel; nothing runs.
+  bestaetigung.annehmen
+          Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
+  bestaetigung.liste
+          Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
+  bestaetigung.vormerken
+          Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
   betrieb.anlegen
           Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
   buchung.buchen
@@ -129,8 +151,38 @@ Commands:
           Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
   eingang.liste
           The Eingang: the Vorgänge with state, one line, amount and the next step.
+  eingang.webhook_einliefern
+          A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
   eingang.zaehler
           The count of the Eingang: open Vorgänge and those with an open Rückfrage.
+  eingang_webhook.anlegen
+          Create or rotate the inbound webhook of the Mandant; the secret is shown once.
+  eingang_webhook.lesen
+          The inbound webhook of the Mandant (without its secret) and the last refused requests.
+  einladung.annehmen
+          Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
+  einladung.erneut_senden
+          Send an open invitation again with a new link and expiry; the earlier link stops working.
+  einladung.lesen
+          Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.
+  einladung.link
+          A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
+  einladung.registrieren
+          Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
+  einladung.zurueckziehen
+          Withdraw an open invitation; its link stops working.
+  email.empfangen
+          A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
+  email_empfang.absender_setzen
+          Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.
+  email_empfang.adresse_anlegen
+          Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
+  email_empfang.lesen
+          The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
+  ereignis.liste
+          The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
+  ereignis.typen
+          The event types of the outbox with their fields: what a Regel or a webhook can react to.
   erklaerung.abschnitt
           Marks a section of the interview as done, or reopens it.
   erklaerung.anlegen
@@ -157,10 +209,16 @@ Commands:
           The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.
   formulardefinition.lesen
           The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
+  freigabe.anfragen
+          Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.
   freigaberichtlinie.lesen
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
   freigaberichtlinie.setzen
-          Replace the Freigaberichtlinie of the Mandant (Inhaber only).
+          Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
+  freigaberichtlinie.tabelle
+          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
+  freigaberichtlinie.zelle_setzen
+          Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
   hinweis.beiseite
@@ -223,6 +281,26 @@ Commands:
           Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
   privat.stamm_setzen
           Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.
+  regel.aendern
+          Change a Regel; one paused by the loop limit may be switched on again afterwards.
+  regel.aktivieren
+          Switch a Regel on; warns regel_ungetestet without a test run of its current definition.
+  regel.anlegen
+          Create a Regel (trigger, condition, action); it is off until regel.aktivieren.
+  regel.entwurf_aus_vorgang
+          The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.
+  regel.lesen
+          One Regel with its sentence, state and JSON definition.
+  regel.liste
+          The Regeln of the Mandant.
+  regel.pausieren
+          Pause a Regel: it issues nothing until switched on again.
+  regel.testen
+          Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing.
+  regel.verlauf
+          Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren.
+  regel.vorlagen
+          The shipped Regeln, to create with regel.anlegen; each off until switched on.
   regelwerk.gueltig
           The version of a rule set valid on a date, with its content and source.
   regelwerk.versionen
@@ -255,16 +333,48 @@ Commands:
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
+  team.liste
+          The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   verlauf.pruefen
           Verify the hash chain of the Mandant's Command-Log and report the first broken link.
   vorgang.lesen
           Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen
           Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
+  webhook.aendern
+          Change the URL, the event types or the description of a webhook.
+  webhook.aktivieren
+          Switch a paused webhook on again.
+  webhook.anlegen
+          Subscribe a URL to event types; every delivery is signed with the secret shown once.
+  webhook.geheimnis_rotieren
+          Replace the signing secret of a webhook; the new one is shown once.
+  webhook.liste
+          The webhooks of the Mandant (without secrets).
+  webhook.loeschen
+          Remove a webhook; its deliveries stay recorded.
+  webhook.pausieren
+          Pause a webhook: nothing is delivered to it until it is switched on.
+  webhook.senden
+          Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht.
+  webhook.zustellungen
+          The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
   zahlung.erfassen
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
+  zugriff.einladen
+          Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
+  zugriff.entziehen
+          Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.
+  zugriff.lesen
+          One Zugriff with its rights and what the person did in the Mandant.
+  zugriff.meiner
+          Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
+  zugriff.nur_lesen
+          Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).
+  zugriff.rechte_setzen
+          Change the capabilities of a Zugriff; they apply from the next request.
   help
           Print this message or the help of the given subcommand(s)
 
