@@ -746,6 +746,12 @@ async fn einspielen(
         .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
     }
     crate::abgleich::nach_import(ctx, &neu).await?;
+    if !neu.is_empty() {
+        ctx.emit(
+            "bankumsaetze.eingegangen",
+            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": neu.len() }),
+        );
+    }
     let bekannt_n = a.zeilen.len() - neu.len();
     if bekannt_n > 0 {
         ctx.warn(

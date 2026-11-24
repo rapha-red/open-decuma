@@ -1,0 +1,1156 @@
+//! Team and Zugriffe (ADR 0030): the Inhaber invites another Account to the Mandant with a set of
+//! capabilities, changes them at any time, switches them off at once ("Nur lesen") and revokes
+//! the Zugriff. Admission and the capability check are in the policy (`richtlinie`).
+
+use chrono::{DateTime, Duration, Utc};
+use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Sprache, Target};
+use decuma_core::{AccountId, MandantId, Uuid};
+use decuma_ports::{Nachricht, Postausgang};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::account::normalise_email;
+use crate::richtlinie::{Rechte, zugriff_rechte};
+use crate::{Einstellungen, internal, parse_token, random_secret, sha256, token};
+
+fn human(actor: &Actor) -> Result<AccountId, Error> {
+    match actor {
+        Actor::Human { account_id } => Ok(*account_id),
+        _ => Err(Error::new(Code::NotAllowed, "only a person can do this").de("Das kann nur ein Mensch.")),
+    }
+}
+
+/// The words of the team table: "verwaltet" or "arbeitet mit", "gibt frei"; "nur lesen".
+fn rechte_text(r: &Rechte, nur_lesen: bool, s: Sprache) -> String {
+    if nur_lesen {
+        return s.pick("read only", "nur lesen").into();
+    }
+    let mut w = vec![if r.verwalten {
+        s.pick("manages", "verwaltet")
+    } else {
+        s.pick("works with the books", "arbeitet mit")
+    }];
+    if r.freigabe {
+        w.push(s.pick("releases", "gibt frei"));
+    }
+    w.join(", ")
+}
+
+/// The Account of a team member who acts (None for the Inhaber).
+async fn mitglied(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
+    let a = human(&ctx.actor)?;
+    let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok((inhaber != Some(a.0)).then_some(a.0))
+}
+
+/// What a team member with Verwalten may not do: their own row, and who gives a Freigabe.
+fn legt_der_inhaber_fest(en: &str) -> Error {
+    Error::new(Code::NotAllowed, en)
+        .de("Das legt der Inhaber fest.")
+        .next("The Inhaber decides this.")
+        .next_de("Das legt der Inhaber fest.")
+}
+
+async fn darf_aendern(ctx: &mut Ctx, z: &Zugriff, neu: Option<&Rechte>) -> Result<(), Error> {
+    let Some(ich) = mitglied(ctx).await? else {
+        return Ok(());
+    };
+    if z.account_id == ich {
+        return Err(legt_der_inhaber_fest("a team member does not change their own Zugriff"));
+    }
+    if z.rechte.freigabe {
+        return Err(legt_der_inhaber_fest(
+            "only the Inhaber changes the Zugriff of a person who gives the Freigabe",
+        ));
+    }
+    if neu.is_some_and(|n| n.freigabe != z.rechte.freigabe) {
+        return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
+    }
+    Ok(())
+}
+
+/// The ceiling of persons per Mandant (`DECUMA_TEAM_MAX`), unset in the open layer.
+fn obergrenze() -> Option<i64> {
+    std::env::var("DECUMA_TEAM_MAX")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+}
+
+async fn personen(ctx: &mut Ctx) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar(
+        "select 1 + (select count(*) from zugriff where zustand = 'erteilt')
+                  + (select count(*) from einladung where angenommen_am is null and zurueckgezogen_am is null and laeuft_ab_am > $1)",
+    )
+    .bind(ctx.now)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+async fn zuletzt_aktiv(ctx: &mut Ctx, account: Uuid) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar(
+        "select max(at) from command_log where actor->>'kind' = 'human' and actor->>'account_id' = $1",
+    )
+    .bind(account.to_string())
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+// ---------- Zugriff ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zugriff {
+    pub zugriff_id: Uuid,
+    pub account_id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub rechte: Rechte,
+    pub nur_lesen: bool,
+    /// erteilt or widerrufen.
+    pub zustand: String,
+    pub erteilt_am: DateTime<Utc>,
+    pub widerrufen_am: Option<DateTime<Utc>>,
+    pub zuletzt_aktiv: Option<DateTime<Utc>>,
+}
+
+type ZRow = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    Value,
+    bool,
+    String,
+    DateTime<Utc>,
+    Option<DateTime<Utc>>,
+);
+
+const ZSPALTEN: &str = "id, mitglied, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am";
+
+async fn zugriff(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
+    let r: Option<ZRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {ZSPALTEN} from zugriff where id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    let (zugriff_id, account_id, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am) =
+        r.ok_or_else(|| Error::new(Code::NotFound, "no such Zugriff").de("Diesen Zugriff gibt es nicht."))?;
+    Ok(Zugriff {
+        zuletzt_aktiv: zuletzt_aktiv(ctx, account_id).await?,
+        zugriff_id,
+        account_id,
+        name,
+        email,
+        rechte: serde_json::from_value(rechte).map_err(internal)?,
+        nur_lesen,
+        zustand,
+        erteilt_am,
+        widerrufen_am,
+    })
+}
+
+async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
+    let z = zugriff(ctx, id).await?;
+    if z.zustand != "erteilt" {
+        return Err(Error::new(Code::Conflict, "this Zugriff was revoked")
+            .de("Dieser Zugriff wurde entzogen.")
+            .next("Invite the person again (zugriff.einladen).")
+            .next_de("Lade die Person neu ein (zugriff.einladen)."));
+    }
+    Ok(z)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Teamzeile {
+    pub id: Uuid,
+    /// inhaber, teammitglied or einladung.
+    pub art: String,
+    pub name: String,
+    pub email: String,
+    pub rechte_text: String,
+    pub rechte: Option<Rechte>,
+    pub nur_lesen: bool,
+    /// erteilt, widerrufen; for an invitation offen or abgelaufen.
+    pub zustand: String,
+    pub zuletzt_aktiv: Option<DateTime<Utc>>,
+    pub laeuft_ab_am: Option<DateTime<Utc>>,
+}
+
+const TEAM_SPALTEN: Spalten = Spalten {
+    text: &["name", "email"],
+    datum: None,
+    kategorien: &["art", "zustand"],
+    sortierbar: &["name", "zuletzt_aktiv"],
+    csv: None,
+};
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+/// Konto > Team: the Inhaber, the Zugriffe and the open invitations in one table.
+pub struct TeamListe;
+
+impl Command for TeamListe {
+    const NAME: &'static str = "team.liste";
+    const DESCRIPTION: &'static str =
+        "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = Liste_<Teamzeile>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Teamzeile>, Error> {
+        let mut out = vec![];
+        let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some(i) = inhaber {
+            sqlx::query("select set_config('decuma.account_id', $1, true)")
+                .bind(i.to_string())
+                .execute(ctx.db())
+                .await?;
+            let (email, name): (String, Option<String>) =
+                sqlx::query_as("select email, anzeigename from account where account_id = $1")
+                    .bind(i)
+                    .fetch_optional(ctx.db())
+                    .await?
+                    .unwrap_or_default();
+            out.push(Teamzeile {
+                id: i,
+                art: "inhaber".into(),
+                name: name.unwrap_or_else(|| email.clone()),
+                email,
+                rechte_text: ctx.sprache.pick("Everything", "Alles").into(),
+                rechte: None,
+                nur_lesen: false,
+                zustand: "erteilt".into(),
+                zuletzt_aktiv: zuletzt_aktiv(ctx, i).await?,
+                laeuft_ab_am: None,
+            });
+        }
+        let ids: Vec<Uuid> = sqlx::query_scalar("select id from zugriff order by erteilt_am")
+            .fetch_all(ctx.db())
+            .await?;
+        for id in ids {
+            let z = zugriff(ctx, id).await?;
+            out.push(Teamzeile {
+                id,
+                art: "teammitglied".into(),
+                rechte_text: rechte_text(&z.rechte, z.nur_lesen, ctx.sprache),
+                name: z.name,
+                email: z.email,
+                rechte: Some(z.rechte),
+                nur_lesen: z.nur_lesen,
+                zustand: z.zustand,
+                zuletzt_aktiv: z.zuletzt_aktiv,
+                laeuft_ab_am: None,
+            });
+        }
+        let einladungen: Vec<(Uuid, String, Value, DateTime<Utc>)> = sqlx::query_as(
+            "select id, email, rechte, laeuft_ab_am from einladung
+             where angenommen_am is null and zurueckgezogen_am is null order by erstellt_am",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        for (id, email, rechte, bis) in einladungen {
+            let rechte: Rechte = serde_json::from_value(rechte).map_err(internal)?;
+            out.push(Teamzeile {
+                id,
+                art: "einladung".into(),
+                name: email.clone(),
+                email,
+                rechte_text: rechte_text(&rechte, false, ctx.sprache),
+                rechte: Some(rechte),
+                nur_lesen: false,
+                zustand: if bis > ctx.now { "offen" } else { "abgelaufen" }.into(),
+                zuletzt_aktiv: None,
+                laeuft_ab_am: Some(bis),
+            });
+        }
+        q.anwenden(out, &TEAM_SPALTEN)
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZugriffId {
+    pub zugriff_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct VerlaufEintrag {
+    pub seq: i64,
+    pub at: DateTime<Utc>,
+    pub command: String,
+    pub begruendung: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ZugriffDetail {
+    #[serde(flatten)]
+    pub zugriff: Zugriff,
+    /// What the person did in the Mandant (newest first, at most 100).
+    pub verlauf: Vec<VerlaufEintrag>,
+}
+
+pub struct ZugriffLesen;
+
+impl Command for ZugriffLesen {
+    const NAME: &'static str = "zugriff.lesen";
+    const DESCRIPTION: &'static str = "One Zugriff with its rights and what the person did in the Mandant.";
+    const KIND: Kind = Kind::Query;
+    type Payload = ZugriffId;
+    type Output = ZugriffDetail;
+    async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<ZugriffDetail, Error> {
+        let z = zugriff(ctx, p.zugriff_id).await?;
+        let rows: Vec<(i64, DateTime<Utc>, String, Option<String>)> = sqlx::query_as(
+            "select seq, at, command, begruendung from command_log
+             where actor->>'kind' = 'human' and actor->>'account_id' = $1 order by seq desc limit 100",
+        )
+        .bind(z.account_id.to_string())
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(ZugriffDetail {
+            zugriff: z,
+            verlauf: rows
+                .into_iter()
+                .map(|(seq, at, command, begruendung)| VerlaufEintrag {
+                    seq,
+                    at,
+                    command,
+                    begruendung,
+                })
+                .collect(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RechtePayload {
+    pub zugriff_id: Uuid,
+    pub rechte: Rechte,
+}
+
+pub struct RechteSetzen;
+
+impl Command for RechteSetzen {
+    const NAME: &'static str = "zugriff.rechte_setzen";
+    const DESCRIPTION: &'static str = "Change the capabilities of a Zugriff; they apply from the next request.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = RechtePayload;
+    type Output = Zugriff;
+    async fn handle(p: RechtePayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
+        let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, Some(&p.rechte)).await?;
+        sqlx::query("update zugriff set rechte = $2 where id = $1")
+            .bind(p.zugriff_id)
+            .bind(json!(p.rechte))
+            .execute(ctx.db())
+            .await?;
+        if p.rechte.freigabe && !z.rechte.freigabe {
+            ctx.warn(
+                "recht_freigabe_erteilt",
+                "This person may now release Meldungen, which are then transmitted; the Freigabe binds the Mandant.",
+                "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet den Mandanten.",
+            );
+        }
+        zugriff(ctx, p.zugriff_id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NurLesenPayload {
+    pub zugriff_id: Uuid,
+    pub nur_lesen: bool,
+}
+
+pub struct NurLesen;
+
+impl Command for NurLesen {
+    const NAME: &'static str = "zugriff.nur_lesen";
+    const DESCRIPTION: &'static str =
+        "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = NurLesenPayload;
+    type Output = Zugriff;
+    async fn handle(p: NurLesenPayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
+        let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, None).await?;
+        sqlx::query("update zugriff set nur_lesen = $2 where id = $1")
+            .bind(p.zugriff_id)
+            .bind(p.nur_lesen)
+            .execute(ctx.db())
+            .await?;
+        zugriff(ctx, p.zugriff_id).await
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Entzogen {
+    pub zugriff_id: Uuid,
+    pub zustand: String,
+    pub schluessel_widerrufen: u64,
+}
+
+pub struct Entziehen;
+
+impl Command for Entziehen {
+    const NAME: &'static str = "zugriff.entziehen";
+    const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = ZugriffId;
+    type Output = Entzogen;
+    async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<Entzogen, Error> {
+        let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, None).await?;
+        sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
+            .bind(p.zugriff_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let n = sqlx::query(
+            "update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null",
+        )
+        .bind(z.account_id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?
+        .rows_affected();
+        sqlx::query("select set_config('decuma.account_id', $1, true)")
+            .bind(z.account_id.to_string())
+            .execute(ctx.db())
+            .await?;
+        sqlx::query("delete from account_mandant where account_id = $1 and mandant = $2")
+            .bind(z.account_id)
+            .bind(ctx.target.id())
+            .execute(ctx.db())
+            .await?;
+        Ok(Entzogen {
+            zugriff_id: p.zugriff_id,
+            zustand: "widerrufen".into(),
+            schluessel_widerrufen: n,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Meiner {
+    /// inhaber or teammitglied.
+    pub art: String,
+    pub mandant_anzeigename: String,
+    /// The capabilities in effect (all for the Inhaber).
+    pub rechte: Rechte,
+    pub freigabe_erlaubt: bool,
+}
+
+/// The quiet line of the shell: which Mandant and whether the Zugriff allows a Freigabe.
+pub struct ZugriffMeiner;
+
+impl Command for ZugriffMeiner {
+    const NAME: &'static str = "zugriff.meiner";
+    const DESCRIPTION: &'static str =
+        "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Meiner;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Meiner, Error> {
+        let account = human(&ctx.actor)?;
+        let (name, inhaber): (String, Option<Uuid>) =
+            sqlx::query_as("select anzeigename, inhaber_account_id from mandant")
+                .fetch_one(ctx.db())
+                .await?;
+        let (art, rechte) = if inhaber == Some(account.0) {
+            ("inhaber", Rechte::ALLE)
+        } else {
+            (
+                "teammitglied",
+                zugriff_rechte(ctx.db(), account.0).await?.unwrap_or_default(),
+            )
+        };
+        Ok(Meiner {
+            art: art.into(),
+            mandant_anzeigename: name,
+            freigabe_erlaubt: rechte.freigabe,
+            rechte,
+        })
+    }
+}
+
+// ---------- Freigabe anfragen ----------
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnfragePayload {
+    /// The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`).
+    pub meldung: String,
+    #[serde(default)]
+    pub notiz: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Angefragt {
+    pub meldung: String,
+    pub angefragt_am: DateTime<Utc>,
+}
+
+/// "Freigabe anfragen": a team member without the capability asks the Inhaber; nothing else
+/// changes.
+pub struct FreigabeAnfragen;
+
+impl Command for FreigabeAnfragen {
+    const NAME: &'static str = "freigabe.anfragen";
+    const DESCRIPTION: &'static str =
+        "Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.";
+    const FUER_TEAM: bool = true;
+    type Payload = AnfragePayload;
+    type Output = Angefragt;
+    async fn handle(p: AnfragePayload, ctx: &mut Ctx) -> Result<Angefragt, Error> {
+        let account = human(&ctx.actor)?;
+        // The Meldung must be one of the Mandant's: a period with a Frist.
+        let kennung = p.meldung.strip_prefix("ustva-").unwrap_or_default();
+        let jahr = kennung.get(..4).and_then(|j| j.parse::<i32>().ok());
+        let gibt_es = match jahr {
+            Some(j) => <crate::fristen::Liste as Command>::handle(crate::fristen::ListePayload { jahr: Some(j) }, ctx)
+                .await?
+                .fristen
+                .iter()
+                .any(|f| f.zeitraum.kennung == kennung),
+            None => false,
+        };
+        if !gibt_es {
+            return Err(
+                Error::new(Code::NotFound, format!("no Meldung {} of this Mandant", p.meldung))
+                    .de(format!(
+                        "Eine Meldung {} gibt es bei diesem Mandanten nicht.",
+                        p.meldung
+                    ))
+                    .next("Open the Meldung from the list of Meldungen (meldung.liste).")
+                    .next_de("Öffne die Meldung aus der Liste der Meldungen."),
+            );
+        }
+        let name: Option<String> =
+            sqlx::query_scalar("select name from zugriff where mitglied = $1 and zustand = 'erteilt'")
+                .bind(account.0)
+                .fetch_optional(ctx.db())
+                .await?;
+        ctx.emit(
+            "freigabe.angefragt",
+            json!({ "meldung": p.meldung, "account_id": account, "name": name, "notiz": p.notiz }),
+        );
+        Ok(Angefragt {
+            meldung: p.meldung,
+            angefragt_am: ctx.now,
+        })
+    }
+}
+
+// ---------- invitations ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EinladenPayload {
+    pub email: String,
+    /// Default: everything but the Freigabe.
+    #[serde(default)]
+    pub rechte: Option<Rechte>,
+    /// How long the link works, 1 to 30 days (default 7).
+    #[serde(default)]
+    pub gueltig_tage: Option<i64>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Eingeladen {
+    pub einladung_id: Uuid,
+    /// The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log.
+    pub link: String,
+    pub laeuft_ab_am: DateTime<Utc>,
+    /// False on an installation without SMTP: the Inhaber passes the link on.
+    pub per_mail: bool,
+}
+
+async fn mailen(
+    ctx: &mut Ctx,
+    an: &str,
+    link: &str,
+    mandant: &str,
+    von: &str,
+    bis: DateTime<Utc>,
+) -> Result<bool, Error> {
+    let post = ctx.services.get::<Postausgang>()?;
+    // Without SMTP the Inhaber copies the link from the result.
+    if !post.0.zustellt() {
+        return Ok(false);
+    }
+    let (betreff, text) = match ctx.sprache {
+        Sprache::De => (
+            format!("Einladung zu {mandant} in Decuma"),
+            format!(
+                "Hallo,\n\n{von} lädt dich ein, in Decuma für {mandant} mitzuarbeiten:\n\n{link}\n\nDer Link gilt bis {} Uhr (UTC).\n",
+                bis.format("%d.%m.%Y, %H:%M")
+            ),
+        ),
+        Sprache::En => (
+            format!("Invitation to {mandant} in Decuma"),
+            format!(
+                "Hello,\n\n{von} invites you to work on {mandant} in Decuma:\n\n{link}\n\nThe link works until {} UTC.\n",
+                bis.format("%Y-%m-%d %H:%M")
+            ),
+        ),
+    };
+    let n = Nachricht {
+        an: an.into(),
+        betreff,
+        text,
+        link: Some(link.into()),
+    };
+    if let Err(e) = post.0.senden(&n).await {
+        tracing::warn!(error = %e, "invitation mail not delivered");
+    }
+    Ok(true)
+}
+
+/// Creates the token, stores its hash and mails the link.
+async fn link_erzeugen(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
+    let secret = random_secret();
+    sqlx::query("update einladung set token_hash = $2 where id = $1")
+        .bind(id)
+        .bind(sha256(secret.as_bytes()))
+        .execute(ctx.db())
+        .await?;
+    let basis = ctx.services.get::<Einstellungen>()?.basis().to_string();
+    Ok(format!(
+        "{basis}/#/einladung?token={}",
+        token("de", ctx.target.id(), id, &secret)
+    ))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Link {
+    pub einladung_id: Uuid,
+    pub link: String,
+}
+
+/// "Link kopieren": a new token for an open invitation (the earlier link stops working), so no
+/// link is ever kept.
+pub struct LinkLesen;
+
+impl Command for LinkLesen {
+    const NAME: &'static str = "einladung.link";
+    const DESCRIPTION: &'static str =
+        "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["link"];
+    type Payload = EinladungId;
+    type Output = Link;
+    async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Link, Error> {
+        offene(ctx, p.einladung_id).await?;
+        let bis: DateTime<Utc> = sqlx::query_scalar("select laeuft_ab_am from einladung where id = $1")
+            .bind(p.einladung_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if bis <= ctx.now {
+            return Err(Error::new(Code::Conflict, "the invitation has expired")
+                .de("Die Einladung ist abgelaufen.")
+                .next("Send the invitation again (einladung.erneut_senden).")
+                .next_de("Sende die Einladung erneut."));
+        }
+        Ok(Link {
+            einladung_id: p.einladung_id,
+            link: link_erzeugen(ctx, p.einladung_id).await?,
+        })
+    }
+}
+
+async fn inhaber_name(ctx: &mut Ctx) -> Result<(String, String), Error> {
+    let account = human(&ctx.actor)?;
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account.to_string())
+        .execute(ctx.db())
+        .await?;
+    let (email, name): (String, Option<String>) =
+        sqlx::query_as("select email, anzeigename from account where account_id = $1")
+            .bind(account.0)
+            .fetch_one(ctx.db())
+            .await?;
+    let mandant: String = sqlx::query_scalar("select anzeigename from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok((name.unwrap_or(email), mandant))
+}
+
+pub struct Einladen;
+
+impl Command for Einladen {
+    const NAME: &'static str = "zugriff.einladen";
+    const DESCRIPTION: &'static str = "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["link"];
+    type Payload = EinladenPayload;
+    type Output = Eingeladen;
+    async fn handle(p: EinladenPayload, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
+        if p.rechte.is_some_and(|r| r.freigabe) && mitglied(ctx).await?.is_some() {
+            return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
+        }
+        let email = normalise_email(&p.email);
+        if !email.contains('@') {
+            return Err(
+                Error::new(Code::Validation, "the e-mail address is not valid").de("Die E-Mail-Adresse ist ungültig.")
+            );
+        }
+        let tage = p.gueltig_tage.unwrap_or(7);
+        if !(1..=30).contains(&tage) {
+            return Err(
+                Error::new(Code::Validation, "gueltig_tage is 1 to 30").de("gueltig_tage liegt zwischen 1 und 30.")
+            );
+        }
+        let vorhanden: bool = sqlx::query_scalar(
+            "select exists(select 1 from zugriff where email = $1 and zustand = 'erteilt')
+                 or exists(select 1 from einladung where email = $1 and angenommen_am is null
+                           and zurueckgezogen_am is null and laeuft_ab_am > $2)",
+        )
+        .bind(&email)
+        .bind(ctx.now)
+        .fetch_one(ctx.db())
+        .await?;
+        if vorhanden {
+            return Err(Error::new(
+                Code::Conflict,
+                "this address has a Zugriff or an open invitation already",
+            )
+            .de("Diese Adresse hat schon einen Zugriff oder eine offene Einladung.")
+            .next("Send the open invitation again (einladung.erneut_senden) or change the Zugriff.")
+            .next_de("Sende die offene Einladung erneut oder ändere den Zugriff."));
+        }
+        if let Some(max) = obergrenze()
+            && personen(ctx).await? >= max
+        {
+            return Err(Error::new(
+                Code::Conflict,
+                format!("this installation allows {max} persons per Mandant"),
+            )
+            .de(format!("Diese Installation erlaubt {max} Personen je Mandant."))
+            .next("Revoke a Zugriff or withdraw an invitation first.")
+            .next_de("Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück."));
+        }
+        let (von, mandant) = inhaber_name(ctx).await?;
+        let id = Uuid::new_v4();
+        let bis = ctx.now + Duration::days(tage);
+        sqlx::query(
+            "insert into einladung (mandant_id, id, email, rechte, token_hash, eingeladen_von, erstellt_am, laeuft_ab_am)
+             values ($1, $2, $3, $4, '\\x00', $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(&email)
+        .bind(json!(p.rechte.unwrap_or(Rechte::STANDARD)))
+        .bind(&von)
+        .bind(ctx.now)
+        .bind(bis)
+        .execute(ctx.db())
+        .await?;
+        let link = link_erzeugen(ctx, id).await?;
+        let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        Ok(Eingeladen {
+            einladung_id: id,
+            link,
+            laeuft_ab_am: bis,
+            per_mail,
+        })
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EinladungId {
+    pub einladung_id: Uuid,
+}
+
+async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Error> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
+        sqlx::query_as("select email, angenommen_am, zurueckgezogen_am from einladung where id = $1")
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+    match row {
+        None => Err(Error::new(Code::NotFound, "no such invitation").de("Diese Einladung gibt es nicht.")),
+        Some((email, None, None)) => Ok((email, ctx.now)),
+        Some(_) => Err(Error::new(Code::Conflict, "this invitation was accepted or withdrawn")
+            .de("Diese Einladung wurde angenommen oder zurückgezogen.")
+            .next("Invite the person again (zugriff.einladen).")
+            .next_de("Lade die Person neu ein.")),
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zurueckgezogen {
+    pub einladung_id: Uuid,
+    pub zustand: String,
+}
+
+pub struct Zurueckziehen;
+
+impl Command for Zurueckziehen {
+    const NAME: &'static str = "einladung.zurueckziehen";
+    const DESCRIPTION: &'static str = "Withdraw an open invitation; its link stops working.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = EinladungId;
+    type Output = Zurueckgezogen;
+    async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
+        offene(ctx, p.einladung_id).await?;
+        sqlx::query("update einladung set zurueckgezogen_am = $2 where id = $1")
+            .bind(p.einladung_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        Ok(Zurueckgezogen {
+            einladung_id: p.einladung_id,
+            zustand: "zurueckgezogen".into(),
+        })
+    }
+}
+
+pub struct ErneutSenden;
+
+impl Command for ErneutSenden {
+    const NAME: &'static str = "einladung.erneut_senden";
+    const DESCRIPTION: &'static str =
+        "Send an open invitation again with a new link and expiry; the earlier link stops working.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["link"];
+    type Payload = EinladungId;
+    type Output = Eingeladen;
+    async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
+        let (email, _) = offene(ctx, p.einladung_id).await?;
+        let (von, mandant) = inhaber_name(ctx).await?;
+        let bis = ctx.now + Duration::days(7);
+        sqlx::query("update einladung set laeuft_ab_am = $2 where id = $1")
+            .bind(p.einladung_id)
+            .bind(bis)
+            .execute(ctx.db())
+            .await?;
+        let link = link_erzeugen(ctx, p.einladung_id).await?;
+        let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        Ok(Eingeladen {
+            einladung_id: p.einladung_id,
+            link,
+            laeuft_ab_am: bis,
+            per_mail,
+        })
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TokenPayload {
+    pub token: String,
+}
+
+struct Gefunden {
+    mandant: MandantId,
+    id: Uuid,
+    email: String,
+    rechte: Rechte,
+    von: String,
+    bis: DateTime<Utc>,
+    zustand: &'static str,
+}
+
+/// Finds the invitation of a token in its Mandant (the setting is switched to it) and checks the
+/// secret; an unknown or wrong token is `not_found`.
+async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
+    let unbekannt = || Error::new(Code::NotFound, "unknown invitation link").de("Diesen Einladungslink gibt es nicht.");
+    // The token, or the whole link of the invitation.
+    let t = t.trim().rsplit("token=").next().unwrap_or_default();
+    let (mandant, id, secret) = parse_token(t, "de").ok_or_else(unbekannt)?;
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(ctx.db())
+        .await?;
+    type R = (
+        String,
+        Value,
+        Vec<u8>,
+        String,
+        DateTime<Utc>,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+    );
+    let row: Option<R> = sqlx::query_as(
+        "select email, rechte, token_hash, eingeladen_von, laeuft_ab_am, angenommen_am, zurueckgezogen_am from einladung where id = $1",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    let (email, rechte, hash, von, bis, angenommen, zurueck) = row.ok_or_else(unbekannt)?;
+    if hash != sha256(secret.as_bytes()) {
+        return Err(unbekannt());
+    }
+    let zustand = match (angenommen, zurueck) {
+        (Some(_), _) => "angenommen",
+        (_, Some(_)) => "zurueckgezogen",
+        _ if bis <= ctx.now => "abgelaufen",
+        _ => "offen",
+    };
+    Ok(Gefunden {
+        mandant: MandantId(mandant),
+        id,
+        email,
+        rechte: serde_json::from_value(rechte).map_err(internal)?,
+        von,
+        bis,
+        zustand,
+    })
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EinladungInfo {
+    /// offen, abgelaufen, angenommen or zurueckgezogen.
+    pub zustand: String,
+    pub mandant_anzeigename: String,
+    pub eingeladen_von: String,
+    /// The invited address, prefilled and fixed in sign-in and registration.
+    pub email: String,
+    pub rechte: Rechte,
+    pub laeuft_ab_am: DateTime<Utc>,
+}
+
+/// The screen behind the link: who invites to which Mandant. Public; it never says whether an
+/// Account exists for the address.
+pub struct EinladungLesen;
+
+impl Command for EinladungLesen {
+    const NAME: &'static str = "einladung.lesen";
+    const DESCRIPTION: &'static str = "Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    type Payload = TokenPayload;
+    type Output = EinladungInfo;
+    async fn handle(p: TokenPayload, ctx: &mut Ctx) -> Result<EinladungInfo, Error> {
+        let g = finden(ctx, &p.token).await?;
+        let name: String = sqlx::query_scalar("select anzeigename from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        Ok(EinladungInfo {
+            zustand: g.zustand.into(),
+            mandant_anzeigename: name,
+            eingeladen_von: g.von,
+            email: g.email,
+            rechte: g.rechte,
+            laeuft_ab_am: g.bis,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Angenommen {
+    pub mandant_id: MandantId,
+    pub zugriff_id: Uuid,
+}
+
+pub struct Annehmen;
+
+impl Command for Annehmen {
+    const NAME: &'static str = "einladung.annehmen";
+    const DESCRIPTION: &'static str = "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.";
+    const SCOPE: Scope = Scope::Account;
+    const SECRET: &'static [&'static str] = &["token"];
+    type Payload = TokenPayload;
+    type Output = Angenommen;
+    async fn handle(p: TokenPayload, ctx: &mut Ctx) -> Result<Angenommen, Error> {
+        let account = human(&ctx.actor)?;
+        let (email, name): (String, Option<String>) =
+            sqlx::query_as("select email, anzeigename from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        let g = finden(ctx, &p.token).await?;
+        annehmen(ctx, account, &email, name, g).await
+    }
+}
+
+/// Refuses an invitation that is not open, with what to do next.
+fn offen_pruefen(g: &Gefunden) -> Result<(), Error> {
+    let (en, de, next_en, next_de) = match g.zustand {
+        "abgelaufen" => (
+            "the invitation has expired",
+            "Die Einladung ist abgelaufen.",
+            "Ask the Inhaber for a new invitation.",
+            "den Inhaber um eine neue Einladung bitten",
+        ),
+        "angenommen" => (
+            "the invitation was accepted already",
+            "Die Einladung wurde schon angenommen.",
+            "Sign in and choose the Mandant.",
+            "anmelden und den Mandanten wählen",
+        ),
+        "zurueckgezogen" => (
+            "the invitation was withdrawn",
+            "Die Einladung wurde zurückgezogen.",
+            "Ask the Inhaber.",
+            "den Inhaber fragen",
+        ),
+        _ => ("", "", "", ""),
+    };
+    if !en.is_empty() {
+        return Err(Error::new(Code::Conflict, en).de(de).next(next_en).next_de(next_de));
+    }
+    Ok(())
+}
+
+/// The Zugriff from an open invitation for an Account with the invited address; logged in the
+/// Mandant's chain, and the Mandant added to the Account's list.
+async fn annehmen(
+    ctx: &mut Ctx,
+    account: AccountId,
+    email: &str,
+    name: Option<String>,
+    g: Gefunden,
+) -> Result<Angenommen, Error> {
+    offen_pruefen(&g)?;
+    if normalise_email(email) != g.email {
+        return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
+                .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
+                .next("Sign out and sign in with the invited address, or ask for an invitation to this address.")
+                .next_de("Abmelden und mit der eingeladenen Adresse anmelden, oder um eine Einladung an diese Adresse bitten"));
+    }
+    let schon: bool = sqlx::query_scalar(
+        "select exists(select 1 from zugriff where mitglied = $1 and zustand = 'erteilt')
+                 or exists(select 1 from mandant where inhaber_account_id = $1)",
+    )
+    .bind(account.0)
+    .fetch_one(ctx.db())
+    .await?;
+    if schon {
+        return Err(Error::new(Code::Conflict, "you have access to this Mandant already")
+            .de("Du hast schon Zugriff auf diesen Mandanten.")
+            .next("Choose the Mandant in your list.")
+            .next_de("Wähle den Mandanten in deiner Liste."));
+    }
+    let zugriff_id = Uuid::new_v4();
+    sqlx::query(
+        "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am)
+             values ($1, $2, $3, $4, $5, $6, 'erteilt', $7)",
+    )
+    .bind(g.mandant.0)
+    .bind(zugriff_id)
+    .bind(account.0)
+    .bind(name.unwrap_or_else(|| email.to_string()))
+    .bind(&g.email)
+    .bind(json!(g.rechte))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    sqlx::query("update einladung set angenommen_am = $2, zugriff_id = $3 where id = $1")
+        .bind(g.id)
+        .bind(ctx.now)
+        .bind(zugriff_id)
+        .execute(ctx.db())
+        .await?;
+    let out = Angenommen {
+        mandant_id: g.mandant,
+        zugriff_id,
+    };
+    let result = serde_json::to_value(&out).map_err(internal)?;
+    ctx.log_in(
+        Target::Mandant(g.mandant),
+        "einladung.annehmen",
+        &json!({ "einladung_id": g.id }),
+        &result,
+    )
+    .await?;
+    sqlx::query(
+        "insert into account_mandant (account_id, mandant, art) values ($1, $2, 'zugriff') on conflict do nothing",
+    )
+    .bind(account.0)
+    .bind(g.mandant.0)
+    .execute(ctx.db())
+    .await?;
+    Ok(out)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegistrierenPayload {
+    pub token: String,
+    pub passwort: String,
+    #[serde(default)]
+    pub anzeigename: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Registriert {
+    pub account_id: AccountId,
+    pub mandant_id: MandantId,
+    pub zugriff_id: Uuid,
+    /// Always true: the invitation link proved the address (D-257).
+    pub email_bestaetigt: bool,
+}
+
+/// Registration through an invitation link, also while general registration is closed: the
+/// Account gets the invited address and the Zugriff at once.
+pub struct EinladungRegistrieren;
+
+impl Command for EinladungRegistrieren {
+    const NAME: &'static str = "einladung.registrieren";
+    const DESCRIPTION: &'static str = "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["token", "passwort"];
+    type Payload = RegistrierenPayload;
+    type Output = Registriert;
+    async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<Registriert, Error> {
+        let g = finden(ctx, &p.token).await?;
+        offen_pruefen(&g)?;
+        crate::account::passwort_regel(&p.passwort)?;
+        let email = g.email.clone();
+        let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
+            .bind(&email)
+            .fetch_one(ctx.db())
+            .await?;
+        if taken {
+            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
+                .de("Mit dieser E-Mail-Adresse gibt es schon einen Account.")
+                .next("Sign in with it and accept the invitation (einladung.annehmen).")
+                .next_de("Melde dich damit an und nimm die Einladung an."));
+        }
+        let account = AccountId::new();
+        ctx.set_target(Target::Account(account)).await?;
+        sqlx::query(
+            "insert into account (account_id, email, anzeigename, passwort_hash, erstellt_am) values ($1, $2, $3, $4, $5)",
+        )
+        .bind(account.0)
+        .bind(&email)
+        .bind(&p.anzeigename)
+        .bind(crate::passwort_hash(&p.passwort)?)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        sqlx::query("insert into login_email (email, account_id) values ($1, $2)")
+            .bind(&email)
+            .bind(account.0)
+            .execute(ctx.db())
+            .await?;
+        // The invitation link reached the address: it counts as confirmed (D-257).
+        sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
+            .bind(account.0)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        ctx.emit("account.registriert", json!({ "account_id": account }));
+        // The Mandant's log entry names the new person.
+        ctx.actor = Actor::Human { account_id: account };
+        let a = annehmen(ctx, account, &email, p.anzeigename, g).await?;
+        Ok(Registriert {
+            account_id: account,
+            mandant_id: a.mandant_id,
+            zugriff_id: a.zugriff_id,
+            email_bestaetigt: true,
+        })
+    }
+}

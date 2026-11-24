@@ -329,19 +329,26 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
   await a11y(page)
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gespeichert')
-  const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
-  expect([st.taetigkeit_beginn, st.gesamtumsatz.grenze_art]).toEqual(['2026-03-02', 'gruendungsjahr'])
+  await expect
+    .poll(async () => {
+      const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
+      return [st.taetigkeit_beginn, st.gesamtumsatz.grenze_art]
+    })
+    .toEqual(['2026-03-02', 'gruendungsjahr'])
 
   await page.goto('/#/konto/unternehmen/ust')
   await sheet.getByRole('radio', { name: 'Ja' }).check()
   await sheet.getByRole('checkbox', { name: /Verzicht auf die Kleinunternehmerregelung/ }).check()
   await sheet.getByLabel('Gilt ab').fill('2026-03-02')
-  // The toast of the first save may still show: wait for this save's answer, not for a toast.
-  const gespeichert = page.waitForResponse((r) => r.url().endsWith('/commands/stammdaten.ab_setzen') && r.ok())
   await sheet.getByRole('button', { name: 'Speichern' }).click()
-  await gespeichert
-  const nach = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
-  expect([nach.kleinunternehmer, nach.wechsel, nach.verzicht]).toEqual([false, null, { ab_jahr: 2026, widerruf_ab_jahr: 2031 }])
+  await expect(page.locator('.toast')).toContainText('Gespeichert')
+  // The toast of the first save may still show: wait for the stored state itself.
+  await expect
+    .poll(async () => {
+      const nach = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
+      return [nach.kleinunternehmer, nach.wechsel, nach.verzicht]
+    })
+    .toEqual([false, null, { ab_jahr: 2026, widerruf_ab_jahr: 2031 }])
 })
 
 test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {

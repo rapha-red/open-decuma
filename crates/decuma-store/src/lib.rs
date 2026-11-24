@@ -29,6 +29,19 @@ pub fn not_exported() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The Mandant tables the export leaves out, with the reason (for the manifest).
+pub fn not_exported_reasons() -> Vec<(String, String)> {
+    let t: toml::Table = TABLES_TOML.parse().expect("tables.toml parses");
+    t.get("not_exported")
+        .and_then(|v| v.as_table())
+        .map(|t| {
+            t.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
 
 /// Creates the three roles if absent. Needs a superuser (or CREATEROLE) connection.

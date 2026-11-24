@@ -15,6 +15,7 @@ pub mod konto;
 pub mod mandant;
 pub mod richtlinie;
 pub mod schluessel;
+pub mod team;
 
 pub use auth::Zugang;
 pub use email::Einstellungen;
@@ -57,8 +58,24 @@ pub fn commands() -> Vec<Entry> {
         entry::<schluessel::Anlegen>(),
         entry::<schluessel::Liste>(),
         entry::<schluessel::Widerrufen>(),
+        entry::<team::TeamListe>(),
+        entry::<team::ZugriffLesen>(),
+        entry::<team::RechteSetzen>(),
+        entry::<team::NurLesen>(),
+        entry::<team::Entziehen>(),
+        entry::<team::ZugriffMeiner>(),
+        entry::<team::FreigabeAnfragen>(),
+        entry::<team::Einladen>(),
+        entry::<team::Zurueckziehen>(),
+        entry::<team::ErneutSenden>(),
+        entry::<team::LinkLesen>(),
+        entry::<team::EinladungLesen>(),
+        entry::<team::Annehmen>(),
+        entry::<team::EinladungRegistrieren>(),
         entry::<richtlinie::Lesen>(),
         entry::<richtlinie::Setzen>(),
+        entry::<richtlinie::TabelleLesen>(),
+        entry::<richtlinie::ZelleSetzen>(),
     ]
 }
 
