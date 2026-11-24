@@ -1591,3 +1591,131 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
+
+
+# ---------- Books 4 block 3 (verdicts 5 and 11 of decuma-req-2, decuma-plugin e1384eb): Sammelposten dissolution, Vollhafter Privatkonten of a Personengesellschaft, unentgeltliche Wertabgabe, Erlösschmälerungen and Nachlässe of a Kleindifferenz; kb buchfuehrung/hardware-gwg-nutzungsdauer.md, jahresabschluss/gliederung-bilanz-und-guv.md, accounting/konten-je-funktion-skr03-skr04.md ----------
+# 0485 is the SKR03 Sammelposten (SKR04 0675, Aktiva A.II.3).
+[[eintrag]]
+schluessel = "0485"
+bezeichnung = "Sammelposten für Wirtschaftsgüter der Betriebs- und Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB; § 6 Abs. 2a EStG"
+skr04 = "0675"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "4862"
+bezeichnung = "Auflösung des Sammelpostens für Wirtschaftsgüter"
+klasse = 4
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB; § 6 Abs. 2a Satz 2 EStG"
+skr04 = "6264"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "1800"
+bezeichnung = "Entnahmen eines persönlich haftenden Gesellschafters"
+klasse = 1
+art = "eigenkapital"
+posten = "Passiva A. (Kapitalanteil der persönlich haftenden Gesellschafter)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 120 Abs. 2 HGB"
+skr04 = "2100"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "1890"
+bezeichnung = "Einlagen eines persönlich haftenden Gesellschafters"
+klasse = 1
+art = "eigenkapital"
+posten = "Passiva A. (Kapitalanteil der persönlich haftenden Gesellschafter)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 120 Abs. 2 HGB"
+skr04 = "2180"
+eigenkapital = "einlage"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "8920"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung von Gegenständen, 19 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 3 Abs. 9a Nr. 1 UStG"
+steuerschluessel = "UST_19"
+skr04 = "4640"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "8710"
+bezeichnung = "Erlösschmälerungen, 7 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_7"
+skr04 = "4710"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "8720"
+bezeichnung = "Erlösschmälerungen, 19 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+skr04 = "4720"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "3710"
+bezeichnung = "Nachlässe, 7 Prozent Vorsteuer"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_7"
+skr04 = "5710"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+[[eintrag]]
+schluessel = "3720"
+bezeichnung = "Nachlässe, 19 Prozent Vorsteuer"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5. a)"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_19"
+skr04 = "5720"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
