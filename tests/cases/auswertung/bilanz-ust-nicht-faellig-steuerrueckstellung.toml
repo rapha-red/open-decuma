@@ -1,0 +1,13 @@
+titel = "Umsatzsteuer nicht fällig with a Haben balance stands under Steuerrückstellungen, not sonstige Verbindlichkeiten"
+kb = "accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion (Ist-Versteuerung: Umsatzsteuer nicht fällig) and Lesehilfen; jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite (Tabelle)"
+norm = "§ 266 Abs. 3 B. 2. HGB; § 266 Abs. 2 B. II. 4. HGB; § 246 Abs. 2 Satz 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-02-10"
+zeilen = [["1200", "s", "119.00"], ["4400", "h", "100.00"], ["3816", "h", "19.00"]]
+[erwartet]
+werte = { "passiva.B.2" = "19.00", "aktiva.B.II.1" = "119.00", "passiva.A" = "100.00" }
+fehlt = ["passiva.C.8"]
+geprueft = true

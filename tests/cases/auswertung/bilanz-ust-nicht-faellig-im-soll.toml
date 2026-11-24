@@ -1,0 +1,16 @@
+titel = "Umsatzsteuer nicht fällig with a Soll balance stands under sonstige Vermögensgegenstände"
+kb = "accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion (Ist-Versteuerung: Umsatzsteuer nicht fällig) and Lesehilfen; jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite (Tabelle)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 246 Abs. 2 Satz 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "1000.00"], ["2900", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-02-10"
+zeilen = [["3816", "s", "30.00"], ["1800", "h", "30.00"]]
+[erwartet]
+werte = { "aktiva.B.II.4" = "30.00", "aktiva.B.IV" = "970.00", "passiva.A" = "1000.00" }
+fehlt = ["passiva.B.2", "passiva.C.8"]
+geprueft = true

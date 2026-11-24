@@ -1301,3 +1301,73 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3810"
+bezeichnung = "Umsatzsteuer, noch nicht fällig (Istversteuerung)"
+klasse = 3
+art = "steuer"
+posten = "Passiva B. 2. (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.B.2"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 B. 2. HGB; § 20 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3811"
+bezeichnung = "Umsatzsteuer, noch nicht fällig (Istversteuerung), 7 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva B. 2. (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.B.2"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 B. 2. HGB; § 20 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3816"
+bezeichnung = "Umsatzsteuer, noch nicht fällig (Istversteuerung), 19 Prozent"
+klasse = 3
+art = "steuer"
+posten = "Passiva B. 2. (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.B.2"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 B. 2. HGB; § 20 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1460"
+bezeichnung = "Geldtransit zwischen eigenen Konten"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 4. (Saldo auf der Gegenseite: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 266 Abs. 3 C. 8. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1490"
+bezeichnung = "Verrechnung bei Istversteuerung"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 4. (Saldo auf der Gegenseite: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 266 Abs. 3 C. 8. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24

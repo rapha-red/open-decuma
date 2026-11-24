@@ -412,7 +412,7 @@ eltern = "passiva.B"
 ebene = 3
 bezeichnung = "Steuerrückstellungen"
 norm = "§ 266 Abs. 3 B. 2. HGB"
-bereiche = { skr04 = ["3020-3059"], skr03 = ["0955-0956", "0962-0963", "1760-1766"] }
+bereiche = { skr04 = ["3020-3059", "3810-3816"], skr03 = ["0955-0956", "0962-0963", "1760-1766"] }
 
 [[eintrag]]
 schluessel = "passiva.B.3"
@@ -490,7 +490,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "sonstige Verbindlichkeiten, davon aus Steuern, davon im Rahmen der sozialen Sicherheit"
 norm = "§ 266 Abs. 3 C. 8. HGB"
-bereiche = { skr04 = ["3500-3899"], skr03 = ["0730-0799", "1665-1668", "1691-1709", "1725-1759", "1767-1798"] }
+bereiche = { skr04 = ["3500-3809", "3817-3899"], skr03 = ["0730-0799", "1665-1668", "1691-1709", "1725-1759", "1767-1798"] }
 
 [[eintrag]]
 schluessel = "passiva.D"
