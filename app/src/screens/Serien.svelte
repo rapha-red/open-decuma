@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Einnahmen > Wiederkehrend: series of Rechnungen. A series has a Kunde, positions, an interval,
   // a first run and "ohne Ende" or a last day; "Pausieren" and "Fortsetzen". Its sheet shows the
   // next run with its amount and the next three dates. Each run creates an Entwurf; it is issued
@@ -31,7 +32,7 @@
   ])
   let reload = $state(0)
   $effect(() => {
-    if (!id) reload++
+    if (!id) untrack(() => reload++)
   })
   let error = $state<unknown>(null)
   async function umschalten(s: Serie) {

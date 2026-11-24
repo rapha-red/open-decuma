@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Einnahmen > Mahnungen: the overdue Rechnungen with level, next step and the sum with fees and
   // interest; one Rechnung's case (`/mahnungen/<rechnung_id>`) with every action and its history;
   // the settings (`/mahnungen/einstellungen`). Sending is external communication: it asks first.
@@ -12,6 +13,7 @@
   import { punkt, WEGE, type Mahnfall, type Mahnwesen, type Mahnzeile } from '../lib/einnahmen.svelte'
   import type { Key } from '../lib/strings'
   import Table, { type Col } from '../lib/Table.svelte'
+  import { liste as alle } from '../lib/liste'
   import Sheet from '../lib/Sheet.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -28,21 +30,25 @@
   const ladeMw = () => query('mahnwesen.einstellungen', {}).then((m) => (mw = m), () => {})
   ladeMw()
   let summe = $state<string | number>(0)
+  let kunden = $state<{ geschaeftspartner_id: string; name: string }[]>([])
+  alle<{ geschaeftspartner_id: string; name: string }>('geschaeftspartner.liste', { filter: { rolle: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   const cols = $derived<Col<Mahnzeile>[]>([
     { key: 'nummer', label: t('ma.rechnung'), value: (z) => z.nummer ?? '' },
     { key: 'kunde', label: t('re.kunde'), value: (z) => z.kunde },
     { key: 'faellig_am', label: t('re.faellig'), sort: true, date: true, value: (z) => datum(z.faellig_am) },
     { key: 'tage_ueberfaellig', label: t('ma.tage'), sort: true, value: (z) => String(z.tage_ueberfaellig) },
     { key: 'stufe', label: t('ma.stufe'), options: ['0', '1', '2', '3', '4'].map((s) => [s, s === '0' ? t('ma.stufe.keine') : t('ma.stufe.n', { n: s })]), value: (z) => (z.stufe === '0' || !z.stufe ? t('ma.stufe.keine') : t('ma.stufe.n', { n: z.stufe })) },
+    { key: 'kunde_id', label: t('re.kunde'), hidden: true, combo: kunden.length > 12, options: kunden.map((k) => [k.geschaeftspartner_id, k.name] as [string, string]), value: () => '' },
     { key: 'schritt', label: t('ma.schritt'), value: (z) => z.naechster_schritt.text + (z.naechster_schritt.datum ? ` · ${datum(z.naechster_schritt.datum)}` : '') },
     { key: 'offen', label: t('ma.offen'), sort: true, value: (z) => geld(z.offen) },
   ])
   let reload = $state(0)
   $effect(() => {
-    if (!id) {
-      reload++
-      ladeMw()
-    }
+    if (!id)
+      untrack(() => {
+        reload++
+        ladeMw()
+      })
   })
   async function automatisch(an: boolean) {
     if (!mw) return

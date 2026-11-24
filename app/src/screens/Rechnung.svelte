@@ -82,7 +82,7 @@
 {#if r?.zustand === 'entwurf'}
   <RechnungEditor entwurf={r} {close} {trail} fertig={() => ((warnungen = hinweis.warnungen), (hinweis.warnungen = []), laden())} />
 {:else}
-  <Sheet title={r?.nummer ?? t('re.titel')} sub={r ? t(`re.zustand.${r.zustand}` as Key) + (r.art !== 'rechnung' ? ` · ${t(`re.art.${r.art}` as Key)}` : '') : undefined} {close} {trail} wide>
+  <Sheet title={r?.nummer ?? t('re.titel')} sub={r && r.art !== 'rechnung' ? t(`re.art.${r.art}` as Key) : undefined} {close} {trail} wide>
     {#if r}
       <div class="neben schmal-links">
         <div class="links">

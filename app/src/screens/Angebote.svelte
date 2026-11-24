@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Einnahmen > Angebote: a document with a few fields, not part of the books. Upload first
   // (`/angebote/hochladen`), or the same form without a document (`/angebote/neu`). The person sets
   // offen, angenommen or abgelehnt; an accepted Angebot becomes the Entwurf of a Rechnung.
@@ -30,7 +31,7 @@
   ])
   let reload = $state(0)
   $effect(() => {
-    if (!id) reload++
+    if (!id) untrack(() => reload++)
   })
 
   // ---- the form, with or without a document ----

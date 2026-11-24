@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Produkte and Leistungen (`#/einnahmen/produkte`): name, unit, net price and the Kategorie that
   // stands for Konto and Steuerschlüssel. A row opens its form; a price change applies to every
   // Entwurf created afterwards, never to an issued Rechnung.
@@ -29,7 +30,7 @@
   ])
   let reload = $state(0)
   $effect(() => {
-    if (!id) reload++
+    if (!id) untrack(() => reload++)
   })
 
   const leer = () => ({ name: '', einheit: '', preis: '', kategorie: '', steuersatz: '', art: 'leistung', beschreibung: '' })

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Kunden (`#/einnahmen/kunden`) and Lieferanten (`#/ausgaben/lieferanten`): one list of
   // Geschäftspartner per role, a row opens its form with its Rechnungen, Offene Posten and
   // Buchungen; "neu" is the empty form and "import" the CSV import with mapping and preview.
@@ -31,7 +32,7 @@
   ])
   let reload = $state(0)
   $effect(() => {
-    if (!id) reload++
+    if (!id) untrack(() => reload++)
   })
 
   // ---- the form: empty for "neu", filled for a record ----

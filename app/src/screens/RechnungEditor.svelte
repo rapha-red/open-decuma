@@ -171,7 +171,7 @@
         {#each zeilen as z, i (i)}
           <div class="posline">
             <label><span class="sr">{t('re.produkt', { n: i + 1 })}</span>
-              <select value={z.produkt_id} onchange={(e) => waehle(z, e.currentTarget.value)} aria-label={t('re.produkt', { n: i + 1 })}>
+              <select value={z.produkt_id} onchange={(e) => waehle(z, e.currentTarget.value)} oninput={(e) => waehle(z, e.currentTarget.value)} aria-label={t('re.produkt', { n: i + 1 })}>
                 <option value={FREI}>{t('re.freie_zeile')}</option>
                 {#each produkte as p (p.produkt_id)}<option value={p.produkt_id}>{p.name}</option>{/each}
               </select>
