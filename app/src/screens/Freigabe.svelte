@@ -6,7 +6,8 @@
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
   import { command, ohneBefehle } from '../lib/api'
-  import { app } from '../lib/app.svelte'
+  import { app, berater } from '../lib/app.svelte'
+  import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -186,6 +187,8 @@
         </ul>
       </section>
 
+      <Pruefvermerk meldung={id} />
+
       <section class="pruefungen">
         <h2 class="label"><span class="term" use:tip={t('fr.pruefungen.tip')}>{t('fr.pruefungen')}</span></h2>
         {#if fehlgeschlagen.length}
@@ -245,7 +248,12 @@
           {/each}
         </fieldset>
 
-        {#if app.meiner?.art === 'teammitglied' && !app.meiner.freigabe_erlaubt}
+        {#if berater()}
+        <!-- No Freigabe for a Berater (D-117, D-282): the Prüfvermerk instead. -->
+        <section class="release">
+          <p>{t('pv.nur_mandant')} <a href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a></p>
+        </section>
+        {:else if app.meiner?.art === 'teammitglied' && !app.meiner.freigabe_erlaubt}
         <section class="release">
           <Refusal {error} />
           <p>{t('freigabe.anfragen.zeile')}</p>

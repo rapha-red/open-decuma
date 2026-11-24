@@ -26,6 +26,11 @@
   let mitCode = $state(false)
   let busy = $state(false)
   let heading = $state<HTMLElement>()
+  // A Berater confirms the Beruf; the Inhaber's choice is the prefill (D-132, D-282).
+  const BERUFE = ['steuerberater', 'wirtschaftspruefer', 'rechtsanwalt', 'buchhalter'] as const
+  let beruf = $state<(typeof BERUFE)[number] | undefined>(undefined)
+  const berater = $derived(info?.art === 'berater')
+  const mitBeruf = () => (berater ? { beruf: beruf ?? info?.beruf ?? undefined } : {})
 
   onMount(() => {
     query('einladung.lesen', { token }).then(
@@ -61,7 +66,7 @@
 
   async function annehmen() {
     try {
-      const r = await command('einladung.annehmen', { token })
+      const r = await command('einladung.annehmen', { token, ...mitBeruf() })
       await drin(r.mandant_id)
     } catch (e) {
       if (e instanceof Problem && e.code === 'not_authenticated') return go('/einladung/anmelden', { token })
@@ -97,12 +102,24 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      const r = await command('einladung.registrieren', { token, passwort, anzeigename: anzeigename.trim() || undefined })
+      const r = await command('einladung.registrieren', { token, passwort, anzeigename: anzeigename.trim() || undefined, ...mitBeruf() })
       await command('sitzung.anmelden', { email: info!.email, passwort })
       await drin(r.mandant_id)
     })
   }
 </script>
+
+{#snippet berufFeld()}
+  {#if berater && info}
+    <div class="field">
+      <label for="ei-beruf"><span>{t('team.beruf')}</span> <span class="quiet small">· {t('beruf.selbst')}</span></label>
+      <select id="ei-beruf" value={beruf ?? info.beruf ?? 'steuerberater'} onchange={(e) => (beruf = e.currentTarget.value as (typeof BERUFE)[number])} aria-describedby="ei-beruf-zeile">
+        {#each BERUFE as b (b)}<option value={b}>{t(`beruf.${b}`)}</option>{/each}
+      </select>
+      <span class="quiet small" id="ei-beruf-zeile">{t('ei.beruf.zeile')}</span>
+    </div>
+  {/if}
+{/snippet}
 
 <header class="bare-top">
   <a class="wordmark" href="#/anmelden"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</a>
@@ -138,6 +155,7 @@
       {#if mitCode}
         <div class="field"><label for="code">{t('code.label')}</label><input id="code" autocomplete="one-time-code" inputmode="numeric" bind:value={code} required /></div>
       {/if}
+      {@render berufFeld()}
       <button class="btn primary wide" disabled={busy}>{t('ei.anmelden_annehmen')}</button>
     </form>
     <p>{t('ei.in.neu')} <a href={`#/einladung/registrieren?token=${encodeURIComponent(token)}`}>{t('anmelden.registrieren')}</a></p>
@@ -153,6 +171,7 @@
         <span class="quiet small" id="ei-fest">{t('ei.mail.fest')}</span>
       </div>
       <Passwort id="passwort" label={t('feld.passwort')} bind:value={passwort} autocomplete="new-password" regel invalid={!!error} describedby={error ? 'auth-error' : undefined} />
+      {@render berufFeld()}
       <button class="btn primary wide" disabled={busy}>{t('ei.registrieren_annehmen')}</button>
     </form>
     <p>{t('registrieren.schon')} <a href={`#/einladung/anmelden?token=${encodeURIComponent(token)}`}>{t('anmelden.aktion')}</a></p>
@@ -168,6 +187,7 @@
     <h1 tabindex="-1" bind:this={heading}>{t('ei.titel', ev)}</h1>
     <p>{t('ei.zeile', ev)}</p>
     <p class="quiet">{t('ei.rechte', { rechte })} {t('ei.aendern', ev)}</p>
+    {@render berufFeld()}
     <Refusal {error} />
     <div class="actions left">
       <button type="button" class="btn primary" disabled={busy} onclick={() => run(annehmen)}>{t('ei.ja')}</button>

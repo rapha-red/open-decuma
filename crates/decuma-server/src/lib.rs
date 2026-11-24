@@ -321,6 +321,8 @@ impl App {
             // The links point to the dev instance itself, whatever DECUMA_PUBLIC_URL says.
             let mut e = decuma_mandant::Einstellungen::default();
             e.links = aus_umgebung.links;
+            e.personen_max = aus_umgebung.personen_max;
+            e.gehostet = aus_umgebung.gehostet;
             e
         } else {
             aus_umgebung

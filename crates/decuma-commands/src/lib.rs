@@ -372,6 +372,11 @@ impl From<sqlx::Error> for Error {
     }
 }
 
+/// The Account queries an API-Schlüssel may run, for the person who created it: the Kanzlei view
+/// (D-282 (5)), which then answers for the key's own Mandant only (I-01). Every other Account
+/// Command or query needs a session.
+pub const KONTO_MIT_SCHLUESSEL: &[&str] = &["kanzlei.liste"];
+
 /// A Command or query. Implement it on a unit struct and register it with [`entry`].
 pub trait Command: Send + Sync + 'static {
     /// Stable name, `bereich.verb` (for example `buchung.korrigieren`).
@@ -1400,6 +1405,12 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
         )
     };
     let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
+    // The team, the Tarif, deleting and transferring the Mandant stay with the Inhaber (D-267).
+    if entry.nur_inhaber && matches!(access, Access::Zugriff { .. }) {
+        e = e
+            .next("The Inhaber decides this.")
+            .next_de("Das legt der Inhaber fest.");
+    }
     if let Some(m) = meldung {
         e = e
             .next(format!(

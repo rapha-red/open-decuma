@@ -212,6 +212,7 @@ Everything comes from the environment.
 | `DECUMA_EMAIL_EMPFANG`, `DECUMA_EMAIL_DOMAIN`, `DECUMA_EMAIL_MAX_MB`, `DECUMA_EMAIL_AUTHSERV_ID` | `serve` | The receiver for Belege by e-mail: listen address (such as `0.0.0.0:25`), the receiving domain (an MX record points to this host), size limit (default 30). Off when unset. With a relay in front that checks SPF, DKIM and DMARC, its authserv-id: only then a mail counts as authenticated and a Regel may book its Belege alone |
 | `DECUMA_VAPID_PRIVATE_KEY`, `DECUMA_VAPID_SUBJECT` | `serve` with the flag `web_push` | Web push through the browser vendor's push service: base64url of a P-256 PKCS#8 key and `mailto:` of the operator |
 | `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
+| `DECUMA_EDITION` | `serve` | `selbst` (default) or `gehostet`: the hosted edition names its operator as "uns" in refusals |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |

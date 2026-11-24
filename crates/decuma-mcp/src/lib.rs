@@ -3,7 +3,7 @@
 //! caller's API-Schlüssel may use; every call goes to the REST API of the instance.
 
 use decuma_cli::{Client, inline_schema};
-use decuma_commands::{Kind, Registry, Scope};
+use decuma_commands::{KONTO_MIT_SCHLUESSEL, Kind, Registry, Scope};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -17,7 +17,7 @@ pub fn tool_name(command: &str) -> String {
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
     registry
         .iter()
-        .filter(|e| e.scope == Scope::Mandant)
+        .filter(|e| e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
@@ -72,7 +72,7 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or_default();
     let Some(entry) = registry
         .iter()
-        .find(|e| tool_name(e.name) == name && e.scope == Scope::Mandant)
+        .find(|e| tool_name(e.name) == name && (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name)))
     else {
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };

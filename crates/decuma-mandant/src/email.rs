@@ -23,6 +23,11 @@ pub struct Einstellungen {
     pub bestaetigung_gueltig: Duration,
     pub reset_gueltig: Duration,
     pub links: Links,
+    /// The ceiling of persons per Mandant, the Inhaber and open invitations included
+    /// (`DECUMA_TEAM_MAX`; unset: none).
+    pub personen_max: Option<i64>,
+    /// The hosted edition (`DECUMA_EDITION=gehostet`): texts name the operator as "uns".
+    pub gehostet: bool,
 }
 
 /// The legal documents of the installation; unset ones are null and hidden by the app.
@@ -40,6 +45,8 @@ impl Default for Einstellungen {
             bestaetigung_gueltig: Duration::hours(24),
             reset_gueltig: Duration::hours(1),
             links: Links::default(),
+            personen_max: None,
+            gehostet: false,
         }
     }
 }
@@ -67,6 +74,20 @@ impl Einstellungen {
                 agb: var("DECUMA_LINK_AGB"),
                 datenschutz: var("DECUMA_LINK_DATENSCHUTZ"),
                 impressum: var("DECUMA_LINK_IMPRESSUM"),
+            },
+            personen_max: var("DECUMA_TEAM_MAX")
+                .map(|v| {
+                    v.trim()
+                        .parse()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or(format!("DECUMA_TEAM_MAX: {v:?} is no positive number"))
+                })
+                .transpose()?,
+            gehostet: match var("DECUMA_EDITION").as_deref() {
+                None | Some("selbst") => false,
+                Some("gehostet") => true,
+                Some(v) => return Err(format!("DECUMA_EDITION: {v:?} is selbst or gehostet")),
             },
         };
         if let Some(url) = var("DECUMA_PUBLIC_URL") {

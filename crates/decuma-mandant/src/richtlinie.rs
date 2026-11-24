@@ -7,7 +7,8 @@
 
 use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::{
-    Access, Actor, BoxFuture, Code, Command, Ctx, Decision, Entry, Error, Freigabeklasse, Kind, Policy, Target,
+    Access, Actor, BoxFuture, Code, Command, Ctx, Decision, Entry, Error, Freigabeklasse, KONTO_MIT_SCHLUESSEL, Kind,
+    Policy, Target,
 };
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,17 @@ use sqlx::PgConnection;
 use crate::schluessel::klasse_str;
 
 pub struct Richtlinie;
+
+fn nur_mit_sitzung(entry: &Entry) -> Error {
+    Error::new(
+        Code::NotAllowed,
+        format!("{} of the Account needs a session, not an API-Schlüssel", entry.name),
+    )
+    .de(format!(
+        "{} des Accounts braucht eine Sitzung, keinen API-Schlüssel.",
+        entry.name
+    ))
+}
 
 async fn key_klassen(db: &mut PgConnection, id: Uuid) -> Result<Option<Vec<String>>, Error> {
     Ok(
@@ -104,22 +116,29 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
         Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
         None if entry.name.contains("export") => r.push("bearbeiten"),
+        // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282).
+        None if entry.name.starts_with("pruefvermerk.") => {}
         None if entry.fuer_team => {}
         None => r.push("verwalten"),
     }
     r
 }
 
-/// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect).
+/// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect). A
+/// Berater never holds the Freigabe, whatever the stored switches say (D-117, D-282).
 pub(crate) async fn zugriff_rechte(db: &mut PgConnection, account: Uuid) -> Result<Option<Rechte>, Error> {
-    let row: Option<(serde_json::Value, bool)> =
-        sqlx::query_as("select rechte, nur_lesen from zugriff where mitglied = $1 and zustand = 'erteilt'")
+    let row: Option<(serde_json::Value, bool, String)> =
+        sqlx::query_as("select rechte, nur_lesen, art from zugriff where mitglied = $1 and zustand = 'erteilt'")
             .bind(account)
             .fetch_optional(db)
             .await?;
-    Ok(row.map(|(r, nur_lesen)| Rechte {
-        nur_lesen,
-        ..serde_json::from_value(r).unwrap_or_default()
+    Ok(row.map(|(r, nur_lesen, art)| {
+        let r: Rechte = serde_json::from_value(r).unwrap_or_default();
+        Rechte {
+            nur_lesen,
+            freigabe: r.freigabe && art != "berater",
+            ..r
+        }
     }))
 }
 
@@ -133,6 +152,15 @@ async fn ist_inhaber(db: &mut PgConnection, m: Uuid, account: Uuid) -> Result<bo
 }
 
 fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
+    if entry.name == "mandant.exportieren" {
+        return Error::new(
+            Code::NotAllowed,
+            "the export of the whole Mandant holds everything, payroll included: it is for persons who see everything",
+        )
+        .de("Der Export des ganzen Mandanten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
+        .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
+        .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
+    }
     let (en, de) = match recht {
         Some(r) => (
             format!(
@@ -291,6 +319,8 @@ impl Policy for Richtlinie {
                     }
                 }
                 (Actor::Human { account_id }, Target::Account(a)) if *account_id == a => Ok(Access::Inhaber),
+                // Only authentication sets this pair: the key's creator (KONTO_MIT_SCHLUESSEL).
+                (Actor::ApiSchluessel { .. }, Target::Account(_)) => Ok(Access::Other),
                 (Actor::ApiSchluessel { id }, Target::Mandant(_)) => {
                     // The row is visible only under the key's own Mandant.
                     if key_klassen(db, *id).await?.is_some() {
@@ -316,6 +346,11 @@ impl Policy for Richtlinie {
         entry: &'a Entry,
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
+            if matches!((actor, target), (Actor::ApiSchluessel { .. }, Target::Account(_)))
+                && !KONTO_MIT_SCHLUESSEL.contains(&entry.name)
+            {
+                return Err(nur_mit_sitzung(entry));
+            }
             match grenze(db, actor, target).await? {
                 Some(rechte) => recht_pruefen(entry, &rechte),
                 None => Ok(()),
@@ -361,6 +396,9 @@ impl Policy for Richtlinie {
                     } else {
                         Decision::AskHuman
                     });
+                }
+                Actor::ApiSchluessel { .. } if matches!(target, Target::Account(_)) => {
+                    return Err(nur_mit_sitzung(entry));
                 }
                 Actor::ApiSchluessel { id } => ("api_schluessel", *id),
                 Actor::Regel { id } => ("regel", *id),
@@ -616,6 +654,28 @@ impl Command for Setzen {
     type Output = Gesetzt;
     async fn handle(p: SetzenPayload, ctx: &mut Ctx) -> Result<Gesetzt, Error> {
         p.regeln.iter().try_for_each(regel_pruefen)?;
+        // A person with Verwalten changes every row but those of Meldungen (D-267, D-282).
+        let (actor, target) = (ctx.actor.clone(), ctx.target);
+        if grenze(ctx.db(), &actor, target).await?.is_some() {
+            let filing = |rs: &[Regel]| {
+                let mut v: Vec<String> = rs
+                    .iter()
+                    .filter(|r| r.freigabeklasse == Freigabeklasse::Filing && r.entscheidung != "freigabe")
+                    .map(|r| serde_json::to_string(r).expect("serialises"))
+                    .collect();
+                v.sort();
+                v
+            };
+            if filing(&p.regeln) != filing(&zeilen(ctx).await?) {
+                return Err(Error::new(
+                    Code::NotAllowed,
+                    "only the Inhaber changes the rows of Meldungen in the Freigaberichtlinie",
+                )
+                .de("Die Zeilen für Meldungen ändert nur der Inhaber.")
+                .next("The Inhaber decides this.")
+                .next_de("Das legt der Inhaber fest."));
+            }
+        }
         schreiben(ctx, &p.regeln).await?;
         Ok(Gesetzt { regeln: p.regeln.len() })
     }

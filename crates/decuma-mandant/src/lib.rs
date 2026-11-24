@@ -74,6 +74,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<team::Entziehen>(),
         entry::<team::InhaberschaftUebertragen>(),
         entry::<team::ZugriffMeiner>(),
+        entry::<team::BerufAendern>(),
         entry::<team::FreigabeAnfragen>(),
         entry::<team::Einladen>(),
         entry::<team::Zurueckziehen>(),

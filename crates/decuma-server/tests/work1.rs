@@ -1423,98 +1423,92 @@ fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
     }
 }
 
-/// A team member with Verwalten manages the books and the administration like the Inhaber, but
-/// neither the team nor the Mandant's deletion, and gives no Freigabe without its own right.
+/// R11 (D-267, D-282): a team member or Berater with Verwalten manages the books and the
+/// administration like the Inhaber, but every Command of the team, deleting the Mandant and the
+/// rows of Meldungen in the Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber
+/// fest."); the row Buchung can be changed; no Freigabe without its own right.
 #[tokio::test]
-async fn verwalten_manages_everything_but_the_team_and_the_freigabe() {
+async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_rows() {
     let i = start().await;
     let (t, m) = i.gmbh("chef@example.com").await;
     // The default of an invitation: Verwalten on, the Freigabe off.
     let (tm, eigene) = i.mitglied(&t, &m, "kanzlei@example.com", Value::Null).await;
-    let (_, andere) = i
-        .mitglied(&t, &m, "kollegin@example.com", json!({ "verwalten": false }))
-        .await;
-    let mut verboten = vec![
-        (
-            "zugriff.rechte_setzen",
-            json!({ "zugriff_id": eigene, "rechte": { "verwalten": true, "lohn": true } }),
-        ),
-        ("zugriff.entziehen", json!({ "zugriff_id": eigene })),
-        (
-            "zugriff.rechte_setzen",
-            json!({ "zugriff_id": andere, "rechte": { "freigabe": true } }),
-        ),
-        (
-            "zugriff.einladen",
-            json!({ "email": "frei@example.com", "rechte": { "freigabe": true } }),
-        ),
-    ];
-    for (name, p) in verboten.drain(..) {
-        let (s, r) = i.cmd(&tm, &m, name, p).await;
-        assert_eq!(
-            (s, r["next_step"].as_str()),
-            (403, Some("Das legt der Inhaber fest.")),
-            "{name}: {r}"
-        );
-    }
-    // A person who gives the Freigabe: only the Inhaber changes or revokes that Zugriff.
-    let (_, freigeber) = i
-        .mitglied(&t, &m, "freigeber@example.com", json!({ "freigabe": true }))
-        .await;
-    for (name, p) in [
-        (
-            "zugriff.rechte_setzen",
-            json!({ "zugriff_id": freigeber, "rechte": { "freigabe": true, "verwalten": true } }),
-        ),
-        ("zugriff.entziehen", json!({ "zugriff_id": freigeber })),
-    ] {
-        let (s, r) = i.cmd(&tm, &m, name, p).await;
-        assert_eq!(
-            (s, r["next_step"].as_str()),
-            (403, Some("Das legt der Inhaber fest.")),
-            "{name}: {r}"
-        );
-    }
-    // The team of others is managed.
-    i.ok(
-        &tm,
-        &m,
-        "zugriff.rechte_setzen",
-        json!({ "zugriff_id": andere, "rechte": { "verwalten": true } }),
-    )
-    .await;
-    i.ok(&tm, &m, "zugriff.einladen", json!({ "email": "neu@example.com" }))
-        .await;
-    i.ok(&tm, &m, "stammdaten.setzen", json!({ "finanzamt": "Finanzamt Muster" }))
-        .await;
-    i.ok(&tm, &m, "bankkonto.anlegen", json!({ "name": "Konto", "iban": "DE00000000000000000009", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" })).await; // leakguard: allow (synthetic)
-    i.ok(
-        &tm,
-        &m,
-        "freigaberichtlinie.zelle_setzen",
-        json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "fragt_nach" }),
-    )
-    .await;
-    i.ok(
-        &tm,
-        &m,
-        "datei.ablegen",
-        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("V")) }),
-    )
-    .await;
-    let (s, r) = i
-        .cmd(&tm, &m, "mandant.loeschen", json!({ "passwort": PASSWORT }))
-        .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    let (s, r) = i
-        .cmd(
-            &tm,
+    let e = i
+        .ok(
+            &t,
             &m,
-            "meldung.freigeben",
-            json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true }),
+            "zugriff.einladen",
+            json!({ "email": "berater@example.com", "art": "berater", "beruf": "steuerberater" }),
         )
         .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, _) = i
+        .anon(
+            "commands",
+            "einladung.registrieren",
+            json!({ "token": token, "passwort": PASSWORT, "beruf": "steuerberater" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let bt = i.anmelden("berater@example.com").await;
+    let offen = i
+        .ok(&t, &m, "zugriff.einladen", json!({ "email": "offen@example.com" }))
+        .await["einladung_id"]
+        .clone();
+    let filing_zeile =
+        json!({ "regeln": [{ "actor_kind": "api_schluessel", "freigabeklasse": "filing", "entscheidung": "allow" }] });
+    for wer in [&tm, &bt] {
+        for (name, p) in [
+            ("zugriff.einladen", json!({ "email": "frei@example.com" })),
+            (
+                "zugriff.rechte_setzen",
+                json!({ "zugriff_id": eigene, "rechte": { "verwalten": true } }),
+            ),
+            ("zugriff.nur_lesen", json!({ "zugriff_id": eigene, "nur_lesen": true })),
+            ("zugriff.entziehen", json!({ "zugriff_id": eigene })),
+            ("einladung.link", json!({ "einladung_id": offen })),
+            ("einladung.zurueckziehen", json!({ "einladung_id": offen })),
+            ("einladung.erneut_senden", json!({ "einladung_id": offen })),
+            ("mandant.loeschen", json!({ "passwort": PASSWORT })),
+            (
+                "freigaberichtlinie.zelle_setzen",
+                json!({ "freigabeklasse": "filing", "spalte": "api_schluessel", "entscheidung": "darf_allein" }),
+            ),
+            ("freigaberichtlinie.setzen", filing_zeile.clone()),
+        ] {
+            let (s, r) = i.cmd(wer, &m, name, p).await;
+            assert!(
+                matches!(s, 403 | 422)
+                    && [
+                        "Das legt der Inhaber fest.",
+                        "Lass die Zeile Übermittlung weg; sie lässt sich nicht ändern."
+                    ]
+                    .contains(&r["next_step"].as_str().unwrap_or_default()),
+                "{name}: {s} {r}"
+            );
+        }
+        i.ok(wer, &m, "stammdaten.setzen", json!({ "finanzamt": "Finanzamt Muster" }))
+            .await;
+        i.ok(
+            wer,
+            &m,
+            "freigaberichtlinie.zelle_setzen",
+            json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "fragt_nach" }),
+        )
+        .await;
+        let (s, r) = i
+            .cmd(
+                wer,
+                &m,
+                "meldung.freigeben",
+                json!({ "meldung": "ustva-2026-03", "hash": "00", "werte": {}, "geprueft": true }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    }
+    i.ok(&tm, &m, "bankkonto.anlegen", json!({ "name": "Konto", "iban": "DE00000000000000000009", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" })).await; // leakguard: allow (synthetic)
+    // The Inhaber still sets the row of Meldungen as before.
+    i.ok(&t, &m, "freigaberichtlinie.setzen", filing_zeile).await;
     i.ende().await;
 }
 
@@ -2984,8 +2978,8 @@ async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
 }
 
 /// "Sieht Lohn" holds on every other way to payroll (audit of Lohn 1): the Verlauf entry of a payroll
-/// Command, the export of the whole Mandant, a Regel that would run a payroll Command later, and
-/// granting the right itself. "Nur lesen" keeps the view of payroll.
+/// Command, the export of the whole Mandant and a Regel that would run a payroll Command later
+/// (granting the right stays with the Inhaber, R11). "Nur lesen" keeps the view of payroll.
 #[tokio::test]
 async fn sieht_lohn_holds_on_every_other_way() {
     let i = start().await;
@@ -2998,9 +2992,6 @@ async fn sieht_lohn_holds_on_every_other_way() {
         .await;
     let (mit, mit_z) = i
         .mitglied(&t, &m, "mit@example.com", json!({ "verwalten": true, "lohn": true }))
-        .await;
-    let (_, dritter_z) = i
-        .mitglied(&t, &m, "dritter@example.com", json!({ "verwalten": true }))
         .await;
     let v = i.q(&t, &m, "verlauf.liste", json!({})).await;
     let seq = v["zeilen"]
@@ -3034,18 +3025,6 @@ async fn sieht_lohn_holds_on_every_other_way() {
     let (s, r) = i.cmd(&ohne, &m, "regel.anlegen", regel.clone()).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     assert_eq!(i.cmd(&mit, &m, "regel.anlegen", regel).await.0, 200);
-    let (s, r) = i
-        .cmd(
-            &ohne,
-            &m,
-            "zugriff.einladen",
-            json!({ "email": "zweit@example.com", "rechte": { "verwalten": true, "lohn": true } }),
-        )
-        .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    let lohn = json!({ "zugriff_id": dritter_z, "rechte": { "verwalten": true, "lohn": true } });
-    assert_eq!(i.cmd(&ohne, &m, "zugriff.rechte_setzen", lohn.clone()).await.0, 403);
-    assert_eq!(i.cmd(&mit, &m, "zugriff.rechte_setzen", lohn).await.0, 200);
     i.ok(
         &t,
         &m,
@@ -3180,6 +3159,503 @@ async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
     i.ende().await;
 }
+
+// ---------- Berater, Prüfvermerk, Kanzlei (D-282) ----------
+
+impl I {
+    /// Invites `email` as Berater to the Mandant; registers the person or accepts with `token`.
+    /// The Berater confirms `beruf` on accepting (the Inhaber's steuerberater is the prefill).
+    async fn berater(
+        &self,
+        t: &str,
+        m: &str,
+        email: &str,
+        rechte: Value,
+        token: Option<&str>,
+        beruf: &str,
+    ) -> (String, Value) {
+        let e = self
+            .ok(
+                t,
+                m,
+                "zugriff.einladen",
+                json!({ "email": email, "art": "berater", "beruf": "steuerberater", "rechte": rechte }),
+            )
+            .await;
+        let link = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+        if let Some(bt) = token {
+            let (s, r) = self
+                .post(
+                    "/v1/commands/einladung.annehmen",
+                    bt,
+                    None,
+                    json!({ "payload": { "token": link, "beruf": beruf } }),
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
+            return (bt.to_string(), e);
+        }
+        let (s, r) = self
+            .anon(
+                "commands",
+                "einladung.registrieren",
+                json!({ "token": link, "passwort": PASSWORT, "beruf": beruf }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let bt = self.anmelden(email).await;
+        self.faktor(email, &bt).await;
+        (bt, e)
+    }
+    async fn monatlich(&self, t: &str, m: &str) {
+        self.ok(t, m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    }
+    async fn kanzlei(&self, t: &str) -> Vec<Value> {
+        let (s, r) = self
+            .post("/v1/queries/kanzlei.liste", t, None, json!({ "payload": {} }))
+            .await;
+        assert_eq!(s, 200, "{r}");
+        r.as_array().unwrap().clone()
+    }
+}
+
+/// #17, #31: a Berater's Zugriff has the switches of a team member and never the Freigabe (also
+/// when the stored switch says so); granting it carries one neutral line; the Beruf is shown as
+/// self-declared on the Prüfvermerk. The Prüfvermerk is a voluntary Command, bound to the hash of
+/// the Meldungsstand, recorded by the Berater's own API-Schlüssel too, never needed for the
+/// Freigabe; a team member records none. The export of the whole Mandant names its reason.
+#[tokio::test]
+async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values() {
+    let i = start().await;
+    let (t, m) = i.gmbh("chef@example.com").await;
+    i.monatlich(&t, &m).await;
+    for (p, warum) in [
+        (
+            json!({ "email": "x@example.com", "art": "berater", "beruf": "steuerberater", "rechte": { "freigabe": true } }),
+            "Freigabe",
+        ),
+        (json!({ "email": "x@example.com", "art": "berater" }), "Beruf"),
+    ] {
+        let (s, r) = i.cmd(&t, &m, "zugriff.einladen", p).await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{warum}: {r}");
+    }
+    let (bt, e) = i
+        .berater(
+            &t,
+            &m,
+            "petra@example.com",
+            json!({ "verwalten": true }),
+            None,
+            "steuerberater",
+        )
+        .await;
+    assert_eq!(codes(&e), ["berater_verantwortung"]);
+    let meiner = i.q(&bt, &m, "zugriff.meiner", json!({})).await;
+    assert_eq!(
+        (meiner["art"].as_str(), meiner["freigabe_erlaubt"].as_bool()),
+        (Some("berater"), Some(false))
+    );
+    let z = i.q(&t, &m, "team.liste", json!({})).await["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["art"] == "berater")
+        .unwrap()
+        .clone();
+    assert_eq!(z["beruf"], "steuerberater");
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "zugriff.rechte_setzen",
+            json!({ "zugriff_id": z["id"], "rechte": { "freigabe": true } }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    // R1: the ownership never goes to a Berater.
+    let (s, r) = i
+        .cmd(&t, &m, "inhaberschaft.uebertragen", json!({ "zugriff_id": z["id"] }))
+        .await;
+    assert_eq!(
+        (s, r["detail"].as_str()),
+        (409, Some("Die Inhaberschaft geht nicht an einen Berater.")),
+        "{r}"
+    );
+    // Guard: a Freigabe switch written into the data gives a Berater nothing.
+    let mut db = i.admin().await;
+    sqlx::query("update zugriff set rechte = '{\"verwalten\":true,\"freigabe\":true}' where id = $1::uuid")
+        .bind(z["id"].as_str().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let l = i
+        .q(&bt, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    let freigabe =
+        json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true });
+    let (s, r) = i.cmd(&bt, &m, "meldung.freigeben", freigabe.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    // The Prüfvermerk, by the person and by the Berater's own key.
+    let pv = i
+        .ok(
+            &bt,
+            &m,
+            "pruefvermerk.festhalten",
+            json!({ "meldung": "ustva-2026-03", "umfang": "vorsteuer", "kommentar": "Vorsteuer geprüft" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            pv["beruf"].as_str(),
+            pv["beruf_selbst_angegeben"].as_bool(),
+            pv["gilt_fuer_stand"].as_bool(),
+            pv["name"].as_str()
+        ),
+        (Some("steuerberater"), Some(true), Some(true), Some("petra@example.com"))
+    );
+    let key = i
+        .ok(
+            &bt,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Kanzlei-Agent", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pk = i
+        .ok(
+            &key,
+            &m,
+            "pruefvermerk.festhalten",
+            json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+        )
+        .await;
+    assert_eq!(pk["actor"]["kind"], "api_schluessel");
+    // The Beruf is changed later: recorded, an earlier Prüfvermerk keeps its Beruf.
+    i.ok(&bt, &m, "zugriff.beruf_aendern", json!({ "beruf": "buchhalter" }))
+        .await;
+    let neu = i
+        .ok(
+            &bt,
+            &m,
+            "pruefvermerk.festhalten",
+            json!({ "meldung": "ustva-2026-03", "umfang": "umsatz" }),
+        )
+        .await;
+    let alle = i
+        .q(&t, &m, "pruefvermerk.liste", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(neu["beruf"], "buchhalter");
+    for p in alle.as_array().unwrap() {
+        let erwartet = if p["id"] == neu["id"] {
+            "buchhalter"
+        } else {
+            "steuerberater"
+        };
+        assert_eq!(p["beruf"], erwartet, "{alle}");
+    }
+    let v = i.q(&t, &m, "verlauf.liste", json!({})).await;
+    assert!(
+        v["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["command"] == "zugriff.beruf_aendern"),
+        "{v}"
+    );
+    // Accepting as Berater needs the confirmed Beruf.
+    let e2 = i
+        .ok(
+            &t,
+            &m,
+            "zugriff.einladen",
+            json!({ "email": "ohne@example.com", "art": "berater", "beruf": "steuerberater" }),
+        )
+        .await;
+    let tok = e2["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, r) = i
+        .anon(
+            "commands",
+            "einladung.registrieren",
+            json!({ "token": tok, "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    // A team member records none.
+    let (tm, _) = i.mitglied(&t, &m, "team@example.com", Value::Null).await;
+    let (s, _) = i
+        .cmd(
+            &tm,
+            &m,
+            "pruefvermerk.festhalten",
+            json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+        )
+        .await;
+    assert_eq!(s, 403);
+    // A changed value: the Prüfvermerk refers to an earlier state.
+    let b = i.beleg_am(&t, &m, "M-1", "119.00", "2026-03-10").await;
+    let mut erf = erfassung(&b, "M-1", "119.00");
+    erf["belegdaten"]["belegdatum"] = json!("2026-03-10");
+    erf["belegdaten"]["leistungsdatum"] = json!("2026-03-10");
+    erf["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-12");
+    i.ok(&t, &m, "buchung.erfassen", erf).await;
+    let alle = i
+        .q(&t, &m, "pruefvermerk.liste", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(alle.as_array().unwrap().len(), 3);
+    assert!(
+        alle.as_array().unwrap().iter().all(|p| p["gilt_fuer_stand"] == false),
+        "{alle}"
+    );
+    // Never a precondition: the Inhaber releases a Meldung without any Prüfvermerk.
+    i.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.freigeben",
+        json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }),
+    )
+    .await;
+    // The export of the whole Mandant: only for persons who see everything.
+    let (s, r) = i.cmd(&bt, &m, "mandant.exportieren", json!({})).await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (
+            403,
+            Some("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.")
+        ),
+        "{r}"
+    );
+    assert!(r["detail"].as_str().unwrap().contains("alles"), "{r}");
+    i.ende().await;
+}
+
+/// #38 and tenant isolation: the Kanzlei view lists exactly the Mandanten where the person holds
+/// an active Zugriff, with open Rückfragen, Voranmeldungen without a Prüfvermerk and the next
+/// Frist each; the Berater's own API-Schlüssel reads it and no other Account query; a revoked
+/// Zugriff drops its Mandant at once.
+#[tokio::test]
+async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
+    let i = start().await;
+    let (ta, a) = i.gmbh("a@example.com").await;
+    let (tb, b) = i.gmbh("b@example.com").await;
+    let (_tc, c) = i.gmbh("c@example.com").await;
+    i.monatlich(&ta, &a).await;
+    let (bt, _) = i
+        .berater(&ta, &a, "petra@example.com", Value::Null, None, "steuerberater")
+        .await;
+    // Accepted with another Beruf than the Inhaber's prefill: the confirmed one counts.
+    i.berater(
+        &tb,
+        &b,
+        "petra@example.com",
+        json!({ "verwalten": false }),
+        Some(&bt),
+        "wirtschaftspruefer",
+    )
+    .await;
+    // One open Rückfrage in A.
+    let beleg = i.beleg(&ta, &a, "R-1", "50.00").await;
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         values ($1::uuid, gen_random_uuid(), $2::uuid, 'test', '[]', 'offen', now())",
+    )
+    .bind(&a)
+    .bind(beleg["vorgang_id"].as_str().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    // And one payroll Rückfrage: counted only with "Sieht Lohn".
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         values ($1::uuid, gen_random_uuid(), $2::uuid, 'lohn_zahl_arbeitnehmer', '[]', 'offen', now())",
+    )
+    .bind(&a)
+    .bind(beleg["vorgang_id"].as_str().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    i.ok(
+        &bt,
+        &a,
+        "pruefvermerk.festhalten",
+        json!({ "meldung": "ustva-2026-03", "umfang": "ganz" }),
+    )
+    .await;
+    let liste = i.kanzlei(&bt).await;
+    let ids: Vec<&str> = liste.iter().map(|z| z["mandant_id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 2, "{liste:?}");
+    assert!(ids.contains(&a.as_str()) && ids.contains(&b.as_str()) && !ids.contains(&c.as_str()));
+    let za = liste.iter().find(|z| z["mandant_id"] == a).unwrap();
+    // January and February of A ended without a Prüfvermerk; March has one.
+    assert_eq!(
+        (
+            za["rueckfragen_offen"].as_i64(),
+            za["meldungen_ohne_pruefvermerk"].as_i64(),
+            za["naechste_frist"]["meldung"].as_str()
+        ),
+        (Some(1), Some(2), Some("ustva-2026-01")),
+        "{za}"
+    );
+    let zb = liste.iter().find(|z| z["mandant_id"] == b).unwrap();
+    assert_eq!(
+        (
+            zb["meldungen_ohne_pruefvermerk"].as_i64(),
+            &zb["naechste_frist"],
+            zb["beruf"].as_str()
+        ),
+        (Some(0), &Value::Null, Some("wirtschaftspruefer"))
+    );
+    let za_id = i.q(&ta, &a, "team.liste", json!({})).await["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["art"] == "berater")
+        .unwrap()["id"]
+        .clone();
+    i.ok(
+        &ta,
+        &a,
+        "zugriff.rechte_setzen",
+        json!({ "zugriff_id": za_id, "rechte": { "verwalten": true, "lohn": true } }),
+    )
+    .await;
+    let liste = i.kanzlei(&bt).await;
+    let za = liste.iter().find(|z| z["mandant_id"] == a).unwrap();
+    assert_eq!(za["rueckfragen_offen"].as_i64(), Some(2), "{za}");
+    // The Berater's own key of A reads the row of A only (I-01), and nothing else of the Account.
+    let key = i
+        .ok(
+            &bt,
+            &a,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mit_schluessel = i.kanzlei(&key).await;
+    assert_eq!(mit_schluessel.len(), 1, "{mit_schluessel:?}");
+    assert_eq!(mit_schluessel[0]["mandant_id"], a);
+    // An agent on MCP finds it among its tools.
+    let tools = i.q(&key, &a, "zugang.befehle", json!({})).await;
+    assert!(
+        tools.as_array().unwrap().iter().any(|n| n == "kanzlei.liste"),
+        "{tools}"
+    );
+    for (kind, name) in [("queries", "mandant.liste"), ("commands", "mandant.anlegen")] {
+        let (s, r) = i
+            .post(
+                &format!("/v1/{kind}/{name}"),
+                &key,
+                None,
+                json!({ "payload": { "anzeigename": "X", "mandantenart": "juristische_person" } }),
+            )
+            .await;
+        assert_eq!(s, 403, "{name}: {r}");
+    }
+    // B revokes: B is gone from the list at once.
+    let zid = i.q(&tb, &b, "team.liste", json!({})).await["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["art"] == "berater")
+        .unwrap()["id"]
+        .clone();
+    i.ok(&tb, &b, "zugriff.entziehen", json!({ "zugriff_id": zid })).await;
+    let liste = i.kanzlei(&bt).await;
+    assert_eq!(liste.len(), 1);
+    assert_eq!(liste[0]["mandant_id"], a);
+    i.ende().await;
+}
+
+/// D-223: the ceiling of persons counts the Inhaber and open invitations; the 10th person is
+/// invited, the 11th refused with the next step; withdrawing an invitation frees a place;
+/// lowering the ceiling removes no one.
+#[tokio::test]
+async fn the_ceiling_of_persons_counts_the_inhaber_and_open_invitations() {
+    let mut i = start().await;
+    let (t, m) = i.gmbh("chef@example.com").await;
+    i.mitglied(&t, &m, "eins@example.com", Value::Null).await;
+    let mut db = i.admin().await;
+    let inhaber: Uuid = sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1::uuid")
+        .bind(&m)
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let chef = Actor::Human {
+        account_id: decuma_core::AccountId(inhaber),
+    };
+    // The ceiling is configuration (DECUMA_TEAM_MAX); here the service of the instance.
+    fn grenze(i: &mut I, n: i64, gehostet: bool) {
+        let mut e = decuma_mandant::Einstellungen::default();
+        e.personen_max = Some(n);
+        e.gehostet = gehostet;
+        i.app.exec.services = Arc::new((*i.app.exec.services).clone().with(e));
+    }
+    grenze(&mut i, 10, false);
+    let einladen = |n: &str| json!({ "email": format!("{n}@example.com") });
+    // Inhaber, one member and eight open invitations: the 10th person is invited.
+    let mut offen = vec![];
+    for n in 3..=10 {
+        let r = i
+            .exec_als(chef.clone(), &m, "zugriff.einladen", einladen(&format!("p{n}")))
+            .await
+            .unwrap();
+        offen.push(r["einladung_id"].clone());
+    }
+    let e = i
+        .exec_als(chef.clone(), &m, "zugriff.einladen", einladen("p11"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, decuma_commands::Code::Conflict);
+    assert_eq!(
+        e.next_step_de.as_deref(),
+        Some(
+            "Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück, oder frag den Betreiber dieser Installation nach mehr."
+        )
+    );
+    // The open invitations count: withdrawing one frees its place.
+    i.exec_als(
+        chef.clone(),
+        &m,
+        "einladung.zurueckziehen",
+        json!({ "einladung_id": offen[0] }),
+    )
+    .await
+    .unwrap();
+    i.exec_als(chef.clone(), &m, "zugriff.einladen", einladen("p11"))
+        .await
+        .unwrap();
+    // Lowered (hosted edition): everyone stays, no one more is invited, the refusal says "schreib uns".
+    grenze(&mut i, 3, true);
+    assert_eq!(i.q(&t, &m, "team.liste", json!({})).await["gesamt"], 10);
+    let e = i
+        .exec_als(chef, &m, "zugriff.einladen", einladen("p12"))
+        .await
+        .unwrap_err();
+    assert!(
+        e.next_step_de.as_deref().unwrap().ends_with("oder schreib uns."),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
 
 /// R1 "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
 /// Zugriff is accepted, only by the Inhaber, only with the second factor, at once; the former

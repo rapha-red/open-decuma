@@ -313,6 +313,8 @@ Commands:
           What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
+  kanzlei.liste
+          The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
   kasse.anlegen
           Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
   kasse.liste
@@ -451,6 +453,10 @@ Commands:
           Archive a Produkt: no longer offered in the editor.
   produkt.liste
           Produkte and Leistungen with search, filters, sorting and CSV.
+  pruefvermerk.festhalten
+          Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.
+  pruefvermerk.liste
+          The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.
   rechnung.als_gesendet_markieren
           Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
   rechnung.ausgeben
@@ -605,6 +611,8 @@ Commands:
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
+  zugriff.beruf_aendern
+          As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.
   zugriff.einladen
           Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
   zugriff.entziehen

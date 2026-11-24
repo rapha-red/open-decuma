@@ -3,7 +3,12 @@
   // Kennzahl as a row (plain label first, Kennzahl second, Bemessungsgrundlage and tax). A row opens
   // its Buchungen; a Buchung opens over the Meldung and leads on to Beleg and Konto. The one large
   // number closes the table. Transmitted versions and differences stay readable below.
-  import { app } from '../lib/app.svelte'
+  import { app, berater } from '../lib/app.svelte'
+  import { command } from '../lib/api'
+  import { go } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import Sheet from '../lib/Sheet.svelte'
+  import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { route, href, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -64,6 +69,25 @@
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const letzte = $derived(m?.versionen.at(-1))
   const zurueckZu = $derived(href(`/steuern/${id}`, { kz: route.query.kz }))
+
+  // Prüfvermerk of a Berater: scope and comment, bound to the hash of this Meldungsstand (D-282).
+  let umfang = $state<'ganz' | 'umsatz' | 'vorsteuer'>('ganz')
+  let kommentar = $state('')
+  let pvFehler = $state<unknown>(null)
+  let pvNeu = $state(0)
+  async function festhalten(e: SubmitEvent) {
+    e.preventDefault()
+    pvFehler = null
+    try {
+      await command('pruefvermerk.festhalten', { meldung: id, umfang, kommentar: kommentar.trim() || undefined })
+      toast(t('pv.gespeichert'))
+      kommentar = ''
+      pvNeu++
+      go(`/steuern/${id}`)
+    } catch (err) {
+      pvFehler = err
+    }
+  }
 </script>
 
 <section class="page meldung">
@@ -190,7 +214,14 @@
       </section>
     {/if}
 
-    {#if m.zustand !== 'entfaellt'}
+    {#key pvNeu}<Pruefvermerk meldung={id} />{/key}
+    {#if berater() && m.zustand !== 'entfaellt'}
+      <!-- A Berater never gives the Freigabe (D-117): the one action here is the Prüfvermerk. -->
+      <div class="actions left cta">
+        <a class="btn primary" href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a>
+        <span class="quiet" use:tip={t('recht.berater.keine_freigabe')}>{t('pv.nur_mandant')}</span>
+      </div>
+    {:else if m.zustand !== 'entfaellt'}
       <div class="actions left cta">
         {#if m.zustand === 'freigegeben'}
           <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t('meldung.cta.ticket')}</a>
@@ -206,6 +237,23 @@
     {/if}
   {/if}
 </section>
+
+{#if s[2] === 'pruefvermerk' && m && berater()}
+  <Sheet title={t('pv.festhalten')} sub={`${m.bezeichnung} · ${t('fr.hash', { hash: m.stand_hash.slice(0, 12) })}`} close={`#/steuern/${id}`} trail={[[m.bezeichnung, `#/steuern/${id}`]]}>
+    <form id="pv-form" onsubmit={festhalten}>
+      <div class="field"><label for="pv-umfang"><span use:tip={t('pv.umfang.tip')}>{t('pv.umfang')}</span></label>
+        <select id="pv-umfang" bind:value={umfang}>{#each ['ganz', 'umsatz', 'vorsteuer'] as const as u (u)}<option value={u}>{t(`pv.umfang.${u}`)}</option>{/each}</select>
+      </div>
+      <div class="field"><label for="pv-kommentar">{t('pv.kommentar')}</label><textarea id="pv-kommentar" rows="3" bind:value={kommentar}></textarea></div>
+      <p class="quiet small">{[app.account?.anzeigename ?? app.account?.email, app.meiner?.beruf && t(`beruf.${app.meiner.beruf}`), t('beruf.selbst')].filter(Boolean).join(' · ')}</p>
+      <Refusal error={pvFehler} />
+    </form>
+    {#snippet foot()}
+      <span class="quiet">{t('pv.fuss')}</span>
+      <button class="btn primary" form="pv-form">{t('pv.speichern')}</button>
+    {/snippet}
+  </Sheet>
+{/if}
 
 {#if s[2] === 'buchung' && s[3]}
   {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[m?.bezeichnung ?? t('nav.steuern'), zurueckZu]]} />{/key}
