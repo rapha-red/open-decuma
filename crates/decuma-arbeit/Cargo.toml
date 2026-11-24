@@ -9,6 +9,7 @@ publish.workspace = true
 axum = "0.8.9"
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
+decuma-api = { version = "0.1.0", path = "../decuma-api" }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }

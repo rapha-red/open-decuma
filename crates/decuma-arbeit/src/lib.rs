@@ -7,8 +7,11 @@ use std::sync::Arc;
 use decuma_commands::outbox::Consumer;
 use decuma_commands::{Entry, Executor, entry};
 
+pub mod eingang;
 pub mod ereignisse;
+pub mod mime;
 pub mod regel;
+pub mod smtp;
 pub mod webhook;
 
 pub fn commands() -> Vec<Entry> {
@@ -38,6 +41,13 @@ pub fn commands() -> Vec<Entry> {
         entry::<webhook::WebhookListe>(),
         entry::<webhook::Zustellungen>(),
         entry::<webhook::Senden>(),
+        entry::<eingang::WebhookAnlegen>(),
+        entry::<eingang::WebhookLesen>(),
+        entry::<eingang::WebhookEinliefern>(),
+        entry::<eingang::EmailLesen>(),
+        entry::<eingang::AdresseAnlegen>(),
+        entry::<eingang::AbsenderSetzen>(),
+        entry::<eingang::EmailEmpfangen>(),
     ]
 }
 

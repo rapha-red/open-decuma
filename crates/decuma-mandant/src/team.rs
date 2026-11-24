@@ -582,6 +582,58 @@ async fn link_erzeugen(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
     ))
 }
 
+/// Without SMTP the link is kept, so that "Link kopieren" hands out the same link again.
+async fn link_merken(ctx: &mut Ctx, id: Uuid, link: Option<&str>) -> Result<(), Error> {
+    sqlx::query("update einladung set link = $2 where id = $1")
+        .bind(id)
+        .bind(link)
+        .execute(ctx.db())
+        .await?;
+    Ok(())
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Link {
+    pub einladung_id: Uuid,
+    pub link: String,
+}
+
+/// "Link kopieren" on a pending invitation of an installation without SMTP: the same link.
+pub struct LinkLesen;
+
+impl Command for LinkLesen {
+    const NAME: &'static str = "einladung.link";
+    const DESCRIPTION: &'static str = "The link of an open invitation on an installation without SMTP (\"Link kopieren\"); the same link, valid once.";
+    const KIND: Kind = Kind::Query;
+    type Payload = EinladungId;
+    type Output = Link;
+    async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Link, Error> {
+        offene(ctx, p.einladung_id).await?;
+        let link: Option<String> = sqlx::query_scalar("select link from einladung where id = $1")
+            .bind(p.einladung_id)
+            .fetch_one(ctx.db())
+            .await?;
+        let link = link.ok_or_else(|| {
+            Error::new(Code::Conflict, "the link of this invitation was mailed and is not kept")
+                .de("Der Link dieser Einladung ging per E-Mail und wird nicht aufbewahrt.")
+                .next("Send the invitation again (einladung.erneut_senden).")
+                .next_de("Sende die Einladung erneut.")
+        })?;
+        let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        if !matches!(&ctx.actor, Actor::Human { account_id } if Some(account_id.0) == inhaber) {
+            return Err(
+                Error::new(Code::NotAllowed, "only the Inhaber reads the link").de("Den Link liest nur der Inhaber.")
+            );
+        }
+        Ok(Link {
+            einladung_id: p.einladung_id,
+            link,
+        })
+    }
+}
+
 async fn inhaber_name(ctx: &mut Ctx) -> Result<(String, String), Error> {
     let account = human(&ctx.actor)?;
     sqlx::query("select set_config('decuma.account_id', $1, true)")
@@ -668,6 +720,7 @@ impl Command for Einladen {
         .await?;
         let link = link_erzeugen(ctx, id).await?;
         let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        link_merken(ctx, id, (!per_mail).then_some(link.as_str())).await?;
         Ok(Eingeladen {
             einladung_id: id,
             link,
@@ -748,6 +801,7 @@ impl Command for ErneutSenden {
             .await?;
         let link = link_erzeugen(ctx, p.einladung_id).await?;
         let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
+        link_merken(ctx, p.einladung_id, (!per_mail).then_some(link.as_str())).await?;
         Ok(Eingeladen {
             einladung_id: p.einladung_id,
             link,

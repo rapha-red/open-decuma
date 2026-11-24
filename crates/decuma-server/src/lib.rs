@@ -273,10 +273,15 @@ impl App {
         let zeitzone = decuma_commands::zeitzone::Zeitzone::from_env().map_err(anyhow::Error::msg)?;
         let grenzen = decuma_buchhaltung::Grenzen::from_env().map_err(anyhow::Error::msg)?;
         let netz = decuma_arbeit::webhook::Netz::from_env().map_err(anyhow::Error::msg)?;
+        let mut email = decuma_arbeit::eingang::EmailEmpfang::from_env().map_err(anyhow::Error::msg)?;
+        if dev && email.domain.is_none() {
+            email.domain = Some("belege.localhost".into());
+        }
         let mut services = Services::default()
             .with(zeitzone)
             .with(grenzen)
             .with(netz)
+            .with(email)
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);
@@ -377,6 +382,10 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             post(dateien::hochladen).layer(DefaultBodyLimit::max(upload_limit)),
         )
         .route("/v1/dateien/{ref}", get(export::laden))
+        .route(
+            "/v1/eingang/{mandant}",
+            post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
+        )
         .with_state(app)
         .merge(api)
         .fallback(web::datei)
@@ -386,6 +395,14 @@ fn routes(app: App, secure_cookie: bool) -> Router {
 /// `Secure` here, because the instance serves plain http on 127.0.0.1.
 pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     let mut dev = Router::new().route("/dev/clock", put(set_clock)).with_state(clock);
+    dev = dev.merge(
+        Router::new()
+            .route(
+                "/dev/email",
+                post(dev_email).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+            )
+            .with_state(app.clone()),
+    );
     if let Ok(sammler) = app.exec.services.get::<Sammler>() {
         dev = dev.merge(Router::new().route("/dev/post", get(post_liste)).with_state(sammler));
     }
@@ -398,6 +415,43 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         );
     }
     routes(app, false).merge(dev)
+}
+
+async fn eingang_webhook(
+    State(app): State<App>,
+    axum::extract::Path(mandant): axum::extract::Path<String>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    decuma_arbeit::eingang::route(&app.exec, &mandant, &headers, body).await
+}
+
+#[derive(serde::Deserialize)]
+struct DevEmail {
+    an: String,
+    von: String,
+}
+
+/// `POST /dev/email?an=..&von=..`: delivers the raw message in the body as the receiver would.
+async fn dev_email(
+    State(app): State<App>,
+    axum::extract::Query(q): axum::extract::Query<DevEmail>,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let max = app
+        .exec
+        .services
+        .get::<decuma_arbeit::eingang::EmailEmpfang>()
+        .map_or(0, |e| e.max_bytes);
+    let zu_gross = body.len() > max;
+    let raw = (!zu_gross).then_some(&body[..]);
+    let erlaubt = decuma_arbeit::eingang::absender_erlaubt(&app.exec, &q.an, &q.von).await;
+    let raw = if matches!(erlaubt, Ok(Some(false))) { None } else { raw };
+    match decuma_arbeit::eingang::zustellen(&app.exec, &q.an, &q.von, raw, zu_gross).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => decuma_api::problem(&e, Default::default()),
+    }
 }
 
 async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_ports::Nachricht>> {
@@ -558,7 +612,17 @@ pub async fn serve(
         decuma_arbeit::consumers(&app.exec),
     );
     let worker = tokio::spawn(dispatcher.run(std::time::Duration::from_millis(500)));
-    let jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
+    let mut jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
+    if let Some(addr) = std::env::var("DECUMA_EMAIL_EMPFANG")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    {
+        let smtp = tokio::net::TcpListener::bind(addr.trim())
+            .await
+            .with_context(|| format!("DECUMA_EMAIL_EMPFANG: cannot listen on {addr}"))?;
+        tracing::info!(%addr, "e-mail receiver listening");
+        jobs.push(tokio::spawn(decuma_arbeit::smtp::dienen(smtp, app.exec.clone())));
+    }
     let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
     worker.abort();
     jobs.iter().for_each(|j| j.abort());

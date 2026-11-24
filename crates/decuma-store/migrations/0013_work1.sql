@@ -34,7 +34,9 @@ create table einladung (
   laeuft_ab_am timestamptz not null,
   zurueckgezogen_am timestamptz,
   angenommen_am timestamptz,
-  zugriff_id uuid references zugriff
+  zugriff_id uuid references zugriff,
+  -- Only on an installation without SMTP, for "Link kopieren".
+  link text
 );
 select decuma_mandant_table('einladung');
 
