@@ -694,6 +694,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-einkommensteuer"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "decuma-mandant"
 version = "0.1.0"
 dependencies = [

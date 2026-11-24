@@ -1,0 +1,1288 @@
+//! The Veranlagung of a household in the order of R 2 EStR (kb
+//! `einkommensteuer/ueberblick-und-veranlagung.md`, "Rechenschema nach R 2 EStR"), for the
+//! Zusammenveranlagung and for each Person alone (kb `einkommensteuer/zusammenveranlagung.md`).
+//! Input: the household's Angaben (`Haushalt`); output: both computations, the lines of the
+//! Anlagen, Pflicht or Antrag with the Frist, and the open points the Angaben touch.
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, NaiveDate};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::abzuege::{self as ab, Guenstigerpruefung};
+use crate::anlagen::{self as an, Massnahme};
+use crate::{Fehlt, Offen, Parameter, cent, cent_ab, dec, euro_ab, offen, tarif};
+
+const Z: Decimal = Decimal::ZERO;
+
+// --- Angaben ----------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Veranlagungsart {
+    /// One Person, or spouses who do not meet § 26 Abs. 1 EStG.
+    Einzelveranlagung,
+    Zusammenveranlagung,
+    /// § 26a EStG: each spouse alone.
+    EinzelveranlagungEhegatten,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Haushalt {
+    pub jahr: i32,
+    /// The household's choice; none: the statute's default (§ 26 Abs. 3 EStG).
+    #[serde(default)]
+    pub veranlagungsart: Option<Veranlagungsart>,
+    /// Person A first (order of the form).
+    pub personen: Vec<Person>,
+    #[serde(default)]
+    pub ehe: Option<Ehe>,
+    #[serde(default)]
+    pub kinder: Vec<Kind>,
+    #[serde(default)]
+    pub aufwendungen: Vec<Aufwand>,
+    /// Übereinstimmender Antrag: joint costs half each under Einzelveranlagung (§ 26a Abs. 2 Satz 2).
+    #[serde(default)]
+    pub haelftig: bool,
+    #[serde(default)]
+    pub mietobjekte: Vec<Mietobjekt>,
+    /// Cases outside the scope the household answered with yes (keys of `AUSSERHALB`).
+    #[serde(default)]
+    pub ausserhalb: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Ehe {
+    pub verheiratet_am: NaiveDate,
+    #[serde(default)]
+    pub dauernd_getrennt_seit: Option<NaiveDate>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Person {
+    #[serde(default)]
+    pub geburtsdatum: Option<NaiveDate>,
+    /// Two-letter code of the Land of residence (BY, BW, ...).
+    #[serde(default)]
+    pub land: Option<String>,
+    /// Member of a religious community that levies Kirchensteuer.
+    #[serde(default)]
+    pub kirchensteuerpflichtig: bool,
+    #[serde(default)]
+    pub lohn: Vec<Lohnsteuerbescheinigung>,
+    #[serde(default)]
+    pub wege: Option<Wege>,
+    #[serde(default)]
+    pub tage_zu_hause: i64,
+    #[serde(default)]
+    pub arbeitsmittel: Decimal,
+    #[serde(default)]
+    pub fortbildung: Decimal,
+    #[serde(default)]
+    pub kontofuehrung: Decimal,
+    #[serde(default)]
+    pub weitere_werbungskosten: Decimal,
+    /// Own contributions besides the Lohnsteuerbescheinigung.
+    #[serde(default)]
+    pub vorsorge: Vorsorge,
+    #[serde(default)]
+    pub renten: Vec<Rente>,
+    #[serde(default)]
+    pub betriebe: Vec<Betrieb>,
+    #[serde(default)]
+    pub kirchensteuer_gezahlt: Decimal,
+    #[serde(default)]
+    pub kirchensteuer_erstattet: Decimal,
+    /// Lives with another adult who is no child of the household (§ 24b Abs. 3 EStG).
+    #[serde(default)]
+    pub haushaltsgemeinschaft: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Lohnsteuerbescheinigung {
+    /// Nr. 3.
+    pub bruttoarbeitslohn: Decimal,
+    /// Nr. 4.
+    #[serde(default)]
+    pub lohnsteuer: Decimal,
+    /// Nr. 5.
+    #[serde(default)]
+    pub solidaritaetszuschlag: Decimal,
+    /// Nr. 6.
+    #[serde(default)]
+    pub kirchensteuer: Decimal,
+    /// Nr. 17 and 18: employer payments that reduce the Entfernungspauschale.
+    #[serde(default)]
+    pub arbeitgeber_fahrten: Decimal,
+    /// Nr. 22a.
+    #[serde(default)]
+    pub rv_arbeitgeber: Decimal,
+    /// Nr. 23a.
+    #[serde(default)]
+    pub rv_arbeitnehmer: Decimal,
+    /// Nr. 25.
+    #[serde(default)]
+    pub kv: Decimal,
+    /// Nr. 26.
+    #[serde(default)]
+    pub pv: Decimal,
+    /// Nr. 27.
+    #[serde(default)]
+    pub av: Decimal,
+    #[serde(default)]
+    pub von: Option<NaiveDate>,
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
+    /// Steuerklasse of the deduction ("I" to "VI"), with Faktor.
+    #[serde(default)]
+    pub steuerklasse: Option<String>,
+    #[serde(default)]
+    pub faktor: bool,
+    /// A Freibetrag was entered for the Lohnsteuerabzug (§ 39a EStG).
+    #[serde(default)]
+    pub freibetrag: bool,
+    /// The Teilbeträge der Vorsorgepauschale of the deduction, where stated (§ 46 Abs. 2 Nr. 3).
+    #[serde(default)]
+    pub vorsorgepauschale: Option<Decimal>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Wege {
+    pub entfernung_km: i64,
+    pub arbeitstage: i64,
+    /// Own or provided Kraftwagen (no cap of 4.500 Euro).
+    #[serde(default = "wahr")]
+    pub kraftwagen: bool,
+    #[serde(default)]
+    pub ticketkosten: Decimal,
+}
+
+fn wahr() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Vorsorge {
+    #[serde(default)]
+    pub basisrente: Decimal,
+    /// Health insurance paid besides the Lohnsteuerbescheinigung (pensioner, self-employed).
+    #[serde(default)]
+    pub kv: Decimal,
+    #[serde(default)]
+    pub krankengeldanspruch: bool,
+    #[serde(default)]
+    pub pv: Decimal,
+    /// Tax-free subsidies towards the health insurance (employer or pension fund); none: derived
+    /// from wages or a gesetzliche Rente (§ 10 Abs. 4 Satz 2 EStG).
+    #[serde(default)]
+    pub zuschuss: Option<bool>,
+    /// The Höchstbetrag of the Altersvorsorge is reduced (pension promise without own contributions).
+    #[serde(default)]
+    pub ohne_eigene_beitraege: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(tag = "art", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Rente {
+    Basis(an::Basisrente),
+    Privat {
+        beginn: NaiveDate,
+        jahresbetrag: Decimal,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Einkunftsart {
+    Gewerbebetrieb,
+    SelbstaendigeArbeit,
+    NichtselbstaendigeArbeit,
+    VermietungUndVerpachtung,
+    SonstigeEinkuenfte,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Betrieb {
+    pub bezeichnung: String,
+    /// Recorded once per Betrieb; never decided by the software.
+    #[serde(default)]
+    pub einkunftsart: Option<Einkunftsart>,
+    /// Profit or loss of the Gewinnermittlung (Anlage EÜR Zeile 97).
+    pub gewinn: Decimal,
+    #[serde(default)]
+    pub hebesatz: Option<Decimal>,
+    /// From the Bescheide, once recorded; they replace the own calculation.
+    #[serde(default)]
+    pub messbetrag_bescheid: Option<Decimal>,
+    #[serde(default)]
+    pub gewerbesteuer_bescheid: Option<Decimal>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Kind {
+    #[serde(default)]
+    pub geburtsdatum: Option<NaiveDate>,
+    /// Months with Kindergeldanspruch in the year.
+    #[serde(default = "zwoelf")]
+    pub monate: i64,
+    /// Child of both spouses.
+    #[serde(default = "wahr")]
+    pub zu_beiden: bool,
+    #[serde(default = "wahr")]
+    pub im_haushalt: bool,
+    /// A transfer of the Freibeträge was applied for (§ 32 Abs. 6 Satz 6 ff. EStG).
+    #[serde(default)]
+    pub uebertragung: bool,
+}
+
+fn zwoelf() -> i64 {
+    12
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AufwandArt {
+    Kinderbetreuung,
+    Spende,
+    Krankheitskosten,
+    Handwerker,
+    HaushaltsnaheDienstleistung,
+    Minijob,
+    SonstigeVorsorge,
+}
+
+/// Who bore a cost: Person 0 or 1, or both together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Traeger {
+    A,
+    B,
+    Gemeinsam,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Aufwand {
+    pub art: AufwandArt,
+    pub betrag: Decimal,
+    #[serde(default = "gemeinsam")]
+    pub getragen: Traeger,
+    /// Invoice and payment to the provider's account (needed by § 10 Abs. 1 Nr. 5, § 35a Abs. 5).
+    #[serde(default = "wahr")]
+    pub ueberweisung: bool,
+    /// The child a Kinderbetreuung is for (index into `kinder`).
+    #[serde(default)]
+    pub kind: Option<usize>,
+}
+
+fn gemeinsam() -> Traeger {
+    Traeger::Gemeinsam
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Mietobjekt {
+    pub bezeichnung: String,
+    pub fertigstellung: i32,
+    /// Übergang von Besitz, Nutzen und Lasten.
+    pub uebergang: NaiveDate,
+    #[serde(default)]
+    pub vermietung_ende: Option<NaiveDate>,
+    /// Acquisition cost of the building (the Gebäudeanteil, from the contract or the BMF Arbeitshilfe).
+    pub gebaeudeanteil: Decimal,
+    /// Share of Person A in percent; the rest is Person B's.
+    pub anteil_a_prozent: Decimal,
+    #[serde(default)]
+    pub miete: Decimal,
+    #[serde(default)]
+    pub umlagen: Decimal,
+    /// Settlement of the previous year: payment of the tenant plus, refund to the tenant minus.
+    #[serde(default)]
+    pub nachzahlung: Decimal,
+    #[serde(default)]
+    pub zinsen: Decimal,
+    #[serde(default)]
+    pub erhaltung: Vec<Erhaltung>,
+    #[serde(default)]
+    pub umgelegte_kosten: Decimal,
+    #[serde(default)]
+    pub nicht_umgelegte_kosten: Decimal,
+    #[serde(default)]
+    pub sonstige_kosten: Decimal,
+    #[serde(default)]
+    pub fahrten: Option<Fahrten>,
+    /// Monthly agreed and local rent, when the rent may lie below the local rent.
+    #[serde(default)]
+    pub vergleichsmiete: Option<Vergleichsmiete>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Erhaltung {
+    #[serde(flatten)]
+    pub massnahme: Massnahme,
+    /// Year of payment.
+    pub bezahlt: i32,
+    /// § 82b EStDV: spread over 2 to 5 years; none: in the year of payment.
+    #[serde(default)]
+    pub verteilung_jahre: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Fahrten {
+    pub anzahl: i64,
+    pub einfache_km: i64,
+    #[serde(default)]
+    pub regelmaessig: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Vergleichsmiete {
+    pub miete: Decimal,
+    pub umlagen: Decimal,
+    pub ortsuebliche_kaltmiete: Decimal,
+    pub umlagefaehige_kosten: Decimal,
+}
+
+// --- Open points the Angaben can touch ----------------------------------------------------------
+
+pub const AUSSERHALB: &[(&str, &str)] = &[
+    ("kapitalertraege", "Kapitalerträge, die in die Anlage KAP gehören"),
+    ("lohnersatzleistungen", "Lohnersatzleistungen wie Elterngeld, Krankengeld oder Arbeitslosengeld"),
+    ("versorgungsbezuege", "Pensionen und andere Versorgungsbezüge"),
+    ("betriebsrente_riester", "Betriebsrenten, Riester-Renten und Renten aus dem Ausland"),
+    ("behinderung_unterhalt", "Pauschbeträge für Menschen mit Behinderung oder Pflege und Unterhalt an Angehörige"),
+    ("verlustabzug", "Verluste aus anderen Jahren"),
+    ("ausland", "Einkünfte oder Wohnsitz im Ausland"),
+    ("veraeusserung", "Verkauf von Grundstücken, Wertpapieren oder eines Betriebs"),
+    ("beteiligung", "Beteiligungen an Personengesellschaften, Land- und Forstwirtschaft"),
+    ("ferienwohnung", "Ferienwohnungen, Untervermietung und Grundstücksgemeinschaften"),
+    ("energetisch", "Energetische Maßnahmen am selbst genutzten Haus"),
+];
+
+pub const AUSSERHALB_UMFANG: Offen = offen(
+    "ausserhalb_des_umfangs",
+    true,
+    "Deine Angaben enthalten einen Fall, den dieses Programm nicht rechnet. In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt.",
+    "Your entries contain a case this program does not compute. Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.",
+);
+pub const EINKUNFTSART_FEHLT: Offen = offen(
+    "einkunftsart_fehlt",
+    true,
+    "Für einen Betrieb fehlt die Einkunftsart (Gewerbebetrieb oder selbständige Arbeit). Trage sie beim Betrieb ein.",
+    "A Betrieb has no Einkunftsart (Gewerbebetrieb or selbständige Arbeit). Enter it on the Betrieb.",
+);
+pub const GUENSTIGER_EINZEL: Offen = offen(
+    "guenstigerpruefung_einzelveranlagung",
+    false,
+    "Bei Einzelveranlagung prüft das Finanzamt für jedes Kind, ob Kindergeld oder Freibeträge günstiger sind; die Schätzung prüft das je Elternteil.",
+    "Under separate assessment the tax office compares Kindergeld and allowances per child; the estimate does so per parent.",
+);
+pub const GUENSTIGER_MEHRERE: Offen = offen(
+    "guenstigerpruefung_mehrere_kinder",
+    false,
+    "Mit mehreren Kindern prüft das Finanzamt Kindergeld und Freibeträge für jedes Kind einzeln; die Schätzung prüft alle Kinder zusammen.",
+    "With several children the tax office compares Kindergeld and allowances child by child; the estimate compares them for all children together.",
+);
+pub const UEBERTRAGUNG: Offen = offen(
+    "freibetraege_uebertragung",
+    true,
+    "Für ein Kind ist eine Übertragung der Freibeträge beantragt. Das rechnet das Programm nicht; trage sie in Mein ELSTER ein.",
+    "A transfer of the child allowances was applied for. The program does not compute it; enter it in Mein ELSTER.",
+);
+pub const HOECHSTBETRAG_35_KINDER: Offen = offen(
+    "hoechstbetrag_35_kinder",
+    false,
+    "Die Anrechnung der Gewerbesteuer ist durch den Anteil der gewerblichen Einkünfte begrenzt, und es gibt Kinder; das Finanzamt kann Kindergeld und Freibeträge dann anders gegeneinander abwägen.",
+    "The Gewerbesteuer credit is limited and there are children; the tax office may weigh Kindergeld and allowances differently then.",
+);
+pub const HAERTEAUSGLEICH: Offen = offen(
+    "haerteausgleich",
+    false,
+    "Deine Einkünfte neben dem Arbeitslohn liegen zwischen 410 und 820 Euro; das Finanzamt mildert ihre Besteuerung. Die Schätzung rechnet sie voll.",
+    "Your income besides wages lies between 410 and 820 euros; the tax office taxes it partly. The estimate counts it in full.",
+);
+pub const ALTERSENTLASTUNG: Offen = offen(
+    "altersentlastungsbetrag",
+    false,
+    "Du warst zu Beginn des Jahres mindestens 64 und hast Einkünfte außer Renten; das Finanzamt zieht davon einen Altersentlastungsbetrag ab. Die Schätzung rechnet ohne ihn.",
+    "You were 64 or older at the start of the year and have income besides pensions; the tax office deducts an old-age relief amount from it. The estimate leaves it out.",
+);
+pub const KIRCHENSTEUER_VERSCHIEDEN: Offen = offen(
+    "kirchensteuer_verschieden",
+    false,
+    "Nur eine Person gehört einer Kirchensteuer erhebenden Religionsgemeinschaft an; die Kirchensteuer setzt das Finanzamt nach dem Recht des Landes fest. Die Schätzung nennt sie nicht.",
+    "Only one person belongs to a church that levies church tax; the tax office sets it by the law of the Land. The estimate leaves it out.",
+);
+pub const KIRCHENSTEUER_RUNDUNG: Offen = offen(
+    "kirchensteuer_satz",
+    false,
+    "Die Kirchensteuer ist mit dem Satz des Landes geschätzt; Kappung und Mindestbeträge der Religionsgemeinschaft rechnet das Finanzamt.",
+    "Church tax is estimated with the rate of the Land; caps and minimum amounts are applied by the tax office.",
+);
+pub const ALTERSVORSORGE_GEKUERZT: Offen = offen(
+    "altersvorsorge_gekuerzt",
+    true,
+    "Du erwirbst eine Altersversorgung ohne eigene Beiträge; der Höchstbetrag der Altersvorsorge wird dann gekürzt. Trage die Beiträge in Mein ELSTER ein.",
+    "You acquire a pension without own contributions; the maximum for retirement contributions is reduced. Enter the contributions in Mein ELSTER.",
+);
+pub const VERLUST: Offen = offen(
+    "verlust_uebrig",
+    true,
+    "Die Summe deiner Einkünfte ist negativ. Der Rest wird in andere Jahre übertragen; das rechnet das Programm nicht.",
+    "The sum of your income is negative. The rest is carried to other years; the program does not compute that.",
+);
+pub const PFLICHT_NR3: Offen = offen(
+    "pflicht_nicht_bestimmbar",
+    false,
+    "Ob eine Erklärung Pflicht ist, hängt hier an der Vorsorgepauschale des Lohnsteuerabzugs. Die Frist ist vorsichtshalber die der Pflichterklärung.",
+    "Whether a return is mandatory depends here on the provision for pension and health insurance in the payroll deduction; the deadline shown is the earlier one.",
+);
+pub const ZUSAMMEN_NICHT_MOEGLICH: Offen = offen(
+    "zusammenveranlagung_nicht_moeglich",
+    true,
+    "Die Zusammenveranlagung setzt eine Ehe voraus, in der die Ehegatten nicht das ganze Jahr dauernd getrennt lebten.",
+    "Joint assessment needs a marriage in which the spouses did not live permanently apart for the whole year.",
+);
+
+// --- Result ------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Einkuenfte {
+    pub nichtselbstaendig: Decimal,
+    pub werbungskosten_n: Decimal,
+    pub selbstaendig: Decimal,
+    pub gewerbe: Decimal,
+    pub vermietung: Decimal,
+    pub sonstige: Decimal,
+    pub summe: Decimal,
+}
+
+impl Einkuenfte {
+    fn arten(&self) -> [Decimal; 5] {
+        [self.nichtselbstaendig, self.selbstaendig, self.gewerbe, self.vermietung, self.sonstige]
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Sonderausgaben {
+    pub altersvorsorge: Decimal,
+    pub vorsorge: Decimal,
+    /// Part of the sonstige Vorsorge that has an effect (0: it has none).
+    pub sonstige_vorsorge_wirkung: Decimal,
+    pub sonstige_vorsorge: Decimal,
+    pub kirchensteuer: Decimal,
+    pub kinderbetreuung: Decimal,
+    pub spenden: Decimal,
+    pub pauschbetrag: Decimal,
+    pub summe: Decimal,
+}
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Rechnung {
+    /// Indices of the Personen in this computation.
+    pub personen: Vec<usize>,
+    pub splitting: bool,
+    pub einkuenfte: Vec<Einkuenfte>,
+    pub summe_der_einkuenfte: Decimal,
+    pub entlastungsbetrag: Decimal,
+    pub gesamtbetrag_der_einkuenfte: Decimal,
+    pub sonderausgaben: Sonderausgaben,
+    pub krankheitskosten: Decimal,
+    pub zumutbare_belastung: Decimal,
+    pub aussergewoehnliche_belastungen: Decimal,
+    pub haerteausgleich: Decimal,
+    pub einkommen: Decimal,
+    pub guenstigerpruefung: Option<Guenstigerpruefung>,
+    pub zu_versteuerndes_einkommen: Decimal,
+    pub tarifliche_einkommensteuer: Decimal,
+    pub ermaessigung_35: Option<an::Ermaessigung35>,
+    pub ermaessigung_35a: Decimal,
+    pub hinzurechnung_kindergeld: Decimal,
+    pub festzusetzende_einkommensteuer: Decimal,
+    pub bemessungsgrundlage_solz: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    pub kirchensteuer: Option<Decimal>,
+    pub lohnsteuer: Decimal,
+    pub solz_einbehalten: Decimal,
+    pub kirchensteuer_einbehalten: Decimal,
+    /// Credited minus assessed: positive is an Erstattung, negative a Nachzahlung.
+    pub erstattung: Decimal,
+    pub offen: Vec<Offen>,
+}
+
+impl Rechnung {
+    pub fn steuer_gesamt(&self) -> Decimal {
+        self.festzusetzende_einkommensteuer + self.solidaritaetszuschlag + self.kirchensteuer.unwrap_or(Z)
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct AnlageV {
+    pub objekt: usize,
+    pub zeilen: BTreeMap<u32, Decimal>,
+    pub ueberschuss: Decimal,
+    pub zurechnung: [Decimal; 2],
+    pub abschreibung_basis: Decimal,
+    pub anschaffungsnah: an::Anschaffungsnah,
+    pub nicht_abgezogen: Vec<String>,
+    pub verbilligt: Option<an::Verbilligt>,
+    pub offen: Vec<Offen>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Renteneinkuenfte {
+    pub renten: Vec<an::Rentenergebnis>,
+    pub einnahmen: Decimal,
+    pub pauschbetrag: Decimal,
+    pub einkuenfte: Decimal,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct BetriebErgebnis {
+    pub person: usize,
+    pub bezeichnung: String,
+    pub einkunftsart: Option<Einkunftsart>,
+    pub gewinn: Decimal,
+    pub gewerbesteuer: Option<an::Gewerbesteuer>,
+    /// Messbetrag and Gewerbesteuer come from the Bescheide.
+    pub aus_bescheid: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PflichtArt {
+    Pflicht,
+    Antrag,
+    NichtBestimmbar,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Pflicht {
+    pub art: PflichtArt,
+    /// The case that triggers it (norm).
+    pub fall: String,
+    pub frist: NaiveDate,
+    pub elektronisch_pflicht: bool,
+    /// Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG).
+    pub nebeneinkuenfte: Decimal,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Ergebnis {
+    pub jahr: i32,
+    pub gewaehlt: Veranlagungsart,
+    /// The Zusammenveranlagung, when two Personen may be assessed together.
+    pub zusammen: Option<Rechnung>,
+    /// Each Person alone (Einzelveranlagung of spouses, or the one Person).
+    pub einzeln: Vec<Rechnung>,
+    pub anlagen_v: Vec<AnlageV>,
+    pub renten: Vec<Renteneinkuenfte>,
+    pub betriebe: Vec<BetriebErgebnis>,
+    pub pflicht: Pflicht,
+    /// Sum of the separate assessments minus the joint one (positive: joint is lower).
+    pub unterschied: Option<Decimal>,
+    pub offen: Vec<Offen>,
+}
+
+impl Ergebnis {
+    /// The computation of the chosen Veranlagungsart (for Einzelveranlagung of spouses: none).
+    pub fn gewaehlte(&self) -> Option<&Rechnung> {
+        match self.gewaehlt {
+            Veranlagungsart::Zusammenveranlagung => self.zusammen.as_ref(),
+            Veranlagungsart::Einzelveranlagung => self.einzeln.first(),
+            Veranlagungsart::EinzelveranlagungEhegatten => None,
+        }
+    }
+    pub fn sperrt(&self) -> Vec<&Offen> {
+        self.offen.iter().filter(|o| o.sperrt).collect()
+    }
+}
+
+fn push(v: &mut Vec<Offen>, o: Offen) {
+    if !v.contains(&o) {
+        v.push(o);
+    }
+}
+
+/// The open points of the Günstigerprüfung for `kinder` children (kb sonderausgaben-vorsorge-kinder.md,
+/// zusammenveranlagung.md): several children, and spouses assessed separately.
+pub fn guenstiger_offen(kinder: usize, einzel_ehegatten: bool) -> Vec<Offen> {
+    let mut v = vec![];
+    if kinder > 1 {
+        v.push(GUENSTIGER_MEHRERE);
+    }
+    if kinder > 0 && einzel_ehegatten {
+        v.push(GUENSTIGER_EINZEL);
+    }
+    v
+}
+
+/// § 35 EStG limited by the Höchstbetrag while there are children (BMF vom 03.11.2016; kb
+/// anlage-s-g-aus-euer.md, Offene Punkte).
+pub fn pruefe_35_kinder(e: &an::Ermaessigung35, kinder: bool) -> Option<Offen> {
+    (kinder && e.hoechstbetrag < e.anrechnungsvolumen).then_some(HOECHSTBETRAG_35_KINDER)
+}
+
+/// R 2 Abs. 2 EStR: tarifliche Einkommensteuer minus § 35, minus § 35a, plus the Kindergeld where
+/// the Freibeträge were deducted (Zeile 19), not below zero.
+pub fn festzusetzende(tarifliche: Decimal, e35: Decimal, e35a: Decimal, kindergeld: Decimal) -> Decimal {
+    (tarifliche - e35 - e35a + kindergeld).max(Z)
+}
+
+// --- Engine ------------------------------------------------------------------------------------
+
+/// May the two Personen be assessed together (§ 26 Abs. 1 EStG)?
+pub fn zusammen_moeglich(h: &Haushalt) -> bool {
+    let ende = NaiveDate::from_ymd_opt(h.jahr, 12, 31).unwrap_or_default();
+    let anfang = NaiveDate::from_ymd_opt(h.jahr, 1, 1).unwrap_or_default();
+    h.personen.len() == 2
+        && h.ehe
+            .as_ref()
+            .is_some_and(|e| e.verheiratet_am <= ende && e.dauernd_getrennt_seit.is_none_or(|g| g > anfang))
+}
+
+struct Personenwerte {
+    einkuenfte: Einkuenfte,
+    lohn: Decimal,
+    nebeneinkuenfte: Decimal,
+}
+
+pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
+    let mut offen_alle = vec![];
+    if !h.ausserhalb.is_empty() {
+        push(&mut offen_alle, AUSSERHALB_UMFANG);
+    }
+    let moeglich = zusammen_moeglich(h);
+    let gewaehlt = match h.veranlagungsart {
+        Some(a) => a,
+        None if moeglich => Veranlagungsart::Zusammenveranlagung,
+        None if h.personen.len() == 2 => Veranlagungsart::EinzelveranlagungEhegatten,
+        None => Veranlagungsart::Einzelveranlagung,
+    };
+    if gewaehlt == Veranlagungsart::Zusammenveranlagung && !moeglich {
+        push(&mut offen_alle, ZUSAMMEN_NICHT_MOEGLICH);
+    }
+
+    // Anlage V per object, attributed by shares.
+    let mut anlagen_v = vec![];
+    for (i, m) in h.mietobjekte.iter().enumerate() {
+        let v = anlage_v(p, h.jahr, i, m)?;
+        for o in &v.offen {
+            push(&mut offen_alle, o.clone());
+        }
+        anlagen_v.push(v);
+    }
+    // Renten per Person.
+    let mut renten = vec![];
+    for person in &h.personen {
+        let mut r = Renteneinkuenfte::default();
+        for rente in &person.renten {
+            let e = match rente {
+                Rente::Basis(b) => match an::basisrente(p, h.jahr, b)? {
+                    Ok(e) => e,
+                    Err(o) => {
+                        push(&mut offen_alle, o);
+                        continue;
+                    }
+                },
+                Rente::Privat { beginn, jahresbetrag } => {
+                    let Some(geb) = person.geburtsdatum else {
+                        push(&mut offen_alle, an::RENTE_FEHLT);
+                        continue;
+                    };
+                    let prozent = an::ertragsanteil(p, an::lebensjahr(geb, *beginn))?;
+                    an::Rentenergebnis {
+                        besteuerungsanteil_prozent: prozent,
+                        steuerfreier_teil: None,
+                        steuerpflichtig: cent(*jahresbetrag * prozent / dec(100)),
+                        vermerke: vec![],
+                    }
+                }
+            };
+            for o in &e.vermerke {
+                push(&mut offen_alle, o.clone());
+            }
+            r.einnahmen += e.steuerpflichtig;
+            r.renten.push(e);
+        }
+        if !r.renten.is_empty() {
+            r.pauschbetrag = an::renten_pauschbetrag(p, r.einnahmen, Z)?;
+            r.einkuenfte = r.einnahmen - r.pauschbetrag;
+        }
+        renten.push(r);
+    }
+    // Betriebe.
+    let mut betriebe = vec![];
+    for (pi, person) in h.personen.iter().enumerate() {
+        for b in &person.betriebe {
+            if b.einkunftsart.is_none() {
+                push(&mut offen_alle, EINKUNFTSART_FEHLT);
+            }
+            let mut g = None;
+            let mut aus_bescheid = false;
+            if b.einkunftsart == Some(Einkunftsart::Gewerbebetrieb) {
+                if let (Some(mb), Some(gs)) = (b.messbetrag_bescheid, b.gewerbesteuer_bescheid) {
+                    aus_bescheid = true;
+                    g = Some(an::Gewerbesteuer {
+                        gewerbeertrag: euro_ab(b.gewinn / dec(100)) * dec(100),
+                        freibetrag: p.d("gewerbe", "freibetrag")?,
+                        messbetrag: mb,
+                        hebesatz: b.hebesatz.unwrap_or(Z),
+                        gewerbesteuer: gs,
+                    });
+                } else if let Some(hs) = b.hebesatz {
+                    g = Some(an::gewerbesteuer(p, b.gewinn, hs)?);
+                }
+            }
+            betriebe.push(BetriebErgebnis {
+                person: pi,
+                bezeichnung: b.bezeichnung.clone(),
+                einkunftsart: b.einkunftsart,
+                gewinn: b.gewinn,
+                gewerbesteuer: g,
+                aus_bescheid,
+            });
+        }
+    }
+    for k in &h.kinder {
+        if k.uebertragung {
+            push(&mut offen_alle, UEBERTRAGUNG);
+        }
+    }
+    for person in &h.personen {
+        if person.vorsorge.ohne_eigene_beitraege {
+            push(&mut offen_alle, ALTERSVORSORGE_GEKUERZT);
+        }
+    }
+
+    // Income per Person.
+    let mut werte = vec![];
+    for (pi, person) in h.personen.iter().enumerate() {
+        let lohn: Decimal = person.lohn.iter().map(|l| l.bruttoarbeitslohn).sum();
+        let mut e = Einkuenfte::default();
+        if lohn > Z || !person.lohn.is_empty() {
+            let wege = match &person.wege {
+                Some(w) => {
+                    let pausch = ab::entfernungspauschale(p, w.entfernung_km, w.arbeitstage, w.kraftwagen)?;
+                    let angesetzt = if w.kraftwagen { pausch } else { ab::wege_angesetzt(pausch, w.ticketkosten) };
+                    let ag: Decimal = person.lohn.iter().map(|l| l.arbeitgeber_fahrten).sum();
+                    (angesetzt - ag).max(Z)
+                }
+                None => Z,
+            };
+            let nachgewiesen = wege
+                + ab::tagespauschale(p, person.tage_zu_hause)?
+                + person.arbeitsmittel
+                + person.fortbildung
+                + person.kontofuehrung
+                + person.weitere_werbungskosten;
+            e.werbungskosten_n = ab::werbungskosten_n(p, lohn, nachgewiesen)?;
+            e.nichtselbstaendig = lohn - e.werbungskosten_n;
+        }
+        for b in betriebe.iter().filter(|b| b.person == pi) {
+            match b.einkunftsart {
+                Some(Einkunftsart::Gewerbebetrieb) => e.gewerbe += b.gewinn,
+                Some(Einkunftsart::SelbstaendigeArbeit) => e.selbstaendig += b.gewinn,
+                _ => {}
+            }
+        }
+        e.vermietung = anlagen_v.iter().map(|v| v.zurechnung[pi]).sum();
+        e.sonstige = renten[pi].einkuenfte;
+        e.summe = e.arten().iter().sum();
+        let nebeneinkuenfte = e.summe - e.nichtselbstaendig;
+        if let Some(g) = person.geburtsdatum
+            && an::lebensjahr(g, NaiveDate::from_ymd_opt(h.jahr - 1, 12, 31).unwrap_or(g)) >= 64
+            && (e.nichtselbstaendig > Z || e.selbstaendig > Z || e.gewerbe > Z || e.vermietung > Z)
+        {
+            push(&mut offen_alle, ALTERSENTLASTUNG);
+        }
+        werte.push(Personenwerte {
+            einkuenfte: e,
+            lohn,
+            nebeneinkuenfte,
+        });
+    }
+
+    let zusammen = if moeglich {
+        Some(rechnung(p, h, &werte, &betriebe, &[0, 1], true)?)
+    } else {
+        None
+    };
+    let einzeln: Vec<Rechnung> = (0..h.personen.len())
+        .map(|i| rechnung(p, h, &werte, &betriebe, &[i], false))
+        .collect::<Result<_, _>>()?;
+    let unterschied = zusammen
+        .as_ref()
+        .filter(|_| einzeln.len() == 2)
+        .map(|z| einzeln.iter().map(Rechnung::steuer_gesamt).sum::<Decimal>() - z.steuer_gesamt());
+    for r in zusammen.iter().filter(|_| gewaehlt == Veranlagungsart::Zusammenveranlagung).chain(
+        einzeln
+            .iter()
+            .filter(|_| gewaehlt != Veranlagungsart::Zusammenveranlagung),
+    ) {
+        for o in &r.offen {
+            push(&mut offen_alle, o.clone());
+        }
+    }
+    let pflicht = pflicht(p, h, &werte, &zusammen, &einzeln, &betriebe, gewaehlt, &mut offen_alle)?;
+    Ok(Ergebnis {
+        jahr: h.jahr,
+        gewaehlt,
+        zusammen,
+        einzeln,
+        anlagen_v,
+        renten,
+        betriebe,
+        pflicht,
+        unterschied,
+        offen: offen_alle,
+    })
+}
+
+/// Share of a cost for the Personen of a computation: all for the Zusammenveranlagung; alone, the
+/// own costs, the joint ones by half with the Antrag, else by half too (kb zusammenveranlagung.md:
+/// "Ohne Angabe rechnet das Programm hälftig und sagt das").
+fn anteil(t: Traeger, personen: &[usize], zwei: bool) -> Decimal {
+    if personen.len() == 2 || !zwei {
+        return dec(1);
+    }
+    match (t, personen[0]) {
+        (Traeger::Gemeinsam, _) => Decimal::new(5, 1),
+        (Traeger::A, 0) | (Traeger::B, 1) => dec(1),
+        _ => Z,
+    }
+}
+
+fn rechnung(
+    p: &Parameter,
+    h: &Haushalt,
+    werte: &[Personenwerte],
+    betriebe: &[BetriebErgebnis],
+    personen: &[usize],
+    splitting: bool,
+) -> Result<Rechnung, Fehlt> {
+    let zwei = h.personen.len() == 2;
+    let mut r = Rechnung {
+        personen: personen.to_vec(),
+        splitting,
+        ..Default::default()
+    };
+    let ps: Vec<&Person> = personen.iter().map(|i| &h.personen[*i]).collect();
+    r.einkuenfte = personen.iter().map(|i| werte[*i].einkuenfte.clone()).collect();
+    r.summe_der_einkuenfte = r.einkuenfte.iter().map(|e| e.summe).sum();
+    if r.summe_der_einkuenfte < Z {
+        push(&mut r.offen, VERLUST);
+    }
+    let kinder: Vec<&Kind> = h.kinder.iter().filter(|k| k.monate > 0).collect();
+    // § 24b EStG: one Person alone who does not meet the conditions of the Splitting-Verfahren.
+    if !zwei && !ps[0].haushaltsgemeinschaft {
+        let im_haushalt: Vec<&&Kind> = kinder.iter().filter(|k| k.im_haushalt).collect();
+        let monate = im_haushalt.iter().map(|k| k.monate).max().unwrap_or(0);
+        r.entlastungsbetrag = ab::entlastungsbetrag(p, im_haushalt.len(), monate)?;
+    }
+    r.gesamtbetrag_der_einkuenfte = r.summe_der_einkuenfte - r.entlastungsbetrag;
+
+    // Sonderausgaben.
+    let lohn = |f: fn(&Lohnsteuerbescheinigung) -> Decimal| -> Decimal { ps.iter().flat_map(|x| &x.lohn).map(f).sum() };
+    let (_, _, av) = ab::altersvorsorge(
+        p,
+        lohn(|l| l.rv_arbeitnehmer),
+        lohn(|l| l.rv_arbeitgeber),
+        ps.iter().map(|x| x.vorsorge.basisrente).sum(),
+        splitting,
+    )?;
+    let mut basis = Z;
+    let mut hb = Z;
+    for x in &ps {
+        let kv: Decimal = x.lohn.iter().map(|l| l.kv).sum();
+        let pv: Decimal = x.lohn.iter().map(|l| l.pv).sum();
+        basis += ab::basisbeitraege(p, kv, !x.lohn.is_empty(), pv)?;
+        basis += ab::basisbeitraege(p, x.vorsorge.kv, x.vorsorge.krankengeldanspruch, x.vorsorge.pv)?;
+        let gesetzliche_rente = x.renten.iter().any(|r| matches!(r, Rente::Basis(_)));
+        let zuschuss = x.vorsorge.zuschuss.unwrap_or(!x.lohn.is_empty() || gesetzliche_rente);
+        hb += ab::vorsorge_hoechstbetrag(p, zuschuss)?;
+    }
+    let aufw = |art: AufwandArt| -> Decimal {
+        h.aufwendungen
+            .iter()
+            .filter(|a| a.art == art)
+            .map(|a| a.betrag * anteil(a.getragen, personen, zwei))
+            .sum()
+    };
+    let sonstige = lohn(|l| l.av) + aufw(AufwandArt::SonstigeVorsorge);
+    let (vorsorge, wirkung) = ab::vorsorge(basis, sonstige, hb);
+    let kist_sa: Decimal = ps.iter().map(|x| x.kirchensteuer_gezahlt - x.kirchensteuer_erstattet).sum::<Decimal>()
+        + lohn(|l| l.kirchensteuer);
+    // Kinderbetreuung: the capped amount per child, then the share of the Personen.
+    let mut kb = Z;
+    for (ki, _) in h.kinder.iter().enumerate() {
+        let mut summe = Z;
+        let mut anteil_summe = Z;
+        for a in h.aufwendungen.iter().filter(|a| a.art == AufwandArt::Kinderbetreuung && a.kind.unwrap_or(0) == ki) {
+            let abz = ab::kinderbetreuung(p, a.betrag, a.ueberweisung)?;
+            summe += abz;
+            anteil_summe += abz * anteil(a.getragen, personen, zwei);
+        }
+        let gedeckelt = summe.min(p.d("sonderausgaben", "kinderbetreuung_hoechstens")?);
+        if summe > Z {
+            kb += cent(gedeckelt * anteil_summe / summe);
+        }
+    }
+    let (spenden, _vortrag) = ab::spenden(p, r.gesamtbetrag_der_einkuenfte, aufw(AufwandArt::Spende))?;
+    let andere = kist_sa.max(Z) + kb + spenden;
+    let pausch = ab::sonderausgaben_pauschbetrag(p, splitting)?;
+    r.sonderausgaben = Sonderausgaben {
+        altersvorsorge: av,
+        vorsorge,
+        sonstige_vorsorge_wirkung: wirkung,
+        sonstige_vorsorge: sonstige,
+        kirchensteuer: kist_sa.max(Z),
+        kinderbetreuung: kb,
+        spenden,
+        pauschbetrag: if andere < pausch { pausch } else { Z },
+        summe: av + vorsorge + andere.max(pausch),
+    };
+
+    // Außergewöhnliche Belastungen.
+    r.krankheitskosten = aufw(AufwandArt::Krankheitskosten);
+    let (_, zb) = ab::zumutbare_belastung(p, r.gesamtbetrag_der_einkuenfte, kinder.len(), splitting)?;
+    r.zumutbare_belastung = zb;
+    r.aussergewoehnliche_belastungen = ab::belastung_abzug(r.krankheitskosten, zb);
+
+    // Härteausgleich (§ 46 Abs. 3 EStG): an Arbeitnehmer with up to 410 Euro other income.
+    let arbeitnehmer = personen.iter().any(|i| werte[*i].lohn > Z);
+    let neben: Decimal = personen.iter().map(|i| werte[*i].nebeneinkuenfte).sum();
+    if arbeitnehmer && neben > Z {
+        if neben <= p.d("veranlagung", "nebeneinkuenfte_grenze")? {
+            r.haerteausgleich = neben;
+        } else if neben <= p.d("veranlagung", "haerteausgleich_bis")? {
+            push(&mut r.offen, HAERTEAUSGLEICH);
+        }
+    }
+    r.einkommen = r.gesamtbetrag_der_einkuenfte - r.sonderausgaben.summe - r.aussergewoehnliche_belastungen;
+    let basis_zve = (r.einkommen - r.haerteausgleich).max(Z);
+
+    // Kinder: Günstigerprüfung.
+    if kinder.is_empty() {
+        r.zu_versteuerndes_einkommen = euro_ab(basis_zve);
+        r.tarifliche_einkommensteuer = tarif::tarif(p, basis_zve, splitting)?;
+    } else {
+        let mut fb = Z;
+        let mut kg = Z;
+        for k in &kinder {
+            fb += ab::freibetraege_kind(p, k.monate, splitting && k.zu_beiden)?;
+            let voll = ab::kindergeld(p, k.monate)?;
+            kg += if splitting { voll } else { voll / dec(2) };
+        }
+        for o in guenstiger_offen(kinder.len(), zwei && !splitting) {
+            push(&mut r.offen, o);
+        }
+        let g = ab::guenstigerpruefung(p, basis_zve, fb, kg, splitting)?;
+        r.zu_versteuerndes_einkommen = g.zve(basis_zve).max(Z);
+        r.tarifliche_einkommensteuer = g.tarifliche();
+        r.hinzurechnung_kindergeld = g.hinzurechnung();
+        r.guenstigerpruefung = Some(g);
+    }
+
+    // § 35 EStG before § 35a EStG (BMF vom 03.11.2016 Rn. 4).
+    let mut erm35 = Z;
+    let gewerbe: Vec<(Decimal, Decimal)> = betriebe
+        .iter()
+        .filter(|b| personen.contains(&b.person) && werte[b.person].einkuenfte.gewerbe > Z)
+        .filter_map(|b| b.gewerbesteuer.as_ref().map(|g| (g.messbetrag, g.gewerbesteuer)))
+        .collect();
+    if !gewerbe.is_empty() {
+        let pos_gew: Decimal = personen.iter().map(|i| werte[*i].einkuenfte.gewerbe.max(Z)).sum();
+        let pos_alle: Decimal = personen
+            .iter()
+            .map(|i| werte[*i].einkuenfte.arten().iter().map(|x| (*x).max(Z)).sum::<Decimal>())
+            .sum();
+        let e = an::ermaessigung_35(p, &gewerbe, r.tarifliche_einkommensteuer, pos_gew, pos_alle)?;
+        if let Some(o) = pruefe_35_kinder(&e, !kinder.is_empty()) {
+            push(&mut r.offen, o);
+        }
+        for o in &e.vermerke {
+            push(&mut r.offen, o.clone());
+        }
+        erm35 = e.ermaessigung;
+        r.ermaessigung_35 = Some(e);
+    }
+    let gemeinsam_35a = |art| {
+        h.aufwendungen
+            .iter()
+            .filter(|a| a.art == art)
+            .map(|a| (a.betrag * anteil(a.getragen, personen, zwei), a.ueberweisung))
+            .fold((Z, Z), |(mit, ohne), (b, u)| if u { (mit + b, ohne) } else { (mit, ohne + b) })
+    };
+    let (handwerker, _) = gemeinsam_35a(AufwandArt::Handwerker);
+    let (dienst, _) = gemeinsam_35a(AufwandArt::HaushaltsnaheDienstleistung);
+    let (mini_u, mini_b) = gemeinsam_35a(AufwandArt::Minijob);
+    let hn = ab::haushaltsnahe(p, mini_u + mini_b, dienst, handwerker, true)?;
+    let (e35a, _) = ab::ermaessigung_begrenzt(r.tarifliche_einkommensteuer - erm35, hn.summe());
+    r.ermaessigung_35a = e35a;
+    r.festzusetzende_einkommensteuer = festzusetzende(r.tarifliche_einkommensteuer, erm35, e35a, r.hinzurechnung_kindergeld);
+
+    // Zuschlagsteuern: with the Freibeträge in every case (§ 3 Abs. 2 SolZG, § 51a Abs. 2 EStG).
+    let mit_fb = r.guenstigerpruefung.as_ref().map_or(r.tarifliche_einkommensteuer, |g| g.steuer_b);
+    r.bemessungsgrundlage_solz = (mit_fb - erm35 - e35a).max(Z);
+    r.solidaritaetszuschlag = tarif::solz(p, r.bemessungsgrundlage_solz, splitting)?;
+    let mitglieder = ps.iter().filter(|x| x.kirchensteuerpflichtig).count();
+    r.kirchensteuer = if mitglieder == 0 {
+        Some(Z)
+    } else if mitglieder < ps.len() {
+        push(&mut r.offen, KIRCHENSTEUER_VERSCHIEDEN);
+        None
+    } else {
+        push(&mut r.offen, KIRCHENSTEUER_RUNDUNG);
+        let satz = if ps[0].land.as_deref().is_some_and(|l| l == "BY" || l == "BW") {
+            p.d("kirchensteuer", "satz_by_bw")?
+        } else {
+            p.d("kirchensteuer", "satz")?
+        };
+        Some(cent_ab((mit_fb - e35a).max(Z) * satz))
+    };
+    r.lohnsteuer = lohn(|l| l.lohnsteuer);
+    r.solz_einbehalten = lohn(|l| l.solidaritaetszuschlag);
+    r.kirchensteuer_einbehalten = lohn(|l| l.kirchensteuer);
+    r.erstattung = r.lohnsteuer + r.solz_einbehalten + r.kirchensteuer_einbehalten - r.steuer_gesamt();
+    Ok(r)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pflicht(
+    p: &Parameter,
+    h: &Haushalt,
+    werte: &[Personenwerte],
+    zusammen: &Option<Rechnung>,
+    einzeln: &[Rechnung],
+    betriebe: &[BetriebErgebnis],
+    gewaehlt: Veranlagungsart,
+    offen_alle: &mut Vec<Offen>,
+) -> Result<Pflicht, Fehlt> {
+    let v = |f| p.d("veranlagung", f);
+    let datum = |f| -> Result<NaiveDate, Fehlt> {
+        p.wert("veranlagung", f)?
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| Fehlt(format!("veranlagung.{f}")))
+    };
+    let arbeitnehmer = werte.iter().any(|w| w.lohn > Z);
+    let neben: Decimal = werte.iter().map(|w| w.nebeneinkuenfte).sum();
+    let gewinn = betriebe.iter().any(|b| b.gewinn != Z);
+    let rechnung = zusammen
+        .as_ref()
+        .filter(|_| gewaehlt == Veranlagungsart::Zusammenveranlagung);
+    let gde: Decimal = rechnung
+        .map(|r| r.gesamtbetrag_der_einkuenfte)
+        .unwrap_or_else(|| einzeln.iter().map(|r| r.gesamtbetrag_der_einkuenfte).sum());
+    let mut fall = None;
+    let mut nicht_bestimmbar = false;
+    if arbeitnehmer {
+        if neben > v("nebeneinkuenfte_grenze")? {
+            fall = Some("§ 46 Abs. 2 Nr. 1 EStG");
+        }
+        for person in &h.personen {
+            let mit_zeit: Vec<_> = person.lohn.iter().filter_map(|l| Some((l.von?, l.bis?))).collect();
+            if person.lohn.len() > 1 {
+                if mit_zeit.len() < person.lohn.len() {
+                    nicht_bestimmbar = true;
+                } else if mit_zeit
+                    .iter()
+                    .enumerate()
+                    .any(|(i, a)| mit_zeit.iter().skip(i + 1).any(|b| a.0 <= b.1 && b.0 <= a.1))
+                {
+                    fall = fall.or(Some("§ 46 Abs. 2 Nr. 2 EStG"));
+                }
+            }
+            if gewaehlt == Veranlagungsart::Zusammenveranlagung
+                && werte.iter().all(|w| w.lohn > Z)
+                && person
+                    .lohn
+                    .iter()
+                    .any(|l| matches!(l.steuerklasse.as_deref(), Some("V" | "VI")) || l.faktor)
+            {
+                fall = fall.or(Some("§ 46 Abs. 2 Nr. 3a EStG"));
+            }
+            if person.lohn.iter().any(|l| l.freibetrag) {
+                let pb = p.d("tarif", "grundfreibetrag")? + p.d("arbeitnehmer", "pauschbetrag")?;
+                let sp = p.d("sonderausgaben", "pauschbetrag")?;
+                let grenze = if gewaehlt == Veranlagungsart::Zusammenveranlagung {
+                    dec(2) * p.d("tarif", "grundfreibetrag")? + p.d("arbeitnehmer", "pauschbetrag")? + dec(2) * sp
+                } else {
+                    pb + sp
+                };
+                let lohn: Decimal = werte.iter().map(|w| w.lohn).sum();
+                if lohn > grenze {
+                    fall = fall.or(Some("§ 46 Abs. 2 Nr. 4 EStG"));
+                }
+            }
+            for l in &person.lohn {
+                if let Some(vp) = l.vorsorgepauschale {
+                    let abziehbar = ab::basisbeitraege(p, l.kv, true, l.pv)?;
+                    if vp > abziehbar {
+                        nicht_bestimmbar = true;
+                    }
+                }
+            }
+        }
+    } else {
+        let grenze = p.d("tarif", "grundfreibetrag")?
+            * if gewaehlt == Veranlagungsart::Zusammenveranlagung { dec(2) } else { dec(1) };
+        if gde > grenze {
+            fall = Some("§ 56 Satz 1 EStDV");
+        }
+    }
+    let art = match (fall, nicht_bestimmbar) {
+        (Some(_), _) => PflichtArt::Pflicht,
+        (None, true) => {
+            push(offen_alle, PFLICHT_NR3);
+            PflichtArt::NichtBestimmbar
+        }
+        (None, false) => PflichtArt::Antrag,
+    };
+    Ok(Pflicht {
+        art,
+        fall: fall
+            .unwrap_or(if nicht_bestimmbar {
+                "§ 46 Abs. 2 Nr. 2 und 3 EStG"
+            } else {
+                "§ 46 Abs. 2 Nr. 8 EStG"
+            })
+            .to_string(),
+        frist: datum(if art == PflichtArt::Antrag { "frist_antrag" } else { "frist_pflicht" })?,
+        elektronisch_pflicht: gewinn && !(arbeitnehmer && neben <= v("nebeneinkuenfte_grenze")?),
+        nebeneinkuenfte: neben,
+    })
+}
+
+/// The Anlage V of one object for `jahr`: every line in full euro, the checks and the attribution.
+pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Result<AnlageV, Fehlt> {
+    let mut v = AnlageV {
+        objekt,
+        ..Default::default()
+    };
+    let z = an::zeile;
+    let massnahmen: Vec<Massnahme> = m.erhaltung.iter().map(|e| e.massnahme.clone()).collect();
+    v.anschaffungsnah = an::anschaffungsnah(p, m.gebaeudeanteil, m.uebergang, &massnahmen)?;
+    let im_zeitraum = |e: &Erhaltung| {
+        !e.massnahme.nicht_mitzuzaehlen && e.massnahme.leistung >= m.uebergang && e.massnahme.leistung <= v.anschaffungsnah.zeitraum_bis
+    };
+    v.abschreibung_basis = m.gebaeudeanteil
+        + if v.anschaffungsnah.ueberschritten {
+            v.anschaffungsnah.summe_im_zeitraum
+        } else {
+            Z
+        };
+    let ganzes_jahr =
+        m.uebergang <= NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap_or(m.uebergang) && m.vermietung_ende.is_none_or(|e| e.year() > jahr);
+    let jahre_bisher = (jahr - m.uebergang.year()) as i64;
+    let afa = match an::afa(p, v.abschreibung_basis, m.fertigstellung, ganzes_jahr, jahre_bisher)? {
+        Ok(a) => a,
+        Err(o) => {
+            v.offen.push(o);
+            Z
+        }
+    };
+    let ende = m.vermietung_ende.map(|e| e.year());
+    let mut sofort = Z;
+    let mut verteilt_neu = (Z, Z);
+    let mut anteile: BTreeMap<u32, Decimal> = BTreeMap::new();
+    for e in &m.erhaltung {
+        if v.anschaffungsnah.ueberschritten && im_zeitraum(e) {
+            continue; // Herstellungskosten: only through the depreciation.
+        }
+        match e.verteilung_jahre {
+            None if e.bezahlt == jahr => sofort += e.massnahme.netto,
+            None => {}
+            Some(n) => {
+                let (a, vermerk) = an::verteilter_anteil(e.massnahme.netto, n, e.bezahlt, jahr, ende);
+                if let Some(o) = vermerk {
+                    if a != Z && !v.offen.contains(&o) {
+                        v.offen.push(o);
+                    }
+                }
+                if e.bezahlt == jahr {
+                    verteilt_neu.0 += e.massnahme.netto;
+                    verteilt_neu.1 += a;
+                } else if a != Z {
+                    // Lines 63, 66, 69, 72 for the four previous years.
+                    let zeile = 72 - 3 * (jahr - 1 - e.bezahlt) as i64;
+                    *anteile.entry(zeile.max(63) as u32).or_default() += a;
+                }
+            }
+        }
+    }
+    let fahrten = match &m.fahrten {
+        Some(f) => match an::fahrten_mietobjekt(p, f.anzahl, f.einfache_km, f.regelmaessig)? {
+            Ok((_, b)) => b,
+            Err(o) => {
+                v.offen.push(o);
+                Z
+            }
+        },
+        None => Z,
+    };
+    let mut zeilen: BTreeMap<u32, Decimal> = BTreeMap::new();
+    let mut setze = |n: u32, b: Decimal| {
+        if b != Z {
+            zeilen.insert(n, z(b));
+        }
+    };
+    setze(15, m.miete);
+    setze(20, m.umlagen);
+    setze(21, m.nachzahlung);
+    setze(35, afa);
+    setze(48, m.zinsen);
+    setze(55, sofort);
+    setze(57, verteilt_neu.0);
+    setze(60, verteilt_neu.1);
+    for (n, b) in &anteile {
+        setze(*n, *b);
+    }
+    setze(75, m.umgelegte_kosten);
+    setze(78, m.nicht_umgelegte_kosten);
+    setze(82, m.sonstige_kosten + fahrten);
+    let einnahmen: Decimal = [15, 20, 21].iter().filter_map(|n| zeilen.get(n)).sum();
+    let wk: Decimal = [35, 48, 55, 60, 63, 66, 69, 72, 75, 78, 82]
+        .iter()
+        .filter_map(|n| zeilen.get(n))
+        .sum();
+    zeilen.insert(32, einnahmen);
+    zeilen.insert(83, wk);
+    if let Some(vm) = &m.vergleichsmiete {
+        match an::verbilligt(p, vm.miete, vm.umlagen, vm.ortsuebliche_kaltmiete, vm.umlagefaehige_kosten, wk)? {
+            Ok(x) => {
+                if let Some(k) = x.kuerzung_prozent {
+                    zeilen.insert(87, k);
+                }
+                v.verbilligt = Some(x);
+            }
+            Err(o) => v.offen.push(o),
+        }
+    }
+    v.ueberschuss = einnahmen - wk;
+    zeilen.insert(85, v.ueberschuss);
+    // The Finanzamt reduces by line 87; the attribution uses the reduced Werbungskosten.
+    let ergebnis = match v.verbilligt.as_ref().and_then(|x| x.kuerzung_prozent.map(|_| x)) {
+        Some(x) => einnahmen - x.abziehbare_werbungskosten.unwrap_or(wk),
+        None => v.ueberschuss,
+    };
+    let a = z(ergebnis * m.anteil_a_prozent / dec(100));
+    v.zurechnung = [a, z(ergebnis) - a];
+    zeilen.insert(86, z(ergebnis));
+    v.zeilen = zeilen;
+    v.nicht_abgezogen = vec![];
+    Ok(v)
+}

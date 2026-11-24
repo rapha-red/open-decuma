@@ -61,6 +61,10 @@ wiederherstellungscode = "only an Account with a second factor writes it; the re
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
+est_erklaerung = "only a natürliche Person files an Einkommensteuererklärung; the reference seed is a GmbH"
+est_stamm = "only a natürliche Person has records of the Privatsphäre; the reference seed is a GmbH"
+est_angabe = "only a natürliche Person has records of the Privatsphäre; the reference seed is a GmbH"
+est_hinweis = "only a provider or the API writes it; the reference seed is a GmbH"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

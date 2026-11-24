@@ -26,6 +26,7 @@ pub enum Art {
     Formulardefinition,
     Frist,
     Grenze,
+    Einkommensteuer,
 }
 
 impl Art {
@@ -37,6 +38,7 @@ impl Art {
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
             Art::Grenze => "grenze",
+            Art::Einkommensteuer => "einkommensteuer",
         }
     }
 }

@@ -10,6 +10,18 @@ use std::collections::BTreeSet;
 /// `suggestion`: proposes only, a person confirms every use.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "einkommensteuer-veranlagung-2025-01-01/altersvorsorge",
+        "rounding: Höchstbetrag 2025 computed from the Beitragsbemessungsgrenze, worst case a person above it; estimate only",
+    ),
+    (
+        "einkommensteuer-veranlagung-2025-01-01/kirchensteuer",
+        "gated: only the plain rate; different membership of spouses is an open point of the estimate, not a form value",
+    ),
+    (
+        "einkommensteuer-veranlagung-2025-01-01/zumutbare_belastung_rundung",
+        "rounding: down to full euro (owner decision 2026-11-24, official calculator)",
+    ),
+    (
         "formulardefinition-ustva-2026-01-01",
         "rounding: version quelle = false (rounding direction and base of computed tax)",
     ),

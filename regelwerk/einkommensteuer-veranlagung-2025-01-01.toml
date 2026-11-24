@@ -1,0 +1,177 @@
+# Yearly values of the Einkommensteuer 2025 (Veranlagungszeitraum 2025), read by the pure engine
+# of crate decuma-einkommensteuer (issue #130, ADR 0037). Per entry: schluessel (dotted group and
+# name), wert (a decimal string, an integer, or a table for zones and § 22 EStG), norm.
+# Sources: kb einkommensteuer/ueberblick-und-veranlagung.md, anlage-n-arbeitnehmer.md,
+# sonderausgaben-vorsorge-kinder.md, anlage-v-vermietung.md, anlage-r-renten.md, anlage-s-g-aus-euer.md
+# and the primary sources they cite (URL per entry).
+# internal (ADR 0039, not shown): entries with verifiziert = false are on the reservation list
+# crates/decuma-regelwerk/tests/vorbehalte.rs with how they ship.
+art = "einkommensteuer"
+kennung = "veranlagung"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32a.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # every value read from the primary source through the kb documents named above
+zweite_ableitung = true # the case catalog testfaelle/einkommensteuer, partly confirmed by official calculators
+golden_tests = true
+
+# Tarif, § 32a Abs. 1 EStG in the version 2025 (Steuerfortentwicklungsgesetz Art. 1).
+[[eintrag]]
+schluessel = "tarif"
+norm = "§ 32a Abs. 1 EStG"
+wert = { grundfreibetrag = "12096", zone2_bis = "17443", zone2_a = "932.30", zone2_b = "1400", zone3_bis = "68480", zone3_a = "176.64", zone3_b = "2397", zone3_c = "1015.13", zone4_bis = "277825", zone4_satz = "0.42", zone4_abzug = "10911.92", zone5_satz = "0.45", zone5_abzug = "19246.67" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/IV-Tarif-31-34b/Paragraf-32a/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "solz"
+norm = "§ 3 Abs. 3, § 4 SolZG; § 6 Abs. 26 SolZG"
+wert = { freigrenze = "19950", freigrenze_splitting = "39900", satz = "0.055", milderung = "0.119" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__3.html"
+abgerufen_am = 2026-11-23
+
+# Anlage N.
+[[eintrag]]
+schluessel = "arbeitnehmer"
+norm = "§ 9a Satz 1 Nr. 1 Buchst. a, § 9 Abs. 1 Satz 3 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6c EStG"
+wert = { pauschbetrag = "1230", km_bis_20 = "0.30", km_ab_21 = "0.38", hoechstbetrag_ohne_kraftwagen = "4500", tagespauschale = "6", tagespauschale_hoechstens = "1260" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4-Ueberschuss-der-Einnahmen-ueber-die-Wk-8-9a/Paragraf-9/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kilometersatz"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a, Abs. 3 EStG"
+wert = { pkw = "0.30" }
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_10_2025"
+abgerufen_am = 2026-11-23
+
+# Sonderausgaben, Vorsorge.
+[[eintrag]]
+schluessel = "altersvorsorge"
+norm = "§ 10 Abs. 3 EStG; § 4 SVBezGrV 2025"
+# internal (ADR 0039, not shown): 118.800 * 24,7 Prozent aufgerundet, own calculation of the kb;
+# no official statement of the amount for 2025. Worst case: a person above the Höchstbetrag.
+verifiziert = false
+wert = { hoechstbetrag = "29344" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/svbezgrv_2025/BJNR16D0A0024.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "vorsorge"
+norm = "§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4, Abs. 4 Satz 1 bis 4 EStG"
+wert = { krankengeld_kuerzung = "0.04", hoechstbetrag = "2800", hoechstbetrag_mit_zuschuss = "1900" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/5-Sonderausgaben-10-10g/Paragraf-10/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5, § 10b Abs. 1, § 10c EStG"
+wert = { kinderbetreuung_satz = "0.80", kinderbetreuung_hoechstens = "4800", spenden_satz = "0.20", pauschbetrag = "36" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10.html"
+abgerufen_am = 2026-11-23
+
+# Außergewöhnliche Belastungen: zumutbare Belastung, staggered (H 33.1 bis 33.4 EStH, BFH VI R 75/14).
+[[eintrag]]
+schluessel = "zumutbare_belastung"
+norm = "§ 33 Abs. 3 EStG"
+# Percent per step; rows: ohne Kinder Grundtarif, ohne Kinder Splitting, ein oder zwei Kinder, drei oder mehr.
+wert = { stufe1_bis = "15340", stufe2_bis = "51130", grundtarif = ["5", "6", "7"], splitting = ["4", "5", "6"], kinder_1_2 = ["2", "3", "4"], kinder_3 = ["1", "1", "2"] }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/IV-Tarif-31-34b/Paragraf-33/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zumutbare_belastung_rundung"
+norm = "§ 33 Abs. 3 EStG"
+# internal (ADR 0039, not shown): owner decision 2026-11-24 and the case catalog (official
+# calculator of the Bayerisches Landesamt für Steuern): rounded down to full euro.
+verifiziert = false
+wert = "abrunden_euro"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/IV-Tarif-31-34b/Paragraf-33/inhalt.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "haushaltsnahe"
+norm = "§ 35a Abs. 1 bis 3 EStG"
+wert = { satz = "0.20", minijob_hoechstens = "510", dienstleistung_hoechstens = "4000", handwerker_hoechstens = "1200" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__35a.html"
+abgerufen_am = 2026-11-23
+
+# Kinder.
+[[eintrag]]
+schluessel = "kinder"
+norm = "§ 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG (Steuerfortentwicklungsgesetz Art. 1)"
+wert = { kinderfreibetrag = "3336", bea_freibetrag = "1464", kindergeld_monat = "255" }
+[eintrag.quelle]
+url = "https://www.recht.bund.de/bgbl/1/2024/449/regelungstext.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "entlastungsbetrag"
+norm = "§ 24b Abs. 2 EStG"
+wert = { erstes_kind = "4260", weiteres_kind = "240" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/h-Gemeinsame-Vorschriften-24-24b/Paragraf-24b/inhalt.html"
+abgerufen_am = 2026-11-23
+
+# Pflicht or Antrag, Fristen.
+[[eintrag]]
+schluessel = "veranlagung"
+norm = "§ 46 Abs. 2 Nr. 1, Abs. 3 EStG; § 56 EStDV; § 149 Abs. 2, § 108 Abs. 3 AO"
+wert = { nebeneinkuenfte_grenze = "410", haerteausgleich_bis = "820", frist_pflicht = "2026-07-31", frist_antrag = "2029-12-31" }
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_10_2025"
+abgerufen_am = 2026-11-23
+
+# Anlage V.
+[[eintrag]]
+schluessel = "vermietung"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2, § 6 Abs. 1 Nr. 1a, § 21 Abs. 2 EStG; § 82b EStDV"
+wert = { afa_vor_1925 = "0.025", afa_1925_2022 = "0.02", afa_ab_2023 = "0.03", anschaffungsnah_satz = "0.15", anschaffungsnah_jahre = 3, verbilligt_untere = "0.50", verbilligt_obere = "0.66", verteilung_min = 2, verteilung_max = 5 }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__21.html"
+abgerufen_am = 2026-11-23
+
+# Anlage R, both tables of § 22 Nr. 1 Satz 3 Buchst. a EStG.
+[[eintrag]]
+schluessel = "renten"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa und bb, § 9a Satz 1 Nr. 3 EStG"
+# besteuerungsanteil: from 2005 (50,0, also for every earlier start); ertragsanteil: [from age, percent].
+wert = { pauschbetrag = "102", besteuerungsanteil_ab = 2005, besteuerungsanteil = ["50.0", "52.0", "54.0", "56.0", "58.0", "60.0", "62.0", "64.0", "66.0", "68.0", "70.0", "72.0", "74.0", "76.0", "78.0", "80.0", "81.0", "82.0", "82.5", "83.0", "83.5", "84.0", "84.5", "85.0", "85.5", "86.0", "86.5", "87.0", "87.5", "88.0", "88.5", "89.0", "89.5", "90.0", "90.5", "91.0", "91.5", "92.0", "92.5", "93.0", "93.5", "94.0", "94.5", "95.0", "95.5", "96.0", "96.5", "97.0", "97.5", "98.0", "98.5", "99.0", "99.5", "100.0"], ertragsanteil = [[0, 59], [2, 58], [4, 57], [6, 56], [9, 55], [11, 54], [13, 53], [15, 52], [17, 51], [19, 50], [21, 49], [23, 48], [25, 47], [27, 46], [28, 45], [30, 44], [32, 43], [33, 42], [35, 41], [36, 40], [38, 39], [39, 38], [41, 37], [42, 36], [43, 35], [45, 34], [46, 33], [48, 32], [49, 31], [50, 30], [51, 29], [53, 28], [54, 27], [55, 26], [57, 25], [58, 24], [59, 23], [60, 22], [62, 21], [63, 20], [64, 19], [65, 18], [67, 17], [68, 16], [69, 15], [71, 14], [72, 13], [74, 12], [75, 11], [76, 10], [78, 9], [80, 8], [81, 7], [83, 6], [85, 5], [88, 4], [92, 3], [94, 2], [97, 1]] }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__22.html"
+abgerufen_am = 2026-11-23
+
+# Anlage G, Gewerbesteueranrechnung.
+[[eintrag]]
+schluessel = "gewerbe"
+norm = "§ 11 Abs. 1 und 2 GewStG; R 14.1 Satz 3 GewStR; § 35 Abs. 1 EStG"
+wert = { freibetrag = "24500", messzahl = "0.035", faktor = "4", mindesthebesatz = "200" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuergesetze der Länder"
+# internal (ADR 0039, not shown): only the plain rate is documented; Kappung, Mindestbeträge,
+# besonderes Kirchgeld and spouses of different membership are gated by the engine.
+verifiziert = false
+wert = { satz_by_bw = "0.08", satz = "0.09" }
+[eintrag.quelle]
+url = "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434"
+abgerufen_am = 2026-11-23
