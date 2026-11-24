@@ -95,7 +95,7 @@ vorgaenge = [2]
 kennzahlen = [
   { kz = "81", zeile = 13, gemeldet = "-1000", exakt = "-1000.00" },
   { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-190.00" },
-  { kz = "50", zeile = 51, status = "nicht_berechenbar", grund = "The additional statement on uncollectibility is only named in the kb; content and sign are not documented." },
+  { kz = "50", zeile = 51, status = "nicht_berechenbar", grund = "The additional statement on uncollectibility is only named in the kb; content and sign are not documented.", rueckfrage = false },
   { kz = "83", zeile = 50, gemeldet = "-190.00" },
 ]
 ergebnis = "Überschuss"
@@ -262,8 +262,11 @@ id = "ustva-kor-14c-003"
 klasse = "Tax shown without right removed from Kz 69 without the Finanzamt's consent because the invoice was cancelled: not allowed."
 quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „Ergebnis“ (Berichtigung Abs. 2) und „Entscheidungsregel“ (Ohne Zustimmung darf nicht berichtigt werden)"
 norm = "§ 14c Abs. 2 Satz 3 bis 5 UStG; Abschnitt 14c.2 Abs. 3 und 5 UStAE"
-erwartet_ablehnung = "Refuse reducing or leaving out the amount in Kz 69 without the Finanzamt's consent with period and amount."
+erwartet_ablehnung = "Refuse reducing or leaving out the amount in Kz 69 without the Finanzamt's consent with period and amount; the cancellation sent to the recipient and the written application are conditions, not the consent."
 [fall.gegeben]
+storno_dem_rechnungsempfaenger_zugegangen_am = "2026-07-08"
+antrag_nach_14c_abs_2_satz_5_gestellt_am = "2026-07-10"
+zustimmung_des_finanzamts = false
 mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
 vorgaenge = [
   { nr = 1, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
@@ -271,12 +274,16 @@ vorgaenge = [
 
 [[fall]]
 id = "ustva-kor-14c-004"
-klasse = "Correction of tax shown without right after the Finanzamt's consent: how to enter it is not settled."
+klasse = "Correction of tax shown without right after the Finanzamt consented and named period and amount (counterpart of ustva-kor-14c-003): how to enter it is not settled."
 quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Offene Punkte“ (Eintragung der Berichtigung; Berichtigungszeitpunkt ohne Vorsteuerabzug)"
 norm = "§ 14c Abs. 2 Satz 5, § 17 Abs. 1 UStG; Abschnitt 14c.2 Abs. 5 Satz 4 und 8 UStAE"
 erwartet_status = "nicht_berechenbar"
-grund = "Negative amount in Kz 69 or reduction in a corrected return; the period is set by the Finanzamt."
+grund = "Negative amount in Kz 69 or reduction in a corrected return; the period is the one the Finanzamt names."
 [fall.gegeben]
+storno_dem_rechnungsempfaenger_zugegangen_am = "2026-07-08"
+antrag_nach_14c_abs_2_satz_5_gestellt_am = "2026-07-10"
+vorsteuerabzug_beim_rechnungsempfaenger = false
+zustimmung_des_finanzamts = { mitgeteilt_am = "2026-10-20", berichtigungszeitraum = "2026-Q2", betrag = "1900.00" }
 mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }
 vorgaenge = [
   { nr = 1, richtung = "Ausgang", behandlung = "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)", netto = "10000.00", steuer = "1900.00", rechnungsdatum = "2026-05-12" },
@@ -284,13 +291,32 @@ vorgaenge = [
 
 [[fall]]
 id = "ustva-kor-14c-005"
-klasse = "Tax shown too high to the right recipient (19 instead of 7 %, § 14c Abs. 1): Kennzahl and period of the excess are not settled."
-quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitte „§ 14c UStG“, „UStAE, Abschnitt 13.7“ und „Voranmeldung 2026“"
-norm = "§ 14c Abs. 1 Satz 1, § 13 Abs. 1 Nr. 3 UStG; Abschnitt 13.7 Satz 1 und 2 UStAE"
-erwartet_status = "nicht_berechenbar"
-grund = "The kb covers only § 14c Abs. 2 for Kz 69 and leaves two periods and the split of Entgelt and excess open for Abs. 1."
+klasse = "Tax shown too high to the right recipient (19 instead of 7 %, § 14c Abs. 1 UStG) with the invoice total unchanged: the legal tax is taken out of the total and stays in the line of the turnover; only the excess goes to Kz 69, in the period the invoice is issued."
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Voranmeldung 2026 (Vordruckmuster USt 1 A und Anleitung USt 1 E)“ (Betrag bei § 14c Abs. 1 UStG, Stand 24.11.2026) und „UStAE, Abschnitt 13.7“"
+norm = "§ 14c Abs. 1 Satz 1, § 13 Abs. 1 Nr. 3 UStG; Abschnitt 14c.1 Abs. 1 Satz 1 und Abs. 5, Abschnitt 13.7 Satz 1 und 2 UStAE; Anleitung USt 1 E 2026 zu Zeile 47"
 [fall.gegeben]
 mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
 vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-27", rechnungsdatum = "2026-03-03" },
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "1112.15", steuer_gesetzlich = "77.85", steuer_ausgewiesen = "190.00", brutto = "1190.00", leistungsdatum = "2026-02-27", rechnungsdatum = "2026-03-03" },
+  { nr = 2, richtung = "Ausgang", behandlung = "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)", steuer = "112.15", rechnungsdatum = "2026-03-03" },
 ]
+[[fall.erwartet.variante_summe_centgenau.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [{ kz = "86", zeile = 14, gemeldet = "1112", exakt = "1112.15" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "77.85" }, { kz = "83", zeile = 50, gemeldet = "77.85" }]
+ergebnis = "Zahllast"
+[[fall.erwartet.variante_summe_centgenau.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [2]
+kennzahlen = [{ kz = "69", zeile = 47, gemeldet = "112.15" }, { feld = "Zeile 48", zeile = 48, gemeldet = "112.15" }, { kz = "83", zeile = 50, gemeldet = "112.15" }]
+ergebnis = "Zahllast"
+[[fall.erwartet.variante_volle_euro_basis.zeitraum]]
+zeitraum = "2026-02"
+vorgaenge = [1]
+kennzahlen = [{ kz = "86", zeile = 14, gemeldet = "1112", exakt = "1112.15" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "77.84" }, { kz = "83", zeile = 50, gemeldet = "77.84" }]
+ergebnis = "Zahllast"
+[[fall.erwartet.variante_volle_euro_basis.zeitraum]]
+zeitraum = "2026-03"
+vorgaenge = [2]
+kennzahlen = [{ kz = "69", zeile = 47, gemeldet = "112.15" }, { feld = "Zeile 48", zeile = 48, gemeldet = "112.15" }, { kz = "83", zeile = 50, gemeldet = "112.15" }]
+ergebnis = "Zahllast"

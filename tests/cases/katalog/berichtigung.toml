@@ -11,7 +11,7 @@ mandant = { art = "GmbH (Muster GmbH)", besteuerung = "Regelbesteuerung, Sollver
 nur_arithmetik = true
 uebermittelt = { zeitraum = "2026-09", uebermittelt_am = "2026-10-08", kennzahlen = { 81 = "20900", 46 = "740", 47 = "140.60", 66 = "62.70", 67 = "140.60", 83 = "3908.30" } }
 vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "400.00", steuer = "76.00", leistungsdatum = "2026-09-28", rechnungsdatum = "2026-09-28", gebucht_am = "2026-10-20" },
+  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "400.00", steuer = "76.00", leistungsdatum = "2026-09-28", rechnungsdatum = "2026-09-28", rechnung_erhalten = "2026-09-29", gebucht_am = "2026-10-20" },
 ]
 [[fall.erwartet.zeitraum]]
 zeitraum = "2026-09"

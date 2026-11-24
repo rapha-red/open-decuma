@@ -54,6 +54,15 @@ struct KGegeben {
     uebermittelt: Option<Uebermittelt>,
     #[serde(default)]
     sondervorauszahlung: Option<Svz>,
+    // § 14c Abs. 2 UStG: the steps towards a correction (no input of the product).
+    #[serde(default)]
+    storno_dem_rechnungsempfaenger_zugegangen_am: Option<NaiveDate>,
+    #[serde(default)]
+    antrag_nach_14c_abs_2_satz_5_gestellt_am: Option<NaiveDate>,
+    #[serde(default)]
+    zustimmung_des_finanzamts: Option<toml::Value>,
+    #[serde(default)]
+    vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -131,6 +140,16 @@ struct Vorgang {
     unternehmerischer_anteil_prozent: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
+    #[serde(default)]
+    zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
+    #[serde(default)]
+    gutschrift_der_auszahlung_auf_bankkonto: Option<toml::Value>,
+    #[serde(default)]
+    auslaendische_steuer: Option<Betrag>,
+    #[serde(default)]
+    steuer_gesetzlich: Option<Betrag>,
+    #[serde(default)]
+    steuer_ausgewiesen: Option<Betrag>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -196,6 +215,10 @@ struct Kz {
     #[serde(default)]
     #[allow(dead_code)]
     grund: Option<String>,
+    /// For an open field: true, the engine must ask (block the period); false, open but harmless,
+    /// the field is not compared.
+    #[serde(default)]
+    rueckfrage: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -256,6 +279,11 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         "§ 13b Abs. 2 Nr. 4 UStG" => "RC_INLAND_SONST".into(),
         // No key in the rule data: the capture refuses it (docs/ustva-2026-nicht-unterstuetzt.md).
         "Einfuhr" => "EUST".into(),
+        "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" => {
+            return Err(nicht_abbildbar(
+                "the excess of a tax shown too high (§ 14c Abs. 1) is no event of the product, Kz 69 unsupported",
+            ));
+        }
         "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {
             return Err(nicht_abbildbar(
                 "tax shown without right (§ 14c) is no event of the product, Kz 69 unsupported",
@@ -307,6 +335,14 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         if v.anzahlung {
             return Err(nicht_abbildbar("a prepayment invoice is no event of the product"));
+        }
+        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some() {
+            return Err(nicht_abbildbar(
+                "a customer's payment to a payment provider apart from the bank credit is no input of the product",
+            ));
+        }
+        if v.auslaendische_steuer.is_some() {
+            return Err(nicht_abbildbar("a foreign VAT on the invoice is no input of the product"));
         }
         if v.vorsteuerabzug.as_deref() == Some("anteilig") {
             return Err(nicht_abbildbar(
@@ -524,6 +560,11 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
     for e in &p.kennzahlen {
         if let Some(kz) = &e.kz {
             if e.status.as_deref() == Some("nicht_berechenbar") {
+                if e.rueckfrage == Some(false) {
+                    // Open in the source but harmless: not compared.
+                    soll_kz.insert(kz.clone(), ist_kz.get(kz).cloned().unwrap_or_default());
+                    continue;
+                }
                 if !offen_ist.contains(kz) {
                     diff.push(format!(
                         "Kz {kz}: open in the source, the engine reports {:?} without blocking",

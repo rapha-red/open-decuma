@@ -279,7 +279,7 @@ grund = "The moment of receipt for collection through a payment provider is sett
 [fall.gegeben]
 mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
 vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01" },
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-03-31", brutto = "1190.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-04-02", betrag = "1155.30" } },
 ]
 
 [[fall]]

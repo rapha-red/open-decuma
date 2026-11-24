@@ -102,7 +102,7 @@ vorgaenge = [
 zeitraum = "2026-Q3"
 vorgaenge = [1]
 kennzahlen = [
-  { kz = "70", zeile = 12, status = "nicht_berechenbar", grund = "Day of supply or day of receipt; the user confirms the date." },
+  { kz = "70", zeile = 12, status = "nicht_berechenbar", grund = "Day of supply or day of receipt; the user confirms the date.", rueckfrage = true },
   { kz = "81", zeile = 13, gemeldet = "8000", exakt = "8000.00" },
   { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1520.00" },
   { kz = "83", zeile = 50, gemeldet = "1520.00" },
@@ -166,7 +166,7 @@ vorgaenge = [
 zeitraum = "2026-Q2"
 vorgaenge = [1]
 kennzahlen = [
-  { kz = "70", zeile = 12, status = "nicht_berechenbar", grund = "Only in the first return after the change, or in every return of the year." },
+  { kz = "70", zeile = 12, status = "nicht_berechenbar", grund = "Only in the first return after the change, or in every return of the year.", rueckfrage = false },
   { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
   { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
   { kz = "83", zeile = 50, gemeldet = "190.00" },
@@ -201,12 +201,12 @@ klasse = "Entgelt received after the crossing for a supply made before: regular 
 quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Befreiung und Grenzen“ (Abschnitt 19.7 Abs. 1 UStAE) und „Datum des Wechsels, Kennzahl 70“ (Beispiel Umsatz 1 und 2)"
 norm = "Abschnitt 19.7 Abs. 1 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
 erwartet_status = "nicht_berechenbar"
-grund = "The kb only states that the later Entgelt is taxed regularly at receipt; not in which period a supply made before the change is entered under Soll, nor whether an amount billed without tax is net or gross."
+grund = "The kb states that the later Entgelt is taxed regularly at receipt, not in which period a supply made before the change is entered under Soll (supply in Q2 or receipt in Q3); the open point decides the period of the tax, so the engine must ask. Amounts billed without tax contain it (§ 10 Abs. 1 Satz 2 UStG)."
 [fall.gegeben]
 mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG) bis zum Wechsel, danach Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "95000.00 (vereinnahmt)" }
 vorgaenge = [
-  { nr = 1, richtung = "Ausgang", netto = "3000.00", leistungsdatum = "2026-06-01", rechnungsdatum = "2026-06-01", zahlungen = [{ datum = "2026-09-01", brutto = "3000.00" }] },
-  { nr = 2, richtung = "Ausgang", netto = "8000.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", zahlungen = [{ datum = "2026-07-15", brutto = "8000.00" }] },
+  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", brutto = "3000.00", leistungsdatum = "2026-06-01", rechnungsdatum = "2026-06-01", zahlungen = [{ datum = "2026-09-01", brutto = "3000.00" }] },
+  { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", brutto = "8000.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", zahlungen = [{ datum = "2026-07-15", brutto = "8000.00" }] },
 ]
 
 [[fall]]

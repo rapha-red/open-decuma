@@ -50,15 +50,9 @@ herleitung = "UST_13B_AUSGANG has meldezeitraum nicht_belegt (Kz 60, Folgerung i
 
 [[abweichung]]
 id = "ustva-ist-011"
-herleitung = "The case gives no payment; the product has no notion of a payment provider's timing, records the credit to its own Bankkonto as the receipt and computes 0 for March without a question."
+herleitung = "Not expressible: the product records the credit to its own Bankkonto as the receipt; the customer's payment to the payment provider is no input, so the engine cannot ask which day decides."
 
-[[abweichung]]
-id = "ustva-ku-008"
-herleitung = "Kz 70 is set only in the period containing the change (ADR 0028, open point 3); a later return of the year leaves it empty without blocking or asking."
 
-[[abweichung]]
-id = "ustva-ku-010"
-herleitung = "The events carry no treatment (the question of the case); without a key they enter no Kennzahl and the engine computes the quarters without a question. Our threshold watch dates the change on the crossing receipt (15.07.)."
 
 [[abweichung]]
 id = "ustva-rc-falscher-ausweis-001"
@@ -66,7 +60,7 @@ herleitung = "RC_EU_19 with typed tax 190.00 equal to the computed tax is accept
 
 [[abweichung]]
 id = "ustva-rc-auslandssteuer-001"
-herleitung = "The product has no input for a foreign VAT on the invoice; RC_EU_19 on the net amount is computed without a question."
+herleitung = "Not expressible: the product has no input for a foreign VAT on the invoice, so it cannot ask whether the base is the net amount or the amount paid."
 
 [[abweichung]]
 id = "ustva-rc-zahlungsgebuehr-001"
@@ -144,7 +138,7 @@ herleitung = "As ustva-kor-14c-001; there is no Kz 69 to change."
 
 [[abweichung]]
 id = "ustva-kor-14c-004"
-herleitung = "Catalog: the given facts equal those of ustva-kor-14c-003 (only the expectation differs), so the runner rejects it as a duplicate; and § 14c is not expressible."
+herleitung = "As ustva-kor-14c-001: the Finanzamt's consent to a correction under § 14c Abs. 2 is no input of the product."
 
 [[abweichung]]
 id = "ustva-vst-007"
@@ -161,3 +155,7 @@ herleitung = "Not expressible: the product has no input for a share of business 
 [[abweichung]]
 id = "ustva-vst-010"
 herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer."
+
+[[abweichung]]
+id = "ustva-kor-14c-005"
+herleitung = "Not expressible: the excess of a tax shown too high to the right recipient (§ 14c Abs. 1 UStG, Kz 69) is no event of the product; Kz 69 is a line without rule."
