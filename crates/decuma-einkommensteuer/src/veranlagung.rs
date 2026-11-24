@@ -480,6 +480,30 @@ pub const MEHRERE_ARBEITGEBER: Offen = offen(
     "Hast du 2025 zeitgleich von mehr als einem Arbeitgeber Arbeitslohn bezogen?",
     "Did you draw wages from more than one employer at the same time in 2025?",
 );
+pub const VORSORGE_ZUSCHUSS_FRAGE: Offen = offen(
+    "vorsorge_zuschuss_frage",
+    OffenArt::Rueckfrage,
+    "Bekommst du einen Zuschuss zur Krankenversicherung (zum Beispiel von der Rentenversicherung) oder trägt jemand einen Teil deiner Beiträge? Davon hängt ab, wie viel der weiteren Versicherungsbeiträge zählt.",
+    "Do you receive a subsidy towards your health insurance (for example from the pension insurance), or does someone carry part of the contributions? How much of the further insurance counts depends on it.",
+);
+pub const KINDERBETREUUNG_ALTER: Offen = offen(
+    "kinderbetreuung_alter",
+    OffenArt::Rueckfrage,
+    "Kinderbetreuungskosten zählen für ein Kind unter 14 Jahren oder ein Kind mit einer vor dem 25. Lebensjahr eingetretenen Behinderung. Das Kind ist im Jahr 14 geworden oder älter: Gib an, welche Kosten bis zum 14. Geburtstag angefallen sind oder ob eine Behinderung vorliegt.",
+    "Childcare counts for a child under 14 or with a disability that began before 25. The child turned 14 or is older: state the costs up to the 14th birthday or whether a disability applies.",
+);
+pub const KINDERBETREUUNG_OHNE_KIND: Offen = offen(
+    "kinderbetreuung_ohne_kind",
+    OffenArt::Rueckfrage,
+    "Für Kinderbetreuungskosten fehlt das Kind, für das sie bezahlt wurden. Ordne die Kosten einem Kind zu.",
+    "Childcare costs have no child they were paid for. Assign the costs to a child.",
+);
+pub const HEBESATZ_UNTER_MINDEST: Offen = offen(
+    "hebesatz_unter_mindesthebesatz",
+    OffenArt::Freigabe,
+    "Der Hebesatz liegt unter dem Mindesthebesatz von 200 Prozent; prüfe ihn im Bescheid der Gemeinde.",
+    "The Hebesatz is below the minimum of 200 percent; check it in the municipality's notice.",
+);
 pub const ZUSAMMEN_NICHT_MOEGLICH: Offen = offen(
     "zusammenveranlagung_nicht_moeglich",
     OffenArt::Freigabe,
@@ -620,6 +644,15 @@ pub struct Pflicht {
     pub nebeneinkuenfte: Decimal,
 }
 
+/// One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes
+/// of the open points that block its Freigabe, and its duty with the Frist.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct MeldungStand {
+    pub person: Option<usize>,
+    pub sperrt: Vec<&'static str>,
+    pub pflicht: Pflicht,
+}
+
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Ergebnis {
     pub jahr: i32,
@@ -635,6 +668,7 @@ pub struct Ergebnis {
     /// Sum of the separate assessments minus the joint one (positive: joint is lower).
     pub unterschied: Option<Decimal>,
     pub offen: Vec<Offen>,
+    pub meldungen: Vec<MeldungStand>,
 }
 
 impl Ergebnis {
@@ -708,6 +742,9 @@ pub fn gewerbe_grundlage(
     let Some(hs) = b.hebesatz else {
         return Ok((None, false, Some(HINZURECHNUNGEN_FRAGE)));
     };
+    if hs < p.d("gewerbe", "mindesthebesatz")? {
+        return Ok((None, false, Some(HEBESATZ_UNTER_MINDEST)));
+    }
     match (b.hinzurechnungen, b.gewerbeertrag) {
         (Some(false), _) => Ok((Some(an::gewerbesteuer(p, b.gewinn, hs)?), false, None)),
         (Some(true), Some(e)) => Ok((Some(an::gewerbesteuer(p, e, hs)?), false, None)),
@@ -822,27 +859,40 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
     let mut anlagen_v = vec![];
     for (i, m) in h.mietobjekte.iter().enumerate() {
         let v = anlage_v(p, h.jahr, i, m)?;
+        let eigentuemer = if m.anteil_a_prozent == dec(100) {
+            Some(0)
+        } else if m.anteil_a_prozent == Z && h.personen.len() == 2 {
+            Some(1)
+        } else {
+            None
+        };
         for o in &v.offen {
-            push(&mut offen_alle, o.clone());
+            push(
+                &mut offen_alle,
+                Offen {
+                    person: eigentuemer,
+                    ..o.clone()
+                },
+            );
         }
         anlagen_v.push(v);
     }
     // Renten per Person.
     let mut renten = vec![];
-    for person in &h.personen {
+    for (pi, person) in h.personen.iter().enumerate() {
         let mut r = Renteneinkuenfte::default();
         for rente in &person.renten {
             let e = match rente {
                 Rente::Basis(b) => match an::basisrente(p, h.jahr, b)? {
                     Ok(e) => e,
                     Err(o) => {
-                        push(&mut offen_alle, o);
+                        push(&mut offen_alle, o.fuer(pi));
                         continue;
                     }
                 },
                 Rente::Privat { beginn, jahresbetrag } => {
                     let Some(geb) = person.geburtsdatum else {
-                        push(&mut offen_alle, an::RENTE_FEHLT);
+                        push(&mut offen_alle, an::RENTE_FEHLT.fuer(pi));
                         continue;
                     };
                     let prozent = an::ertragsanteil(p, an::lebensjahr(geb, *beginn))?;
@@ -855,7 +905,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
                 }
             };
             for o in &e.vermerke {
-                push(&mut offen_alle, o.clone());
+                push(&mut offen_alle, o.clone().fuer(pi));
             }
             r.einnahmen += e.steuerpflichtig;
             r.renten.push(e);
@@ -871,7 +921,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
     for (pi, person) in h.personen.iter().enumerate() {
         for b in &person.betriebe {
             if b.einkunftsart.is_none() {
-                push(&mut offen_alle, EINKUNFTSART_FEHLT);
+                push(&mut offen_alle, EINKUNFTSART_FEHLT.fuer(pi));
             }
             let mut g = None;
             let mut aus_bescheid = false;
@@ -880,14 +930,14 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
                 && b.gewerbesteuer_bescheid.is_none()
                 && b.gewinn > p.d("gewerbe", "freibetrag")?
             {
-                push(&mut offen_alle, HEBESATZ_FEHLT);
+                push(&mut offen_alle, HEBESATZ_FEHLT.fuer(pi));
             }
             if b.einkunftsart == Some(Einkunftsart::Gewerbebetrieb) {
                 let (x, bescheid, vermerk) = gewerbe_grundlage(p, b)?;
                 g = x;
                 aus_bescheid = bescheid;
                 if let Some(o) = vermerk {
-                    push(&mut offen_alle, o);
+                    push(&mut offen_alle, o.fuer(pi));
                 }
             }
             betriebe.push(BetriebErgebnis {
@@ -905,9 +955,9 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             push(&mut offen_alle, UEBERTRAGUNG);
         }
     }
-    for person in &h.personen {
+    for (pi, person) in h.personen.iter().enumerate() {
         if person.vorsorge.ohne_eigene_beitraege {
-            push(&mut offen_alle, ALTERSVORSORGE_GEKUERZT);
+            push(&mut offen_alle, ALTERSVORSORGE_GEKUERZT.fuer(pi));
         }
     }
 
@@ -954,7 +1004,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             && an::lebensjahr(g, NaiveDate::from_ymd_opt(h.jahr, 1, 1).unwrap_or(g)) >= 64
             && (e.nichtselbstaendig > Z || e.selbstaendig > Z || e.gewerbe > Z || e.vermietung > Z)
         {
-            push(&mut offen_alle, ALTERSENTLASTUNG);
+            push(&mut offen_alle, ALTERSENTLASTUNG.fuer(pi));
         }
         werte.push(Personenwerte {
             einkuenfte: e,
@@ -988,7 +1038,52 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             push(&mut offen_alle, o.clone());
         }
     }
-    let pflicht = pflicht(p, h, &werte, &zusammen, &einzeln, &betriebe, gewaehlt, &mut offen_alle)?;
+    let einzeln_zwei = gewaehlt == Veranlagungsart::EinzelveranlagungEhegatten && h.personen.len() == 2;
+    let mut meldungen = vec![];
+    if einzeln_zwei {
+        for i in 0..2 {
+            let pf = pflicht(
+                p,
+                h,
+                &werte,
+                &zusammen,
+                &einzeln,
+                &betriebe,
+                gewaehlt,
+                &mut offen_alle,
+                Some(i),
+            )?;
+            meldungen.push((Some(i), pf));
+        }
+    }
+    let pflicht = pflicht(
+        p,
+        h,
+        &werte,
+        &zusammen,
+        &einzeln,
+        &betriebe,
+        gewaehlt,
+        &mut offen_alle,
+        None,
+    )?;
+    if !einzeln_zwei {
+        meldungen.push((None, pflicht.clone()));
+    }
+    let meldungen = meldungen
+        .into_iter()
+        .map(|(person, pflicht)| MeldungStand {
+            person,
+            sperrt: offen_alle
+                .iter()
+                .filter(|o| o.sperrt() && (person.is_none() || o.person.is_none() || o.person == person))
+                .map(|o| o.code)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            pflicht,
+        })
+        .collect();
     Ok(Ergebnis {
         jahr: h.jahr,
         gewaehlt,
@@ -1000,6 +1095,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         pflicht,
         unterschied,
         offen: offen_alle,
+        meldungen,
     })
 }
 
@@ -1057,14 +1153,29 @@ fn rechnung(
     )?;
     let mut basis = Z;
     let mut hb = Z;
+    let mut hb_alternativ = Z;
+    let mut zuschuss_unbekannt = false;
     for x in &ps {
         let kv: Decimal = x.lohn.iter().map(|l| l.kv).sum();
         let pv: Decimal = x.lohn.iter().map(|l| l.pv).sum();
         basis += ab::basisbeitraege(p, kv, !x.lohn.is_empty(), pv)?;
         basis += ab::basisbeitraege(p, x.vorsorge.kv, x.vorsorge.krankengeldanspruch, x.vorsorge.pv)?;
-        let gesetzliche_rente = x.renten.iter().any(|r| matches!(r, Rente::Basis(_)));
-        let zuschuss = x.vorsorge.zuschuss.unwrap_or(!x.lohn.is_empty() || gesetzliche_rente);
+        // With wages the employer pays towards the health insurance (1.900 Euro); without wages it
+        // depends on a subsidy (for example of the Rentenversicherung): stated, or asked when the
+        // answer changes the deduction.
+        // internal (ADR 0039, reservation list): the question for a person with a pension only.
+        let zuschuss = match (x.lohn.is_empty(), x.vorsorge.zuschuss) {
+            (false, _) => true,
+            (true, Some(z)) => z,
+            (true, None) => {
+                zuschuss_unbekannt = true;
+                hb_alternativ += ab::vorsorge_hoechstbetrag(p, false)?;
+                hb += ab::vorsorge_hoechstbetrag(p, true)?;
+                continue;
+            }
+        };
         hb += ab::vorsorge_hoechstbetrag(p, zuschuss)?;
+        hb_alternativ += ab::vorsorge_hoechstbetrag(p, zuschuss)?;
     }
     let aufw = |art: AufwandArt| -> Decimal {
         h.aufwendungen
@@ -1075,11 +1186,20 @@ fn rechnung(
     };
     let sonstige = lohn(|l| l.av) + aufw(AufwandArt::SonstigeVorsorge);
     let (vorsorge, wirkung) = ab::vorsorge(basis, sonstige, hb);
+    if zuschuss_unbekannt && ab::vorsorge(basis, sonstige, hb_alternativ).0 != vorsorge {
+        push(&mut r.offen, VORSORGE_ZUSCHUSS_FRAGE);
+    }
     let kist_sa: Decimal = ps
         .iter()
         .map(|x| x.kirchensteuer_gezahlt - x.kirchensteuer_erstattet)
         .sum::<Decimal>()
         + lohn(|l| l.kirchensteuer);
+    if h.aufwendungen
+        .iter()
+        .any(|a| a.art == AufwandArt::Kinderbetreuung && kind_von(a, h.kinder.len()).is_none())
+    {
+        push(&mut r.offen, KINDERBETREUUNG_OHNE_KIND);
+    }
     // Kinderbetreuung: the capped amount per child, then the share of the Personen.
     let mut kb = Z;
     for (ki, _) in h.kinder.iter().enumerate() {
@@ -1088,8 +1208,14 @@ fn rechnung(
         for a in h
             .aufwendungen
             .iter()
-            .filter(|a| a.art == AufwandArt::Kinderbetreuung && a.kind.unwrap_or(0) == ki)
+            .filter(|a| a.art == AufwandArt::Kinderbetreuung && kind_von(a, h.kinder.len()) == Some(ki))
         {
+            // § 10 Abs. 1 Nr. 5 EStG: a child who has not completed the 14th year.
+            let ende = NaiveDate::from_ymd_opt(h.jahr, 12, 31).unwrap_or_default();
+            if h.kinder[ki].geburtsdatum.is_some_and(|g| an::lebensjahr(g, ende) >= 14) {
+                push(&mut r.offen, KINDERBETREUUNG_ALTER);
+                continue;
+            }
             let abz = ab::kinderbetreuung(p, a.betrag, a.ueberweisung)?;
             summe += abz;
             anteil_summe += abz * anteil(a.getragen, personen, zwei);
@@ -1249,7 +1375,22 @@ fn rechnung(
     r.solz_einbehalten = lohn(|l| l.solidaritaetszuschlag);
     r.kirchensteuer_einbehalten = lohn(|l| l.kirchensteuer);
     r.erstattung = r.lohnsteuer + r.solz_einbehalten + r.kirchensteuer_einbehalten - r.steuer_gesamt();
+    if zwei && personen.len() == 1 {
+        for o in r.offen.iter_mut() {
+            o.person = Some(personen[0]);
+        }
+    }
     Ok(r)
+}
+
+/// The child a Kinderbetreuung is for: as stated, or the only child.
+fn kind_von(a: &Aufwand, kinder: usize) -> Option<usize> {
+    match a.kind {
+        Some(k) if k < kinder => Some(k),
+        Some(_) => None,
+        None if kinder == 1 => Some(0),
+        None => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1262,7 +1403,11 @@ fn pflicht(
     betriebe: &[BetriebErgebnis],
     gewaehlt: Veranlagungsart,
     offen_alle: &mut Vec<Offen>,
+    nur: Option<usize>,
 ) -> Result<Pflicht, Fehlt> {
+    // Under Einzelveranlagung of spouses the duty of each Meldung (`nur`); Nr. 1 counts the other
+    // income of both spouses.
+    let eigene = |i: usize| nur.is_none_or(|n| n == i);
     let v = |f| p.d("veranlagung", f);
     let datum = |f| -> Result<NaiveDate, Fehlt> {
         p.wert("veranlagung", f)?
@@ -1270,15 +1415,18 @@ fn pflicht(
             .and_then(|s| s.parse().ok())
             .ok_or_else(|| Fehlt(format!("veranlagung.{f}")))
     };
-    let arbeitnehmer = werte.iter().any(|w| w.lohn > Z);
+    let arbeitnehmer = werte.iter().enumerate().any(|(i, w)| eigene(i) && w.lohn > Z);
     let neben: Decimal = werte.iter().map(|w| w.nebeneinkuenfte).sum();
     let gewinn = betriebe.iter().any(|b| b.gewinn != Z);
     let rechnung = zusammen
         .as_ref()
         .filter(|_| gewaehlt == Veranlagungsart::Zusammenveranlagung);
-    let gde: Decimal = rechnung
-        .map(|r| r.gesamtbetrag_der_einkuenfte)
-        .unwrap_or_else(|| einzeln.iter().map(|r| r.gesamtbetrag_der_einkuenfte).sum());
+    let gde: Decimal = match nur {
+        Some(i) => einzeln.get(i).map_or(Z, |r| r.gesamtbetrag_der_einkuenfte),
+        None => rechnung
+            .map(|r| r.gesamtbetrag_der_einkuenfte)
+            .unwrap_or_else(|| einzeln.iter().map(|r| r.gesamtbetrag_der_einkuenfte).sum()),
+    };
     let mut fall = None;
     let mut nicht_bestimmbar = false;
     let mut frage_arbeitgeber = false;
@@ -1286,7 +1434,7 @@ fn pflicht(
         if neben > v("nebeneinkuenfte_grenze")? {
             fall = Some("§ 46 Abs. 2 Nr. 1 EStG");
         }
-        for person in &h.personen {
+        for (_, person) in h.personen.iter().enumerate().filter(|(i, _)| eigene(*i)) {
             // § 46 Abs. 2 Nr. 2 EStG: wages from several employers for the same time, unless the
             // last employer added them up (§ 38 Abs. 3a Satz 7 EStG); the Steuerklasse decides nothing.
             let mit_zeit: Vec<_> = person.lohn.iter().filter_map(|l| Some((l.von?, l.bis?))).collect();
@@ -1325,7 +1473,12 @@ fn pflicht(
                 } else {
                     pb + sp
                 };
-                let lohn: Decimal = werte.iter().map(|w| w.lohn).sum();
+                let lohn: Decimal = werte
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| eigene(*i))
+                    .map(|(_, w)| w.lohn)
+                    .sum();
                 if lohn > grenze {
                     fall = fall.or(Some("§ 46 Abs. 2 Nr. 4 EStG"));
                 }
@@ -1355,10 +1508,22 @@ fn pflicht(
         (None, false, false) => PflichtArt::Antrag,
         (None, nr3, arbeitgeber) => {
             if nr3 {
-                push(offen_alle, PFLICHT_NR3);
+                push(
+                    offen_alle,
+                    Offen {
+                        person: nur,
+                        ..PFLICHT_NR3
+                    },
+                );
             }
             if arbeitgeber {
-                push(offen_alle, MEHRERE_ARBEITGEBER);
+                push(
+                    offen_alle,
+                    Offen {
+                        person: nur,
+                        ..MEHRERE_ARBEITGEBER
+                    },
+                );
             }
             PflichtArt::NichtBestimmbar
         }

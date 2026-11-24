@@ -58,9 +58,8 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "altersvorsorge"
 norm = "§ 10 Abs. 3 EStG; § 4 SVBezGrV 2025"
-# internal (ADR 0039, not shown): 118.800 * 24,7 Prozent aufgerundet, own calculation of the kb;
-# no official statement of the amount for 2025. Worst case: a person above the Höchstbetrag.
-verifiziert = false
+# 118.800 Euro (§ 4 SVBezGrV 2025) * 24,7 Prozent = 29.343,60, aufgerundet 29.344 Euro, zusammen
+# 58.688 Euro (§ 10 Abs. 3 Satz 1 und 2 EStG; kb sonderausgaben-vorsorge-kinder.md).
 wert = { hoechstbetrag = "29344" }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/svbezgrv_2025/BJNR16D0A0024.html"

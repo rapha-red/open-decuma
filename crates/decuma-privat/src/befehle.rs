@@ -410,6 +410,17 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
                 .bind(p.bezug)
                 .fetch_one(ctx.db())
                 .await?;
+            let gw: Gewinn = serde_json::from_value(p.werte.clone()).map_err(internal)?;
+            let min = parameter(ctx, p.jahr)
+                .await?
+                .d("gewerbe", "mindesthebesatz")
+                .map_err(internal)?;
+            if gw.hebesatz.is_some_and(|h| h < min) {
+                return Err(validation(
+                    format!("hebesatz: below the Mindesthebesatz of {min} percent"),
+                    format!("hebesatz: unter dem Mindesthebesatz von {min} Prozent"),
+                ));
+            }
             if gebucht {
                 return Err(Error::new(
                     Code::Conflict,
@@ -952,7 +963,8 @@ pub struct Schritt {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Einfach {
     pub satz: String,
-    pub betrag: Decimal,
+    /// None while an open point withholds the estimate (a Rückfrage, a refusal).
+    pub betrag: Option<Decimal>,
     /// erstattung, nachzahlung, null.
     pub richtung: String,
     pub zeilen: Vec<Zeile4>,
@@ -997,6 +1009,9 @@ pub struct Frage {
 pub struct MeldungName {
     pub meldung: String,
     pub personen: Vec<usize>,
+    /// The duty of this Meldung and its Frist (none while it cannot be determined).
+    pub pflicht: PflichtArt,
+    pub frist: Option<chrono::NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1151,9 +1166,19 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
     };
     let meldungen = meldungen(&e, jahr, g.personen.len())
         .into_iter()
-        .map(|(m, f)| MeldungName {
-            meldung: m,
-            personen: f.map_or((0..g.personen.len()).collect(), |i| vec![i]),
+        .map(|(m, f)| {
+            let pf = e
+                .meldungen
+                .iter()
+                .find(|x| x.person == f)
+                .map(|x| &x.pflicht)
+                .unwrap_or(&e.pflicht);
+            MeldungName {
+                meldung: m,
+                personen: f.map_or((0..g.personen.len()).collect(), |i| vec![i]),
+                pflicht: pf.art,
+                frist: pf.frist,
+            }
         })
         .collect();
     let einfach = einfach(&g, &e, &hinweise, &offene, sp);
@@ -1542,7 +1567,17 @@ fn regel_hinweise(
 fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp: Sprache) -> Einfach {
     let ihr = g.personen.len() == 2;
     let betrag = v::ausgang(e);
-    let (richtung, satz) = if betrag > Z {
+    let zurueck = e.offen.iter().any(|o| o.haelt_zurueck());
+    let (richtung, satz) = if zurueck {
+        (
+            "offen",
+            tx(
+                sp,
+                "The estimate follows once the open points are settled.",
+                "Die Schätzung folgt, sobald die offenen Punkte geklärt sind.",
+            ),
+        )
+    } else if betrag > Z {
         (
             "erstattung",
             tx(
@@ -1680,7 +1715,7 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
         .map(|h| h.text.clone());
     Einfach {
         satz,
-        betrag,
+        betrag: (!zurueck).then_some(betrag),
         richtung: richtung.into(),
         zeilen,
         naechster_schritt,

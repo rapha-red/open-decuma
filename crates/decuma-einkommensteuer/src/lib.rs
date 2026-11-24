@@ -45,9 +45,16 @@ pub struct Offen {
     pub art: OffenArt,
     pub text: &'static str,
     pub text_en: &'static str,
+    /// The Person it belongs to (index), where it touches only her Meldung.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<usize>,
 }
 
 impl Offen {
+    pub fn fuer(mut self, person: usize) -> Self {
+        self.person = Some(person);
+        self
+    }
     /// Refuses the Freigabe.
     pub fn sperrt(&self) -> bool {
         self.art == OffenArt::Freigabe
@@ -64,6 +71,7 @@ pub(crate) const fn offen(code: &'static str, art: OffenArt, text: &'static str,
         art,
         text,
         text_en,
+        person: None,
     }
 }
 

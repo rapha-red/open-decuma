@@ -2,6 +2,13 @@
 //! version with `[verifikation] quelle = false` or an entry with `verifiziert = false` must be
 //! listed here, with how it ships; the test fails when the set changes without this list.
 //! Users never see this state (ADR 0039); it lives here, in the rule data comments and in the ADR.
+//!
+//! Unsettled items that live in code (not checked by this test, listed for the audits):
+//! - `decuma-einkommensteuer` veranlagung.rs: the ceiling of the sonstige Vorsorge for a person
+//!   without wages (1.900 or 2.800 Euro) is asked (Rückfrage `vorsorge_zuschuss_frage`) when the
+//!   answer changes the deduction; without an answer the estimate uses 1.900 Euro and is withheld.
+//! - `decuma-einkommensteuer` veranlagung.rs: the § 35a EStG Ermäßigung of the household split
+//!   between spouses under Einzelveranlagung in proportion to their shares (audit a077403).
 
 use std::collections::BTreeSet;
 
@@ -9,10 +16,6 @@ use std::collections::BTreeSet;
 /// `rounding`: worst case a rounding difference within the form's tolerance; silent.
 /// `suggestion`: proposes only, a person confirms every use.
 const VORBEHALTE: &[(&str, &str)] = &[
-    (
-        "einkommensteuer-veranlagung-2025-01-01/altersvorsorge",
-        "rounding: Höchstbetrag 2025 computed from the Beitragsbemessungsgrenze, worst case a person above it; estimate only",
-    ),
     (
         "einkommensteuer-veranlagung-2025-01-01/kirchensteuer",
         "gated: only the plain rate; different membership of spouses is an open point of the estimate, not a form value",
