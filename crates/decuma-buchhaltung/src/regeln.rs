@@ -152,8 +152,11 @@ pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
 
 /// The position whose ranges of `kennung` hold the number (an own Konto's position).
 pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &str) -> Option<&'a PositionRegel> {
-    g.iter()
-        .find(|p| p.bereiche.get(kennung).is_some_and(|b| b.iter().any(|b| im_bereich(b, nummer))))
+    g.iter().find(|p| {
+        p.bereiche
+            .get(kennung)
+            .is_some_and(|b| b.iter().any(|b| im_bereich(b, nummer)))
+    })
 }
 
 /// A Steuerschlüssel: the treatment a Buchungszeile states.

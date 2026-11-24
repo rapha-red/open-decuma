@@ -291,7 +291,10 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
                 out.push(format!("{}: Konto {nr}: no position {pos} in a Gliederung", v.datei));
                 continue;
             };
-            let bereiche = p["bereiche"][v.kennung.as_str()].as_array().cloned().unwrap_or_default();
+            let bereiche = p["bereiche"][v.kennung.as_str()]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             if !bereiche.iter().any(|b| im_bereich(b.as_str().unwrap_or_default(), nr)) {
                 out.push(format!("{}: Konto {nr} lies in no range of position {pos}", v.datei));
             }

@@ -141,7 +141,10 @@ pub fn konten_der_regeln(
     let mut konten = BTreeMap::new();
     for k in regeln::konten(version)? {
         let (url, am) = regeln::quelle_konto(&k, version);
-        let position_bezeichnung = gliederung.iter().find(|g| g.schluessel == k.position).map(|g| g.bezeichnung.clone());
+        let position_bezeichnung = gliederung
+            .iter()
+            .find(|g| g.schluessel == k.position)
+            .map(|g| g.bezeichnung.clone());
         konten.insert(
             k.nummer.clone(),
             Konto {
@@ -208,7 +211,8 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
             .fetch_all(ctx.db())
             .await?;
     for (nummer, art, bezeichnung) in eigene {
-        let position = regeln::position_der_nummer(&gliederung, &version.kennung, &nummer).map(|p| p.schluessel.clone());
+        let position =
+            regeln::position_der_nummer(&gliederung, &version.kennung, &nummer).map(|p| p.schluessel.clone());
         konten.insert(
             nummer.clone(),
             Konto {

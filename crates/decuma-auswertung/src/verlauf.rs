@@ -47,21 +47,53 @@ pub struct Verlaufseintrag {
 const SAETZE: &[(&str, &str, &str)] = &[
     ("mandant.anlegen", "Mandant created", "Mandant angelegt"),
     ("stammdaten.setzen", "Master data changed", "Stammdaten geändert"),
-    ("stammdaten.ab_setzen", "Master data changed from a date", "Stammdaten ab einem Datum geändert"),
+    (
+        "stammdaten.ab_setzen",
+        "Master data changed from a date",
+        "Stammdaten ab einem Datum geändert",
+    ),
     ("person.anlegen", "Person added", "Person hinzugefügt"),
     ("betrieb.anlegen", "Betrieb added", "Betrieb hinzugefügt"),
-    ("api_schluessel.anlegen", "API-Schlüssel created", "API-Schlüssel erstellt"),
-    ("api_schluessel.widerrufen", "API-Schlüssel revoked", "API-Schlüssel widerrufen"),
+    (
+        "api_schluessel.anlegen",
+        "API-Schlüssel created",
+        "API-Schlüssel erstellt",
+    ),
+    (
+        "api_schluessel.widerrufen",
+        "API-Schlüssel revoked",
+        "API-Schlüssel widerrufen",
+    ),
     ("mandant.exportieren", "Data exported", "Daten exportiert"),
     ("datei.ablegen", "File stored", "Datei abgelegt"),
     ("beleg.einliefern", "Beleg received", "Beleg eingeliefert"),
-    ("eingang.einstellungen_setzen", "Eingang settings changed", "Einstellungen des Eingangs geändert"),
-    ("belegdaten.korrigieren", "Belegdaten corrected", "Belegdaten korrigiert"),
-    ("vorgang.ohne_buchung_erledigen", "Vorgang closed without Buchung", "Vorgang ohne Buchung erledigt"),
-    ("beleg.zuordnen", "Beleg added to a Buchung", "Beleg einer Buchung zugeordnet"),
+    (
+        "eingang.einstellungen_setzen",
+        "Eingang settings changed",
+        "Einstellungen des Eingangs geändert",
+    ),
+    (
+        "belegdaten.korrigieren",
+        "Belegdaten corrected",
+        "Belegdaten korrigiert",
+    ),
+    (
+        "vorgang.ohne_buchung_erledigen",
+        "Vorgang closed without Buchung",
+        "Vorgang ohne Buchung erledigt",
+    ),
+    (
+        "beleg.zuordnen",
+        "Beleg added to a Buchung",
+        "Beleg einer Buchung zugeordnet",
+    ),
     ("beleg.zusammenfuehren", "Belege joined", "Belege zusammengeführt"),
     ("rueckfrage.beantworten", "Rückfrage answered", "Rückfrage beantwortet"),
-    ("rueckfrage.zurueckziehen", "Rückfrage withdrawn", "Rückfrage zurückgezogen"),
+    (
+        "rueckfrage.zurueckziehen",
+        "Rückfrage withdrawn",
+        "Rückfrage zurückgezogen",
+    ),
     ("buchung.erfassen", "Beleg booked", "Beleg gebucht"),
     ("buchung.buchen", "Buchung posted", "Buchung gebucht"),
     ("buchung.stornieren", "Buchung reversed", "Buchung storniert"),
@@ -72,21 +104,53 @@ const SAETZE: &[(&str, &str, &str)] = &[
     ("bankkonto.schliessen", "Bankkonto closed", "Bankkonto geschlossen"),
     ("bankprofil.anlegen", "Bank profile created", "Bankprofil angelegt"),
     ("bankprofil.aendern", "Bank profile changed", "Bankprofil geändert"),
-    ("bankdatei.importieren", "Bank statement imported", "Kontoauszug importiert"),
-    ("bankumsaetze.einliefern", "Bank lines delivered", "Bankumsätze eingeliefert"),
+    (
+        "bankdatei.importieren",
+        "Bank statement imported",
+        "Kontoauszug importiert",
+    ),
+    (
+        "bankumsaetze.einliefern",
+        "Bank lines delivered",
+        "Bankumsätze eingeliefert",
+    ),
     ("bankumsatz.zuordnen", "Bankumsatz linked", "Bankumsatz zugeordnet"),
-    ("bankumsaetze.passende_zuordnen", "Matching Bankumsätze linked", "Passende Bankumsätze zugeordnet"),
+    (
+        "bankumsaetze.passende_zuordnen",
+        "Matching Bankumsätze linked",
+        "Passende Bankumsätze zugeordnet",
+    ),
     ("bankumsatz.loesen", "Link of a Bankumsatz ended", "Zuordnung gelöst"),
     ("bankumsatz.klaeren", "Bankumsatz clarified", "Bankumsatz geklärt"),
     ("zahlung.erfassen", "Payment recorded", "Zahlung erfasst"),
     ("meldung.freigeben", "Meldung released", "Meldung freigegeben"),
     ("meldung.uebermitteln", "Übermittlung begun", "Übermittlung begonnen"),
-    ("meldung.als_uebermittelt_vermerken", "Meldung recorded as transmitted", "Meldung als übermittelt vermerkt"),
-    ("meldung.extern_erfassen", "Meldung filed elsewhere recorded", "Extern abgegebene Meldung erfasst"),
-    ("organkreis.beantworten", "Organkreis answered", "Organkreis beantwortet"),
-    ("sondervorauszahlung.erfassen", "Sondervorauszahlung recorded", "Sondervorauszahlung erfasst"),
+    (
+        "meldung.als_uebermittelt_vermerken",
+        "Meldung recorded as transmitted",
+        "Meldung als übermittelt vermerkt",
+    ),
+    (
+        "meldung.extern_erfassen",
+        "Meldung filed elsewhere recorded",
+        "Extern abgegebene Meldung erfasst",
+    ),
+    (
+        "organkreis.beantworten",
+        "Organkreis answered",
+        "Organkreis beantwortet",
+    ),
+    (
+        "sondervorauszahlung.erfassen",
+        "Sondervorauszahlung recorded",
+        "Sondervorauszahlung erfasst",
+    ),
     ("kostenstelle.anlegen", "Kostenstelle created", "Kostenstelle angelegt"),
-    ("kostenstelle.archivieren", "Kostenstelle archived", "Kostenstelle archiviert"),
+    (
+        "kostenstelle.archivieren",
+        "Kostenstelle archived",
+        "Kostenstelle archiviert",
+    ),
     ("kostenstelle.loeschen", "Kostenstelle deleted", "Kostenstelle gelöscht"),
     ("kontenrahmen.waehlen", "Kontenrahmen chosen", "Kontenrahmen gewählt"),
 ];
@@ -117,7 +181,10 @@ fn objekte(command: &str, payload: &Value, result: &Value) -> (Option<Objekt>, V
                     (a, _) => a,
                 };
                 if erstes.is_none() {
-                    erstes = Some(Objekt { art: art.into(), id: s.into() });
+                    erstes = Some(Objekt {
+                        art: art.into(),
+                        id: s.into(),
+                    });
                 }
                 if !ids.contains(&s.to_string()) {
                     ids.push(s.to_string());
@@ -126,12 +193,23 @@ fn objekte(command: &str, payload: &Value, result: &Value) -> (Option<Objekt>, V
         }
     }
     if erstes.is_none() && command.starts_with("stammdaten.") {
-        erstes = Some(Objekt { art: "stammdaten".into(), id: String::new() });
+        erstes = Some(Objekt {
+            art: "stammdaten".into(),
+            id: String::new(),
+        });
     }
     (erstes, ids)
 }
 
-type Row = (i64, DateTime<Utc>, sqlx::types::Json<Actor>, String, Value, Value, Option<String>);
+type Row = (
+    i64,
+    DateTime<Utc>,
+    sqlx::types::Json<Actor>,
+    String,
+    Value,
+    Value,
+    Option<String>,
+);
 
 async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintrag, Value, Value)>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
@@ -141,11 +219,12 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     .bind(seq)
     .fetch_all(ctx.db())
     .await?;
-    let schluessel: BTreeMap<Uuid, String> = sqlx::query_as::<_, (Uuid, String)>("select id, bezeichnung from api_schluessel")
-        .fetch_all(ctx.db())
-        .await?
-        .into_iter()
-        .collect();
+    let schluessel: BTreeMap<Uuid, String> =
+        sqlx::query_as::<_, (Uuid, String)>("select id, bezeichnung from api_schluessel")
+            .fetch_all(ctx.db())
+            .await?
+            .into_iter()
+            .collect();
     let ich = match &ctx.actor {
         Actor::Human { account_id } => Some(account_id.0),
         _ => None,
@@ -166,7 +245,11 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             }
             Actor::ApiSchluessel { id } => (
                 Some(id.to_string()),
-                format!("{} {}", sp.pick("API key", "API-Schlüssel"), schluessel.get(id).cloned().unwrap_or_else(|| id.to_string())),
+                format!(
+                    "{} {}",
+                    sp.pick("API key", "API-Schlüssel"),
+                    schluessel.get(id).cloned().unwrap_or_else(|| id.to_string())
+                ),
             ),
             Actor::Regel { id } => (Some(id.to_string()), format!("{} {id}", sp.pick("Rule", "Regel"))),
             Actor::Agent { id } => (Some(id.to_string()), format!("Agent {id}")),
@@ -176,17 +259,29 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
         let satz = SAETZE
             .iter()
             .find(|(c, _, _)| *c == command)
-            .map(|(_, en, de)| if sp == Sprache::De { de.to_string() } else { en.to_string() })
+            .map(|(_, en, de)| {
+                if sp == Sprache::De {
+                    de.to_string()
+                } else {
+                    en.to_string()
+                }
+            })
             .unwrap_or_else(|| command.clone());
         let (objekt, objekt_id) = objekte(&command, &payload, &result);
-        let warnungen: Vec<Warnung> = serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![]))).unwrap_or_default();
+        let warnungen: Vec<Warnung> =
+            serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![])))
+                .unwrap_or_default();
         out.push((
             Verlaufseintrag {
                 seq,
                 zeit: at,
                 actor_art: actor.kind().into(),
                 actor_id: id.clone(),
-                actor: ActorInfo { art: actor.kind().into(), id, name },
+                actor: ActorInfo {
+                    art: actor.kind().into(),
+                    id,
+                    name,
+                },
                 command,
                 satz,
                 objekt_art: objekt.as_ref().map(|o| o.art.clone()),
@@ -207,7 +302,16 @@ const VERLAUF: Spalten = Spalten {
     datum: Some("zeit"),
     kategorien: &["actor_art", "actor_id", "objekt_art", "objekt_id"],
     sortierbar: &["zeit", "seq"],
-    csv: Some(&["seq", "zeit", "command", "satz", "actor_art", "actor_id", "objekt_art", "begruendung"]),
+    csv: Some(&[
+        "seq",
+        "zeit",
+        "command",
+        "satz",
+        "actor_art",
+        "actor_id",
+        "objekt_art",
+        "begruendung",
+    ]),
 };
 
 pub struct VerlaufListe;
@@ -263,7 +367,10 @@ impl Command for VerlaufLesen {
         })?;
         let aenderung = match eintrag.command.as_str() {
             "belegdaten.korrigieren" => {
-                let neu_id = result.get("belegdaten_id").and_then(Value::as_str).and_then(|s| s.parse::<Uuid>().ok());
+                let neu_id = result
+                    .get("belegdaten_id")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.parse::<Uuid>().ok());
                 match neu_id {
                     Some(id) => {
                         let row: Option<(Value, Option<Value>)> = sqlx::query_as(
@@ -291,20 +398,33 @@ impl Command for VerlaufLesen {
                         .bind(p.seq)
                         .fetch_optional(ctx.db())
                         .await?;
-                        l.push(Aenderung { feld: k.clone(), alt: alt.unwrap_or(Value::Null), neu: neu.clone() });
+                        l.push(Aenderung {
+                            feld: k.clone(),
+                            alt: alt.unwrap_or(Value::Null),
+                            neu: neu.clone(),
+                        });
                     }
                 }
                 Some(l)
             }
             _ => None,
         };
-        Ok(VerlaufDetail { eintrag, payload, result, aenderung })
+        Ok(VerlaufDetail {
+            eintrag,
+            payload,
+            result,
+            aenderung,
+        })
     }
 }
 
 /// The fields of two Belegdaten records that differ (`wert` of each field).
 fn felder_vergleich(alt: Value, neu: Value) -> Vec<Aenderung> {
-    let w = |v: &Value, k: &str| v.get(k).map(|f| f.get("wert").cloned().unwrap_or_else(|| f.clone())).unwrap_or(Value::Null);
+    let w = |v: &Value, k: &str| {
+        v.get(k)
+            .map(|f| f.get("wert").cloned().unwrap_or_else(|| f.clone()))
+            .unwrap_or(Value::Null)
+    };
     let mut keys: Vec<String> = [&alt, &neu]
         .iter()
         .filter_map(|v| v.as_object())
@@ -315,7 +435,11 @@ fn felder_vergleich(alt: Value, neu: Value) -> Vec<Aenderung> {
     keys.into_iter()
         .filter_map(|k| {
             let (a, n) = (w(&alt, &k), w(&neu, &k));
-            (a != n).then_some(Aenderung { feld: k, alt: a, neu: n })
+            (a != n).then_some(Aenderung {
+                feld: k,
+                alt: a,
+                neu: n,
+            })
         })
         .collect()
 }

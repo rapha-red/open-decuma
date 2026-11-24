@@ -73,7 +73,17 @@ fn regeln() -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
     let gliederung: Vec<PositionRegel> = serde_json::from_value(teil(decuma_regelwerk::Art::Gliederung).3).unwrap();
     let konten = journal::konten_der_regeln(&version, &gliederung).unwrap();
     let bwa = serde_json::from_value(teil(decuma_regelwerk::Art::Bwa).3).unwrap();
-    (Plan { betrieb: Uuid::nil(), version, gliederung, konten, schluessel_ab: ab, schluessel: vec![] }, bwa)
+    (
+        Plan {
+            betrieb: Uuid::nil(),
+            version,
+            gliederung,
+            konten,
+            schluessel_ab: ab,
+            schluessel: vec![],
+        },
+        bwa,
+    )
 }
 
 fn baum(k: &[Knoten], out: &mut BTreeMap<String, Betrag>) {
@@ -89,22 +99,46 @@ fn every_case_of_the_report_logic() {
     let mut n = 0;
     for e in std::fs::read_dir(dir).unwrap() {
         let pfad = e.unwrap().path();
-        let fall: Fall = toml::from_str(&std::fs::read_to_string(&pfad).unwrap()).unwrap_or_else(|e| panic!("{pfad:?}: {e}"));
-        assert!(!fall.kb.is_empty() && !fall.norm.is_empty(), "{}: cites kb and norm", fall.titel);
+        let fall: Fall =
+            toml::from_str(&std::fs::read_to_string(&pfad).unwrap()).unwrap_or_else(|e| panic!("{pfad:?}: {e}"));
+        assert!(
+            !fall.kb.is_empty() && !fall.norm.is_empty(),
+            "{}: cites kb and norm",
+            fall.titel
+        );
         let (plan, schema) = regeln();
-        let vortrag: Vec<String> =
-            plan.konten.values().filter(|k| k.position.as_deref() == Some("vortrag")).map(|k| k.nummer.clone()).collect();
+        let vortrag: Vec<String> = plan
+            .konten
+            .values()
+            .filter(|k| k.position.as_deref() == Some("vortrag"))
+            .map(|k| k.nummer.clone())
+            .collect();
         let mut zeilen = vec![];
         for bu in &fall.buchung {
             let eb = bu.zeilen.iter().any(|z| vortrag.contains(&z.0));
             let (mut s, mut h) = (Betrag::ZERO, Betrag::ZERO);
             for (konto, seite, betrag) in &bu.zeilen {
-                assert!(plan.konten.contains_key(konto), "{}: Konto {konto} of the Kontenrahmen", fall.titel);
+                assert!(
+                    plan.konten.contains_key(konto),
+                    "{}: Konto {konto} of the Kontenrahmen",
+                    fall.titel
+                );
                 let x: Betrag = betrag.parse().unwrap();
-                let (soll, haben) = if seite == "s" { (x, Betrag::ZERO) } else { (Betrag::ZERO, x) };
+                let (soll, haben) = if seite == "s" {
+                    (x, Betrag::ZERO)
+                } else {
+                    (Betrag::ZERO, x)
+                };
                 s += soll;
                 h += haben;
-                zeilen.push(Zeile { datum: bu.datum, konto: konto.clone(), soll, haben, kostenstelle: None, eb });
+                zeilen.push(Zeile {
+                    datum: bu.datum,
+                    konto: konto.clone(),
+                    soll,
+                    haben,
+                    kostenstelle: None,
+                    eb,
+                });
             }
             assert_eq!(s, h, "{}: a Buchung of the case is balanced", fall.titel);
         }
@@ -117,7 +151,10 @@ fn every_case_of_the_report_logic() {
             plan,
             zeilen,
             wj_monat: fall.wj_monat.unwrap_or(1),
-            z: Zeitraum { von: fall.von, bis: fall.bis },
+            z: Zeitraum {
+                von: fall.von,
+                bis: fall.bis,
+            },
             v,
             kostenstelle: None,
         };
@@ -145,7 +182,12 @@ fn every_case_of_the_report_logic() {
             "susa" => {
                 let (z, _, v) = decuma_auswertung::susa(&b);
                 for r in z {
-                    for (f, w) in [("anfangswert", r.anfangswert), ("soll", r.soll), ("haben", r.haben), ("saldo", r.saldo)] {
+                    for (f, w) in [
+                        ("anfangswert", r.anfangswert),
+                        ("soll", r.soll),
+                        ("haben", r.haben),
+                        ("saldo", r.saldo),
+                    ] {
                         ist.insert(format!("{}.{f}", r.konto), w);
                     }
                 }
@@ -162,7 +204,12 @@ fn every_case_of_the_report_logic() {
             x => panic!("{}: no report {x}", fall.titel),
         }
         for (k, w) in &fall.erwartet.werte {
-            assert_eq!(ist.get(k).copied(), Some(w.parse::<Betrag>().unwrap()), "{}: {k} in {ist:?}", fall.titel);
+            assert_eq!(
+                ist.get(k).copied(),
+                Some(w.parse::<Betrag>().unwrap()),
+                "{}: {k} in {ist:?}",
+                fall.titel
+            );
         }
         for k in &fall.erwartet.fehlt {
             assert!(!ist.contains_key(k), "{}: {k} is absent", fall.titel);

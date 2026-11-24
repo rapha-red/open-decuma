@@ -57,14 +57,22 @@ pub fn betrag_bereich(t: &str) -> Option<(Betrag, Betrag)> {
     let t = t.trim().trim_end_matches('€').trim();
     let ohne_tsd = t.replace('.', "");
     if let Some((g, c)) = ohne_tsd.split_once(',') {
-        if g.is_empty() || !g.bytes().all(|b| b.is_ascii_digit()) || c.is_empty() || c.len() > 2 || !c.bytes().all(|b| b.is_ascii_digit()) {
+        if g.is_empty()
+            || !g.bytes().all(|b| b.is_ascii_digit())
+            || c.is_empty()
+            || c.len() > 2
+            || !c.bytes().all(|b| b.is_ascii_digit())
+        {
             return None;
         }
         let v: Betrag = format!("{g}.{c}").parse().ok()?;
         return Some((v, v + Betrag::new(1, 2)));
     }
     // Without a comma: digits, optionally with dots between groups of three.
-    let gruppen_ok = t.split('.').enumerate().all(|(i, x)| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) && (i == 0 || x.len() == 3));
+    let gruppen_ok = t
+        .split('.')
+        .enumerate()
+        .all(|(i, x)| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) && (i == 0 || x.len() == 3));
     if !gruppen_ok {
         return None;
     }
@@ -95,7 +103,10 @@ impl Command for Suche {
                 .next_de("Gib mindestens zwei Zeichen ein."));
         }
         let je = p.je_art.unwrap_or(5).clamp(1, 100);
-        let muster = format!("%{}%", text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let muster = format!(
+            "%{}%",
+            text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+        );
         let (bv, bb) = betrag_bereich(&text).map_or((None, None), |(a, b)| (Some(a), Some(b)));
         let tag = datum(&text);
         let nummer: Option<i64> = text.parse().ok();
@@ -180,13 +191,26 @@ impl Command for Suche {
             gruppen.push(gruppe("buchung", rows, |id| format!("#/journal/{id}"), de));
         }
         gruppen.retain(|g| g.anzahl > 0);
-        let f = |a: &str, x: &[&str]| Durchsucht { art: a.into(), felder: x.iter().map(|s| s.to_string()).collect() };
+        let f = |a: &str, x: &[&str]| Durchsucht {
+            art: a.into(),
+            felder: x.iter().map(|s| s.to_string()).collect(),
+        };
         Ok(SucheAusgabe {
             text,
             gruppen,
             durchsucht: vec![
                 f("vorgang", &["aussteller", "kategorie", "belegdatum", "brutto"]),
-                f("beleg", &["nummer", "aussteller", "rechnungsnummer", "belegart", "belegdatum", "brutto"]),
+                f(
+                    "beleg",
+                    &[
+                        "nummer",
+                        "aussteller",
+                        "rechnungsnummer",
+                        "belegart",
+                        "belegdatum",
+                        "brutto",
+                    ],
+                ),
                 f("buchung", &["text", "nummer", "datum", "betrag"]),
             ],
         })
@@ -199,7 +223,14 @@ fn gruppe(art: &str, rows: Vec<Row>, href: impl Fn(Uuid) -> String, _de: bool) -
         anzahl: rows.first().map_or(0, |r| r.4),
         treffer: rows
             .into_iter()
-            .map(|(id, zeile, datum, betrag, _, _)| Treffer { art: art.into(), id, zeile, datum, betrag, href: href(id) })
+            .map(|(id, zeile, datum, betrag, _, _)| Treffer {
+                art: art.into(),
+                id,
+                zeile,
+                datum,
+                betrag,
+                href: href(id),
+            })
             .collect(),
     }
 }

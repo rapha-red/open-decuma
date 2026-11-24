@@ -62,7 +62,12 @@ pub fn csv_lesen(text: &str) -> Vec<Vec<String>> {
 fn betrag(s: &str) -> bool {
     let s = s.strip_prefix('-').unwrap_or(s);
     match s.split_once('.') {
-        Some((a, b)) => !a.is_empty() && a.bytes().all(|c| c.is_ascii_digit()) && b.len() == 2 && b.bytes().all(|c| c.is_ascii_digit()),
+        Some((a, b)) => {
+            !a.is_empty()
+                && a.bytes().all(|c| c.is_ascii_digit())
+                && b.len() == 2
+                && b.bytes().all(|c| c.is_ascii_digit())
+        }
         None => false,
     }
 }
@@ -120,7 +125,12 @@ pub fn xlsx(kopf: &Kopf, csv: &[Vec<String>]) -> Vec<u8> {
         }
         sheet.push_str("</row>");
     };
-    let text = |s: &str, style: u8| format!(r#"<c r="{{REF}}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#, xml(s));
+    let text = |s: &str, style: u8| {
+        format!(
+            r#"<c r="{{REF}}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
+            xml(s)
+        )
+    };
     for k in &kopf.zeilen {
         zeile(vec![text(k, 3)], &mut sheet);
     }
@@ -224,7 +234,10 @@ fn pdf_text(s: &str) -> String {
 
 /// Approximate width of a text in Helvetica at `pt` (average glyph 0.5 em, digits 0.556 em).
 fn breite(s: &str, pt: f32) -> f32 {
-    s.chars().map(|c| if c.is_ascii_digit() { 0.556 } else { 0.5 }).sum::<f32>() * pt
+    s.chars()
+        .map(|c| if c.is_ascii_digit() { 0.556 } else { 0.5 })
+        .sum::<f32>()
+        * pt
 }
 
 fn kuerzen(s: &str, max: f32, pt: f32) -> String {
@@ -255,7 +268,11 @@ pub fn pdf(kopf: &Kopf, csv: &[Vec<String>], deutsch: bool) -> Vec<u8> {
     let mut w: Vec<f32> = (0..n)
         .map(|i| {
             let k = kopfzeile.get(i).map_or(0.0, |k| breite(k, PT));
-            zellen.iter().map(|r| r.get(i).map_or(0.0, |z| breite(&anzeige(z, deutsch), PT))).fold(k, f32::max) + 6.0
+            zellen
+                .iter()
+                .map(|r| r.get(i).map_or(0.0, |z| breite(&anzeige(z, deutsch), PT)))
+                .fold(k, f32::max)
+                + 6.0
         })
         .collect();
     let summe: f32 = w.iter().sum();
@@ -265,17 +282,30 @@ pub fn pdf(kopf: &Kopf, csv: &[Vec<String>], deutsch: bool) -> Vec<u8> {
             *x *= platz / summe;
         }
     }
-    let pro_seite = ((H - 2.0 * RAND - (kopf.zeilen.len() as f32 + 2.0) * ZEILE) / ZEILE).floor().max(1.0) as usize;
-    let seiten: Vec<&[Vec<Zelle>]> = if zellen.is_empty() { vec![&[][..]] } else { zellen.chunks(pro_seite).collect() };
+    let pro_seite = ((H - 2.0 * RAND - (kopf.zeilen.len() as f32 + 2.0) * ZEILE) / ZEILE)
+        .floor()
+        .max(1.0) as usize;
+    let seiten: Vec<&[Vec<Zelle>]> = if zellen.is_empty() {
+        vec![&[][..]]
+    } else {
+        zellen.chunks(pro_seite).collect()
+    };
     let mut inhalte = Vec::new();
     for (s, teil) in seiten.iter().enumerate() {
         let mut c = String::new();
         let mut y = H - RAND;
         let text = |c: &mut String, font: &str, x: f32, y: f32, t: &str| {
-            c.push_str(&format!("BT /{font} {PT} Tf {x:.2} {y:.2} Td ({}) Tj ET\n", pdf_text(t)));
+            c.push_str(&format!(
+                "BT /{font} {PT} Tf {x:.2} {y:.2} Td ({}) Tj ET\n",
+                pdf_text(t)
+            ));
         };
         for (i, k) in kopf.zeilen.iter().enumerate() {
-            let k = if i == 0 { format!("{k}    {}/{}", s + 1, seiten.len()) } else { k.clone() };
+            let k = if i == 0 {
+                format!("{k}    {}/{}", s + 1, seiten.len())
+            } else {
+                k.clone()
+            };
             text(&mut c, "F2", RAND, y, &k);
             y -= ZEILE;
         }
@@ -290,7 +320,11 @@ pub fn pdf(kopf: &Kopf, csv: &[Vec<String>], deutsch: bool) -> Vec<u8> {
             let mut x = RAND;
             for (i, z) in r.iter().enumerate().take(n) {
                 let t = kuerzen(&anzeige(z, deutsch), w[i] - 4.0, PT);
-                let dx = if matches!(z, Zelle::Betrag(_)) { w[i] - 4.0 - breite(&t, PT) } else { 0.0 };
+                let dx = if matches!(z, Zelle::Betrag(_)) {
+                    w[i] - 4.0 - breite(&t, PT)
+                } else {
+                    0.0
+                };
                 text(&mut c, "F1", x + dx, y, &t);
                 x += w[i];
             }
@@ -326,7 +360,13 @@ pub fn pdf(kopf: &Kopf, csv: &[Vec<String>], deutsch: bool) -> Vec<u8> {
     for x in xref {
         out.extend(format!("{x:010} 00000 n \n").as_bytes());
     }
-    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n", objekte.len() + 1).as_bytes());
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n",
+            objekte.len() + 1
+        )
+        .as_bytes(),
+    );
     out
 }
 
@@ -339,8 +379,15 @@ mod tests {
         let rows = csv_lesen("a,b,c\r\n\"x, \"\"y\"\"\",'-200.00,2026-11-24\r\n");
         assert_eq!(rows[1][0], "x, \"y\"");
         assert_eq!(zelle(&rows[1][1]), Zelle::Betrag("-200.00".into()));
-        assert_eq!(zelle(&rows[1][2]), Zelle::Datum(NaiveDate::from_ymd_opt(2026, 11, 24).unwrap()));
-        assert_eq!(zelle("12345"), Zelle::Text("12345".into()), "a number without two places stays text");
+        assert_eq!(
+            zelle(&rows[1][2]),
+            Zelle::Datum(NaiveDate::from_ymd_opt(2026, 11, 24).unwrap())
+        );
+        assert_eq!(
+            zelle("12345"),
+            Zelle::Text("12345".into()),
+            "a number without two places stays text"
+        );
         assert_eq!(anzeige(&Zelle::Betrag("-1234567.80".into()), true), "-1.234.567,80");
     }
 }

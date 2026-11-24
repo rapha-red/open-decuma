@@ -18,7 +18,8 @@ pub struct Kostenstelle {
     pub archiviert_am: Option<DateTime<Utc>>,
 }
 
-const SPALTEN_SQL: &str = "select id as kostenstelle_id, nummer, bezeichnung, angelegt_am, archiviert_am from kostenstelle";
+const SPALTEN_SQL: &str =
+    "select id as kostenstelle_id, nummer, bezeichnung, angelegt_am, archiviert_am from kostenstelle";
 
 pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Kostenstelle, Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!("{SPALTEN_SQL} where id = $1")))
@@ -30,9 +31,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Kostenstelle, Error
 
 /// Every Kostenstelle of the Mandant, by number.
 pub async fn alle(ctx: &mut Ctx) -> Result<Vec<Kostenstelle>, Error> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("{SPALTEN_SQL} order by nummer")))
-        .fetch_all(ctx.db())
-        .await?)
+    Ok(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{SPALTEN_SQL} order by nummer")))
+            .fetch_all(ctx.db())
+            .await?,
+    )
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -73,14 +76,16 @@ impl Command for Anlegen {
                 .next_de("Wähle eine andere Nummer."));
         }
         let id = Uuid::new_v4();
-        sqlx::query("insert into kostenstelle (mandant_id, id, nummer, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5)")
-            .bind(ctx.target.id())
-            .bind(id)
-            .bind(&nummer)
-            .bind(&bezeichnung)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "insert into kostenstelle (mandant_id, id, nummer, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(&nummer)
+        .bind(&bezeichnung)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         lesen(ctx, id).await
     }
 }
@@ -115,7 +120,8 @@ pub struct Loeschen;
 
 impl Command for Loeschen {
     const NAME: &'static str = "kostenstelle.loeschen";
-    const DESCRIPTION: &'static str = "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.";
+    const DESCRIPTION: &'static str =
+        "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KostenstelleId;
     type Output = KostenstelleId;
@@ -126,10 +132,13 @@ impl Command for Loeschen {
             .fetch_one(ctx.db())
             .await?;
         if benutzt {
-            return Err(Error::new(Code::Conflict, "Buchungszeilen name this Kostenstelle; it cannot be deleted")
-                .de("Buchungszeilen nennen diese Kostenstelle; sie lässt sich nicht löschen.")
-                .next("Archive it (kostenstelle.archivieren).")
-                .next_de("archivieren (kostenstelle.archivieren)"));
+            return Err(Error::new(
+                Code::Conflict,
+                "Buchungszeilen name this Kostenstelle; it cannot be deleted",
+            )
+            .de("Buchungszeilen nennen diese Kostenstelle; sie lässt sich nicht löschen.")
+            .next("Archive it (kostenstelle.archivieren).")
+            .next_de("archivieren (kostenstelle.archivieren)"));
         }
         sqlx::query("delete from kostenstelle where id = $1")
             .bind(p.kostenstelle_id)
@@ -168,7 +177,11 @@ impl Command for ListeAbfrage {
             .await?
             .into_iter()
             .map(|k| Zeile {
-                zustand: if k.archiviert_am.is_some() { "archiviert" } else { "aktiv" },
+                zustand: if k.archiviert_am.is_some() {
+                    "archiviert"
+                } else {
+                    "aktiv"
+                },
                 kostenstelle: k,
             })
             .collect();
@@ -244,7 +257,8 @@ pub struct KontenrahmenWaehlen;
 
 impl Command for KontenrahmenWaehlen {
     const NAME: &'static str = "kontenrahmen.waehlen";
-    const DESCRIPTION: &'static str = "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.";
+    const DESCRIPTION: &'static str =
+        "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KontenrahmenWahl;
     type Output = KontenrahmenGewaehlt;
@@ -255,7 +269,10 @@ impl Command for KontenrahmenWaehlen {
             .fetch_optional(ctx.db())
             .await?;
         if jetzt.as_deref() == Some(p.kontenrahmen.as_str()) {
-            return Ok(KontenrahmenGewaehlt { betrieb_id: b, kontenrahmen: p.kontenrahmen });
+            return Ok(KontenrahmenGewaehlt {
+                betrieb_id: b,
+                kontenrahmen: p.kontenrahmen,
+            });
         }
         // The Kontenrahmen is recorded when the Betrieb is created (or with its first Buchung for
         // an older Betrieb) and never changes; the kennung is checked first.
@@ -273,13 +290,19 @@ impl Command for KontenrahmenWaehlen {
             .fetch_one(ctx.db())
             .await?;
         if jetzt.is_some() || gebucht {
-            return Err(Error::new(Code::Conflict, "the Kontenrahmen of this Betrieb is fixed; it cannot change")
-                .de("Der Kontenrahmen dieses Betriebs steht fest; er lässt sich nicht mehr ändern.")
-                .next("Changing the Kontenrahmen means migrating the data: export, a new Betrieb, import (Migration 1).")
-                .next_de("Kontenrahmen wechseln heißt Daten migrieren: Export, neuer Betrieb, Import (Migration 1)."));
+            return Err(Error::new(
+                Code::Conflict,
+                "the Kontenrahmen of this Betrieb is fixed; it cannot change",
+            )
+            .de("Der Kontenrahmen dieses Betriebs steht fest; er lässt sich nicht mehr ändern.")
+            .next("Changing the Kontenrahmen means migrating the data: export, a new Betrieb, import (Migration 1).")
+            .next_de("Kontenrahmen wechseln heißt Daten migrieren: Export, neuer Betrieb, Import (Migration 1)."));
         }
         let (m, heute, now) = (ctx.target.id(), ctx.heute(), ctx.now);
         kontenrahmen_festlegen(ctx.db(), m, b, &p.kontenrahmen, heute, now).await?;
-        Ok(KontenrahmenGewaehlt { betrieb_id: b, kontenrahmen: p.kontenrahmen })
+        Ok(KontenrahmenGewaehlt {
+            betrieb_id: b,
+            kontenrahmen: p.kontenrahmen,
+        })
     }
 }

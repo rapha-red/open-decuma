@@ -152,10 +152,12 @@ async fn betrieb_anlegen(
             )
             .fetch_all(ctx.db())
             .await?;
-            return Err(Error::new(Code::Validation, format!("no Kontenrahmen {kennung} is loaded"))
-                .de(format!("Den Kontenrahmen {kennung} gibt es hier nicht."))
-                .next(format!("Choose one of: {}", da.join(", ")))
-                .next_de(format!("Wähle einen von: {}", da.join(", "))));
+            return Err(
+                Error::new(Code::Validation, format!("no Kontenrahmen {kennung} is loaded"))
+                    .de(format!("Den Kontenrahmen {kennung} gibt es hier nicht."))
+                    .next(format!("Choose one of: {}", da.join(", ")))
+                    .next_de(format!("Wähle einen von: {}", da.join(", "))),
+            );
         }
     }
     Ok(id)
@@ -225,7 +227,16 @@ impl Command for Anlegen {
         let betrieb_id = if natuerlich {
             None
         } else {
-            Some(betrieb_anlegen(ctx, id, None, p.betrieb.as_deref().unwrap_or(&p.anzeigename), p.kontenrahmen.as_deref()).await?)
+            Some(
+                betrieb_anlegen(
+                    ctx,
+                    id,
+                    None,
+                    p.betrieb.as_deref().unwrap_or(&p.anzeigename),
+                    p.kontenrahmen.as_deref(),
+                )
+                .await?,
+            )
         };
         for (kind, klasse, entscheidung) in DEFAULT_RICHTLINIE {
             sqlx::query(
