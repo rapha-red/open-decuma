@@ -1,0 +1,76 @@
+# Rates and rounding of the income taxes the Steuerrückstellungen of the Jahresabschluss are
+# computed with (Year-end 1, crate decuma-abschluss, module steuern). kb jahresabschluss/
+# abschlussbuchungen.md, section "9. Steuerrückstellungen" (Rechenweg), jahresabschluss/
+# gewerbesteuer-erklaerung.md ("Rechenweg", "Hinzurechnungen nach § 8 Nr. 1 GewStG", "Hebesatz,
+# Zerlegung") and jahresabschluss/koerperschaftsteuer-erklaerung.md ("Tarif, Zuschlag,
+# Vorauszahlungen, Anrechnung"). Valid for the Veranlagungs- and Erhebungszeitraum 2027 (15 percent
+# Körperschaftsteuer "für Veranlagungszeiträume bis 2027"; Mindesthebesatz 280 from 2027). Percentages as decimal strings.
+art = "abschluss"
+kennung = "ertragsteuern"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__23.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # rates read at the statutes through the kb; the worked example of the kb agrees
+zweite_ableitung = true # ja-steuer-011 (Mindesthebesatz 2027)
+golden_tests = true
+
+[[eintrag]]
+schluessel = "koerperschaftsteuer"
+prozent = "15"
+rundung = "volle_euro_ab"
+norm = "§ 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG"
+
+[[eintrag]]
+schluessel = "solidaritaetszuschlag"
+prozent = "5.5"
+rundung = "cent_ab"
+norm = "§ 3 Abs. 1 Nr. 1, § 4 Satz 1 und 3 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewerbeertrag_rundung"
+betrag = "100"
+norm = "§ 11 Abs. 1 Satz 3 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "steuermesszahl"
+prozent = "3.5"
+rundung = "volle_euro_ab"
+norm = "§ 11 Abs. 2 GewStG; R 14.1 Satz 3 GewStR 2009"
+[eintrag.quelle]
+url = "https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/IV-Steuermessbetrag/Paragraf-14/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "mindesthebesatz"
+prozent = "280"
+norm = "§ 16 Abs. 4 Satz 2 GewStG, erstmals für den Erhebungszeitraum 2027 (§ 36 Abs. 5b GewStG)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__16.html"
+abgerufen_am = 2026-11-24
+
+# § 8 Nr. 1 GewStG: the share of each kind of expense in the sum, the allowance and the quarter.
+[[eintrag]]
+schluessel = "hinzurechnung"
+freibetrag = "200000"
+anteil = "0.25"
+zinsen = "1"
+renten = "1"
+stille_gesellschaft = "1"
+miete_beweglich = "0.2"
+miete_unbeweglich = "0.5"
+rechte = "0.25"
+norm = "§ 8 Nr. 1 Buchst. a bis f GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__8.html"
+abgerufen_am = 2026-11-23

@@ -1,0 +1,227 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/steuern.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-steuer-001"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Steuerberechnung (vereinfacht)“; kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen“ (Rechenweg Schritt 1)"
+norm = "§ 10 Nr. 2 KStG; § 4 Abs. 5b EStG"
+gegeben = { basis = "Muster GmbH 2026, Summen- und Saldenliste (ja-bilanz-001) und Abschlussbuchungen 1 bis 7" }
+erwartet = { ergebnis_vor_ertragsteuern = "60120.00", iteration = false }
+
+[[fall]]
+id = "ja-steuer-002"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenschema Muster GmbH 2026 (synthetisch)“"
+norm = "§ 7 Satz 1, § 8 Nr. 1, § 11 Abs. 1 Satz 3 und Abs. 2, § 16 Abs. 1, § 20 GewStG; R 14.1 Satz 3 GewStR 2009"
+gegeben = { jahr = 2026, gewinn_aus_gewerbebetrieb = "60120.00", zinsen = "600.00", miete_unbeweglich = "9600.00", rechteueberlassung = "4200.00", hebesatz_prozent = "400", vorauszahlungen = "4000.00", fehlbetrag_aus_vorjahren = "0.00" }
+erwartet = { summe_finanzierungsanteile = "6450.00", hinzurechnung = "0.00", gewerbeertrag = "60100", steuermessbetrag = "2103", gewerbesteuer = "8412.00", abschlusszahlung = "4412.00", markiert = ["Ob Software-Abos unter § 8 Nr. 1 Buchst. f GewStG fallen: StB-Frage, hier ohne Auswirkung"] }
+
+[[fall]]
+id = "ja-steuer-003"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Rechenschema Muster GmbH 2026 (synthetisch)“"
+norm = "§ 8 Abs. 1, § 10 Nr. 2, § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 Abs. 5b EStG; § 3 Abs. 1 Nr. 1, § 4 SolzG"
+gegeben = { jahr = 2026, jahresueberschuss = "42194.01", gebucht_koerperschaftsteuer = "9018.00", gebucht_solidaritaetszuschlag = "495.99", gebucht_gewerbesteuer = "8412.00", vorauszahlungen_koerperschaftsteuer = "4000.00", vorauszahlungen_solidaritaetszuschlag = "220.00" }
+erwartet = { zu_versteuerndes_einkommen = "60120.00", koerperschaftsteuer = "9018", solidaritaetszuschlag = "495.99", abschlusszahlung_koerperschaftsteuer = "5018.00", abschlusszahlung_solidaritaetszuschlag = "275.99" }
+
+[[fall]]
+id = "ja-steuer-004"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Steuerberechnung (vereinfacht)“"
+norm = "§ 249 Abs. 1 Satz 1 HGB"
+gegeben = { ergebnis_vor_ertragsteuern = "60120.00", gewerbesteuer = "8412.00", koerperschaftsteuer = "9018.00", solidaritaetszuschlag = "495.99", vorauszahlungen = { koerperschaftsteuer = "4000.00", solidaritaetszuschlag = "220.00", gewerbesteuer = "4000.00" } }
+erwartet = { steuern_vom_einkommen_und_vom_ertrag = "17925.99", vorauszahlungen_summe = "8220.00", steuerrueckstellungen = "9705.99", jahresueberschuss = "42194.01" }
+
+[[fall]]
+id = "ja-steuer-005"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Tarif, Zuschlag, Vorauszahlungen, Anrechnung“ (Rundung)"
+norm = "§ 31 Abs. 1 Satz 2 KStG"
+gegeben = { jahr = 2026, zu_versteuerndes_einkommen = "60125.50" }
+erwartet = { rechnerisch = "9018.825", koerperschaftsteuer = "9018", solidaritaetszuschlag = "495.99" }
+
+[[fall]]
+id = "ja-steuer-006"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Tarif, Zuschlag, Vorauszahlungen, Anrechnung“ (Rundung)"
+norm = "§ 4 Satz 1 und 3 SolzG"
+gegeben = { festgesetzte_koerperschaftsteuer = "9019" }
+erwartet = { solidaritaetszuschlag = "496.04" }
+
+[[fall]]
+id = "ja-steuer-007"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenweg“ (Nr. 6 und 8)"
+norm = "§ 11 Abs. 1 Satz 3 GewStG"
+gegeben = { jahr = 2026, gewerbeertrag_vor_rundung = "60199.99", hebesatz_prozent = "400" }
+erwartet = { gewerbeertrag = "60100", steuermessbetrag = "2103", gewerbesteuer = "8412.00" }
+
+[[fall]]
+id = "ja-steuer-008"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenweg“ (Nr. 6 und 8)"
+norm = "§ 11 Abs. 1 Satz 3, Abs. 2 GewStG"
+gegeben = { jahr = 2026, gewerbeertrag_vor_rundung = "60200.00", hebesatz_prozent = "400" }
+erwartet = { gewerbeertrag = "60200", steuermessbetrag = "2107", gewerbesteuer = "8428.00" }
+
+[[fall]]
+id = "ja-steuer-009"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitte „Rechenweg“ (Nr. 10) und „Hebesatz, Zerlegung“"
+norm = "§ 16 Abs. 1 GewStG"
+gegeben = { jahr = 2026, steuermessbetrag = "2103", hebesatz_prozent = "250" }
+erwartet = { gewerbesteuer = "5257.50" }
+
+[[fall]]
+id = "ja-steuer-010"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitte „Rechenweg“ (Nr. 10: Rückfrage) und „Folgen für die Software“"
+norm = "§ 16 Abs. 1 und 4 GewStG"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, steuermessbetrag = "2103" }
+
+[[fall]]
+id = "ja-steuer-011"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Hebesatz, Zerlegung“; kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen“ (Norm)"
+norm = "§ 16 Abs. 4 Satz 2, § 36 Abs. 5b GewStG"
+gegeben = { eingaben = [{ erhebungszeitraum = 2026, hebesatz_prozent = "250" }, { erhebungszeitraum = 2027, hebesatz_prozent = "250" }] }
+erwartet = { ergebnis = [{ erhebungszeitraum = 2026, mindesthebesatz = "200", eingabe = "angenommen" }, { erhebungszeitraum = 2027, mindesthebesatz = "280", eingabe = "zurückgewiesen, Rückfrage" }] }
+
+[[fall]]
+id = "ja-steuer-012"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen“ (Rechenweg Schritt 4)"
+norm = "§ 249 Abs. 1 Satz 1 HGB"
+gegeben = { koerperschaftsteuer = "9018.00", vorauszahlungen_koerperschaftsteuer = "10000.00" }
+erwartet = { rueckstellung = "0.00", forderung = "982.00", ausweis = "sonstige Vermögensgegenstände (Aktiva B.II.4)" }
+
+[[fall]]
+id = "ja-steuer-013"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Rechenbeispiel Beispiel GmbH 2025“ (Grundfall)"
+norm = "§ 10 Nr. 2 KStG; § 4 Abs. 5 Satz 1 Nr. 1 und 2, Abs. 5b EStG; § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG"
+gegeben = { jahr = 2025, jahresueberschuss = "200000.00", gebucht = { koerperschaftsteuer = "40000.00", solidaritaetszuschlag = "2200.00", gewerbesteuer = "36000.00", bewirtung = "5000.00", geschenke_ueber_50_euro = "1000.00" }, vorauszahlungen = { koerperschaftsteuer = "40000.00", solidaritaetszuschlag = "2200.00" } }
+erwartet = { hinzurechnung_bewirtung = "1500.00", hinzurechnung_geschenke = "1000.00", zu_versteuerndes_einkommen = "280700.00", koerperschaftsteuer = "42105", solidaritaetszuschlag = "2315.77", abschlusszahlung_koerperschaftsteuer = "2105.00", abschlusszahlung_solidaritaetszuschlag = "115.77" }
+
+[[fall]]
+id = "ja-steuer-014"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Beteiligungserträge und Veräußerungsgewinne, § 8b KStG“ und „Rechenbeispiel Beispiel GmbH 2025“ (Holding)"
+norm = "§ 8b Abs. 1 und 5 KStG; § 36 Abs. 2 Nr. 2 Buchst. b EStG"
+gegeben = { jahr = 2025, basis = "Eingaben wie ja-steuer-013", zusaetzlich = { dividende = "100000.00", beteiligung_zu_jahresbeginn_prozent = "100", einbehaltene_kapitalertragsteuer = "25000.00", einbehaltener_solidaritaetszuschlag = "1375.00", steuerbescheinigung = true }, jahresueberschuss = "300000.00" }
+erwartet = { kuerzung_dividende = "100000.00", nicht_abziehbar_5_prozent = "5000.00", zu_versteuerndes_einkommen = "285700.00", koerperschaftsteuer = "42855", solidaritaetszuschlag = "2357.02", abschlusszahlung_koerperschaftsteuer = "-22145.00", abschlusszahlung_solidaritaetszuschlag = "-1217.98" }
+
+[[fall]]
+id = "ja-steuer-015"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Rechenbeispiel Beispiel GmbH 2025“ (Absatz nach der Tabelle)"
+norm = "§ 8b Abs. 4 Satz 1 und 7 KStG"
+gegeben = { jahr = 2025, basis = "Eingaben wie ja-steuer-014, aber Beteiligung zu Jahresbeginn 5 Prozent" }
+erwartet = { zu_versteuerndes_einkommen = "380700.00", koerperschaftsteuer = "57105", solidaritaetszuschlag = "3140.77" }
+
+[[fall]]
+id = "ja-steuer-016"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Rechenweg nach R 7.1 Abs. 1 KStR 2022“ (Nr. 20) und „Folgen für die Software“ (Rückfrage an den Nutzer)"
+norm = "§ 8b Abs. 1, 4 und 5 KStG"
+erwartet_ablehnung = true
+gegeben = { jahr = 2025, dividende = "100000.00", beteiligung_zu_jahresbeginn_prozent = "nicht angegeben" }
+
+[[fall]]
+id = "ja-steuer-017"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Verdeckte Gewinnausschüttung (immer StB-Frage)“ und „Folgen für die Software“"
+norm = "§ 8 Abs. 3 Satz 2 KStG; R 8.5 KStR 2022"
+gegeben = { buchung = { betrag = "10000.00" } }
+erwartet = { markiert = ["Auslöser einer verdeckten Gewinnausschüttung: StB-Frage"], hinzurechnung_durch_das_programm = false, steuerberechnung = "als vorläufig gekennzeichnet, bis die Frage beantwortet ist" }
+
+[[fall]]
+id = "ja-steuer-018"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenbeispiel Beispiel GmbH 2025, Fortsetzung“"
+norm = "§ 8 Nr. 1 Buchst. a, d und e, § 11 Abs. 1 Satz 3 und Abs. 2, § 16 Abs. 1, § 20 GewStG"
+gegeben = { jahr = 2025, gewinn_aus_gewerbebetrieb = "280700.00", zinsen = "20000.00", leasing_beweglich = "50000.00", miete_unbeweglich = "480000.00", hebesatz_prozent = "400", vorauszahlungen = "36000.00" }
+erwartet = { summe_finanzierungsanteile = "270000.00", uebersteigender_betrag = "70000.00", hinzurechnung = "17500.00", gewerbeertrag = "298200", steuermessbetrag = "10437", gewerbesteuer = "41748.00", abschlusszahlung = "5748.00" }
+
+[[fall]]
+id = "ja-steuer-019"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenbeispiel Beispiel GmbH 2025, Fortsetzung“ (erster Punkt nach der Tabelle)"
+norm = "§ 8 Nr. 1 GewStG"
+gegeben = { jahr = 2025, gewinn_aus_gewerbebetrieb = "280700.00", zinsen = "20000.00", leasing_beweglich = "50000.00", miete_unbeweglich = "60000.00", hebesatz_prozent = "400" }
+erwartet = { summe_finanzierungsanteile = "60000.00", hinzurechnung = "0.00", gewerbeertrag = "280700", steuermessbetrag = "9824", gewerbesteuer = "39296.00" }
+
+[[fall]]
+id = "ja-steuer-020"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitte „Holding“ und „Rechenbeispiel Beispiel GmbH 2025, Fortsetzung“ (Spalte Holding)"
+norm = "§ 8 Nr. 5, § 9 Nr. 2a GewStG; § 8b Abs. 1 und 5 KStG"
+gegeben = { jahr = 2025, basis = "Eingaben wie ja-steuer-018", gewinn_aus_gewerbebetrieb = "285700.00", beteiligung_zu_beginn_des_erhebungszeitraums_prozent = "100" }
+erwartet = { hinzurechnung_8_nr_5 = "0.00", gewerbeertrag = "303200", steuermessbetrag = "10612", gewerbesteuer = "42448.00", abschlusszahlung = "6448.00" }
+
+[[fall]]
+id = "ja-steuer-021"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Rechenbeispiel Beispiel GmbH 2025, Fortsetzung“ (Variante Holding mit 12 Prozent)"
+norm = "§ 8 Nr. 5 GewStG; § 8b Abs. 1 und 5 KStG"
+gegeben = { jahr = 2025, basis = "Eingaben wie ja-steuer-020, aber Beteiligung 12 Prozent" }
+erwartet = { hinzurechnung_8_nr_5 = "95000.00", gewerbeertrag = "398200", steuermessbetrag = "13937", gewerbesteuer = "55748.00" }
+
+[[fall]]
+id = "ja-steuer-022"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitte „Hinzurechnungen nach § 8 Nr. 1 GewStG“ (StB-Frage) und „Folgen für die Software“"
+norm = "§ 8 Nr. 1 Buchst. f GewStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, finanzierungsanteile_ohne_lizenzen = "190000.00", software_und_cloud_entgelte = "80000.00" }
+
+[[fall]]
+id = "ja-steuer-023"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“"
+norm = "§ 10d Abs. 2 Satz 1 EStG; § 8 Abs. 1 KStG; § 52 Abs. 18b Satz 3 EStG"
+gegeben = { jahr = 2026, gesamtbetrag_der_einkuenfte = "1500000.00", verlustvortrag_laut_feststellungsbescheid = "2000000.00" }
+erwartet = { verlustabzug = "1350000.00", einkommen = "150000.00", koerperschaftsteuer = "22500", solidaritaetszuschlag = "1237.50", verbleibender_verlustvortrag = "650000.00" }
+
+[[fall]]
+id = "ja-steuer-024"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“ (Formel)"
+norm = "§ 10d Abs. 2 Satz 1 EStG"
+gegeben = { jahr = 2026, gesamtbetrag_der_einkuenfte = "60120.00", verlustvortrag_laut_feststellungsbescheid = "20000.00" }
+erwartet = { verlustabzug = "20000.00", einkommen = "40120.00", koerperschaftsteuer = "6018", solidaritaetszuschlag = "330.99", verbleibender_verlustvortrag = "0.00" }
+
+[[fall]]
+id = "ja-steuer-025"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“ (Formel)"
+norm = "§ 10d Abs. 2 Satz 1, Abs. 4 EStG"
+gegeben = { jahr = 2026, gesamtbetrag_der_einkuenfte = "60120.00", verlustvortrag_laut_feststellungsbescheid = "100000.00" }
+erwartet = { verlustabzug = "60120.00", einkommen = "0.00", koerperschaftsteuer = "0", solidaritaetszuschlag = "0.00", verbleibender_verlustvortrag = "39880.00" }
+
+[[fall]]
+id = "ja-steuer-026"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Gewerbeverlust, § 10a GewStG“ (Formel)"
+norm = "§ 10a Satz 1, 2 und 6 GewStG"
+gegeben = { jahr = 2026, massgebender_gewerbeertrag = "1500000.00", fehlbetrag_laut_feststellungsbescheid = "2000000.00", hebesatz_prozent = "400" }
+erwartet = { kuerzung = "1300000.00", gewerbeertrag = "200000", steuermessbetrag = "7000", gewerbesteuer = "28000.00", verbleibender_fehlbetrag = "700000.00" }
+
+[[fall]]
+id = "ja-steuer-027"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug“ (Rücktrag); kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Gewerbeverlust, § 10a GewStG“"
+norm = "§ 10d Abs. 1 Satz 1 und 6 EStG; § 10a GewStG"
+gegeben = { jahr = 2026, negativer_gesamtbetrag_der_einkuenfte = "-50000.00", gesamtbetrag_der_einkuenfte_2025 = "280700.00", gewerbeverlust_2026 = "-48000.00", verzicht_auf_ruecktrag = false }
+erwartet = { ruecktrag_nach_2025 = "50000.00", verlustvortrag_koerperschaftsteuer = "0.00", vortragsfaehiger_gewerbeverlust = "48000.00", ruecktrag_gewerbesteuer = false, rueckfrage = "Verzicht auf den Rücktrag (nur insgesamt, Eintrag null in Anlage Verluste Zeile 20)", bei_verzicht = { ruecktrag_nach_2025 = "0.00", verlustvortrag_koerperschaftsteuer = "50000.00" } }
+
+[[fall]]
+id = "ja-steuer-028"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Rechenweg nach R 7.1 Abs. 1 KStR 2022“ (Nr. 41: Rückfrage) und „Verlustabzug“ (letzter Feststellungsbescheid als Eingangsgröße)"
+norm = "§ 10d Abs. 4 EStG"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, vorjahr_im_programm = { jahresfehlbetrag = "-30000.00" }, feststellungsbescheid = "nicht erfasst" }
+
+[[fall]]
+id = "ja-steuer-029"
+quelle_kb = "kb/legal/verlustvortrag-8c-8d.md, Abschnitte „Die Norm“, „Sonderfall“ und „Ermessensmarkierung“; kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Folgen für die Software“"
+norm = "§ 8c Abs. 1 Satz 1, § 8d KStG; § 10a Satz 10 GewStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, verlustvortrag_laut_feststellungsbescheid = "60000.00", gesamtbetrag_der_einkuenfte = "80000.00", anteilsuebertragung = { datum = "2026-05-01", anteil_prozent = "50", erwerber = "Gründungsgesellschafter mit bisher 50 Prozent" } }
+
+[[fall]]
+id = "ja-steuer-030"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Verlustabzug“ (dritter Punkt) und „Offene Punkte“"
+norm = "§ 10d Abs. 2 Satz 1 EStG in der Fassung des Art. 6 des Gesetzes vom 27.03.2024"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2028, gesamtbetrag_der_einkuenfte = "1500000.00", verlustvortrag_laut_feststellungsbescheid = "2000000.00" }
+
+[[fall]]
+id = "ja-steuer-031"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Spenden, § 9 Abs. 1 Nr. 2 KStG“"
+norm = "§ 9 Abs. 1 Nr. 2, Abs. 2 Satz 1 KStG"
+gegeben = { jahr = 2026, einkommen_vor_zuwendungen_und_verlustabzug = "100000.00", zuwendungen_mit_bestaetigung = "30000.00", umsaetze = "240000.00", loehne_und_gehaelter = "132000.00" }
+erwartet = { hoechstbetrag_20_prozent = "20000.00", hoechstbetrag_4_promille = "1488.00", abziehbar = "20000.00", zuwendungsvortrag = "10000.00", einkommen = "80000.00" }
+
+[[fall]]
+id = "ja-steuer-032"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Holding“ (Stichtage unterscheiden sich)"
+norm = "§ 8b Abs. 4 Satz 6 KStG; § 9 Nr. 2a GewStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, erwerb = { datum = "2026-03-01", anteil_prozent = "100" }, dividende = { datum = "2026-09-15", betrag = "100000.00" } }

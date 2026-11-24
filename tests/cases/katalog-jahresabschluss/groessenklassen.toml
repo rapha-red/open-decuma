@@ -1,0 +1,101 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/groessenklassen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-groesse-001"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Geschäftsvorfälle 2026“ (Größenklasse); kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267a Abs. 1 HGB"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "58500.00", umsatzerloese = "unter 900000.00", arbeitnehmer = "0" }, { stichtag = "2026-12-31", bilanzsumme = "116950.32", umsatzerloese = "240000.00", arbeitnehmer = "1" }] }
+erwartet = { groessenklasse_2026 = "kleinst" }
+
+[[fall]]
+id = "ja-groesse-002"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267a Abs. 1 Satz 1 HGB („nicht überschreiten“)"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "450000.00", umsatzerloese = "900000.00", arbeitnehmer = "10" }, { stichtag = "2026-12-31", bilanzsumme = "450000.00", umsatzerloese = "900000.00", arbeitnehmer = "10" }] }
+erwartet = { groessenklasse_2026 = "kleinst" }
+
+[[fall]]
+id = "ja-groesse-003"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267a Abs. 1, § 267 Abs. 1 und 4 Satz 1 HGB"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "450000.01", umsatzerloese = "900000.01", arbeitnehmer = "5" }, { stichtag = "2026-12-31", bilanzsumme = "450000.01", umsatzerloese = "900000.01", arbeitnehmer = "5" }] }
+erwartet = { groessenklasse_2026 = "klein" }
+
+[[fall]]
+id = "ja-groesse-004"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“ (erster Punkt)"
+norm = "§ 267a Abs. 1 Satz 1 HGB"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "500000.00", umsatzerloese = "800000.00", arbeitnehmer = "8" }, { stichtag = "2026-12-31", bilanzsumme = "500000.00", umsatzerloese = "800000.00", arbeitnehmer = "8" }] }
+erwartet = { groessenklasse_2026 = "kleinst" }
+
+[[fall]]
+id = "ja-groesse-005"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“ (§ 267 Abs. 4 Satz 1); kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitt „Folgen für die Software“"
+norm = "§ 267 Abs. 4 Satz 1, § 267a Abs. 1 Satz 2 HGB"
+gegeben = { klasse_bisher = "kleinst", stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "300000.00", umsatzerloese = "700000.00", arbeitnehmer = "6" }, { stichtag = "2026-12-31", bilanzsumme = "600000.00", umsatzerloese = "1200000.00", arbeitnehmer = "6" }] }
+erwartet = { groessenklasse_2026 = "kleinst" }
+
+[[fall]]
+id = "ja-groesse-006"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“ (§ 267 Abs. 4 Satz 1: über- oder unterschritten)"
+norm = "§ 267 Abs. 4 Satz 1 HGB"
+gegeben = { klasse_bisher = "klein", stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "600000.00", umsatzerloese = "1200000.00", arbeitnehmer = "6" }, { stichtag = "2026-12-31", bilanzsumme = "300000.00", umsatzerloese = "700000.00", arbeitnehmer = "6" }] }
+erwartet = { groessenklasse_2026 = "klein" }
+
+[[fall]]
+id = "ja-groesse-007"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“ (Satz 2); kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Ergebnis“"
+norm = "§ 267 Abs. 4 Satz 2, § 267a Abs. 1 Satz 2 HGB"
+gegeben = { neugruendung = true, stichtage = [{ stichtag = "2026-12-31", bilanzsumme = "600000.00", umsatzerloese = "1200000.00", arbeitnehmer = "6" }] }
+erwartet = { groessenklasse_2026 = "klein" }
+
+[[fall]]
+id = "ja-groesse-008"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267 Abs. 1 HGB"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "7500000.00", umsatzerloese = "15000000.00", arbeitnehmer = "50" }, { stichtag = "2026-12-31", bilanzsumme = "7500000.00", umsatzerloese = "15000000.00", arbeitnehmer = "50" }] }
+erwartet = { groessenklasse_2026 = "klein" }
+
+[[fall]]
+id = "ja-groesse-009"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267 Abs. 2 und 4 Satz 1 HGB"
+gegeben = { stichtage = [{ stichtag = "2025-12-31", bilanzsumme = "7500000.01", umsatzerloese = "15000000.00", arbeitnehmer = "51" }, { stichtag = "2026-12-31", bilanzsumme = "7500000.01", umsatzerloese = "15000000.00", arbeitnehmer = "51" }] }
+erwartet = { groessenklasse_2026 = "mittelgroß", folge = "prüfungspflichtig (§ 316 Abs. 1 Satz 1 HGB)" }
+
+[[fall]]
+id = "ja-groesse-010"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“"
+norm = "§ 267 Abs. 2 und 3 HGB"
+gegeben = { gesellschaften = [{ nr = 1, an_beiden_stichtagen = { bilanzsumme = "25000000.00", umsatzerloese = "50000000.00", arbeitnehmer = "250" } }, { nr = 2, an_beiden_stichtagen = { bilanzsumme = "25000000.00", umsatzerloese = "50000000.01", arbeitnehmer = "251" } }] }
+erwartet = { ergebnis = [{ nr = 1, groessenklasse = "mittelgroß" }, { nr = 2, groessenklasse = "groß" }] }
+
+[[fall]]
+id = "ja-groesse-011"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“; kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitt „Folgen für die Software“ (Ablehnen statt bedienen)"
+norm = "§ 267 Abs. 3 Satz 2, § 264d HGB"
+erwartet_ablehnung = true
+gegeben = { kapitalmarktorientiert = true, stichtage = [{ stichtag = "2026-12-31", bilanzsumme = "300000.00", umsatzerloese = "700000.00", arbeitnehmer = "6" }] }
+
+[[fall]]
+id = "ja-groesse-012"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitt „Schwellenwerte“ (dritter Punkt)"
+norm = "§ 267 Abs. 5 HGB"
+gegeben = { beschaeftigte = [{ stichtag = "2026-03-31", arbeitnehmer = 8, auszubildende = 2 }, { stichtag = "2026-06-30", arbeitnehmer = 10, auszubildende = 2 }, { stichtag = "2026-09-30", arbeitnehmer = 12, auszubildende = 2 }, { stichtag = "2026-12-31", arbeitnehmer = 12, auszubildende = 2 }] }
+erwartet = { arbeitnehmer_im_jahresdurchschnitt = "10.5", schwelle_10_ueberschritten = true }
+
+[[fall]]
+id = "ja-groesse-013"
+quelle_kb = "kb/jahresabschluss/anhang-kleine-kapitalgesellschaft.md, Abschnitt „Offene Punkte“ (StB-Frage zum Gesellschafter-Geschäftsführer); kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitt „Offene Punkte“ (Arbeitnehmerbegriff)"
+norm = "§ 267 Abs. 5, § 267a Abs. 1 HGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { an_beiden_stichtagen = { bilanzsumme = "500000.00", umsatzerloese = "800000.00", arbeitnehmer_ohne_geschaeftsfuehrer = "10", gesellschafter_geschaeftsfuehrer = 1 } }
+
+[[fall]]
+id = "ja-groesse-014"
+quelle_kb = "kb/legal/groessenklassen-hgb.md, Abschnitte „Der Ausschlusstatbestand für Holdings“ und „Typischer Streitfall“"
+norm = "§ 267a Abs. 3 Nr. 3 HGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { gegenstand_laut_satzung = "Halten und Verwalten von Beteiligungen sowie Dienstleistungen für verbundene Unternehmen", taetigkeit_im_jahr = "nur Halten einer Beteiligung", an_beiden_stichtagen = { bilanzsumme = "200000.00", umsatzerloese = "0.00", arbeitnehmer = "0" } }

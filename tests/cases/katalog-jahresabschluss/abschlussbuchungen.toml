@@ -1,0 +1,150 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/abschlussbuchungen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-abschluss-001"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 1); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „2. Abschreibungen“"
+norm = "§ 253 Abs. 3 Satz 1 und 2 HGB; § 7 Abs. 1 Satz 1, 2 und 4 EStG"
+gegeben = { basis = "Muster GmbH 2026", anlagen = [{ anschaffungskosten = "2400.00", lieferung = "2025-01-01", nutzungsdauer_jahre = 3 }, { anschaffungskosten = "3000.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3 }] }
+erwartet = { art = "berechnet", buchung = { soll = [{ konto = "6220", betrag = "1300.00" }], haben = [{ konto = "0690", betrag = "1300.00" }] }, rechnung = ["Notebook 2.400,00 / 3 = 800,00", "Server 3.000,00 / 3 x 6/12 = 500,00"], beleg = "AfA-Plan" }
+
+[[fall]]
+id = "ja-abschluss-002"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 2)"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+gegeben = { basis = "Muster GmbH 2026", wirtschaftsgut = { anschaffungskosten = "600.00", konto = "0670" } }
+erwartet = { art = "berechnet", buchung = { soll = [{ konto = "6260", betrag = "600.00" }], haben = [{ konto = "0670", betrag = "600.00" }] } }
+
+[[fall]]
+id = "ja-abschluss-003"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 3); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“"
+norm = "§ 250 Abs. 1, § 252 Abs. 1 Nr. 5 HGB; § 5 Abs. 5 Satz 1 EStG"
+gegeben = { basis = "Muster GmbH 2026", beleg = { netto = "2400.00", bezahlt = "2026-10-01", leistungszeitraum_von = "2026-10-01", leistungszeitraum_bis = "2027-09-30", konto = "6837" }, methode = "zeitanteilig nach Monaten" }
+erwartet = { art = "berechnet", monate_nach_dem_stichtag = 9, buchung = { soll = [{ konto = "1900", betrag = "1800.00" }], haben = [{ konto = "6837", betrag = "1800.00" }] } }
+
+[[fall]]
+id = "ja-abschluss-004"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 4); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „5. Forderungsbewertung“; kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Jahreserklärung 2026 der Muster GmbH“ (letzter Absatz)"
+norm = "§ 252 Abs. 1 Nr. 3 und 4, § 253 Abs. 4 HGB; § 17 Abs. 2 Nr. 1 UStG"
+gegeben = { basis = "Muster GmbH 2026", forderung = { brutto = "1190.00", netto = "1000.00", steuer = "190.00", zustand = "zweifelhaft, nicht uneinbringlich" }, entscheidung_des_nutzers = "Nettobetrag voll wertberichtigen" }
+erwartet = { art = "gefragt", buchung = { soll = [{ konto = "6923", betrag = "1000.00" }], haben = [{ konto = "1246", betrag = "1000.00" }] }, umsatzsteuer_berichtigung = false, ohne_entscheidung = "nur Kandidatenliste nach Alter, keine Buchung" }
+
+[[fall]]
+id = "ja-abschluss-005"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 5); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „4. Rückstellungen“"
+norm = "§ 249 Abs. 1 Satz 1, § 253 Abs. 1 Satz 2 HGB"
+gegeben = { basis = "Muster GmbH 2026", eingabe = { sachverhalt = "Kosten für Abschluss, Erklärungen und Offenlegung", betrag = "1500.00" } }
+erwartet = { art = "gefragt", buchung = { soll = [{ konto = "6827", betrag = "1500.00" }], haben = [{ konto = "3095", betrag = "1500.00" }] }, ohne_eingabe = "Vorschlag aus Vorlage und Vorjahreswert, keine Buchung" }
+
+[[fall]]
+id = "ja-abschluss-006"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 6); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „7. Gesellschafterdarlehen und Verrechnungskonto Gesellschafter“"
+norm = "§ 42 Abs. 3 GmbHG; § 8 Abs. 3 Satz 2 KStG"
+gegeben = { basis = "Muster GmbH 2026", darlehen = { betrag = "20000.00", zins_prozent = "3", ganzes_jahr = true, zinsen_ausgezahlt = false, konto = "3640" } }
+erwartet = { art = "berechnet", buchung = { soll = [{ konto = "7320", betrag = "600.00" }], haben = [{ konto = "3640", betrag = "600.00" }] }, saldo_3640_danach = "20600.00", markiert = ["Fremdüblichkeit von Zins und Bedingungen: StB-Frage (Risiko einer verdeckten Gewinnausschüttung)"] }
+
+[[fall]]
+id = "ja-abschluss-007"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Nr. 7); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „8. Umsatzsteuer-Verprobung und Abschluss der Steuerkonten“"
+norm = "§ 16 Abs. 1 und 2, § 18 Abs. 3 UStG"
+gegeben = { basis = "Muster GmbH 2026", salden = { 3806 = "38000.00 Haben", 3837 = "1710.00 Haben", 1406 = "2584.00 Soll", 1407 = "1710.00 Soll", 3820 = "32000.00 Soll" } }
+erwartet = { art = "berechnet", buchung = { soll = [{ konto = "3806", betrag = "38000.00" }, { konto = "3837", betrag = "1710.00" }], haben = [{ konto = "1406", betrag = "2584.00" }, { konto = "1407", betrag = "1710.00" }, { konto = "3820", betrag = "32000.00" }, { konto = "3840", betrag = "3416.00" }] }, restschuld = "3416.00", probe = "Voranmeldung Dezember 3.492,00 abzüglich 76,00 aus der berichtigten Voranmeldung September" }
+
+[[fall]]
+id = "ja-abschluss-008"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitte „Abschlussbuchungen“ (Nr. 8) und „Steuerberechnung (vereinfacht)“; kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen“"
+norm = "§ 249 Abs. 1 Satz 1 HGB; § 7 Satz 1, § 11 Abs. 1 Satz 3 und Abs. 2, § 16 Abs. 1 GewStG"
+gegeben = { basis = "Muster GmbH 2026, nach den Buchungen 1 bis 7", gewerbesteuer = "8412.00", vorauszahlungen = "4000.00" }
+erwartet = { art = "gefragt", kennzeichnung = "vorläufig", buchung = { soll = [{ konto = "7610", betrag = "4412.00" }], haben = [{ konto = "3035", betrag = "4412.00" }] } }
+
+[[fall]]
+id = "ja-abschluss-009"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitte „Abschlussbuchungen“ (Nr. 9) und „Steuerberechnung (vereinfacht)“"
+norm = "§ 249 Abs. 1 Satz 1 HGB; § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG"
+gegeben = { basis = "Muster GmbH 2026, nach den Buchungen 1 bis 7", koerperschaftsteuer = "9018.00", vorauszahlungen = "4000.00" }
+erwartet = { art = "gefragt", kennzeichnung = "vorläufig", buchung = { soll = [{ konto = "7600", betrag = "5018.00" }], haben = [{ konto = "3040", betrag = "5018.00" }] } }
+
+[[fall]]
+id = "ja-abschluss-010"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitte „Abschlussbuchungen“ (Nr. 10) und „Steuerberechnung (vereinfacht)“"
+norm = "§ 3 Abs. 1 Nr. 1, § 4 Satz 1 und 3 SolzG"
+gegeben = { basis = "Muster GmbH 2026, nach den Buchungen 1 bis 7", solidaritaetszuschlag = "495.99", vorauszahlungen = "220.00" }
+erwartet = { art = "gefragt", kennzeichnung = "vorläufig", buchung = { soll = [{ konto = "7608", betrag = "275.99" }], haben = [{ konto = "3020", betrag = "275.99" }] } }
+
+[[fall]]
+id = "ja-abschluss-011"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitte „Ergebnis“ (Reihenfolge) und „Anwendung“"
+norm = "§ 249 Abs. 1 Satz 1 HGB; § 10 Nr. 2 KStG; § 4 Abs. 5b EStG"
+gegeben = { basis = "Muster GmbH 2026", aenderung = "Rückstellung für Abschlusskosten 2.500,00 statt 1.500,00" }
+erwartet = { ergebnis_vor_ertragsteuern = "59120.00", gewerbeertrag = "59100", steuermessbetrag = "2068", gewerbesteuer = "8272.00", koerperschaftsteuer = "8868.00", solidaritaetszuschlag = "487.74", rueckstellung_gewerbesteuer = "4272.00", rueckstellung_koerperschaftsteuer = "4868.00", rueckstellung_solidaritaetszuschlag = "267.74", jahresueberschuss = "41492.26" }
+
+[[fall]]
+id = "ja-abschluss-012"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „1. Abstimmung von Bank, Debitoren, Kreditoren und Verrechnungskonten“"
+norm = "§ 239 Abs. 2, § 240 Abs. 1 und 2, § 246 Abs. 1 HGB"
+erwartet_ablehnung = true
+gegeben = { bankkonto = { buchsaldo = "84050.32", auszugssaldo_zum_stichtag = "83900.32" } }
+
+[[fall]]
+id = "ja-abschluss-013"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „1. Abstimmung von Bank, Debitoren, Kreditoren und Verrechnungskonten“ (Prüfregeln)"
+norm = "§ 239 Abs. 2, § 240 Abs. 1 und 2 HGB"
+gegeben = { basis = "Muster GmbH 2026", offene_posten_forderungen_summe = "28800.00", offene_posten_verbindlichkeiten_summe = "2380.00", noch_nicht_abgefuehrte_lohnsteuer_und_kirchensteuer = "2154.32", verrechnungskonten = [{ konto = "1460", saldo = "0.00" }, { konto = "3790", saldo = "0.00" }] }
+erwartet = { art = "berechnet", pruefungen = [{ regel = "Summe der offenen Posten gleich Saldo 1200", ergebnis = "stimmt" }, { regel = "Summe der offenen Posten gleich Saldo 3300", ergebnis = "stimmt" }, { regel = "Saldo 3730 gleich der noch nicht abgeführten Schuld", ergebnis = "stimmt" }, { regel = "Verrechnungs- und Transitkonten mit Saldo null", ergebnis = "stimmt" }] }
+
+[[fall]]
+id = "ja-abschluss-014"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „7. Gesellschafterdarlehen und Verrechnungskonto Gesellschafter“ (Automatik)"
+norm = "§ 42 Abs. 3, § 30 Abs. 1 GmbHG; § 8 Abs. 3 Satz 2 KStG"
+gegeben = { konto = { saldo = "3200.00 Soll", darlehensvertrag = false } }
+erwartet = { art = "markiert", markiert = ["Soll-Saldo gegenüber dem Gesellschafter: Risiko einer verdeckten Gewinnausschüttung, StB-Frage", "fehlender Vertrag"], buchung_durch_das_programm = false, zinsabgrenzung = false, ausweis = "Forderung gegen Gesellschafter, gesondert oder mit Vermerk" }
+
+[[fall]]
+id = "ja-abschluss-015"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „8. Umsatzsteuer-Verprobung und Abschluss der Steuerkonten“ (Prüfregeln, Automatik)"
+norm = "§ 16 Abs. 1 und 2, § 12 Abs. 1 UStG"
+erwartet_ablehnung = true
+gegeben = { salden = { 4400 = "200000.00 Haben", 3806 = "37810.00 Haben" } }
+
+[[fall]]
+id = "ja-abschluss-016"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“ (Automatik: ja, wenn der Leistungszeitraum am Beleg erfasst ist)"
+norm = "§ 250 Abs. 1 HGB"
+erwartet_ablehnung = true
+gegeben = { beleg = { netto = "1500.00", bezahlt = "2026-07-01" } }
+
+[[fall]]
+id = "ja-abschluss-017"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „3. Rechnungsabgrenzung und Periodenabgrenzung“"
+norm = "§ 250 Abs. 1 HGB; § 5 Abs. 5 Satz 2 EStG"
+gegeben = { beleg = { netto = "600.00", bezahlt = "2026-07-01", leistungszeitraum_von = "2026-07-01", leistungszeitraum_bis = "2027-06-30" }, methode = "zeitanteilig nach Monaten" }
+erwartet = { art = "berechnet", abgrenzung = "300.00", markiert = ["Steuerlich darf der Ansatz bei Ausgaben bis 800 Euro unterbleiben, einheitlich für alle; Verzicht in der Handelsbilanz: StB-Frage"] }
+
+[[fall]]
+id = "ja-abschluss-018"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „6. Bestände und Inventur“"
+norm = "§ 240 Abs. 2 HGB"
+gegeben = { mandant = { art = "Dienstleister ohne Lager" }, eingabe = "keine Zählliste, keine Projektstände" }
+erwartet = { art = "markiert", buchung_durch_das_programm = false, erinnerung = "Inventar zum Stichtag; ob und mit welchen Kosten unfertige Leistungen anzusetzen sind: StB-Frage" }
+
+[[fall]]
+id = "ja-abschluss-019"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinweise und offene Punkte“ (erster Punkt); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnisvortrag und Eröffnungsbuchungen des Folgejahrs“"
+norm = "§ 5a Abs. 3 GmbHG; § 270 Abs. 2 HGB"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", jahresueberschuss = "42194.01", verlustvortrag = "0.00" }
+erwartet = { art = "berechnet", einstellung_gesetzliche_ruecklage = "10548.50" }
+
+[[fall]]
+id = "ja-abschluss-020"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnisvortrag und Eröffnungsbuchungen des Folgejahrs“; kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Ablauf und Zuständigkeit“ (UG)"
+norm = "§ 5a Abs. 3 Satz 1 GmbHG"
+gegeben = { rechtsform = "UG (haftungsbeschränkt)", jahresueberschuss = "42194.01", verlustvortrag = "2194.01" }
+erwartet = { bemessungsgrundlage = "40000.00", einstellung_gesetzliche_ruecklage = "10000.00" }
+
+[[fall]]
+id = "ja-abschluss-021"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Hinweise und offene Punkte“ (Unfallversicherung)"
+norm = "§ 249 Abs. 1 Satz 1 HGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { basis = "Muster GmbH 2026" }

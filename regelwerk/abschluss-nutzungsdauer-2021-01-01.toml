@@ -1,0 +1,74 @@
+# Useful lives proposed for an Anlage, with their origin (kb jahresabschluss/anlagenverzeichnis-und-
+# afa.md, "Nutzungsdauer: amtliche AfA-Tabelle und Sonderregel für Computer"). The AfA-Tabelle AV
+# (BMF of 15.12.2000) is a reference for assets acquired after 31.12.2000; its position 6.14.3.2
+# (Personalcomputer, three years) applies last to Wirtschaftsjahre ending before 01.01.2021 (BMF of
+# 22.02.2022, Rz. 8), hence this version from 2021. Since then Computerhardware and Software "kann"
+# be written off over one year (Rz. 1), the person may deviate (Rz. 1.2). Only the positions the kb
+# quotes; a Server is either a Small-Scale-Server (one year) or a Großrechner (seven years): the
+# person decides, nothing is proposed for "server". Read by decuma-abschluss::afa (vorschlag).
+art = "abschluss"
+kennung = "nutzungsdauer"
+gueltig_ab = 2021-01-01
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # table positions as the kb quotes them
+zweite_ableitung = true # ja-anlage-017, -019, -021
+golden_tests = true
+
+[[eintrag]]
+schluessel = "computerhardware"
+jahre = 1
+herkunft = "BMF-Schreiben vom 22.02.2022"
+fundstelle = "Rz. 1 und 2"
+voll_im_ersten_jahr_zulaessig = true
+norm = "BMF vom 22.02.2022, Rz. 1, 1.2, 1.4 und 2"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/V/anhang-1-V.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "software"
+jahre = 1
+herkunft = "BMF-Schreiben vom 22.02.2022"
+fundstelle = "Rz. 1"
+voll_im_ersten_jahr_zulaessig = true
+norm = "BMF vom 22.02.2022, Rz. 1 und 1.4"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/V/anhang-1-V.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pkw"
+bezeichnung = "Personenkraftwagen"
+jahre = 6
+herkunft = "AfA-Tabelle AV"
+fundstelle = "4.2.1"
+norm = "BMF vom 15.12.2000, AfA-Tabelle AV"
+
+[[eintrag]]
+schluessel = "mobilfunkendgeraet"
+bezeichnung = "Mobilfunkendgerät"
+jahre = 5
+herkunft = "AfA-Tabelle AV"
+fundstelle = "6.13.2.2"
+norm = "BMF vom 15.12.2000, AfA-Tabelle AV"
+
+[[eintrag]]
+schluessel = "grossrechner"
+bezeichnung = "Großrechner"
+jahre = 7
+herkunft = "AfA-Tabelle AV"
+fundstelle = "6.14.3.1"
+norm = "BMF vom 15.12.2000, AfA-Tabelle AV"
+
+[[eintrag]]
+schluessel = "bueromoebel"
+bezeichnung = "Büromöbel"
+jahre = 13
+herkunft = "AfA-Tabelle AV"
+fundstelle = "6.15"
+norm = "BMF vom 15.12.2000, AfA-Tabelle AV"
