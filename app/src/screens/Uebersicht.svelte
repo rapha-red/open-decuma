@@ -53,7 +53,7 @@
 
   /** The month a pointer or the keyboard is on: its values stand in the line below the chart. */
   let sel = $state<{ c: 'm' | 'l'; i: number } | null>(null)
-  const mText = (m: Schemas['Monat']) => t('ch.monat.t', { month: langMonat(m.monat), a: geld(m.ertrag), b: geld(-n(m.aufwand)), c: geld(m.ergebnis) })
+  const mText = (m: Schemas['Monat']) => t('ch.monat.t', { month: langMonat(m.monat), a: geld(m.ertrag), b: geld(String(m.aufwand).replace(/^-/, '')), c: geld(m.ergebnis) })
   const lText = (m: Schemas['Monat']) => t('ch.liq.t', { month: langMonat(m.monat), a: geld(m.liquiditaet) })
 </script>
 
@@ -79,7 +79,7 @@
       {#if phone.current}
         <ul class="hrows">
           {#each mon as m (m.monat)}
-            <li><a class:in={inZ(m.monat)} href={monatHref(m.monat)} aria-label={mText(m)}>
+            <li><a class:in={inZ(m.monat)} href={monatHref(m.monat)}>
               <span class="lab">{kurzMonat(m.monat)}</span>
               <span class="two"><i class="hb e" style:width={w(n(m.ertrag), maxM)}></i><i class="hb a" style:width={w(n(m.aufwand), maxM)}></i></span>
               <span class="num">{geld(m.ergebnis)}</span>
@@ -107,7 +107,7 @@
       {#if phone.current}
         <ul class="hrows">
           {#each mon as m (m.monat)}
-            <li><a class:in={inZ(m.monat)} href={href(`${B}/liquiditaet`)} aria-label={lText(m)}><span class="lab">{kurzMonat(m.monat)}</span><span class="two"><i class="hb e" style:width={w(n(m.liquiditaet), maxL)}></i></span><span class="num">{geld(m.liquiditaet)}</span></a></li>
+            <li><a class:in={inZ(m.monat)} href={href(`${B}/liquiditaet`)}><span class="lab">{kurzMonat(m.monat)}</span><span class="two"><i class="hb e" style:width={w(n(m.liquiditaet), maxL)}></i></span><span class="num">{geld(m.liquiditaet)}</span></a></li>
           {/each}
         </ul>
       {:else}
@@ -125,8 +125,8 @@
       <figcaption><span class="label">{t('ch.kat')}</span></figcaption>
       <ul class="hrows">
         {#each aufw as a (a.konto)}
-          <li><a href={href(`${B}/uebersicht/${a.konto}`, q)} aria-label={`${a.kategorie ?? a.bezeichnung}: ${geld(a.wert)}`}>
-            <span class="lab long">{a.kategorie ?? a.bezeichnung}</span><span class="two"><i class="hb e" style:width={w(n(a.wert), maxA)}></i></span><span class="num">{geld(a.wert)}</span>
+          <li><a href={href(`${B}/uebersicht/${a.konto}`, q)}>
+            <span class="lab long">{a.kategorie ?? a.bezeichnung}</span><span class="two"><i class="hb e" style:width={w(n(a.wert), maxA)}></i></span><span class="num">{geld(String(a.wert).replace(/^-/, ''))}</span>
           </a></li>
         {:else}<li class="quiet small">{t('ch.leer')}</li>{/each}
       </ul>
@@ -136,7 +136,7 @@
       <figcaption><span class="label">{t('ch.op')} · {datum(u.zeitraum.bis)}</span></figcaption>
       <ul class="hrows">
         {#each alter as a (a.klasse)}
-          <li><a href={href(`${B}/offene-posten`, { stichtag: u.zeitraum.bis, 'f.altersklasse': a.klasse })} aria-label={`${t(`op.alter.${a.klasse}` as Key)}: ${geld(a.summe)}, ${a.anzahl}`}>
+          <li><a href={href(`${B}/offene-posten`, { stichtag: u.zeitraum.bis, 'f.altersklasse': a.klasse })}>
             <span class="lab long">{t(`op.alter.${a.klasse}` as Key)}</span><span class="two"><i class="hb e" style:width={w(n(a.summe), Math.max(1, ...alter.map((x) => n(x.summe))))}></i></span><span class="num">{geld(a.summe)}</span>
           </a></li>
         {/each}
@@ -148,7 +148,7 @@
       <figcaption><span class="label">{t('ch.ust')}</span></figcaption>
       <ul class="hrows">
         {#each ust as x (x.meldung)}
-          <li><a href={`#/steuern/${x.meldung}`} aria-label={`${datum(x.von)} – ${datum(x.bis)}: ${geld(x.zahllast)}`}>
+          <li><a href={`#/steuern/${x.meldung}`}>
             <span class="lab long">{x.von.slice(0, 7) === x.bis.slice(0, 7) ? kurzMonat(x.von.slice(0, 7)) : `${datum(x.von)} – ${datum(x.bis)}`}{x.stand_heute ? ` · ${t('ch.ust.heute')}` : ''}</span><span class="two"><i class="hb e" style:width={w(n(x.zahllast), maxU)}></i></span><span class="num">{geld(x.zahllast)}</span>
           </a></li>
         {:else}<li class="quiet small">{t('ch.leer')}</li>{/each}

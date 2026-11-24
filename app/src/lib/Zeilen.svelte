@@ -1,14 +1,14 @@
 <script lang="ts" module>
   import { cent, dezimal } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
-  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; auto?: Partial<Record<Betrag, boolean>> }
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto') }
+    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), kostenstelle_id: z.kostenstelle || undefined }
   }
 </script>
 
@@ -19,6 +19,7 @@
   import { app } from './app.svelte'
   import { eingabe, geld, steuerVon, nettoVon, type Kategorie } from './buch'
   import Icon from './Icon.svelte'
+  import { query } from './api'
 
   let { zeilen = $bindable(), liste, id }: { zeilen: Zeile[]; liste: Kategorie[]; id: string } = $props()
 
@@ -52,6 +53,9 @@
   }
   const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
   const kat = (k: string) => liste.find((x) => x.schluessel === k)
+  // The Kostenstelle of a line is offered once one exists (active ones only).
+  let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
+  query('kostenstelle.liste', { filter: { zustand: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
 </script>
 
 {#each zeilen as z, i (i)}
@@ -77,6 +81,15 @@
       <label class="field"><span>{t('beleg.feld.steuer')}</span><input inputmode="decimal" bind:value={z.steuer} oninput={() => vonSteuer(z)} /></label>
       <label class="field"><span>{t('beleg.feld.brutto')}</span><input inputmode="decimal" bind:value={z.brutto} oninput={() => vonBrutto(z)} /></label>
     </div>
+    {#if kostenstellen.length}
+      <label class="field">
+        <span>{t('kst')}</span>
+        <select bind:value={z.kostenstelle}>
+          <option value="">{t('kst.ohne')}</option>
+          {#each kostenstellen as k (k.kostenstelle_id)}<option value={k.kostenstelle_id}>{k.nummer} {k.bezeichnung}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if zeilen.length > 1}
       <button type="button" class="link-btn" onclick={() => zeilen.splice(i, 1)}><Icon name="close" size={14} />{t('erfassen.zeile.entfernen', { n: i + 1 })}</button>
     {/if}

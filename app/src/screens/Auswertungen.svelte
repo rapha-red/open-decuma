@@ -111,7 +111,7 @@
         <label class="field inline"><span class="sr">{t('tabelle.bis')}</span><input type="date" value={route.query.bis ?? ''} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, zr: 'eigen', bis: e.currentTarget.value })} /></label>
       {/if}
       {#if kopf && bericht !== 'liquiditaet'}
-        <span class="quiet small" data-testid="zeitraum">{bericht === 'bilanz' ? t('au.stichtag', { date: datum(kopf.bis) }) : `${datum(kopf.von)} – ${datum(kopf.bis)}`}{#if kopf.vergleich} · {t('au.vgl', { name: bericht === 'bilanz' ? datum(kopf.vergleich.bis) : `${datum(kopf.vergleich.von)} – ${datum(kopf.vergleich.bis)}` })}{/if}</span>
+        <span class="quiet small" data-testid="zeitraum">{bericht === 'bilanz' ? t('au.stichtag', { date: datum(kopf.bis) }) : `${datum(kopf.von)} – ${datum(kopf.bis)}`}{#if kopf.vergleich}{' · '}{t('au.vgl', { name: bericht === 'bilanz' ? datum(kopf.vergleich.bis) : `${datum(kopf.vergleich.von)} – ${datum(kopf.vergleich.bis)}` })}{/if}</span>
       {/if}
     </div>
     {#if bericht === 'uebersicht'}

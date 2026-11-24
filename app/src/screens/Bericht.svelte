@@ -7,7 +7,7 @@
   import { app } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { route, href } from '../lib/router.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, cent } from '../lib/buch'
   import { speichern } from '../lib/liste'
   import { abfrage } from '../lib/zeitraum.svelte'
   import Baum, { ids, type Knoten } from '../lib/Baum.svelte'
@@ -33,7 +33,9 @@
   const q = $derived(route.query)
   const base = $derived('/auswertungen/' + tab)
   const kontoHref = (k: string) => href(`${base}/${k}`, q)
-  const kurz = (z: { von: string; bis: string } | null | undefined) => (z ? `${datum(z.von)} – ${datum(z.bis)}` : undefined)
+  /** A period in a column head: numeric, so two of them fit beside the position. */
+  const tag = (iso: string) => new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(iso + 'T00:00:00'))
+  const kurz = (z: { von: string; bis: string } | null | undefined) => (z ? `${tag(z.von)}–${tag(z.bis)}` : undefined)
 
   // ---- trees ----
   type K = Schemas['Knoten']
@@ -86,7 +88,7 @@
 </div>
 
 <Refusal {error} />
-{#if r?.hinweise.length}<p class="note hinweise" data-testid="hinweise">{r.hinweise.map((h) => h.text).join(' ')}</p>{/if}
+{#if r?.hinweise.some((h) => h.code !== 'letzte_bankdaten')}<p class="note hinweise" data-testid="hinweise">{r.hinweise.filter((h) => h.code !== 'letzte_bankdaten').map((h) => h.text).join(' ')}</p>{/if}
 
 {#if bil}
   <div class="seiten">
@@ -99,7 +101,7 @@
     {#if guvHref('ergebnis')}<a href={guvHref('ergebnis')}>{t('au.bil.guv', { amount: geld(bil.ergebnis.wert) })}</a>{/if}
   </p>
 {:else if knoten.length}
-  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.kostenstellen.reduce((s, k) => s + Number(k.ergebnis), 0), vergleich: kst.kostenstellen.reduce((s, k) => s + Number(k.ergebnis_vergleich), 0) } : undefined} />
+  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis)) ?? 0), 0), vergleich: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis_vergleich)) ?? 0), 0) } : undefined} />
   {#if g && app.info?.bilanz}
     <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.ergebnis) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.zeitraum.von, bis: r?.zeitraum.bis })}>{t('au.guv.flow.do')}</a></p>
   {/if}
@@ -125,9 +127,9 @@
           <tr>
             {#if app.profi}<td class="mono" data-label={t('kontenplan.konto')}>{z.konto}</td>{/if}
             <td class="first"><a href={kontoHref(z.konto)}>{z.bezeichnung}</a></td>
-            <td class="num" data-label={t('au.eb')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('au.eb')} </span>{geld(z.anfangswert)}</a></td>
-            <td class="num" data-label={t('journal.soll')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.soll')} </span>{geld(z.soll)}</a></td>
-            <td class="num" data-label={t('journal.haben')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.haben')} </span>{geld(z.haben)}</a></td>
+            <td class="num" data-label={t('au.eb')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('au.eb')}:&nbsp;</span>{geld(z.anfangswert)}</a></td>
+            <td class="num" data-label={t('journal.soll')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.soll')}:&nbsp;</span>{geld(z.soll)}</a></td>
+            <td class="num" data-label={t('journal.haben')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.haben')}:&nbsp;</span>{geld(z.haben)}</a></td>
             <td class="num amount"><a href={kontoHref(z.konto)}>{geld(z.saldo)}</a></td>
           </tr>
         {/each}
@@ -166,8 +168,8 @@
             <td class="first">{t('lq.ab', { date: datum(w.von) })}</td>
             <td data-label={t('lq.was')}>{#each posten as p, i (i)}{i ? ', ' : ''}<a href={p.meldung ? `#/steuern/${p.meldung}` : p.posten_id ? `#/auswertungen/offene-posten/${p.posten_id}` : undefined}>{p.text}</a>{/each}</td>
             <td class="num" data-label={t('lq.rein')}>{Number(w.eingaenge) ? geld(w.eingaenge) : ''}</td>
-            <td class="num" data-label={t('lq.raus')}>{Number(w.ausgaenge) ? geld(-Number(w.ausgaenge)) : ''}</td>
-            <td class="num" data-label={t('lq.steuern')}>{Number(w.steuern) ? geld(-Number(w.steuern)) : ''}</td>
+            <td class="num" data-label={t('lq.raus')}>{Number(w.ausgaenge) ? geld(-(cent(String(w.ausgaenge)) ?? 0)) : ''}</td>
+            <td class="num" data-label={t('lq.steuern')}>{Number(w.steuern) ? geld(-(cent(String(w.steuern)) ?? 0)) : ''}</td>
             <td class="num amount">{geld(w.bestand)}</td>
           </tr>
         {/each}

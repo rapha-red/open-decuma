@@ -40,13 +40,13 @@
   /** Positions with sub-positions start open, so the Gliederung shows; Konten appear on demand. */
   const offen = (k: Knoten) => auf[k.id] ?? k.kinder.length > 0
   const n = $derived(1 + (cols[1] != null ? 1 : 0) + (diff ? 1 : 0))
-  const differenz = (a: string | number, b: string | number) => (Math.round(Number(a) * 100) - Math.round(Number(b) * 100))
+  const differenz = (a: string | number, b: string | number) => (a === '' ? '' : Math.round(Number(a) * 100) - Math.round(Number(b) * 100))
 </script>
 
 {#snippet werte(wert: string | number, vergleich: string | number)}
   <span role="cell" class="num wert">{geld(wert)}</span>
-  {#if cols[1] != null}<span role="cell" class="num vgl"><span class="m-lab">{cols[1]} </span>{geld(vergleich)}</span>{/if}
-  {#if diff}<span role="cell" class="num vgl"><span class="m-lab">{t('au.diff')} </span>{geld(differenz(wert, vergleich))}</span>{/if}
+  {#if cols[1] != null}<span role="cell" class="num vgl"><span class="m-lab">{cols[1]}:&nbsp;</span>{geld(vergleich)}</span>{/if}
+  {#if diff}<span role="cell" class="num vgl"><span class="m-lab">{t('au.diff')}:&nbsp;</span>{geld(differenz(wert, vergleich))}</span>{/if}
 {/snippet}
 
 {#snippet konto(k: KontoWert, pos: Knoten, tiefe: number)}

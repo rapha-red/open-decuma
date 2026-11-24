@@ -66,7 +66,7 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
-    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))) }))
+    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
     if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
   }
@@ -274,6 +274,7 @@
   </div>
 
   {#snippet foot()}
+    {#if beleg && !privat()}<a class="link-btn" href={`#/verlauf?f.objekt_id=${beleg.beleg_id}`}>{t('log.dieses')}</a>{/if}
     {#if v && !privat()}
       {#if gebucht && !korrigieren}
         <button type="button" class="btn" onclick={() => (korrigieren = true)}>{t('vorgang.korrigieren')}</button>

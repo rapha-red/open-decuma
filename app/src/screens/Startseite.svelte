@@ -68,7 +68,7 @@
     <Erledigen />
     {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/erledigen" trail={[[t('start.tab.erledigen'), '#/startseite/erledigen']]} />{/key}{/if}
   {:else}
-    <h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1>
+    <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1>{#if app.mandant && !privat()}<a class="btn" href="#/verlauf">{t('start.verlauf')}</a>{/if}</div>
     <Refusal {error} />
     {#if !app.mandant}
       <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />

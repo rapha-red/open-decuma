@@ -73,6 +73,7 @@
       </div>
     </dl>
     {#snippet foot()}
+      {#if b}<a class="link-btn" href={`#/verlauf?f.objekt_id=${b.buchung_id}`}>{t('log.dieses')}</a>{/if}
       {#if b && b.art === 'buchung' && !b.storniert_durch}
         {#if b.vorgang_id}<a class="btn" href={dorthin(`/eingang/${b.vorgang_id}`)}>{t('vorgang.korrigieren')}</a>{/if}
         <button type="button" class="btn" onclick={() => ((grund = ''), (frage = true))}>{t('buchung.stornieren')}</button>
