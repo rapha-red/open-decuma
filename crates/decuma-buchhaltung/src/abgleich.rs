@@ -692,6 +692,28 @@ async fn an_posten(
     let betrag = u.betrag.abs();
     let passend = (art == Art::Forderung) == (u.betrag > Betrag::ZERO);
     let (konto, _) = l.konto(u.bankkonto_id);
+    if let [p] = posten.as_slice()
+        && p.ausfall.is_some()
+        && passend
+    {
+        let (id, _) = crate::ausfall::nachzahlung(
+            ctx,
+            p,
+            betrag,
+            u.buchungstag,
+            Weg::Bank,
+            &konto,
+            Some(u.bankkonto_id),
+            vec![u.beleg_id],
+        )
+        .await?;
+        verknuepfen(ctx, u, id, true).await?;
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: id,
+            posten: zahlung::staende(ctx, &[p.posten_id]).await?,
+        });
+    }
     let mut extra = vec![];
     let teile: Vec<(OffenerPosten, Betrag)> = if !passend {
         let [p] = posten.as_slice() else {

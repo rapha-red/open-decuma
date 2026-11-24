@@ -67,8 +67,6 @@ pub(crate) async fn zeilen(
     abzug: Betrag,
     tag: NaiveDate,
 ) -> Result<Vec<Zeile>, Error> {
-    let b = betrieb(ctx, None).await?;
-    let plan = journal::plan(ctx, b, tag, true).await?;
     if p.art == Art::Forderung && crate::regeln::status(ctx, tag).await?.ist {
         return Err(validation(
             "a Skonto on own revenue under Istversteuerung is not booked by this product",
@@ -77,6 +75,46 @@ pub(crate) async fn zeilen(
         .next("Record the payment received without differenz and clarify the rest with your Steuerberater.")
         .next_de("Erfasse die erhaltene Zahlung ohne differenz und kläre den Rest mit deinem Steuerberater."));
     }
+    let art = p.art;
+    korrektur(
+        ctx,
+        p,
+        abzug,
+        tag,
+        if art == Art::Verbindlichkeit {
+            Seite::Haben
+        } else {
+            Seite::Soll
+        },
+        &["VST_19", "VST_7", "UST_19", "UST_7"],
+        |key, konto| {
+            match (art, key) {
+                // § 255 Abs. 1 Satz 3 HGB: Skonto on an asset reduces its acquisition cost.
+                (Art::Verbindlichkeit, _) if konto.starts_with('0') => konto.to_string(),
+                (Art::Verbindlichkeit, "VST_7") => "5731".into(),
+                (Art::Verbindlichkeit, _) => "5736".into(),
+                (Art::Forderung, "UST_7") => "4731".into(),
+                (Art::Forderung, _) => "4736".into(),
+            }
+        },
+    )
+    .await
+}
+
+/// Lines that change the base of a Rechnung by `abzug` on `tag` (§ 17 UStG): split over its lines
+/// in proportion to their gross amounts, each part booked on `ziel(key, konto)` on `seite` with the
+/// line's key, so its tax is corrected in the period of `tag`.
+pub(crate) async fn korrektur(
+    ctx: &mut Ctx,
+    p: &OffenerPosten,
+    abzug: Betrag,
+    tag: NaiveDate,
+    seite: Seite,
+    erlaubt: &[&str],
+    ziel: impl Fn(&str, &str) -> String,
+) -> Result<Vec<Zeile>, Error> {
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, tag, true).await?;
     let rows: Vec<ZeileRow> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, rolle from buchungszeile where buchung_id = $1 order by pos",
     )
@@ -104,11 +142,11 @@ pub(crate) async fn zeilen(
     let mut anteile = vec![];
     for (_, key, brutto) in &teile {
         let r = plan.regel(key)?;
-        let ok = matches!(key.as_str(), "VST_19" | "VST_7" | "UST_19" | "UST_7");
+        let ok = erlaubt.contains(&key.as_str());
         if !ok {
             return Err(validation(
-                format!("a Skonto on a line with {key} is not booked by this product"),
-                format!("Ein Skonto auf eine Zeile mit {key} bucht dieses Produkt nicht."),
+                format!("a change of the base of a line with {key} is not booked by this product"),
+                format!("Eine Änderung der Bemessungsgrundlage einer Zeile mit {key} bucht dieses Produkt nicht."),
             )
             .next("Record the payment without differenz; clarify the rest with your Steuerberater.")
             .next_de("Erfasse die Zahlung ohne differenz; kläre den Rest mit deinem Steuerberater."));
@@ -126,23 +164,12 @@ pub(crate) async fn zeilen(
     };
     let mut out = vec![];
     for ((konto, key, _), (entgelt, steuer)) in teile.iter().zip(ausgaben::aufteilen(abzug, &anteile)) {
-        let ziel = match (p.art, key.as_str()) {
-            // § 255 Abs. 1 Satz 3 HGB: Skonto on an asset reduces its acquisition cost.
-            (Art::Verbindlichkeit, _) if konto.starts_with('0') => konto.as_str(),
-            (Art::Verbindlichkeit, "VST_7") => "5731",
-            (Art::Verbindlichkeit, _) => "5736",
-            (Art::Forderung, "UST_7") => "4731",
-            (Art::Forderung, _) => "4736",
-        };
+        let ziel = ziel(key, konto);
         let a = journal::ableiten(
             &plan,
             &Basis {
-                konto: ziel.into(),
-                seite: if p.art == Art::Verbindlichkeit {
-                    Seite::Haben
-                } else {
-                    Seite::Soll
-                },
+                konto: ziel,
+                seite,
                 betrag: entgelt + steuer,
                 ist_brutto: true,
                 steuer: None,

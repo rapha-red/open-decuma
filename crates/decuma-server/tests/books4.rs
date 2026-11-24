@@ -556,3 +556,59 @@ async fn skonto_on_both_sides() {
     assert_eq!(r["posten"][0]["rest"], "238.00", "{r}");
     i.ende().await;
 }
+
+/// Forderungsausfall (catalog op-ausfall-001 and op-ausfall-002, moved to 2026): without a
+/// Begründung it is refused; with one the Posten reads `ausgebucht` and the Umsatzsteuer is
+/// corrected in the month of the insolvency (Kz 81 minus 1000.00); a quota paid later posts the
+/// reversal in its own month (Kz 81 plus 100.00) and the Posten stays written off.
+#[tokio::test(flavor = "multi_thread")]
+async fn forderungsausfall_and_a_later_quota() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ausfall@example.org", "juristische_person", "soll", false)
+        .await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-100",
+            "2026-06-15",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let posten = r["buchung_id"].clone();
+    let p = json!({ "posten_id": posten, "datum": "2026-09-12", "grund": "insolvenz" });
+    let (s, e) = i.cmd(&t, &m, "forderung.ausbuchen", p.clone()).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/forderung.ausbuchen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&json!({ "payload": p, "begruendung": "Insolvenzverfahren eröffnet (Muster-Beschluss)" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200, "{}", r.text().await.unwrap());
+    let op = i.posten(&t, &m, &posten).await;
+    assert_eq!(
+        (op["zustand"].as_str(), op["rest"].as_str()),
+        (Some("ausgebucht"), Some("0.00")),
+        "{op}"
+    );
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-09", "81").await["exakt"]), b("-1000.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "81").await["exakt"]), b("1000.00"));
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": posten, "betrag": "119.00" }], "datum": "2026-11-10", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("100.00"));
+    assert_eq!(i.posten(&t, &m, &posten).await["zustand"], "ausgebucht");
+    i.ende().await;
+}

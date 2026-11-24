@@ -101,6 +101,8 @@ pub struct OffenerPosten {
     /// bis_30, 31_60, 61_90, ueber_90 (a classification of the product).
     pub altersklasse: String,
     pub zahlungen: Vec<Zahlung>,
+    /// The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null.
+    pub ausfall: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buchung: Option<Buchung>,
     /// The issuer of its Beleg, for matching by name.
@@ -172,6 +174,12 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
     )
     .fetch_all(ctx.db())
     .await?;
+    let ausfaelle: Vec<(Uuid, Uuid, NaiveDate, String, Betrag)> = sqlx::query_as(
+        "select a.posten_id, a.buchung_id, a.datum, a.grund, a.betrag from forderungsausfall a
+         where not exists (select 1 from buchung s where s.storno_von = a.buchung_id)",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     let bezug = if stichtag == NaiveDate::MAX {
         ctx.heute()
     } else {
@@ -200,7 +208,13 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             })
             .collect();
         let gezahlt: Betrag = zs.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum();
-        let rest = betrag - gezahlt;
+        let ausfall = ausfaelle.iter().find(|a| a.0 == id && a.2 <= stichtag);
+        // Written off: closed; a later payment is recorded but reopens nothing.
+        let rest = if ausfall.is_some() {
+            Betrag::new(0, 2)
+        } else {
+            betrag - gezahlt
+        };
         let f = felder.unwrap_or_default();
         let wert = |k: &str| f[k]["wert"].as_str().map(str::to_string);
         let tage = (bezug - datum).num_days();
@@ -217,7 +231,11 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             betrag,
             gezahlt,
             rest,
-            zustand: if rest > Betrag::ZERO {
+            ausfall: ausfall
+                .map(|a| serde_json::json!({ "buchung_id": a.1, "datum": a.2, "grund": a.3, "betrag": a.4 })),
+            zustand: if ausfall.is_some() {
+                "ausgebucht"
+            } else if rest > Betrag::ZERO {
                 "offen"
             } else if rest.is_zero() {
                 "ausgeglichen"
@@ -741,6 +759,35 @@ impl Command for ZahlungErfassen {
             ));
         }
         let mut posten: Vec<(OffenerPosten, Betrag)> = Vec::new();
+        if let [pb] = p.posten.as_slice() {
+            let op = einer(ctx, pb.posten_id).await?;
+            if op.ausfall.is_some() {
+                let betrag = pb.betrag.filter(|b| *b > Betrag::ZERO).ok_or_else(|| {
+                    validation(
+                        "a payment on a written-off Forderung needs its betrag",
+                        "Eine Zahlung auf eine ausgebuchte Forderung braucht den Betrag.",
+                    )
+                })?;
+                let (konto, bankkonto) = match p.weg {
+                    Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
+                    Weg::Bar => ("1600".to_string(), None),
+                    Weg::PrivatAusgelegt => {
+                        return Err(validation(
+                            "revenue is not paid out privately; choose bank or bar",
+                            "Eine Einnahme wird nicht privat ausgelegt; wähle Bank oder bar.",
+                        ));
+                    }
+                };
+                let (buchung_id, nummer) =
+                    crate::ausfall::nachzahlung(ctx, &op, betrag, p.datum, p.weg, &konto, bankkonto, vec![]).await?;
+                let st = staende(ctx, &[op.posten_id]).await?;
+                return Ok(ZahlungErfasst {
+                    buchung_id,
+                    nummer,
+                    posten: st,
+                });
+            }
+        }
         for pb in &p.posten {
             let op = einer(ctx, pb.posten_id).await?;
             if op.rest <= Betrag::ZERO {

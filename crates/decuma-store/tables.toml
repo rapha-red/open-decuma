@@ -57,6 +57,7 @@ ustid_abfrage = "a confirmation query of a USt-IdNr. and the record received are
 buchung_partner = "the Geschäftspartner of an immutable Buchung"
 kurs_eingabe = "a rate entered from the official publication is a fact; a correction is not offered"
 umrechnung = "the conversion of an immutable Buchung"
+forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchung"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -76,6 +77,7 @@ push_abo = "only a browser that allowed web push writes it (flag web_push, off b
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 kurs_eingabe = "the reference seed uses the rates of the rule data"
 umrechnung = "the reference seed books in euro only"
+forderungsausfall = "the reference seed writes nothing off"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

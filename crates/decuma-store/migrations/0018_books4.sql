@@ -38,3 +38,17 @@ create table umrechnung (
 );
 select decuma_mandant_table('umrechnung');
 select decuma_insert_only('umrechnung');
+
+-- The write-off of the remainder of a Forderung (§ 17 Abs. 2 Nr. 1 UStG); it ends with the Storno
+-- of its Buchung.
+create table forderungsausfall (
+  mandant_id uuid not null references mandant,
+  buchung_id uuid not null,
+  posten_id uuid not null,
+  datum date not null,
+  grund text not null check (grund in ('insolvenz', 'uneinbringlich')),
+  betrag numeric(15, 2) not null check (betrag > 0),
+  primary key (mandant_id, buchung_id)
+);
+select decuma_mandant_table('forderungsausfall');
+select decuma_insert_only('forderungsausfall');

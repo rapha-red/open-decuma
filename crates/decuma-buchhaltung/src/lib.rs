@@ -7,6 +7,7 @@ use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
 pub mod abgleich;
+pub mod ausfall;
 pub mod ausgaben;
 pub mod bank;
 pub mod bankformat;
@@ -57,6 +58,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),
         entry::<waehrung::KursListe>(),
+        entry::<ausfall::ForderungAusbuchen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),
