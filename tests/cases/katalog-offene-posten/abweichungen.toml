@@ -264,6 +264,11 @@ herleitung = "Not expressible without the database runner: Posten, bookings, mat
 
 
 [[abweichung]]
+id = "op-ausfall-001"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible in the account part: no Einzelwertberichtigung modelled; account rule with Year-end 1 (#131). The tax part (Kennzahl 81 reduced, Kennzahl 50) is run and passes."
+
+[[abweichung]]
 id = "op-ausfall-003"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."

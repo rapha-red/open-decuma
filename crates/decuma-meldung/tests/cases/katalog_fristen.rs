@@ -599,7 +599,19 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
                 ));
             }
         }
-        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+        if !diff.is_empty() {
+            return Some(Err(format!("tax part: {}", diff.join("; "))));
+        }
+        // The account part of a Posten with an Einzelwertberichtigung: not modelled (abweichungen.toml).
+        let ewb = e?.get("nach_ereignis")?.as_array()?.iter().any(|n| {
+            n.get("buchung")
+                .is_some_and(|b| b.to_string().contains("Einzelwertberichtigung"))
+        });
+        return Some(if ewb {
+            Err("account part: no Einzelwertberichtigung in the product".into())
+        } else {
+            Ok(())
+        });
     }
     // Skonto on a Rechnung with two rates: the deduction split over the rates in proportion to
     // their gross amounts, each into Entgelt and tax (kb, "Folgen für die Software").
@@ -842,6 +854,8 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                             .push(id.clone());
                     }
                 }
+                // A recorded account part never hides a failing tax part.
+                (Err(x), Some(_)) if x.starts_with("tax part") => e.fehler.push(format!("{id}: {x}")),
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
                     e.nicht_abbildbar += 1
                 }

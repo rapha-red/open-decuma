@@ -1844,24 +1844,33 @@ impl Command for RueckfrageBeantworten {
                 Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
                     .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
                     .next(format!(
-                        "kurs.erfassen with the rate of the official publication and rueckfrage_id {}",
+                        "Enter the rate of the official publication (kurs.erfassen with rueckfrage_id {})",
                         p.rueckfrage_id
                     ))
                     .next_de(format!(
-                        "kurs.erfassen mit dem Kurs der amtlichen Veröffentlichung und rueckfrage_id {}",
+                        "Erfasse den Kurs der amtlichen Veröffentlichung (kurs.erfassen mit rueckfrage_id {})",
                         p.rueckfrage_id
                     )),
             );
         }
         if let Some(c) = match art.as_str() {
-            "buchungstag_fehlt" => Some("bankumsaetze.buchungstag_festlegen with a booking day per line"),
-            "anfangsdatum_fehlt" => Some("bankimport.anfangsdatum_festlegen with the day of the opening balance"),
-            "bankumsaetze_vorgelegt" => Some("bankumsaetze.vorgelegt_entscheiden with an answer per line"),
+            "buchungstag_fehlt" => Some((
+                "a booking day per line (bankumsaetze.buchungstag_festlegen)",
+                "einem Buchungstag je Umsatz (bankumsaetze.buchungstag_festlegen)",
+            )),
+            "anfangsdatum_fehlt" => Some((
+                "the day of the opening balance (bankimport.anfangsdatum_festlegen)",
+                "dem Tag des Anfangssaldos (bankimport.anfangsdatum_festlegen)",
+            )),
+            "bankumsaetze_vorgelegt" => Some((
+                "an answer per line (bankumsaetze.vorgelegt_entscheiden)",
+                "einer Antwort je Umsatz (bankumsaetze.vorgelegt_entscheiden)",
+            )),
             _ => None,
         } {
             return Err(validation(
-                format!("this Rückfrage is answered with {c}"),
-                format!("Diese Rückfrage beantwortest du mit {c}."),
+                format!("this Rückfrage is answered with {}", c.0),
+                format!("Diese Rückfrage beantwortest du mit {}.", c.1),
             ));
         }
         if art == "bankumsatz_ohne_beleg" {

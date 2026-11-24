@@ -909,7 +909,7 @@ async fn an_posten(
                         && crate::ausgaben::rest_erlassen_anbieten(diff, angebot)
                     {
                         (
-                            ", or posten.rest_erlassen when the rest is waived for good",
+                            ", or Rest erlassen (posten.rest_erlassen) when the rest is waived for good",
                             ", oder Rest erlassen (posten.rest_erlassen), wenn auf den Rest endgültig verzichtet wird",
                         )
                     } else {

@@ -50,6 +50,7 @@ pub const TYPEN: &[Typ] = &[
     Typ {
         typ: "posten.rest_offen",
         beschreibung: "nach einer Zahlung bleibt von einer eigenen Forderung ein Rest bis zur Kleindifferenz",
+        beschreibung_en: "after a payment an own Forderung keeps a rest within the Kleindifferenz",
         felder: &[("posten_id", Id), ("rest", Betrag), ("datum", Datum), ("art", Text)],
     },
     Typ {

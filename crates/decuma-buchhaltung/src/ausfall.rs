@@ -136,8 +136,8 @@ impl Command for ForderungAusbuchen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Forderung {
             return Err(validation(
-                "only a Forderung is written off; for a Verbindlichkeit use verbindlichkeit.ausbuchen",
-                "Ausgebucht wird nur eine Forderung; für eine Verbindlichkeit nimm verbindlichkeit.ausbuchen.",
+                "only a Forderung is written off; a Verbindlichkeit is written off as such (verbindlichkeit.ausbuchen)",
+                "Ausgebucht wird nur eine Forderung; eine Verbindlichkeit buchst du als Verbindlichkeit aus (verbindlichkeit.ausbuchen).",
             ));
         }
         if p.grund == Grund::VorlaeufigerVerwalter
@@ -538,8 +538,8 @@ impl Command for VerbindlichkeitAusbuchen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Verbindlichkeit {
             return Err(validation(
-                "only a Verbindlichkeit; for a Forderung use forderung.ausbuchen",
-                "Nur eine Verbindlichkeit; für eine Forderung nimm forderung.ausbuchen.",
+                "only a Verbindlichkeit; a Forderung is written off as such (forderung.ausbuchen)",
+                "Nur eine Verbindlichkeit; eine Forderung buchst du als Forderung aus (forderung.ausbuchen).",
             ));
         }
         if op.vorsteuer_berichtigt.is_some() {
