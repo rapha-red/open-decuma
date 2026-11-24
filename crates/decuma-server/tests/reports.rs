@@ -490,30 +490,36 @@ fn every_erfolgskonto_falls_into_exactly_one_bwa_row() {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let teil = |art| alle.iter().find(|v| v.0 == art).unwrap().3.clone();
     let schema: Vec<decuma_auswertung::BwaRegel> = serde_json::from_value(teil(decuma_regelwerk::Art::Bwa)).unwrap();
-    let konten = teil(decuma_regelwerk::Art::Kontenrahmen);
-    let mut ohne = vec![];
-    for k in konten
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|k| k["position"].as_str().unwrap().starts_with("guv."))
-    {
-        let nr = k["schluessel"].as_str().unwrap();
-        for c in [b("-1"), b("1")] {
-            let treffer: Vec<&str> = schema
-                .iter()
-                .filter(|r| r.art == "konten")
-                .filter(|r| decuma_auswertung::bwa_zeile(std::slice::from_ref(r), "skr04", nr, c).is_some())
-                .map(|r| r.schluessel.as_str())
-                .collect();
-            assert!(treffer.len() <= 1, "{nr}: {treffer:?}");
-            if treffer.is_empty() {
-                ohne.push(nr.to_string());
+    for (kennung, erwartet) in [("skr04", vec!["5000"]), ("skr03", vec![])] {
+        let konten = &alle
+            .iter()
+            .find(|v| v.0 == decuma_regelwerk::Art::Kontenrahmen && v.1 == kennung)
+            .unwrap()
+            .3;
+        let mut ohne = vec![];
+        for k in konten
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| k["position"].as_str().unwrap().starts_with("guv."))
+        {
+            let nr = k["schluessel"].as_str().unwrap();
+            for c in [b("-1"), b("1")] {
+                let treffer: Vec<&str> = schema
+                    .iter()
+                    .filter(|r| r.art == "konten")
+                    .filter(|r| decuma_auswertung::bwa_zeile(std::slice::from_ref(r), kennung, nr, c).is_some())
+                    .map(|r| r.schluessel.as_str())
+                    .collect();
+                assert!(treffer.len() <= 1, "{kennung} {nr}: {treffer:?}");
+                if treffer.is_empty() {
+                    ohne.push(nr);
+                }
             }
         }
+        ohne.dedup();
+        assert_eq!(ohne, erwartet, "{kennung}: only the Konten the source reads in no row");
     }
-    ohne.dedup();
-    assert_eq!(ohne, ["5000"], "only the Konto the source reads in no row");
 }
 
 /// The seeded Muster GmbH: every report of the year answers within the budget; the sum checks;
@@ -777,10 +783,71 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             "/v1/commands/mandant.anlegen",
             Some(&t),
             None,
-            json!({ "anzeigename": "X GmbH", "mandantenart": "juristische_person", "kontenrahmen": "skr03" }),
+            json!({ "anzeigename": "X GmbH", "mandantenart": "juristische_person", "kontenrahmen": "skr99" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+
+    // SKR03: the Konten of its plan; the tax line of a key and the Offener Posten through the
+    // roles of the plan, never a number fixed in code.
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.anlegen",
+            Some(&t),
+            None,
+            json!({ "anzeigename": "Y GmbH", "mandantenart": "juristische_person", "kontenrahmen": "skr03" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m3 = r["mandant_id"].as_str().unwrap().to_string();
+    let kp = i.q(&t, &m3, "kontenplan.lesen", json!({})).await;
+    assert_eq!(kp["kontenrahmen"]["kennung"], "skr03");
+    let b = i
+        .ok(
+            &t,
+            &m3,
+            "buchung.buchen",
+            json!({ "datum": "2026-06-01", "leistungsdatum": "2026-06-01", "text": "Rechnung", "zeilen": [
+            { "konto": "1400", "seite": "soll", "betrag": "119.00" },
+            { "konto": "8400", "seite": "haben", "betrag": "100.00", "steuerschluessel": "UST_19" }],
+            "eigenbeleg": { "begruendung": "Test", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+        )
+        .await;
+    let b = i
+        .q(&t, &m3, "buchung.lesen", json!({ "buchung_id": b["buchung_id"] }))
+        .await;
+    let zeilen: Vec<(String, String)> = b["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| {
+            (
+                z["konto"].as_str().unwrap().into(),
+                z["betrag"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert!(zeilen.contains(&("1776".into(), "19.00".into())), "{zeilen:?}");
+    let op = i.q(&t, &m3, "offene_posten.liste", json!({})).await;
+    let op = &op["zeilen"];
+    assert_eq!(
+        (op[0]["art"].as_str(), op[0]["rest"].as_str()),
+        (Some("forderung"), Some("119.00")),
+        "{op}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m3,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": op[0]["posten_id"] }], "datum": "2026-06-02", "weg": "bar" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "no Kasse Konto in SKR03 yet: {r}"
+    );
 
     let k = i
         .ok(
@@ -842,6 +909,66 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
         )
         .await;
     assert_eq!(s, 422, "6970-6999 lie in no range of a position");
+}
+
+/// The side of a Konto that changes sides is decided per claim (kb jahresabschluss/
+/// gliederung-bilanz-und-guv.md, "Konten mit wechselnder Bilanzseite"): two Bankkonten on one Konto,
+/// one in credit, stand under B. IV. and C. 2., not netted.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
+    let i = start("2026-06-30T09:00:00Z").await;
+    let (t, m) = i.neu("w@example.com", "juristische_person").await;
+    let mut bank = vec![];
+    for n in [1u32, 2] {
+        // Built at runtime, as in the other tests.
+        let iban = format!("DE{}{n:018}", "00");
+        let k = i
+            .ok(
+                &t,
+                &m,
+                "bankkonto.anlegen",
+                json!({ "name": format!("Bank {n}"), "iban": iban, "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            )
+            .await;
+        assert_eq!(k["konto"], "1800");
+        bank.push(k["bankkonto_id"].clone());
+    }
+    i.buchen(
+        &t,
+        &m,
+        "2026-06-01",
+        "Rechnung",
+        &[("1200", "s", "1000.00"), ("4400", "h", "1000.00")],
+    )
+    .await;
+    i.buchen(
+        &t,
+        &m,
+        "2026-06-02",
+        "Eingangsrechnung",
+        &[("6300", "s", "500.00"), ("3300", "h", "500.00")],
+    )
+    .await;
+    let op = i.q(&t, &m, "offene_posten.liste", json!({})).await;
+    for (p, b) in op["zeilen"].as_array().unwrap().iter().zip(&bank) {
+        i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": p["posten_id"] }], "datum": "2026-06-10", "weg": "bank", "bankkonto_id": b }))
+            .await;
+    }
+    let k = i
+        .q(
+            &t,
+            &m,
+            "bericht.bilanz",
+            json!({ "von": "2026-01-01", "bis": "2026-06-30", "ohne_vergleich": true }),
+        )
+        .await;
+    let (a, p) = (baum(&k["aktiva"]), baum(&k["passiva"]));
+    assert_eq!(
+        (a.get("aktiva.B.IV"), p.get("passiva.C.2")),
+        (Some(&b("1000.00")), Some(&b("500.00"))),
+        "{k}"
+    );
+    assert!(k["geprueft"].as_bool().unwrap());
 }
 
 /// Verlauf: a Korrektur of Belegdaten shows old and new value and its Begründung; the filter by

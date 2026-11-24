@@ -807,6 +807,40 @@ const MELDUNGEN: Spalten = Spalten {
 };
 
 /// Query: every Meldung of the Mandant.
+/// Tax that a Meldung makes due: the one seam every reader of tax payments uses (Liquidität).
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Steuerzahlung {
+    pub meldung: String,
+    pub bezeichnung: String,
+    /// The day the payment is due (the Frist of the payment).
+    pub faellig_am: NaiveDate,
+    pub betrag: Betrag,
+    /// Whether it was paid. Payments of tax are not recorded yet (issue #134 fills this here);
+    /// until then every amount is unpaid.
+    pub bezahlt: bool,
+}
+
+/// The tax to pay that falls due from `von` to `bis` (Kennzahl 83 above zero), with whether it
+/// was paid.
+pub async fn steuerzahlungen(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Vec<Steuerzahlung>, Error> {
+    let ml = <Liste as Command>::handle(Listenabfrage::default(), ctx).await?;
+    Ok(ml
+        .liste
+        .zeilen
+        .into_iter()
+        .filter_map(|m| {
+            let f = m.frist.as_ref()?;
+            (m.betrag > Betrag::ZERO && f.zahlung_bis >= von && f.zahlung_bis <= bis).then(|| Steuerzahlung {
+                faellig_am: f.zahlung_bis,
+                betrag: m.betrag,
+                bezeichnung: m.bezeichnung.clone(),
+                meldung: m.meldung.clone(),
+                bezahlt: false,
+            })
+        })
+        .collect())
+}
+
 pub struct Liste;
 
 impl Command for Liste {

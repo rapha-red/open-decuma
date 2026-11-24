@@ -29,6 +29,9 @@ struct Fall {
     vergleich_bis: Option<NaiveDate>,
     #[serde(default)]
     wj_monat: Option<u32>,
+    /// The kennung of the Kontenrahmen; default skr04.
+    #[serde(default)]
+    kontenrahmen: Option<String>,
     buchung: Vec<Buchung>,
     erwartet: Erwartet,
 }
@@ -37,8 +40,9 @@ struct Fall {
 #[serde(deny_unknown_fields)]
 struct Buchung {
     datum: NaiveDate,
-    /// [Konto, "s" or "h", amount]
-    zeilen: Vec<(String, String, String)>,
+    /// [Konto, "s" or "h", amount] or [Konto, "s" or "h", amount, claim]: the claim (Offener
+    /// Posten, bank account, Gesellschafter) whose own balance decides the side.
+    zeilen: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -56,12 +60,19 @@ struct Erwartet {
     vortrag: Option<String>,
     #[serde(default)]
     geprueft: Option<bool>,
+    /// Summe Aktiva (Bilanz).
+    #[serde(default)]
+    bilanzsumme: Option<String>,
 }
 
-fn regeln() -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
+fn regeln(kontenrahmen: &str) -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let teil = |art| alle.iter().find(|v| v.0 == art).unwrap().clone();
-    let (_, kennung, ab, inhalt) = teil(decuma_regelwerk::Art::Kontenrahmen);
+    let (_, kennung, ab, inhalt) = alle
+        .iter()
+        .find(|v| v.0 == decuma_regelwerk::Art::Kontenrahmen && v.1 == kontenrahmen)
+        .unwrap_or_else(|| panic!("Kontenrahmen {kontenrahmen}"))
+        .clone();
     let version = Version {
         kennung,
         gueltig_ab: ab,
@@ -106,7 +117,7 @@ fn every_case_of_the_report_logic() {
             "{}: cites kb and norm",
             fall.titel
         );
-        let (plan, schema) = regeln();
+        let (plan, schema) = regeln(fall.kontenrahmen.as_deref().unwrap_or("skr04"));
         let vortrag: Vec<String> = plan
             .konten
             .values()
@@ -115,9 +126,10 @@ fn every_case_of_the_report_logic() {
             .collect();
         let mut zeilen = vec![];
         for bu in &fall.buchung {
-            let eb = bu.zeilen.iter().any(|z| vortrag.contains(&z.0));
+            let eb = bu.zeilen.iter().any(|z| vortrag.contains(&z[0]));
             let (mut s, mut h) = (Betrag::ZERO, Betrag::ZERO);
-            for (konto, seite, betrag) in &bu.zeilen {
+            for z in &bu.zeilen {
+                let (konto, seite, betrag) = (&z[0], &z[1], &z[2]);
                 assert!(
                     plan.konten.contains_key(konto),
                     "{}: Konto {konto} of the Kontenrahmen",
@@ -138,6 +150,7 @@ fn every_case_of_the_report_logic() {
                     haben,
                     kostenstelle: None,
                     eb,
+                    posten: z.get(3).cloned(),
                 });
             }
             assert_eq!(s, h, "{}: a Buchung of the case is balanced", fall.titel);
@@ -164,7 +177,7 @@ fn every_case_of_the_report_logic() {
             _ => Form::Gross,
         };
         let mut ist: BTreeMap<String, Betrag> = BTreeMap::new();
-        let (mut ergebnis, mut vortrag_ist, mut geprueft) = (None, None, None);
+        let (mut ergebnis, mut vortrag_ist, mut geprueft, mut summe) = (None, None, None, None);
         match fall.bericht.as_str() {
             "bilanz" => {
                 let t = decuma_auswertung::bilanz(&b, form);
@@ -172,6 +185,7 @@ fn every_case_of_the_report_logic() {
                 baum(&t.passiva, &mut ist);
                 let s = |k: &[Knoten]| k.iter().map(|n| n.wert).sum::<Betrag>();
                 geprueft = Some(s(&t.aktiva) == s(&t.passiva));
+                summe = Some(s(&t.aktiva));
                 ergebnis = Some(t.ergebnis);
             }
             "guv" => {
@@ -219,6 +233,9 @@ fn every_case_of_the_report_logic() {
         }
         if let Some(v) = &fall.erwartet.vortrag {
             assert_eq!(vortrag_ist, Some(v.parse().unwrap()), "{}: vortrag", fall.titel);
+        }
+        if let Some(s) = &fall.erwartet.bilanzsumme {
+            assert_eq!(summe, Some(s.parse().unwrap()), "{}: Bilanzsumme", fall.titel);
         }
         if let Some(g) = fall.erwartet.geprueft {
             assert_eq!(geprueft, Some(g), "{}: Aktiva = Passiva", fall.titel);

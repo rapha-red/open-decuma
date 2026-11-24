@@ -105,6 +105,19 @@ pub struct KontoRegel {
     pub steuerschluessel: Option<String>,
     /// The number was checked against the publisher's list; false: only its range is documented.
     pub nummer_geprueft: bool,
+    /// The function code asks the Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
+    /// gesellschafter, privateinlage); at most one Konto per role.
+    #[serde(default)]
+    pub rolle: Option<String>,
+    /// Another Kontenrahmen: the SKR04 Konto of the same content. Steuerschlüssel and Kategorien
+    /// name their Konten in SKR04.
+    #[serde(default)]
+    pub skr04: Option<String>,
+    /// Where the side of a Konto with `position_gegenseite` is decided: je_posten, je_bankkonto,
+    /// je_gesellschafter (per claim or debt), saldiert_finanzamt (the tax Konten of one Finanzamt
+    /// and year as one amount); none: by the balance of the Konto.
+    #[serde(default)]
+    pub seitenwechsel: Option<String>,
     #[serde(default)]
     pub quelle: Option<Quelle>,
 }

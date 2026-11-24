@@ -65,6 +65,13 @@ fn check_fails_on_an_entry_without_source() {
             .any(|x| x.ends_with("Konto 0002 lies in no range of position beispiel.posten")),
         "{f:?}"
     );
+    // Every number of a Kontenrahmen lies in at most one position, and a role names one Konto.
+    assert!(
+        f.iter()
+            .any(|x| x.ends_with("beispiel: the ranges of beispiel.posten and beispiel.zweiter overlap")),
+        "{f:?}"
+    );
+    assert!(f.iter().any(|x| x.ends_with("role bank names 0110 and 0120")), "{f:?}");
 
     // Without a valid-from date, and with overlapping ranges of the same rule set.
     let mut files = fixtures("beispiel");

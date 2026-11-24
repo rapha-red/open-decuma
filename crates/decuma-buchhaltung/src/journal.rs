@@ -103,6 +103,14 @@ pub struct Konto {
     pub eigenes: bool,
     /// The number was checked against the publisher's list of the standard chart.
     pub nummer_geprueft: bool,
+    /// The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+    /// gesellschafter, privateinlage.
+    pub rolle: Option<String>,
+    /// The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
+    /// Kategorien name.
+    pub skr04: Option<String>,
+    /// Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt.
+    pub seitenwechsel: Option<String>,
     pub quelle_url: Option<String>,
     pub abgerufen_am: Option<NaiveDate>,
     /// Soll minus Haben, where a query computes it.
@@ -120,6 +128,50 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// The Konto of a role (forderungen, verbindlichkeiten, bank, kasse, gesellschafter,
+    /// privateinlage) in this Kontenplan.
+    pub fn konto_der_rolle(&self, rolle: &str) -> Result<String, Error> {
+        self.konten
+            .values()
+            .find(|k| k.rolle.as_deref() == Some(rolle))
+            .map(|k| k.nummer.clone())
+            .ok_or_else(|| {
+                let (en, de) = rolle_text(rolle);
+                validation(
+                    format!("the Kontenplan ({}) has no Konto for {en}", self.version.kennung),
+                    format!("Dein Kontenplan ({}) hat kein Konto für {de}.", self.version.kennung),
+                )
+                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+            })
+    }
+
+    /// The Konto of this Kontenplan for a Konto that a Steuerschlüssel or a Kategorie names (in
+    /// SKR04): the same number in SKR04, else the Konto whose `skr04` names it.
+    pub fn konto_der_regel(&self, skr04: &str) -> Result<String, Error> {
+        if self.version.kennung == KONTENRAHMEN {
+            return Ok(skr04.to_string());
+        }
+        self.konten
+            .values()
+            .find(|k| k.skr04.as_deref() == Some(skr04))
+            .map(|k| k.nummer.clone())
+            .ok_or_else(|| {
+                validation(
+                    format!(
+                        "the Kontenplan ({}) has no Konto for this treatment (SKR04 {skr04})",
+                        self.version.kennung
+                    ),
+                    format!(
+                        "Dein Kontenplan ({}) hat für diese Behandlung kein Konto (SKR04 {skr04}).",
+                        self.version.kennung
+                    ),
+                )
+                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+            })
+    }
+
     pub fn regel(&self, key: &str) -> Result<&SchluesselRegel, Error> {
         self.schluessel.iter().find(|s| s.schluessel == key).ok_or_else(|| {
             let gueltig: Vec<_> = self.schluessel.iter().map(|s| s.schluessel.as_str()).collect();
@@ -130,6 +182,24 @@ impl Plan {
             .next(format!("Use one of: {}", gueltig.join(", ")))
             .next_de(format!("Nimm einen von: {}", gueltig.join(", ")))
         })
+    }
+}
+
+fn rolle_text(rolle: &str) -> (&'static str, &'static str) {
+    match rolle {
+        "forderungen" => (
+            "Forderungen aus Lieferungen und Leistungen",
+            "Forderungen aus Lieferungen und Leistungen",
+        ),
+        "verbindlichkeiten" => (
+            "Verbindlichkeiten aus Lieferungen und Leistungen",
+            "Verbindlichkeiten aus Lieferungen und Leistungen",
+        ),
+        "bank" => ("the bank balance", "das Bankguthaben"),
+        "kasse" => ("the Kasse", "die Kasse"),
+        "gesellschafter" => ("debts to Gesellschafter", "Verbindlichkeiten gegenüber Gesellschaftern"),
+        "privateinlage" => ("private contributions", "Privateinlagen"),
+        _ => ("this function", "diese Funktion"),
     }
 }
 
@@ -160,6 +230,9 @@ pub fn konten_der_regeln(
                 steuerschluessel: k.steuerschluessel,
                 eigenes: false,
                 nummer_geprueft: k.nummer_geprueft,
+                rolle: k.rolle,
+                skr04: k.skr04,
+                seitenwechsel: k.seitenwechsel,
                 quelle_url: Some(url),
                 abgerufen_am: Some(am),
                 saldo: None,
@@ -228,6 +301,9 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
                 steuerschluessel: None,
                 eigenes: true,
                 nummer_geprueft: false,
+                rolle: None,
+                skr04: None,
+                seitenwechsel: None,
                 quelle_url: None,
                 abgerufen_am: None,
                 saldo: None,
@@ -326,11 +402,11 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
         let empfaenger_schuldet = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
         if let Some(k) = &regel.konto_steuer {
             let seite = if empfaenger_schuldet { b.seite.gegen() } else { b.seite };
-            zeilen.push(zeile(k, seite, steuer, Rolle::Steuer));
+            zeilen.push(zeile(&plan.konto_der_regel(k)?, seite, steuer, Rolle::Steuer));
         }
         if let Some(k) = &regel.konto_vorsteuer {
             if b.vorsteuer_abziehbar {
-                zeilen.push(zeile(k, b.seite, steuer, Rolle::Vorsteuer));
+                zeilen.push(zeile(&plan.konto_der_regel(k)?, b.seite, steuer, Rolle::Vorsteuer));
             } else {
                 zeilen.push(zeile(&b.konto, b.seite, steuer, Rolle::NichtAbziehbar));
             }
@@ -1958,6 +2034,9 @@ impl Command for KontoAnlegen {
             steuerschluessel: None,
             eigenes: true,
             nummer_geprueft: false,
+            rolle: None,
+            skr04: None,
+            seitenwechsel: None,
             quelle_url: None,
             abgerufen_am: None,
             saldo: None,

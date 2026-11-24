@@ -15,6 +15,14 @@
 # "vortrag" is no position of the statute: Klasse 9 Saldenvorträge, which no report shows.
 # Not covered (Konten there have no position; the reports list them as without position): SKR04
 # 0980-0999, 1190, 1298, 1299, 2910, 2980-2999, 3060, 6970-6999, 7190-7199, 7390-7399, 7700-7799.
+# SKR03 ranges: the same kb document, section "SKR03: Kontenbereiche je Posten", from the
+# publisher's list for 2026 (Art.-Nr. 11174), which prints the position next to every Konto; a range
+# runs from the first to the last Konto the list places under the position. Not covered for SKR03
+# (the same kinds of Konten as above, and those the kb does not assign one by one): 0048, 0570, 0595,
+# 0819, 0820, 0830, 0839, 0930-0949, 0969, 7090, 7095, 1722, 2480-2499, 2745, 2790-2870, 4984,
+# Klasse 9, the Konten for Einzelunternehmen and Personengesellschaften (0005, 0810-0815,
+# 0852-0854, 0857-0859, 0870-0921, 0987-0989, 1385-1389, 1670-1678, 1800-1999) and the
+# Personenkonten (five digits). The ranges of a Kontenrahmen never overlap (decuma regelwerk-pruefen).
 art = "gliederung"
 kennung = "hgb"
 gueltig_ab = 2026-01-01
@@ -49,7 +57,7 @@ eltern = "aktiva.A.I"
 ebene = 3
 bezeichnung = "Selbst geschaffene gewerbliche Schutzrechte und ähnliche Rechte und Werte"
 norm = "§ 266 Abs. 2 A. I. 1. HGB"
-bereiche = { skr04 = ["0143-0149"] }
+bereiche = { skr04 = ["0143-0149"], skr03 = ["0043-0047"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.I.2"
@@ -57,7 +65,7 @@ eltern = "aktiva.A.I"
 ebene = 3
 bezeichnung = "entgeltlich erworbene Konzessionen, gewerbliche Schutzrechte und ähnliche Rechte und Werte sowie Lizenzen an solchen Rechten und Werten"
 norm = "§ 266 Abs. 2 A. I. 2. HGB"
-bereiche = { skr04 = ["0100-0142"] }
+bereiche = { skr04 = ["0100-0142"], skr03 = ["0010-0030"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.I.3"
@@ -65,7 +73,7 @@ eltern = "aktiva.A.I"
 ebene = 3
 bezeichnung = "Geschäfts- oder Firmenwert"
 norm = "§ 266 Abs. 2 A. I. 3. HGB"
-bereiche = { skr04 = ["0150-0169"] }
+bereiche = { skr04 = ["0150-0169"], skr03 = ["0035"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.I.4"
@@ -73,7 +81,7 @@ eltern = "aktiva.A.I"
 ebene = 3
 bezeichnung = "geleistete Anzahlungen"
 norm = "§ 266 Abs. 2 A. I. 4. HGB"
-bereiche = { skr04 = ["0170-0199"] }
+bereiche = { skr04 = ["0170-0199"], skr03 = ["0038-0039"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.II"
@@ -88,7 +96,7 @@ eltern = "aktiva.A.II"
 ebene = 3
 bezeichnung = "Grundstücke, grundstücksgleiche Rechte und Bauten einschließlich der Bauten auf fremden Grundstücken"
 norm = "§ 266 Abs. 2 A. II. 1. HGB"
-bereiche = { skr04 = ["0200-0399"] }
+bereiche = { skr04 = ["0200-0399"], skr03 = ["0050-0075", "0080-0115", "0140-0149", "0160-0179", "0190-0194"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.II.2"
@@ -96,7 +104,7 @@ eltern = "aktiva.A.II"
 ebene = 3
 bezeichnung = "technische Anlagen und Maschinen"
 norm = "§ 266 Abs. 2 A. II. 2. HGB"
-bereiche = { skr04 = ["0400-0499"] }
+bereiche = { skr04 = ["0400-0499"], skr03 = ["0200-0280"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.II.3"
@@ -104,7 +112,7 @@ eltern = "aktiva.A.II"
 ebene = 3
 bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung"
 norm = "§ 266 Abs. 2 A. II. 3. HGB"
-bereiche = { skr04 = ["0500-0699"] }
+bereiche = { skr04 = ["0500-0699"], skr03 = ["0300-0490"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.II.4"
@@ -112,7 +120,7 @@ eltern = "aktiva.A.II"
 ebene = 3
 bezeichnung = "geleistete Anzahlungen und Anlagen im Bau"
 norm = "§ 266 Abs. 2 A. II. 4. HGB"
-bereiche = { skr04 = ["0700-0799"] }
+bereiche = { skr04 = ["0700-0799"], skr03 = ["0079", "0120-0129", "0150-0159", "0180-0189", "0195-0199", "0290-0299", "0498-0499"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III"
@@ -127,7 +135,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "Anteile an verbundenen Unternehmen"
 norm = "§ 266 Abs. 2 A. III. 1. HGB"
-bereiche = { skr04 = ["0800-0809"] }
+bereiche = { skr04 = ["0800-0809"], skr03 = ["0500-0504", "0509", "0538"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III.2"
@@ -135,7 +143,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "Ausleihungen an verbundene Unternehmen"
 norm = "§ 266 Abs. 2 A. III. 2. HGB"
-bereiche = { skr04 = ["0810-0819"] }
+bereiche = { skr04 = ["0810-0819"], skr03 = ["0505-0508"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III.3"
@@ -143,7 +151,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "Beteiligungen"
 norm = "§ 266 Abs. 2 A. III. 3. HGB"
-bereiche = { skr04 = ["0820-0879"] }
+bereiche = { skr04 = ["0820-0879"], skr03 = ["0510-0519"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III.4"
@@ -151,7 +159,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "Ausleihungen an Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
 norm = "§ 266 Abs. 2 A. III. 4. HGB"
-bereiche = { skr04 = ["0880-0899"] }
+bereiche = { skr04 = ["0880-0899"], skr03 = ["0520-0524"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III.5"
@@ -159,7 +167,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "Wertpapiere des Anlagevermögens"
 norm = "§ 266 Abs. 2 A. III. 5. HGB"
-bereiche = { skr04 = ["0900-0929"] }
+bereiche = { skr04 = ["0900-0929"], skr03 = ["0525-0535"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.III.6"
@@ -167,7 +175,7 @@ eltern = "aktiva.A.III"
 ebene = 3
 bezeichnung = "sonstige Ausleihungen"
 norm = "§ 266 Abs. 2 A. III. 6. HGB"
-bereiche = { skr04 = ["0930-0979"] }
+bereiche = { skr04 = ["0930-0979"], skr03 = ["0540-0550", "0580-0586", "0590"] }
 
 [[eintrag]]
 schluessel = "aktiva.B"
@@ -188,7 +196,7 @@ eltern = "aktiva.B.I"
 ebene = 3
 bezeichnung = "Roh-, Hilfs- und Betriebsstoffe"
 norm = "§ 266 Abs. 2 B. I. 1. HGB"
-bereiche = { skr04 = ["1000-1039"] }
+bereiche = { skr04 = ["1000-1039"], skr03 = ["3970-3979"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.I.2"
@@ -196,7 +204,7 @@ eltern = "aktiva.B.I"
 ebene = 3
 bezeichnung = "unfertige Erzeugnisse, unfertige Leistungen"
 norm = "§ 266 Abs. 2 B. I. 2. HGB"
-bereiche = { skr04 = ["1040-1099"] }
+bereiche = { skr04 = ["1040-1099"], skr03 = ["7000-7080"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.I.3"
@@ -204,7 +212,7 @@ eltern = "aktiva.B.I"
 ebene = 3
 bezeichnung = "fertige Erzeugnisse und Waren"
 norm = "§ 266 Abs. 2 B. I. 3. HGB"
-bereiche = { skr04 = ["1100-1179"] }
+bereiche = { skr04 = ["1100-1179"], skr03 = ["3980-3989", "7100-7140"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.I.4"
@@ -212,7 +220,7 @@ eltern = "aktiva.B.I"
 ebene = 3
 bezeichnung = "geleistete Anzahlungen"
 norm = "§ 266 Abs. 2 B. I. 4. HGB"
-bereiche = { skr04 = ["1180-1189"] }
+bereiche = { skr04 = ["1180-1189"], skr03 = ["1510-1518"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.II"
@@ -227,7 +235,7 @@ eltern = "aktiva.B.II"
 ebene = 3
 bezeichnung = "Forderungen aus Lieferungen und Leistungen"
 norm = "§ 266 Abs. 2 B. II. 1. HGB"
-bereiche = { skr04 = ["1200-1257"] }
+bereiche = { skr04 = ["1200-1257"], skr03 = ["0996-0999", "1400-1465", "1490-1495", "1498-1499"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.II.2"
@@ -235,7 +243,7 @@ eltern = "aktiva.B.II"
 ebene = 3
 bezeichnung = "Forderungen gegen verbundene Unternehmen"
 norm = "§ 266 Abs. 2 B. II. 2. HGB"
-bereiche = { skr04 = ["1260-1279"] }
+bereiche = { skr04 = ["1260-1279"], skr03 = ["1470-1475", "1478-1479", "1594-1596"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.II.3"
@@ -243,7 +251,7 @@ eltern = "aktiva.B.II"
 ebene = 3
 bezeichnung = "Forderungen gegen Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
 norm = "§ 266 Abs. 2 B. II. 3. HGB"
-bereiche = { skr04 = ["1280-1297"] }
+bereiche = { skr04 = ["1280-1297"], skr03 = ["1480-1485", "1488-1489", "1597-1599"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.II.4"
@@ -251,7 +259,7 @@ eltern = "aktiva.B.II"
 ebene = 3
 bezeichnung = "sonstige Vermögensgegenstände"
 norm = "§ 266 Abs. 2 B. II. 4. HGB"
-bereiche = { skr04 = ["1300-1380", "1382", "1384-1499"] }
+bereiche = { skr04 = ["1300-1380", "1382", "1384-1499"], skr03 = ["1350-1353", "1355-1356", "1358-1371", "1373-1394", "1500-1509", "1519-1593"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.III"
@@ -266,7 +274,7 @@ eltern = "aktiva.B.III"
 ebene = 3
 bezeichnung = "Anteile an verbundenen Unternehmen"
 norm = "§ 266 Abs. 2 B. III. 1. HGB"
-bereiche = { skr04 = ["1500-1509"] }
+bereiche = { skr04 = ["1500-1509"], skr03 = ["1340-1344"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.III.2"
@@ -274,7 +282,7 @@ eltern = "aktiva.B.III"
 ebene = 3
 bezeichnung = "sonstige Wertpapiere"
 norm = "§ 266 Abs. 2 B. III. 2. HGB"
-bereiche = { skr04 = ["1510-1549"] }
+bereiche = { skr04 = ["1510-1549"], skr03 = ["1329", "1348-1349"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.IV"
@@ -282,28 +290,28 @@ eltern = "aktiva.B"
 ebene = 2
 bezeichnung = "Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks"
 norm = "§ 266 Abs. 2 B. IV. HGB"
-bereiche = { skr04 = ["1550-1899"] }
+bereiche = { skr04 = ["1550-1899"], skr03 = ["1000-1020", "1100-1295"] }
 
 [[eintrag]]
 schluessel = "aktiva.C"
 ebene = 1
 bezeichnung = "Rechnungsabgrenzungsposten"
 norm = "§ 266 Abs. 2 C. HGB"
-bereiche = { skr04 = ["1900-1949"] }
+bereiche = { skr04 = ["1900-1949"], skr03 = ["0980", "0984-0986"] }
 
 [[eintrag]]
 schluessel = "aktiva.D"
 ebene = 1
 bezeichnung = "Aktive latente Steuern"
 norm = "§ 266 Abs. 2 D. HGB"
-bereiche = { skr04 = ["1950"] }
+bereiche = { skr04 = ["1950"], skr03 = ["0983"] }
 
 [[eintrag]]
 schluessel = "aktiva.E"
 ebene = 1
 bezeichnung = "Aktiver Unterschiedsbetrag aus der Vermögensverrechnung"
 norm = "§ 266 Abs. 2 E. HGB"
-bereiche = { skr04 = ["1381", "1383"] }
+bereiche = { skr04 = ["1381", "1383"], skr03 = ["1354", "1357"] }
 
 # ---------- Passiva ----------
 
@@ -320,7 +328,7 @@ eltern = "passiva.A"
 ebene = 2
 bezeichnung = "Gezeichnetes Kapital"
 norm = "§ 266 Abs. 3 A. I. HGB"
-bereiche = { skr04 = ["2900-2909"] }
+bereiche = { skr04 = ["2900-2909"], skr03 = ["0800-0809"] }
 
 [[eintrag]]
 schluessel = "passiva.A.II"
@@ -328,7 +336,7 @@ eltern = "passiva.A"
 ebene = 2
 bezeichnung = "Kapitalrücklage"
 norm = "§ 266 Abs. 3 A. II. HGB"
-bereiche = { skr04 = ["2920-2929"] }
+bereiche = { skr04 = ["2920-2929"], skr03 = ["0840-0845"] }
 
 [[eintrag]]
 schluessel = "passiva.A.III"
@@ -343,7 +351,7 @@ eltern = "passiva.A.III"
 ebene = 3
 bezeichnung = "gesetzliche Rücklage"
 norm = "§ 266 Abs. 3 A. III. 1. HGB"
-bereiche = { skr04 = ["2930-2934"] }
+bereiche = { skr04 = ["2930-2934"], skr03 = ["0846"] }
 
 [[eintrag]]
 schluessel = "passiva.A.III.2"
@@ -351,7 +359,7 @@ eltern = "passiva.A.III"
 ebene = 3
 bezeichnung = "Rücklage für Anteile an einem herrschenden oder mehrheitlich beteiligten Unternehmen"
 norm = "§ 266 Abs. 3 A. III. 2. HGB"
-bereiche = { skr04 = ["2935-2936"] }
+bereiche = { skr04 = ["2935-2936"], skr03 = ["0849"] }
 
 [[eintrag]]
 schluessel = "passiva.A.III.3"
@@ -359,7 +367,7 @@ eltern = "passiva.A.III"
 ebene = 3
 bezeichnung = "satzungsmäßige Rücklagen"
 norm = "§ 266 Abs. 3 A. III. 3. HGB"
-bereiche = { skr04 = ["2950-2958"] }
+bereiche = { skr04 = ["2950-2958"], skr03 = ["0851"] }
 
 [[eintrag]]
 schluessel = "passiva.A.III.4"
@@ -367,7 +375,7 @@ eltern = "passiva.A.III"
 ebene = 3
 bezeichnung = "andere Gewinnrücklagen"
 norm = "§ 266 Abs. 3 A. III. 4. HGB"
-bereiche = { skr04 = ["2960-2969"] }
+bereiche = { skr04 = ["2960-2969"], skr03 = ["0848", "0855-0856"] }
 
 [[eintrag]]
 schluessel = "passiva.A.IV"
@@ -375,7 +383,7 @@ eltern = "passiva.A"
 ebene = 2
 bezeichnung = "Gewinnvortrag/Verlustvortrag"
 norm = "§ 266 Abs. 3 A. IV. HGB"
-bereiche = { skr04 = ["2970-2979"] }
+bereiche = { skr04 = ["2970-2979"], skr03 = ["0860-0868"] }
 
 [[eintrag]]
 schluessel = "passiva.A.V"
@@ -396,7 +404,7 @@ eltern = "passiva.B"
 ebene = 3
 bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen"
 norm = "§ 266 Abs. 3 B. 1. HGB"
-bereiche = { skr04 = ["3000-3019"] }
+bereiche = { skr04 = ["3000-3019"], skr03 = ["0950-0954"] }
 
 [[eintrag]]
 schluessel = "passiva.B.2"
@@ -404,7 +412,7 @@ eltern = "passiva.B"
 ebene = 3
 bezeichnung = "Steuerrückstellungen"
 norm = "§ 266 Abs. 3 B. 2. HGB"
-bereiche = { skr04 = ["3020-3059"] }
+bereiche = { skr04 = ["3020-3059"], skr03 = ["0955-0956", "0962-0963", "1760-1766"] }
 
 [[eintrag]]
 schluessel = "passiva.B.3"
@@ -412,7 +420,7 @@ eltern = "passiva.B"
 ebene = 3
 bezeichnung = "sonstige Rückstellungen"
 norm = "§ 266 Abs. 3 B. 3. HGB"
-bereiche = { skr04 = ["3070-3099"] }
+bereiche = { skr04 = ["3070-3099"], skr03 = ["0961", "0964-0967", "0970-0979"] }
 
 [[eintrag]]
 schluessel = "passiva.C"
@@ -426,7 +434,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Anleihen, davon konvertibel"
 norm = "§ 266 Abs. 3 C. 1. HGB"
-bereiche = { skr04 = ["3100-3149"] }
+bereiche = { skr04 = ["3100-3149"], skr03 = ["0600-0625"] }
 
 [[eintrag]]
 schluessel = "passiva.C.2"
@@ -434,7 +442,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Verbindlichkeiten gegenüber Kreditinstituten"
 norm = "§ 266 Abs. 3 C. 2. HGB"
-bereiche = { skr04 = ["3150-3249"] }
+bereiche = { skr04 = ["3150-3249"], skr03 = ["0630-0699"] }
 
 [[eintrag]]
 schluessel = "passiva.C.3"
@@ -442,7 +450,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "erhaltene Anzahlungen auf Bestellungen"
 norm = "§ 266 Abs. 3 C. 3. HGB"
-bereiche = { skr04 = ["3250-3299"] }
+bereiche = { skr04 = ["3250-3299"], skr03 = ["1710-1721"] }
 
 [[eintrag]]
 schluessel = "passiva.C.4"
@@ -450,7 +458,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen"
 norm = "§ 266 Abs. 3 C. 4. HGB"
-bereiche = { skr04 = ["3300-3349"] }
+bereiche = { skr04 = ["3300-3349"], skr03 = ["1600-1628", "1650-1659"] }
 
 [[eintrag]]
 schluessel = "passiva.C.5"
@@ -458,7 +466,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Verbindlichkeiten aus der Annahme gezogener Wechsel und der Ausstellung eigener Wechsel"
 norm = "§ 266 Abs. 3 C. 5. HGB"
-bereiche = { skr04 = ["3350-3399"] }
+bereiche = { skr04 = ["3350-3399"], skr03 = ["1660-1664"] }
 
 [[eintrag]]
 schluessel = "passiva.C.6"
@@ -466,7 +474,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Verbindlichkeiten gegenüber verbundenen Unternehmen"
 norm = "§ 266 Abs. 3 C. 6. HGB"
-bereiche = { skr04 = ["3400-3449"] }
+bereiche = { skr04 = ["3400-3449"], skr03 = ["0700-0710", "1630-1638"] }
 
 [[eintrag]]
 schluessel = "passiva.C.7"
@@ -474,7 +482,7 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "Verbindlichkeiten gegenüber Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
 norm = "§ 266 Abs. 3 C. 7. HGB"
-bereiche = { skr04 = ["3450-3499"] }
+bereiche = { skr04 = ["3450-3499"], skr03 = ["0715-0725", "1640-1648"] }
 
 [[eintrag]]
 schluessel = "passiva.C.8"
@@ -482,21 +490,21 @@ eltern = "passiva.C"
 ebene = 3
 bezeichnung = "sonstige Verbindlichkeiten, davon aus Steuern, davon im Rahmen der sozialen Sicherheit"
 norm = "§ 266 Abs. 3 C. 8. HGB"
-bereiche = { skr04 = ["3500-3899"] }
+bereiche = { skr04 = ["3500-3899"], skr03 = ["0730-0799", "1665-1668", "1691-1709", "1725-1759", "1767-1798"] }
 
 [[eintrag]]
 schluessel = "passiva.D"
 ebene = 1
 bezeichnung = "Rechnungsabgrenzungsposten"
 norm = "§ 266 Abs. 3 D. HGB"
-bereiche = { skr04 = ["3900-3949"] }
+bereiche = { skr04 = ["3900-3949"], skr03 = ["0990-0992"] }
 
 [[eintrag]]
 schluessel = "passiva.E"
 ebene = 1
 bezeichnung = "Passive latente Steuern"
 norm = "§ 266 Abs. 3 E. HGB"
-bereiche = { skr04 = ["3065"] }
+bereiche = { skr04 = ["3065"], skr03 = ["0968"] }
 
 # ---------- GuV, § 275 Abs. 2 HGB ----------
 
@@ -516,7 +524,7 @@ schluessel = "guv.1"
 ebene = 1
 bezeichnung = "Umsatzerlöse"
 norm = "§ 275 Abs. 2 Nr. 1 HGB"
-bereiche = { skr04 = ["4000-4599", "4690-4799"] }
+bereiche = { skr04 = ["4000-4599", "4690-4799"], skr03 = ["2750-2752", "2764", "8000-8589", "8607", "8700-8790", "8950-8959"] }
 kleinst = "guv.k.1"
 klein = "guv.rohergebnis"
 [eintrag.quelle]
@@ -528,7 +536,7 @@ schluessel = "guv.2"
 ebene = 1
 bezeichnung = "Erhöhung oder Verminderung des Bestands an fertigen und unfertigen Erzeugnissen"
 norm = "§ 275 Abs. 2 Nr. 2 HGB"
-bereiche = { skr04 = ["4800-4819"] }
+bereiche = { skr04 = ["4800-4819"], skr03 = ["8960-8980"] }
 kleinst = "guv.k.2"
 kleinst_gegenseite = "guv.k.6"
 klein = "guv.rohergebnis"
@@ -541,7 +549,7 @@ schluessel = "guv.3"
 ebene = 1
 bezeichnung = "andere aktivierte Eigenleistungen"
 norm = "§ 275 Abs. 2 Nr. 3 HGB"
-bereiche = { skr04 = ["4820-4829"] }
+bereiche = { skr04 = ["4820-4829"], skr03 = ["8990-8994"] }
 kleinst = "guv.k.2"
 klein = "guv.rohergebnis"
 [eintrag.quelle]
@@ -553,7 +561,7 @@ schluessel = "guv.4"
 ebene = 1
 bezeichnung = "sonstige betriebliche Erträge"
 norm = "§ 275 Abs. 2 Nr. 4 HGB"
-bereiche = { skr04 = ["4600-4689", "4830-4999"] }
+bereiche = { skr04 = ["4600-4689", "4830-4999"], skr03 = ["2315-2318", "2504-2520", "2660-2666", "2700-2744", "2746-2749", "2760-2762", "8590-8606", "8608-8649", "8820-8949"] }
 kleinst = "guv.k.2"
 klein = "guv.rohergebnis"
 [eintrag.quelle]
@@ -577,7 +585,7 @@ eltern = "guv.5"
 ebene = 2
 bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren"
 norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB"
-bereiche = { skr04 = ["5000-5899"] }
+bereiche = { skr04 = ["5000-5899"], skr03 = ["3000-3092", "3200-3969", "3990-4099"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -588,7 +596,7 @@ eltern = "guv.5"
 ebene = 2
 bezeichnung = "Aufwendungen für bezogene Leistungen"
 norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB"
-bereiche = { skr04 = ["5900-5999"] }
+bereiche = { skr04 = ["5900-5999"], skr03 = ["3100-3185"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -609,7 +617,7 @@ eltern = "guv.6"
 ebene = 2
 bezeichnung = "Löhne und Gehälter"
 norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
-bereiche = { skr04 = ["6000-6099"] }
+bereiche = { skr04 = ["6000-6099"], skr03 = ["4100-4129", "4145-4159", "4170-4199"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -620,7 +628,7 @@ eltern = "guv.6"
 ebene = 2
 bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung, davon für Altersversorgung"
 norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
-bereiche = { skr04 = ["6100-6199"] }
+bereiche = { skr04 = ["6100-6199"], skr03 = ["4130-4138", "4140-4144", "4160-4169"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -641,7 +649,7 @@ eltern = "guv.7"
 ebene = 2
 bezeichnung = "auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen"
 norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
-bereiche = { skr04 = ["6200-6269"] }
+bereiche = { skr04 = ["6200-6269"], skr03 = ["4815-4865"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -652,7 +660,7 @@ eltern = "guv.7"
 ebene = 2
 bezeichnung = "auf Vermögensgegenstände des Umlaufvermögens, soweit diese die in der Kapitalgesellschaft üblichen Abschreibungen überschreiten"
 norm = "§ 275 Abs. 2 Nr. 7 Buchst. b HGB"
-bereiche = { skr04 = ["6270-6299"] }
+bereiche = { skr04 = ["6270-6299"], skr03 = ["2430-2441", "4880-4882", "4892-4893"] }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
@@ -662,7 +670,7 @@ schluessel = "guv.8"
 ebene = 1
 bezeichnung = "sonstige betriebliche Aufwendungen"
 norm = "§ 275 Abs. 2 Nr. 8 HGB"
-bereiche = { skr04 = ["6300-6969"] }
+bereiche = { skr04 = ["6300-6969"], skr03 = ["2004-2020", "2150-2176", "2300-2313", "2324-2350", "2380-2408", "2450-2451", "2890-2895", "4139", "4200-4306", "4360-4500", "4520-4810", "4886-4887", "4900-4983", "4985-4999", "5000-5999", "6000-6999", "8800-8819"] }
 kleinst = "guv.k.6"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -673,7 +681,7 @@ schluessel = "guv.9"
 ebene = 1
 bezeichnung = "Erträge aus Beteiligungen, davon aus verbundenen Unternehmen"
 norm = "§ 275 Abs. 2 Nr. 9 HGB"
-bereiche = { skr04 = ["7000-7009"] }
+bereiche = { skr04 = ["7000-7009"], skr03 = ["2600-2619"] }
 kleinst = "guv.k.2"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -684,7 +692,7 @@ schluessel = "guv.10"
 ebene = 1
 bezeichnung = "Erträge aus anderen Wertpapieren und Ausleihungen des Finanzanlagevermögens, davon aus verbundenen Unternehmen"
 norm = "§ 275 Abs. 2 Nr. 10 HGB"
-bereiche = { skr04 = ["7010-7099"] }
+bereiche = { skr04 = ["7010-7099"], skr03 = ["2620-2649"] }
 kleinst = "guv.k.2"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -695,7 +703,7 @@ schluessel = "guv.11"
 ebene = 1
 bezeichnung = "sonstige Zinsen und ähnliche Erträge, davon aus verbundenen Unternehmen"
 norm = "§ 275 Abs. 2 Nr. 11 HGB"
-bereiche = { skr04 = ["7100-7189"] }
+bereiche = { skr04 = ["7100-7189"], skr03 = ["2650-2659", "2680-2689", "8650-8660"] }
 kleinst = "guv.k.2"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -706,7 +714,7 @@ schluessel = "guv.12"
 ebene = 1
 bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens"
 norm = "§ 275 Abs. 2 Nr. 12 HGB"
-bereiche = { skr04 = ["7200-7299"] }
+bereiche = { skr04 = ["7200-7299"], skr03 = ["4866-4878"] }
 kleinst = "guv.k.5"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -717,7 +725,7 @@ schluessel = "guv.13"
 ebene = 1
 bezeichnung = "Zinsen und ähnliche Aufwendungen, davon an verbundene Unternehmen"
 norm = "§ 275 Abs. 2 Nr. 13 HGB"
-bereiche = { skr04 = ["7300-7389"] }
+bereiche = { skr04 = ["7300-7389"], skr03 = ["2100-2149"] }
 kleinst = "guv.k.6"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -728,7 +736,7 @@ schluessel = "guv.14"
 ebene = 1
 bezeichnung = "Steuern vom Einkommen und vom Ertrag"
 norm = "§ 275 Abs. 2 Nr. 14 HGB"
-bereiche = { skr04 = ["7600-7649"] }
+bereiche = { skr04 = ["7600-7649"], skr03 = ["2200-2283", "4320"] }
 kleinst = "guv.k.7"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
@@ -749,7 +757,7 @@ schluessel = "guv.16"
 ebene = 1
 bezeichnung = "sonstige Steuern"
 norm = "§ 275 Abs. 2 Nr. 16 HGB"
-bereiche = { skr04 = ["7650-7699"] }
+bereiche = { skr04 = ["7650-7699"], skr03 = ["2285-2289", "2375", "4340-4355", "4510"] }
 kleinst = "guv.k.7"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"

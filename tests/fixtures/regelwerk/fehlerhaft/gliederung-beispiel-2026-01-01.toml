@@ -15,3 +15,8 @@ golden_tests = false
 [[eintrag]]
 schluessel = "beispiel.posten"
 bereiche = { beispiel = ["0100-0199"] }
+
+# A second position whose range overlaps the first: a number would lie in two positions.
+[[eintrag]]
+schluessel = "beispiel.zweiter"
+bereiche = { beispiel = ["0150-0250"] }

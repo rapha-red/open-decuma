@@ -19,3 +19,14 @@ schluessel = "0001"
 [[eintrag]]
 schluessel = "0002"
 position = "beispiel.posten"
+
+# Two Konten with the same role: code could not ask the plan for one Konto.
+[[eintrag]]
+schluessel = "0110"
+position = "beispiel.posten"
+rolle = "bank"
+
+[[eintrag]]
+schluessel = "0120"
+position = "beispiel.posten"
+rolle = "bank"

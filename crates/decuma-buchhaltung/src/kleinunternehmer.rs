@@ -94,8 +94,10 @@ pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
 /// each payment counts with the share of its Posten that is Bemessungsgrundlage of a revenue key;
 /// a Forderung without revenue lines counts nothing.
 pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
-    let summe: Betrag = sqlx::query_scalar(
-        "select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
+    let summe: Betrag = sqlx::query_scalar(concat!(
+        "with rolle as (",
+        crate::zahlung::rollen!(),
+        ") select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
                                   else z.betrag * e.entgelt / nullif(e.brutto, 0) end), 0)
          from zahlung z
          cross join lateral (
@@ -103,12 +105,14 @@ pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
                       select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
                       where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt,
-                  coalesce(sum(l.betrag) filter (where l.konto = '1200' and l.seite = 'soll'), 0) as brutto
+                  coalesce(sum(l.betrag) filter (where l.seite = 'soll' and exists (
+                    select 1 from rolle ro join buchung pb on pb.betrieb_id = ro.betrieb_id
+                    where pb.id = l.buchung_id and ro.rolle = 'forderungen' and ro.konto = l.konto)), 0) as brutto
            from buchungszeile l where l.buchung_id = z.posten_id) e
          where z.art = 'forderung' and extract(year from z.datum) = $1
            and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)
            and not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id)",
-    )
+    ))
     .bind(jahr)
     .fetch_one(ctx.db())
     .await?;
