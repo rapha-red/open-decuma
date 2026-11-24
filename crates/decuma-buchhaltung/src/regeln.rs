@@ -92,6 +92,11 @@ pub struct KontoRegel {
     pub klasse: u8,
     pub art: String,
     pub posten: String,
+    /// The key of the Gliederung position the Konto is anchored to.
+    pub position: String,
+    /// The position for a balance on the other side, where the publisher's list names one.
+    #[serde(default)]
+    pub position_gegenseite: Option<String>,
     pub norm: String,
     #[serde(default)]
     pub steuerschluessel: Option<String>,

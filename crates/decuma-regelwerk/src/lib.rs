@@ -26,6 +26,8 @@ pub enum Art {
     Formulardefinition,
     Frist,
     Grenze,
+    Gliederung,
+    Bwa,
 }
 
 impl Art {
@@ -37,6 +39,8 @@ impl Art {
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
             Art::Grenze => "grenze",
+            Art::Gliederung => "gliederung",
+            Art::Bwa => "bwa",
         }
     }
 }
@@ -256,7 +260,48 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
             }
         }
     }
+    zuordnung(&versionen, &mut out);
     (versionen, out)
+}
+
+/// A number range of rule data: "0500-0699" or "1950", optionally with ":soll" or ":haben".
+pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
+    let b = bereich.split(':').next().unwrap_or(bereich);
+    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+    nummer.len() == 4 && von <= nummer && nummer <= bis
+}
+
+/// Every Konto of a Kontenrahmen names a position of a Gliederung (and its other-side position, if
+/// any), and its number lies in a range of that position for its Kontenrahmen.
+fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
+    let positionen: BTreeMap<&str, &Value> = versionen
+        .iter()
+        .filter(|v| v.art == Art::Gliederung)
+        .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
+        .filter_map(|e| Some((e["schluessel"].as_str()?, e)))
+        .collect();
+    for v in versionen.iter().filter(|v| v.art == Art::Kontenrahmen) {
+        for k in v.inhalt.as_array().into_iter().flatten() {
+            let nr = k["schluessel"].as_str().unwrap_or_default();
+            let Some(pos) = k["position"].as_str() else {
+                out.push(format!("{}: Konto {nr} has no position", v.datei));
+                continue;
+            };
+            let Some(p) = positionen.get(pos) else {
+                out.push(format!("{}: Konto {nr}: no position {pos} in a Gliederung", v.datei));
+                continue;
+            };
+            let bereiche = p["bereiche"][v.kennung.as_str()].as_array().cloned().unwrap_or_default();
+            if !bereiche.iter().any(|b| im_bereich(b.as_str().unwrap_or_default(), nr)) {
+                out.push(format!("{}: Konto {nr} lies in no range of position {pos}", v.datei));
+            }
+            if let Some(g) = k["position_gegenseite"].as_str()
+                && !positionen.contains_key(g)
+            {
+                out.push(format!("{}: Konto {nr}: no position {g} in a Gliederung", v.datei));
+            }
+        }
+    }
 }
 
 /// The versions of rule files as they would be loaded: (art, kennung, gueltig_ab, entries), for

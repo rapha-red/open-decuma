@@ -58,6 +58,9 @@ fn check_fails_on_an_entry_without_source() {
     assert!(entry("ohne_quelle has no source URL"), "{f:?}");
     assert!(entry("ohne_quelle has no retrieval date"), "{f:?}");
     assert!(!f.iter().any(|x| x.contains("mit_quelle")), "{f:?}");
+    // A Konto without a position, or outside the ranges of its position, fails the check (#129).
+    assert!(f.iter().any(|x| x.ends_with("Konto 0001 has no position")), "{f:?}");
+    assert!(f.iter().any(|x| x.ends_with("Konto 0002 lies in no range of position beispiel.posten")), "{f:?}");
 
     // Without a valid-from date, and with overlapping ranges of the same rule set.
     let mut files = fixtures("beispiel");

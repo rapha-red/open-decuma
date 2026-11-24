@@ -726,7 +726,7 @@
         "text": "Waren aus der EU, 19 Prozent",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "1000.00",
             "steuerschluessel": "IGE_19"
@@ -782,7 +782,7 @@
         "text": "Waren aus der EU, 7 Prozent",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "200.00",
             "steuerschluessel": "IGE_7"
@@ -1085,7 +1085,7 @@
         "text": "Waren aus der EU, steuerfrei",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "300.00",
             "steuerschluessel": "IGE_FREI"
