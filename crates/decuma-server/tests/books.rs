@@ -401,6 +401,12 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
     let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
     let gebucht = r["buchung_id"].clone();
+    // A Kategorie that asks (kb catalog kat-aus-011): no rate is assumed, the Beleg decides.
+    let porto = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
+        "zeilen": [{ "kategorie": "porto", "brutto": "0.95" }] } });
+    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", porto).await;
+    refused(&r, "validation");
+    assert!(r["detail"].as_str().unwrap().contains("Umsatzsteuer"), "{r}");
 
     i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
         .await;

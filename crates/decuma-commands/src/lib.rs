@@ -369,6 +369,9 @@ pub trait Command: Send + Sync + 'static {
     /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
     /// transferring it, managing the team.
     const NUR_INHABER: bool = false;
+    /// The screen where a person confirms when the Freigaberichtlinie asks (`needs_human`);
+    /// `{field}` is replaced by that payload field.
+    const FREIGABE_ORT: Option<&'static str> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -401,6 +404,7 @@ pub struct Entry {
     pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
+    pub freigabe_ort: Option<&'static str>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -440,6 +444,7 @@ pub fn entry<C: Command>() -> Entry {
         zweiter_faktor: C::ZWEITER_FAKTOR,
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
+        freigabe_ort: C::FREIGABE_ORT,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -659,7 +664,7 @@ impl Ctx {
             .await?
             == Decision::AskHuman
         {
-            return Err(needs_confirmation(entry));
+            return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
         let out = (entry.run)(payload, self).await?;
@@ -992,7 +997,7 @@ impl Executor {
             .await?
             == Decision::AskHuman
         {
-            return Err(needs_confirmation(entry));
+            return Err(needs_confirmation(entry, &call.payload));
         }
         let mut ctx = Ctx {
             tx,
@@ -1103,12 +1108,21 @@ impl Executor {
     }
 }
 
-fn needs_confirmation(entry: &Entry) -> Error {
-    Error::new(
+fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
+    let e = Error::new(
         Code::NeedsHuman,
         format!("{} needs the confirmation of a human", entry.name),
     )
-    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name))
+    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name));
+    let Some(ort) = entry.freigabe_ort else { return e };
+    // `{field}` in the screen is replaced by that payload field.
+    let mut ort = ort.to_string();
+    if let (Some(a), Some(b)) = (ort.find('{'), ort.find('}')) {
+        let wert = payload.get(&ort[a + 1..b]).and_then(Value::as_str).unwrap_or_default().to_string();
+        ort.replace_range(a..=b, &wert);
+    }
+    e.next(format!("Nothing was sent. A person confirms on the screen {ort}"))
+        .next_de(format!("Nichts wurde gesendet. Ein Mensch bestätigt im Bildschirm {ort}"))
 }
 
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.

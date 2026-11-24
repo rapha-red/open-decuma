@@ -1,0 +1,254 @@
+/* The section Einnahmen: form pairs, the editor beside its page, and the rendered page itself. */
+.paar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s3);
+}
+.paar > *,
+.paar input,
+.paar select {
+  min-width: 0;
+  width: 100%;
+}
+.unter {
+  margin-top: var(--s4);
+}
+.sheet-body:has(> .neben) {
+  padding: 0;
+}
+.neben {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.neben > .links {
+  padding: var(--s5);
+  border-right: var(--hairline);
+}
+.neben > .rechts {
+  padding: var(--s5);
+  background: var(--chrome);
+}
+.neben.schmal-links {
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+}
+.kv {
+  display: grid;
+  margin: 0 0 var(--s4);
+}
+.kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: var(--hairline);
+}
+.kv dt {
+  color: var(--ink-2);
+}
+.kv dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.hero-betrag {
+  font-size: var(--fs-xl, 1.6rem);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.posline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 100px 36px;
+  gap: var(--s2);
+  align-items: center;
+  margin-bottom: var(--s2);
+}
+.posline input,
+.posline select {
+  width: 100%;
+  min-width: 0;
+}
+.md {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  padding: var(--s2) var(--s3);
+  border: var(--hairline);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  resize: vertical;
+}
+.brief {
+  white-space: pre-wrap;
+  padding: var(--s4);
+  border: var(--hairline);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.ueber {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s5);
+  margin-bottom: var(--s4);
+}
+.ueber .label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  margin: 0;
+}
+
+/* A4: 210 by 297. Everything on the page is sized by its width, so it stays a faithful small copy. */
+.a4 {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 640px;
+  margin: 0;
+  aspect-ratio: 210 / 297;
+  background: #fff;
+  border: 1px solid var(--line, #ddd);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.08);
+  color: #111;
+  overflow: hidden;
+}
+.blatt {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  height: 100%;
+  padding: 9cqw 9.5cqw 6cqw 11.9cqw;
+  font-size: 2.05cqw;
+  line-height: 1.45;
+}
+.a4-kopf,
+.a4-an {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 4cqw;
+}
+.a4-kopf img {
+  max-width: 30cqw;
+  max-height: 10cqw;
+  object-fit: contain;
+}
+.a4-name {
+  font-size: 3.4cqw;
+}
+.a4-abs,
+.a4-an dt,
+.a4-zeile,
+.a4-fuss {
+  color: #555;
+}
+.a4-abs {
+  text-align: right;
+}
+.a4-zeile {
+  margin-top: 4cqw;
+  font-size: 1.5cqw;
+  text-decoration: underline;
+}
+.a4-an {
+  min-height: 15cqw;
+}
+.a4-an p {
+  margin: 0;
+}
+.a4-an dl {
+  display: grid;
+  gap: 0.4cqw;
+  margin: 0;
+}
+.a4-an dl div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2cqw;
+}
+.a4-an dd {
+  margin: 0;
+}
+.a4-titel {
+  margin: 2cqw 0 0;
+  font-size: 3.2cqw;
+  font-weight: var(--fw-bold);
+}
+.a4 table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.a4 td {
+  padding: 1cqw 0;
+  border-bottom: 1px solid #ccc;
+}
+.a4 td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.a4 .sub td {
+  border-top: 1px solid #555;
+}
+.a4 .tot td {
+  font-weight: var(--fw-bold);
+  border-bottom: 2px solid #111;
+}
+.a4 p {
+  margin: 0;
+}
+.a4-text p,
+.a4-text ul {
+  margin: 0 0 1.2cqw;
+}
+.a4-text ul {
+  padding-left: 3cqw;
+}
+.a4-text h4 {
+  margin: 1.5cqw 0 0.5cqw;
+  font-size: 2.3cqw;
+}
+.a4-fuss {
+  margin-top: auto;
+  padding-top: 1.5cqw;
+  border-top: 1px solid #ccc;
+  font-size: 1.5cqw;
+  text-align: center;
+}
+.a4 .entwurf {
+  color: #a33;
+  font-weight: var(--fw-bold);
+}
+
+@media (max-width: 900px) {
+  .neben,
+  .neben.schmal-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .neben > .links {
+    border-right: 0;
+    border-bottom: var(--hairline);
+  }
+}
+@media (max-width: 760px) {
+  .neben > .links,
+  .neben > .rechts {
+    padding: var(--s4);
+  }
+  .posline {
+    grid-template-columns: minmax(0, 1fr) 64px 36px;
+  }
+  .posline .betrag {
+    display: none;
+  }
+  .paar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* Several actions in the foot of a sheet wrap on a phone instead of leaving the screen. */
+.sheet-foot:has(> :nth-child(3)) {
+  flex-wrap: wrap;
+}

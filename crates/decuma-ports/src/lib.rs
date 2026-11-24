@@ -5,24 +5,41 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// One outgoing message, plain text.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// One outgoing message, plain text, with optional files.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Nachricht {
     pub an: String,
     pub betreff: String,
     pub text: String,
     /// The one link the message carries, for the dev sink and the operator's log.
     pub link: Option<String>,
+    /// The display name of the sender (the address is the installation's own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub absender_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub antwort_an: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub anhaenge: Vec<Anhang>,
 }
 
-/// Sends mail.
+/// A file attached to a message; the dev sink shows name, type and size.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Anhang {
+    pub name: String,
+    pub medientyp: String,
+    pub groesse: usize,
+    #[serde(skip)]
+    pub inhalt: Vec<u8>,
+}
+
+/// Sends mail. `Err` carries the mail server's answer when it refuses the message.
 pub trait Post: Send + Sync {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>>;
     /// False for the operator's log: no mail reaches anyone.
@@ -86,13 +103,25 @@ impl Post for Smtp {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let an: Mailbox = n.an.parse().map_err(|e| format!("recipient: {e}"))?;
-            let m = Message::builder()
-                .from(self.von.clone())
-                .to(an)
-                .subject(&n.betreff)
-                .header(ContentType::TEXT_PLAIN)
-                .body(n.text.clone())
-                .map_err(|e| e.to_string())?;
+            let von = match &n.absender_name {
+                Some(name) => Mailbox::new(Some(name.clone()), self.von.email.clone()),
+                None => self.von.clone(),
+            };
+            let mut b = Message::builder().from(von).to(an).subject(&n.betreff);
+            if let Some(r) = &n.antwort_an {
+                b = b.reply_to(r.parse().map_err(|e| format!("reply-to: {e}"))?);
+            }
+            let m = if n.anhaenge.is_empty() {
+                b.header(ContentType::TEXT_PLAIN).body(n.text.clone())
+            } else {
+                let mut teile = MultiPart::mixed().singlepart(SinglePart::plain(n.text.clone()));
+                for a in &n.anhaenge {
+                    let typ = ContentType::parse(&a.medientyp).map_err(|e| e.to_string())?;
+                    teile = teile.singlepart(Attachment::new(a.name.clone()).body(a.inhalt.clone(), typ));
+                }
+                b.multipart(teile)
+            }
+            .map_err(|e| e.to_string())?;
             self.transport.send(m).await.map(|_| ()).map_err(|e| e.to_string())
         })
     }
@@ -112,19 +141,32 @@ impl Post for Protokoll {
 }
 
 /// The sink of `decuma dev` and the tests: keeps every message, listed by `GET /dev/post`.
+/// Addresses set with `abweisen` are refused as a mail server would (`PUT /dev/post/abweisen`).
 #[derive(Default)]
-pub struct Sammler(Mutex<Vec<Nachricht>>);
+pub struct Sammler(Mutex<Vec<Nachricht>>, Mutex<Vec<String>>);
 
 impl Sammler {
     pub fn liste(&self) -> Vec<Nachricht> {
         self.0.lock().expect("sink lock").clone()
     }
+    pub fn abweisen(&self, an: &str) {
+        self.1.lock().expect("sink lock").push(an.to_string());
+    }
 }
 
 impl Post for Sammler {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
-        self.0.lock().expect("sink lock").push(n.clone());
-        Box::pin(async { Ok(()) })
+        let abgewiesen = self.1.lock().expect("sink lock").contains(&n.an);
+        if !abgewiesen {
+            self.0.lock().expect("sink lock").push(n.clone());
+        }
+        Box::pin(async move {
+            if abgewiesen {
+                Err("550 5.1.1 mailbox unavailable (dev sink)".into())
+            } else {
+                Ok(())
+            }
+        })
     }
 }
 
@@ -277,3 +319,56 @@ impl Uebermittlungsweg for VonHand {
 /// The ways of the installation, as a service of the command layer.
 #[derive(Clone)]
 pub struct Uebermittlungswege(pub Vec<Arc<dyn Uebermittlungsweg>>);
+
+/// A confirmation query of a foreign USt-IdNr. (§ 18e UStG; the fields of the eVATR interface of
+/// the BZSt, kb umsatzsteuer/ust-idnr-pruefung.md). With `firmenname` and `ort` it is qualified.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Bestaetigungsanfrage {
+    pub anfragende_ustid: String,
+    pub angefragte_ustid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub firmenname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plz: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strasse: Option<String>,
+}
+
+/// The confirmation service. `Ok` is the record the service answered, unchanged (its `status`
+/// decides, not the HTTP code); `Err` no answer (unreachable, timeout).
+pub trait UstId: Send + Sync {
+    fn abfragen<'a>(&'a self, a: &'a Bestaetigungsanfrage) -> BoxFuture<'a, Result<serde_json::Value, String>>;
+}
+
+/// The service and its name as the record states it (`fake`, `bzst`).
+#[derive(Clone)]
+pub struct UstIdPruefung(pub Arc<dyn UstId>, pub &'static str);
+
+/// The fake of `decuma dev`: a number ending in `000` is not issued (evatr-2001), one ending in
+/// `999` gets no answer; any other is valid, each sent field matching (A), the others not asked (C).
+pub struct UstIdFake;
+
+impl UstId for UstIdFake {
+    fn abfragen<'a>(&'a self, a: &'a Bestaetigungsanfrage) -> BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            if a.angefragte_ustid.ends_with("999") {
+                return Err("no answer (fake)".into());
+            }
+            if a.angefragte_ustid.ends_with("000") {
+                return Ok(serde_json::json!({ "id": "fake", "status": "evatr-2001" }));
+            }
+            let abgleich = |f: &Option<String>| if f.is_some() { "A" } else { "C" };
+            Ok(serde_json::json!({
+                "id": "fake",
+                "status": "evatr-0000",
+                "ergFirmenname": abgleich(&a.firmenname),
+                "ergOrt": abgleich(&a.ort),
+                "ergPlz": abgleich(&a.plz),
+                "ergStrasse": abgleich(&a.strasse),
+            }))
+        })
+    }
+}

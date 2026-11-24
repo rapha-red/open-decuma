@@ -1,0 +1,339 @@
+# Ported from the independent category catalog `testfaelle/kategorien/ausgaben.toml` of the knowledge
+# base (decuma-plugin ccfd3c6; 28 cases with the other file): ids, given facts and expected values
+# unchanged; help texts, questions, conditions and remarks left out (prose of the catalog). Runner:
+# crates/decuma-meldung/tests/cases/kategorien.rs, which maps a catalog label to the Kategorie key.
+
+[[fall]]
+id = "kat-aus-001"
+klasse = "Eingangsleistung ohne Steuerausweis: kein Vorsteuerabzug, keine Kennzahl; Aufwand in Höhe des Rechnungsbetrags im Posten 8."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (`VST_KEINE`) und „Anwendung“ (Miete ohne Umsatzsteuer); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6310)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Miete ohne Umsatzsteuer (Büro, Lager)"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "kein Vorsteuerabzug"
+kennzahlen = []
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6310"
+
+[[fall]]
+id = "kat-aus-002"
+klasse = "Miete mit Steuerausweis des Vermieters: Vorsteuer aus der Rechnung in Kennzahl 66; die Voraussetzungen des Verzichts auf die Steuerbefreiung prüft die kb nicht."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `VST_KEINE`) und „Folgen für die Software“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E10) und Risiko 4 (Coworking)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 12, § 9 Abs. 1 und 2 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Miete mit ausgewiesener Umsatzsteuer"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6310"
+
+[[fall]]
+id = "kat-aus-003"
+klasse = "Versicherungsbeitrag: kein Vorsteuerabzug, keine Kennzahl."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Anwendung“ (Versicherungen, `VST_KEINE`); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6400)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 10 Buchst. a UStG (von der kb nicht ausgeführt)"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Versicherung für den Betrieb"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "kein Vorsteuerabzug"
+kennzahlen = []
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6400"
+
+[[fall]]
+id = "kat-aus-004"
+klasse = "Bankgebühren ohne Steuerausweis: kein Vorsteuerabzug, keine Kennzahl; Gebühren ausländischer Zahlungsdienstleister gehören nicht hierher."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Anwendung“ (Bankgebühren, `VST_KEINE`); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6855); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E6a, E6b)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 8 Buchst. d UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Kontoführung und Bankgebühren"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "kein Vorsteuerabzug"
+kennzahlen = []
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6855"
+
+[[fall]]
+id = "kat-aus-005"
+klasse = "Inländische Telekommunikation mit Rechnung: Vorsteuer 19 Prozent in Kennzahl 66; kein Fall des § 13b UStG."
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E20, E20a); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (inländische Eingangsleistung mit Rechnung); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6805)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 13b Abs. 2 Nr. 12, Abs. 5 Satz 6 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Telefon, Mobilfunk und Internet"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6805"
+
+[[fall]]
+id = "kat-aus-006"
+klasse = "Inländischer Einkauf mit Rechnung oder Kleinbetragsrechnung: Vorsteuer in Kennzahl 66."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (`VST_19`) und „Folgen für die Software“ (Kleinbetragsrechnung); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6815)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; §§ 33, 35 UStDV"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Bürobedarf und Verbrauchsmaterial"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6815"
+
+[[fall]]
+id = "kat-aus-007"
+klasse = "Bücher, Zeitschriften und ihre elektronische Form: Vorsteuer aus der Rechnung in Kennzahl 66; die Kategorie legt keinen Steuersatz fest (7 Prozent als Vorbelegung, 19 Prozent für nicht begünstigte Inhalte)."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Bücher, Zeitschriften und digitale Medien, § 12 Abs. 2 Nr. 1 und 14 UStG“, „Anwendung“ (Tabelle, Konto 6820) und „Folgen für die Software“"
+norm = "§ 12 Abs. 2 Nr. 1 mit Anlage 2 Nr. 49 UStG; § 12 Abs. 2 Nr. 14 UStG; Abschnitt 12.17 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Fachbücher und Fachzeitschriften"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6820"
+
+[[fall]]
+id = "kat-aus-008"
+klasse = "Inländische Beratung mit Rechnung: Vorsteuer 19 Prozent in Kennzahl 66; Beratung beim Anteilserwerb ist ein Sonderfall."
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E13, E14); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6825)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Rechts- und Steuerberatung"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6825"
+
+[[fall]]
+id = "kat-aus-009"
+klasse = "Abschlusskosten haben ein eigenes Konto (6827) im Posten 8; die Rechnung des inländischen Beraters gibt Vorsteuer 19 Prozent in Kennzahl 66."
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E13); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Buchung 5, Konto 6827); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Probe an der Muster GmbH (6827 in GuV 8)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 249 Abs. 1 HGB"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Kosten des Jahresabschlusses"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6827"
+
+[[fall]]
+id = "kat-aus-010"
+klasse = "Inländische Dienstleistung mit Rechnung ohne eigenes Konto in der kb: Vorsteuer in Kennzahl 66, Konto nicht bestimmt."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (inländische Eingangsleistung mit Rechnung); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Laufende Buchführung durch einen Dienstleister"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "Die kb ordnet diese Aufwandsart keinem Posten ausdrücklich zu; Posten 8 (sonstige betriebliche Aufwendungen, Konten 6300-6969) ist der Auffangposten." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese Aufwands- oder Erlösart kein Konto (kb/accounting/kontenrahmen-skr04.md enthält bewusst keine Kontenliste; Konten stehen nur im Beispiel der Muster GmbH)." }
+
+[[fall]]
+id = "kat-aus-011"
+klasse = "Porto und Versand vereinen steuerfreie Post-Universaldienstleistungen und steuerpflichtige Versandleistungen: Die Kategorie schlägt „kein Vorsteuerabzug“ vor, der Beleg entscheidet; Vorsteuer nur in Höhe eines ausgewiesenen Steuerbetrags."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Porto und Versand, § 4 Nr. 11b UStG“, „Anwendung“ (Tabelle, Konto 6800) und „Folgen für die Software“"
+norm = "§ 4 Nr. 11b und Nr. 8 Buchst. i UStG; Abschnitt 4.11b.1 Abs. 2, 5 und 6 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "ändern", vorschlag = "zwei Kategorien: „Porto (Briefmarken und andere Postleistungen ohne Umsatzsteuer)“ und „Versand, Paket und Kurier mit ausgewiesener Umsatzsteuer“" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Porto und Versand"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer nach Beleg"
+vorschlag = "kein Vorsteuerabzug"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6800"
+
+[[fall]]
+id = "kat-aus-012"
+klasse = "Fortbildung ist je nach Anbieter steuerfrei (§ 4 Nr. 21, 22 UStG) oder steuerpflichtig: Die Kategorie schlägt nichts fest vor, der Beleg entscheidet; Vorsteuer nur in Höhe eines ausgewiesenen Steuerbetrags."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Fortbildung, § 4 Nr. 21 und 22 UStG“, „Anwendung“ (Tabelle, Konto 6821) und „Folgen für die Software“"
+norm = "§ 4 Nr. 21 Buchst. a und Nr. 22 Buchst. a UStG; Abschnitte 4.21.1 Abs. 2, 4.21.5, 4.21.7, 4.22.1 Abs. 3 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "ändern", vorschlag = "Kategorie behalten, aber immer fragen, ob die Rechnung Umsatzsteuer ausweist; oder zwei Kategorien „Fortbildung mit ausgewiesener Umsatzsteuer“ und „Fortbildung ohne Umsatzsteuer (steuerfreier Bildungsträger)“" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Fortbildung, Seminare und Kurse"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer nach Beleg"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6821"
+
+[[fall]]
+id = "kat-aus-013"
+klasse = "Pflichtbeitrag einer Kammer: kein Leistungsaustausch, keine Umsatzsteuer, keine Vorsteuer, keine Kennzahl; Einzelleistungen der Kammer mit Steuerausweis sind ein anderer Fall."
+quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (IHK-Beitrag); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E15, E16)"
+norm = "§ 1 Abs. 1 Nr. 1 UStG; §§ 2, 3 IHKG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Beiträge an Kammern und Verbände"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "kein Vorsteuerabzug"
+kennzahlen = []
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "Die kb ordnet diese Aufwandsart keinem Posten ausdrücklich zu; Posten 8 (sonstige betriebliche Aufwendungen, Konten 6300-6969) ist der Auffangposten." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese Aufwands- oder Erlösart kein Konto (kb/accounting/kontenrahmen-skr04.md enthält bewusst keine Kontenliste; Konten stehen nur im Beispiel der Muster GmbH)." }
+
+[[fall]]
+id = "kat-aus-014"
+klasse = "Werbeleistung eines inländischen Anbieters mit Rechnung: Vorsteuer in Kennzahl 66; Werbeplattformen mit Abrechnung aus dem Ausland fallen unter § 13b UStG."
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“ und Tabelle „Kostenart, Norm, Kennzahlen“ (Werbung von EU-Anbieter); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E3)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 3a Abs. 2, § 13b Abs. 1 und Abs. 2 Nr. 1 UStG"
+bezeichnung = { urteil = "ändern", vorschlag = "„Werbung und Anzeigen bei einem Anbieter aus Deutschland“, daneben die Kategorien für Leistungen von Unternehmern aus der EU und von außerhalb der EU auch für Werbung öffnen" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Werbung und Anzeigen"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "Die kb ordnet diese Aufwandsart keinem Posten ausdrücklich zu; Posten 8 (sonstige betriebliche Aufwendungen, Konten 6300-6969) ist der Auffangposten." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese Aufwands- oder Erlösart kein Konto (kb/accounting/kontenrahmen-skr04.md enthält bewusst keine Kontenliste; Konten stehen nur im Beispiel der Muster GmbH)." }
+
+[[fall]]
+id = "kat-aus-015"
+klasse = "Inländischer Subunternehmer mit Rechnung: Vorsteuer in Kennzahl 66; der GuV-Posten (5 b oder 8) ist StB-Frage; Bauleistungen an Bauleistende fallen unter § 13b UStG."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `RC_INLAND_SONST`); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Offene Punkte“ (Fremdleistungen unter 5 b oder 8); kb/accounting/kontenrahmen-skr04.md, Abschnitt „Operative SaaS-Gesellschaft“ (Fremdleistungen getrennt)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 13b Abs. 2 Nr. 4 und Abs. 5 Satz 2 UStG; § 275 Abs. 2 Nr. 5 Buchst. b und Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Leistung eines Subunternehmers aus Deutschland"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "StB-Frage in der kb: Ausweis von Fremdleistungen unter Posten 5 b (Aufwendungen für bezogene Leistungen, Konten 5900-5999) oder Posten 8." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese Aufwands- oder Erlösart kein Konto (kb/accounting/kontenrahmen-skr04.md enthält bewusst keine Kontenliste; Konten stehen nur im Beispiel der Muster GmbH). Sie verlangt nur, Fremdleistungen nach natürlichen Personen und Kapitalgesellschaften getrennt zu führen." }
+
+[[fall]]
+id = "kat-aus-016"
+klasse = "Software-Abo eines inländischen Anbieters: Vorsteuer 19 Prozent in Kennzahl 66, Konto 6837 im Posten 8."
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6837, Software-Abos Inland) und Abschnitt „Ausgangslage“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E18)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Software und Cloud-Dienste eines Anbieters aus Deutschland"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6837"
+
+[[fall]]
+id = "kat-aus-017"
+klasse = "Sonstige Leistung eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers: Kennzahl 46 und 47, Vorsteuer Kennzahl 67, keine Zusammenfassende Meldung; die Steuer wird auch ohne Vorsteuerabzug geschuldet."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`RC_EU_19`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“; kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 5923); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Ergebnis“ (bezogene Leistungen nicht in die ZM)"
+norm = "§ 3a Abs. 2, § 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "§ 13b Abs. 1 UStG"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "46", zeile = 30 }, { rolle = "Steuer", kz = "47", zeile = 30 }, { rolle = "Vorsteuer", kz = "67", zeile = 41 }]
+zusammenfassende_meldung = false
+guv_posten = "5 b"
+konto_skr04 = "5923"
+
+[[fall]]
+id = "kat-aus-018"
+klasse = "Sonstige Leistung eines im Drittland ansässigen Unternehmers: Kennzahl 84 und 85, Vorsteuer Kennzahl 67; Zeitraum nach der Ausstellung der Rechnung."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`RC_AUSLAND_19`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E2, E9)"
+norm = "§ 3a Abs. 2, § 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+bezeichnung = { urteil = "zutreffend" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "§ 13b Abs. 2 Nr. 1 UStG"
+steuersatz = "19"
+kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "84", zeile = 32 }, { rolle = "Steuer", kz = "85", zeile = 32 }, { rolle = "Vorsteuer", kz = "67", zeile = 41 }]
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "Die kb führt Software-Abos im Inland im Posten 8 und Cloud-Dienste eines EU-Unternehmers im Posten 5 b; für den Anbieter im Drittland nennt sie keinen Posten. Ausweis unter 5 b oder 8 ist StB-Frage." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese Aufwands- oder Erlösart kein Konto (kb/accounting/kontenrahmen-skr04.md enthält bewusst keine Kontenliste; Konten stehen nur im Beispiel der Muster GmbH)." }
+
+[[fall]]
+id = "kat-aus-019"
+klasse = "Inländische Eingangsleistung ohne Steuerausweis: kein Vorsteuerabzug, keine Kennzahl; die Kategorie bestimmt nur die Steuerbehandlung, nicht Konto und Posten; Rechnungen ausländischer Anbieter ohne Steuer gehören nicht hierher."
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_KEINE`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (Rechnung ohne USt von EU-Anbieter)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 19 Abs. 1 UStG; § 13b Abs. 1 und 2 UStG"
+bezeichnung = { urteil = "ändern", vorschlag = "„Ausgabe bei einem Anbieter aus Deutschland ohne ausgewiesene Umsatzsteuer (z. B. Kleinunternehmer, steuerfreie Leistung)“" }
+[fall.gegeben]
+richtung = "Ausgabe"
+kategorie = "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)"
+mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "kein Vorsteuerabzug"
+kennzahlen = []
+zusammenfassende_meldung = false
+guv_posten = { status = "nicht_berechenbar", grund = "Die Kategorie beschreibt eine Steuerbehandlung, keine Aufwandsart; der Posten folgt aus der Art der Ausgabe, die zusätzlich zu erfassen ist." }
+konto_skr04 = { status = "nicht_berechenbar", grund = "Die Kategorie beschreibt eine Steuerbehandlung, keine Aufwandsart; das Konto folgt aus der Art der Ausgabe." }

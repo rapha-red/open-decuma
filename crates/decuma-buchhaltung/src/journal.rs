@@ -1071,6 +1071,12 @@ pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
 }
 
 pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    stornieren_am(ctx, id, None).await
+}
+
+/// A Storno whose lines decide on `am` instead of the original's days: a change of the base
+/// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
+pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1126,7 +1132,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
                 steuerschluessel: s,
                 steuerschluessel_ab: ab,
                 rolle: rolle.as_deref().and_then(Rolle::parse),
-                meldedatum: md,
+                meldedatum: md.map(|d| am.unwrap_or(d)),
                 bei_zahlung: bz,
                 leistung_meldedatum: lmd,
             })

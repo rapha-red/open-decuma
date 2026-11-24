@@ -704,6 +704,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 steuer: z.steuer.as_ref().map(|x| x.wert),
                 brutto: z.brutto.as_ref().map(|x| x.wert),
                 steuerschluessel: None,
+                leistungsdatum: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -732,6 +733,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             erstattung: false,
             bezahlt: None,
             text: None,
+            geschaeftspartner_id: None,
         },
     })
 }
@@ -1776,7 +1778,7 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
-        } else if art == "ueberzahlung" || art == "voranmeldungszeitraum" {
+        } else if art == "ueberzahlung" || art == "voranmeldungszeitraum" || art == "serie_unvollstaendig" || art == "zahlung_vor_mahnung" {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             erledigen(ctx, vorgang, "doppelt", None).await?;

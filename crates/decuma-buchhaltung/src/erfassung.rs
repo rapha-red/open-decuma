@@ -31,6 +31,10 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
+    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+    /// Leistungsdatum of the Beleg.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
 }
 
 /// The Belegdaten as a person or a caller types them.
@@ -126,6 +130,9 @@ pub struct Erfassung {
     pub bezahlt: Option<Bezahlt>,
     #[serde(default)]
     pub text: Option<String>,
+    /// The Kunde or Lieferant of the Buchung (Books 3), optional.
+    #[serde(default)]
+    pub geschaeftspartner_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -217,6 +224,25 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // A Kategorie that asks: the person states what the Beleg shows, nothing is assumed.
+        if let (Some(frage), None, None) = (&k.nachfrage, &z.steuerschluessel, z.steuersatz) {
+            let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+            return Err(validation(
+                format!(
+                    "line {n}: {kname} needs the tax the Beleg shows (steuersatz {})",
+                    saetze.join(", ")
+                ),
+                format!("Zeile {n}: {frage}"),
+            )
+            .next(format!(
+                "Give steuersatz ({}) as the Beleg shows it.",
+                saetze.join(", ")
+            ))
+            .next_de(format!(
+                "Steuersatz angeben, wie er auf dem Beleg steht ({})",
+                saetze.join(", ")
+            )));
+        }
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
@@ -312,7 +338,10 @@ pub(crate) async fn erfassen(
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
             },
-            &tage,
+            &Tage {
+                leistung: z.leistungsdatum.or(tage.leistung),
+                ..tage
+            },
         )?;
         teile.push(Teil {
             schluessel: key.clone(),
@@ -570,6 +599,15 @@ pub(crate) async fn erfassen(
         if !ausgabe && !e.erstattung {
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }
+    }
+    if let Some(g) = e.geschaeftspartner_id {
+        crate::partner::einer(ctx, g).await?;
+        sqlx::query("insert into buchung_partner (mandant_id, buchung_id, geschaeftspartner_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(buchung_id)
+            .bind(g)
+            .execute(ctx.db())
+            .await?;
     }
     Ok(Erfasst {
         buchung_id: Some(buchung_id),
