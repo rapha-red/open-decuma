@@ -3581,8 +3581,6 @@ export interface components {
             klasse: number;
             norm?: string | null;
             nummer: string;
-            /** @description The number was checked against the publisher's list of the standard chart. */
-            nummer_geprueft: boolean;
             /** @description The key of the Gliederung position (§§ 266, 275 HGB); none outside every range. */
             position?: string | null;
             position_bezeichnung?: string | null;

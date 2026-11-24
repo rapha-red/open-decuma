@@ -101,7 +101,10 @@ pub struct Konto {
     pub steuerschluessel: Option<String>,
     /// An own Konto of the Betrieb.
     pub eigenes: bool,
-    /// The number was checked against the publisher's list of the standard chart.
+    /// The number was checked against the publisher's list of the standard chart. Internal (ADR
+    /// 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub nummer_geprueft: bool,
     /// The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
     /// gesellschafter, privateinlage.

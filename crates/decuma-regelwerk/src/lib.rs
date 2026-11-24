@@ -443,8 +443,8 @@ pub struct GueltigeVersion {
 }
 
 /// Fields of an entry that stay inside the installation (ADR 0039): the verification state of a
-/// parameter and the pointer into the knowledge base.
-const INTERN: [&str; 2] = ["verifiziert", "kb"];
+/// parameter, whether a Konto number was checked, and the pointer into the knowledge base.
+const INTERN: [&str; 3] = ["verifiziert", "kb", "nummer_geprueft"];
 
 fn ohne_interne<S: serde::Serializer>(v: &Value, s: S) -> Result<S::Ok, S::Error> {
     let mut v = v.clone();

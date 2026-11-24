@@ -5214,10 +5214,6 @@
           "nummer": {
             "type": "string"
           },
-          "nummer_geprueft": {
-            "description": "The number was checked against the publisher's list of the standard chart.",
-            "type": "boolean"
-          },
           "position": {
             "description": "The key of the Gliederung position (§§ 266, 275 HGB); none outside every range.",
             "type": [
@@ -5293,8 +5289,7 @@
           "bezeichnung",
           "klasse",
           "art",
-          "eigenes",
-          "nummer_geprueft"
+          "eigenes"
         ],
         "type": "object"
       },
