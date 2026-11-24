@@ -1578,3 +1578,50 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
     i.ende().await;
 }
 
+/// A Command a person confirms for a Regel keeps its secret out of the Command-Log; the person
+/// gets it once in the answer.
+#[tokio::test]
+async fn a_confirmed_command_keeps_its_secret_out_of_the_log() {
+    let i = start().await;
+    let (t, m) = i.gmbh("bestaetigt@example.com").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.anlegen",
+            json!({ "regel": { "name": "Eingang neu", "art": "automatisierung", "ausloeser": "stammdaten.geaendert",
+                "aktion": { "command": "eingang_webhook.anlegen", "payload": {} } } }),
+        )
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    i.ok(&t, &m, "stammdaten.setzen", json!({ "anzeigename": "Muster AG" }))
+        .await;
+    i.zustellen().await;
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 1, "{offen}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "bestaetigung.annehmen",
+            json!({ "bestaetigung_id": offen["zeilen"][0]["bestaetigung_id"] }),
+        )
+        .await;
+    let g = a["ergebnis"]["geheimnis"].as_str().unwrap().to_string();
+    let mut db = i.admin().await;
+    let alles: String = sqlx::query_scalar("select string_agg(payload::text || result::text, '') from command_log")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert!(!alles.contains(&g), "secret in the Command-Log");
+    i.ende().await;
+}
+

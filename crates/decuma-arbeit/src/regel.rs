@@ -966,6 +966,9 @@ impl Command for Annehmen {
     const DESCRIPTION: &'static str =
         "Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.";
     const FUER_TEAM: bool = true;
+    /// The confirmed Command's result may carry its own secret fields (a new key, a webhook
+    /// secret); its own log entry holds it redacted, so this entry keeps it out entirely.
+    const SECRET: &'static [&'static str] = &["ergebnis"];
     type Payload = BestaetigungPayload;
     type Output = Entschieden;
     async fn handle(p: BestaetigungPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
