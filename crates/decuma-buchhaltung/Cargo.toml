@@ -12,6 +12,7 @@ decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
+flate2 = "1.1.11"
 hex = "0.4.3"
 quick-xml = "0.41.0"
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
@@ -22,4 +23,5 @@ sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json", "rust_decimal"] }
 
 [dev-dependencies]
+toml = "1.2.2"
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

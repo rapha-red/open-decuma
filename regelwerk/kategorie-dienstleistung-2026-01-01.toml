@@ -4,7 +4,12 @@
 # document its tax treatment rests on (kb, a path in the knowledge base of the project) and the
 # primary source. First list, written fresh for the owner's approval in the pull request.
 #
-# Per entry: satz, richtung (ausgabe, einnahme), konto, steuerschluessel (rate -> key), kb.
+# Per entry: satz, richtung (ausgabe, einnahme), konto, steuerschluessel (rate -> key), kb;
+# nachfrage (optional): the question a capture must answer before booking; no rate is taken by
+# default; vorschlag (optional): the rate the form preselects. Set where the Beleg decides the tax
+# (kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md).
+# Labels and treatments are checked against the kb's category catalog
+# (tests/cases/katalog/kategorien/, runner crates/decuma-meldung/tests/cases/kategorien.rs).
 art = "kategorie"
 kennung = "dienstleistung"
 gueltig_ab = 2026-01-01
@@ -73,7 +78,11 @@ schluessel = "fachliteratur"
 satz = "Fachbücher und Fachzeitschriften"
 richtung = "ausgabe"
 konto = "6820"
-steuerschluessel = { "7" = "VST_7", "19" = "VST_19" }
+steuerschluessel = { "7" = "VST_7", "19" = "VST_19", "0" = "VST_KEINE" }
+# kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md: the tax comes from the Beleg;
+# 7 percent preselected, 19 percent for content outside Anlage 2 (catalog kat-aus-007).
+nachfrage = "Welche Umsatzsteuer steht auf dem Beleg: 7 Prozent, 19 Prozent oder keine?"
+vorschlag = "7"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
@@ -106,6 +115,11 @@ satz = "Porto und Versand"
 richtung = "ausgabe"
 konto = "6800"
 steuerschluessel = { "0" = "VST_KEINE", "19" = "VST_19" }
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: universal postal services are tax-free
+# (§ 4 Nr. 11b UStG), courier and parcel services are not; the Beleg decides, "kein
+# Vorsteuerabzug" preselected (catalog kat-aus-011).
+nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
+vorschlag = "0"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
@@ -114,6 +128,9 @@ satz = "Fortbildung, Seminare und Kurse"
 richtung = "ausgabe"
 konto = "6821"
 steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: tax-free by provider (§ 4 Nr. 21, 22 UStG)
+# or taxable; the Beleg decides, nothing preselected (catalog kat-aus-012).
+nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
@@ -126,7 +143,7 @@ kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
 schluessel = "werbung"
-satz = "Werbung und Anzeigen"
+satz = "Werbung und Anzeigen bei einem Anbieter aus Deutschland"
 richtung = "ausgabe"
 konto = "6600"
 steuerschluessel = { "19" = "VST_19" }
@@ -148,6 +165,8 @@ konto = "6837"
 steuerschluessel = { "19" = "VST_19" }
 kb = "accounting/umsatzsteuer-faelle.md"
 
+# A domestic subscription on 6837 (GuV 8.) and an EU supplier's service on 5923 (GuV 5. b), the
+# publisher's § 13b Konto: both follow the kind of cost as the kb settles it (kat-aus-016, 017).
 [[eintrag]]
 schluessel = "software_eu"
 satz = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
@@ -172,7 +191,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "ohne_steuerausweis"
-satz = "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)"
+satz = "Ausgabe bei einem Anbieter aus Deutschland ohne ausgewiesene Umsatzsteuer (z. B. Kleinunternehmer, steuerfreie Leistung)"
 richtung = "ausgabe"
 konto = "6300"
 steuerschluessel = { "0" = "VST_KEINE" }
@@ -250,7 +269,7 @@ abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "erloes_ausfuhr"
-satz = "Ausfuhr in ein Land außerhalb der EU (steuerfrei)"
+satz = "Lieferung von Waren in ein Land außerhalb der EU (Ausfuhr, steuerfrei)"
 richtung = "einnahme"
 konto = "4120"
 steuerschluessel = { "0" = "FREI_MIT_VST" }

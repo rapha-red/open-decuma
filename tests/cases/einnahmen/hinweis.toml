@@ -1,0 +1,101 @@
+# The note a Kategorie puts on the Rechnung (rechnung::hinweis_der_kategorie).
+
+[[fall]]
+id = "einnahmen.hinweis.ausfuhr"
+titel = "A tax-free Ausfuhr chosen by hand"
+klasse = "A tax-free Ausfuhr chosen by hand: the Rechnung notes the exemption."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Rechtsgrundlagen (§ 14 Abs. 4 Satz 1 Nr. 8)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+kategorie = "erloes_ausfuhr"
+[fall.erwartet]
+code = "steuerbefreiung"
+
+[[fall]]
+id = "einnahmen.hinweis.igl"
+titel = "A tax-free innergemeinschaftliche Lieferung chosen by hand"
+klasse = "A tax-free innergemeinschaftliche Lieferung chosen by hand: the Rechnung notes the exemption."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Rechtsgrundlagen (§ 14 Abs. 4 Satz 1 Nr. 8)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 3 UStG; Abschnitt 14.5 Abs. 20 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+kategorie = "erloes_igl"
+[fall.erwartet]
+code = "steuerbefreiung"
+
+[[fall]]
+id = "einnahmen.hinweis.inland_steuerpflichtig"
+titel = "A taxable position at home shows rate and tax"
+klasse = "A taxable position at home shows rate and tax: no note."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Rechtsgrundlagen (§ 14 Abs. 4 Satz 1 Nr. 8)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+kategorie = "erloes_inland_19"
+[fall.erwartet]
+code = "keiner"
+
+[[fall]]
+id = "einnahmen.hinweis.steuerfrei"
+titel = "Another tax-free service chosen by hand"
+klasse = "Another tax-free service chosen by hand: the Rechnung notes the exemption."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Rechtsgrundlagen (§ 14 Abs. 4 Satz 1 Nr. 8)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+kategorie = "erloes_steuerfrei"
+[fall.erwartet]
+code = "steuerbefreiung"
+
+[[fall]]
+id = "einnahmen.hinweis.drittland_unternehmer"
+titel = "Dienstleistung an ein Unternehmen außerhalb der EU"
+klasse = "A service to a business outside the EU is not taxable at home: the neutral note of the kb, never a tax and not \"steuerfrei\"."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 14 Abs. 2 Satz 1, § 14a Abs. 1 Satz 1 UStG; Abschnitt 14.1 Abs. 20 Satz 1 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+[fall.gegeben]
+kategorie = "erloes_drittland_unternehmer"
+[fall.erwartet]
+code = "nicht_steuerbar"
+text = "Nicht im Inland steuerbare Leistung (Leistungsort nach § 3a Abs. 2 UStG beim Leistungsempfänger)"
+
+[[fall]]
+id = "einnahmen.hinweis.eu_unternehmer"
+titel = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat"
+klasse = "§ 3a Abs. 2 service to an EU business: the wording of § 14a Abs. 1 UStG."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 14a Abs. 1 Satz 1 bis 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+[fall.gegeben]
+kategorie = "erloes_eu_unternehmer"
+[fall.erwartet]
+code = "steuerschuldnerschaft"
+text = "Steuerschuldnerschaft des Leistungsempfängers"
+
+[[fall]]
+id = "einnahmen.hinweis.kleinunternehmer"
+titel = "Rechnung eines Kleinunternehmers"
+klasse = "The note that the exemption for Kleinunternehmer applies, naming § 19 UStG."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 34a Satz 1 Nr. 5 UStDV; Abschnitt 14.7a Abs. 1 Satz 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__34a.html"
+[fall.gegeben]
+kategorie = "erloes_kleinunternehmer"
+[fall.erwartet]
+code = "kleinunternehmer"
+text = "Steuerfrei nach § 19 UStG (Kleinunternehmer)"
+
+[[fall]]
+id = "einnahmen.hinweis.inland_13b"
+titel = "Inlandsleistung, für die der Kunde die Steuer schuldet"
+klasse = "§ 13b Abs. 2 service at home: the wording of § 14a Abs. 5 UStG."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 14a Abs. 5 UStG; Abschnitt 13b.14 Abs. 1 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+[fall.gegeben]
+kategorie = "erloes_kunde_schuldet_steuer"
+[fall.erwartet]
+code = "steuerschuldnerschaft"
+text = "Steuerschuldnerschaft des Leistungsempfängers"

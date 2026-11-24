@@ -77,8 +77,8 @@ pub trait Build: Send + Sync {
     /// lets everyone sign up returns `Registrierung::Offen`. `dev` is always open by default.
     fn registrierung(&self) -> decuma_mandant::Registrierung;
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
-    fn jobs(&self, _app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
-        vec![]
+    fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
+        vec![takt_job(app.clone())]
     }
 }
 
@@ -335,6 +335,12 @@ impl App {
             );
             Arc::new(Protokoll)
         };
+        // The official eVATR interface only when configured (off by default), the fake in dev.
+        if let Ok(url) = std::env::var("DECUMA_EVATR_URL") {
+            services = services.with(decuma_ports::UstIdPruefung(Arc::new(Evatr { url }), "bzst"));
+        } else if dev {
+            services = services.with(decuma_ports::UstIdPruefung(Arc::new(decuma_ports::UstIdFake), "fake"));
+        }
         let services = services
             .with(Postausgang(post))
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
@@ -473,8 +479,18 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             .with_state(app.clone()),
     );
     if let Ok(sammler) = app.exec.services.get::<Sammler>() {
-        dev = dev.merge(Router::new().route("/dev/post", get(post_liste)).with_state(sammler));
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/post", get(post_liste))
+                .route("/dev/post/abweisen", put(post_abweisen))
+                .with_state(sammler),
+        );
     }
+    dev = dev.merge(
+        Router::new()
+            .route("/dev/takt", post(takt_route))
+            .with_state(app.clone()),
+    );
     if let Ok(fake) = app.exec.services.get::<LesungFake>() {
         dev = dev.merge(
             Router::new()
@@ -540,6 +556,129 @@ async fn dev_email(
         Ok(v) => Json(v).into_response(),
         Err(e) => decuma_api::problem(&e, Default::default()),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct Abweisen {
+    an: String,
+}
+
+async fn post_abweisen(State(sammler): State<Arc<Sammler>>, Json(b): Json<Abweisen>) -> Json<serde_json::Value> {
+    sammler.abweisen(&b.an);
+    Json(serde_json::json!({ "an": b.an }))
+}
+
+async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
+    Json(takt(&app).await)
+}
+
+/// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
+/// series as `serie.ausfuehren` by the System named after the series, then issuing and sending
+/// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); and the
+/// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
+/// skipped; the clock never retries in a loop.
+pub async fn takt(app: &App) -> serde_json::Value {
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
+        .fetch_all(&app.exec.pool)
+        .await
+        .unwrap_or_default();
+    let (mut laeufe, mut mahnungen) = (0, 0);
+    let call = |actor: Actor, m: Uuid, name: &str, payload: serde_json::Value| Call {
+        actor,
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Mandant(MandantId(m)),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let system = |name: &str| Actor::System { name: name.into() };
+    for m in ids {
+        let Ok(f) = app
+            .exec
+            .query(call(system("takt"), m, "einnahmen.faellig", serde_json::json!({})))
+            .await
+        else {
+            continue;
+        };
+        for l in f["laeufe"].as_array().into_iter().flatten() {
+            let serie = l["serie_id"].as_str().unwrap_or_default().to_string();
+            let p = serde_json::json!({ "serie_id": serie, "datum": l["datum"] });
+            let Ok(r) = app
+                .exec
+                .execute(call(system(&format!("serie:{serie}")), m, "serie.ausfuehren", p))
+                .await
+            else {
+                continue;
+            };
+            laeufe += 1;
+            let (Some(rechnung), Ok(regel)) = (r["rechnung_id"].as_str(), serie.parse::<Uuid>()) else {
+                continue;
+            };
+            if l["ausstellen"] == true {
+                let a = app
+                    .exec
+                    .execute(call(
+                        Actor::Regel { id: regel },
+                        m,
+                        "rechnung.ausstellen",
+                        serde_json::json!({ "rechnung_id": rechnung }),
+                    ))
+                    .await;
+                if a.is_ok() && l["senden"] == true {
+                    let _ = app
+                        .exec
+                        .execute(call(
+                            Actor::Regel { id: regel },
+                            m,
+                            "rechnung.senden",
+                            serde_json::json!({ "rechnung_id": rechnung }),
+                        ))
+                        .await;
+                }
+            }
+        }
+        for r in f["mahnungen"].as_array().into_iter().flatten() {
+            let Ok(neu) = app
+                .exec
+                .execute(call(
+                    system("mahnwesen"),
+                    m,
+                    "mahnung.erstellen",
+                    serde_json::json!({ "rechnung_id": r }),
+                ))
+                .await
+            else {
+                continue;
+            };
+            mahnungen += 1;
+            if f["mahnungen_senden"] == true {
+                let _ = app
+                    .exec
+                    .execute(call(
+                        system("mahnwesen"),
+                        m,
+                        "mahnung.senden",
+                        serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
+                    ))
+                    .await;
+            }
+        }
+    }
+    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+}
+
+/// The instance clock: `takt` once a minute.
+fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            t.tick().await;
+            takt(&app).await;
+        }
+    })
 }
 
 async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_ports::Nachricht>> {
@@ -784,4 +923,30 @@ pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) 
         ))
         .await?;
     Ok(geheimnis)
+}
+
+/// The confirmation interface of the BZSt (eVATR, kb umsatzsteuer/ust-idnr-pruefung.md): POST of the
+/// query as JSON, the answer's record returned unchanged whatever the HTTP code (its `status`
+/// decides). Configured with DECUMA_EVATR_URL (for example
+/// https://api.evatr.vies.bzst.de/app/v1/abfrage); no automatic retry (the BZSt asks for none).
+struct Evatr {
+    url: String,
+}
+
+impl decuma_ports::UstId for Evatr {
+    fn abfragen<'a>(
+        &'a self,
+        a: &'a decuma_ports::Bestaetigungsanfrage,
+    ) -> decuma_ports::BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            let r = reqwest::Client::new()
+                .post(&self.url)
+                .timeout(std::time::Duration::from_secs(30))
+                .json(a)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            r.json::<serde_json::Value>().await.map_err(|e| e.to_string())
+        })
+    }
 }

@@ -15,7 +15,6 @@
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
-  import EingangTabs from '../lib/EingangTabs.svelte'
   import Import from './Import.svelte'
   import Profile from './Profile.svelte'
   import Vorgang from './Vorgang.svelte'
@@ -65,7 +64,6 @@
       <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
     </div>
   </div>
-  <EingangTabs />
   {#if anzahl === 0 && !Object.keys(route.query).length}
     <Naechster text={t('eingang.leer')} action={t('eingang.hochladen')} href="#/startseite/scannen" />
   {/if}

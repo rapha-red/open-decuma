@@ -1,0 +1,201 @@
+# The USt-IdNr.: the offline format check per member state (partner::format_gueltig, rule data
+# ustid format) and the reading of the confirmation's record (partner::auswerten; kb
+# umsatzsteuer/ust-idnr-pruefung.md). Numbers are format patterns, not real ones (leakguard: allow).
+
+[[fall]]
+id = "einnahmen.ustidnr.format_fr"
+titel = "Format FR"
+klasse = "FR with eleven characters: matches."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "FR12345678901"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = true
+
+[[fall]]
+id = "einnahmen.ustidnr.format_at_ohne_u"
+titel = "Format AT"
+klasse = "AT needs the letter U first."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "AT12345678"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = false
+
+[[fall]]
+id = "einnahmen.ustidnr.format_de_mit_leerzeichen"
+titel = "Format DE"
+klasse = "Blanks and lower case are normalised first."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "de 123 456 789"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = true
+
+[[fall]]
+id = "einnahmen.ustidnr.format_ro_fuehrende_null"
+titel = "Format RO"
+klasse = "RO: the digits do not begin with 0 (BZSt)."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "RO0123456"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = false
+
+[[fall]]
+id = "einnahmen.ustidnr.format_se_endet_01"
+titel = "Format SE"
+klasse = "SE: twelve digits ending in 01."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "SE123456789001"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = true
+
+[[fall]]
+id = "einnahmen.ustidnr.format_se_ohne_01"
+titel = "Format SE"
+klasse = "SE not ending in 01."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "SE123456789012"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = false
+
+[[fall]]
+id = "einnahmen.ustidnr.format_xi_verwaltung"
+titel = "Format XI"
+klasse = "Nordirland: the five-character form for administrations."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "XIGD123"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = true
+
+[[fall]]
+id = "einnahmen.ustidnr.format_gr_statt_el"
+titel = "Format GR"
+klasse = "Greece is EL, not GR."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "GR123456789"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = false
+
+[[fall]]
+id = "einnahmen.ustidnr.format_ie_neun_stellen"
+titel = "Format IE"
+klasse = "IE in the nine-character form (7 digits, 2 letters)."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "IE1234567AB"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = true
+
+[[fall]]
+id = "einnahmen.ustidnr.format_nl_zeichen"
+titel = "Format NL"
+klasse = "NL has twelve characters: thirteen do not match."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#Aufbau der USt-IdNr. je Mitgliedstaat"
+norm = "Abschnitt 18e.2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+nummer = "NL123456789B+*1"  # leakguard: allow
+[fall.erwartet]
+format_gueltig = false
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_bestaetigt"
+titel = "Antwort evatr-0000"
+klasse = "evatr-0000 with every field matching: confirmed."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-0000", ergFirmenname = "A", ergOrt = "A", ergPlz = "A", ergStrasse = "A" }
+[fall.erwartet]
+ergebnis = "bestaetigt"
+abweichend = []
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_besonderheit"
+titel = "Antwort evatr-2008"
+klasse = "evatr-2008: valid, with a note to ask the BZSt."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-2008", ergFirmenname = "A", ergOrt = "A" }
+[fall.erwartet]
+ergebnis = "bestaetigt"
+abweichend = []
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_war_gueltig"
+titel = "Antwort evatr-2006"
+klasse = "evatr-2006 (valid in an earlier period only), sent with HTTP 200: invalid; the status decides, not the HTTP code."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-2006" }
+[fall.erwartet]
+ergebnis = "ungueltig"
+abweichend = []
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_nicht_vergeben"
+titel = "Antwort evatr-2001"
+klasse = "evatr-2001: not issued."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-2001" }
+[fall.erwartet]
+ergebnis = "ungueltig"
+abweichend = []
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_dienst_nicht_verfuegbar"
+titel = "Antwort evatr-1001"
+klasse = "evatr-1001 (503): not checked; a warning, never a block."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-1001" }
+[fall.erwartet]
+ergebnis = "nicht_moeglich"
+abweichend = []
+
+[[fall]]
+id = "einnahmen.ustidnr.antwort_ort_weicht_ab"
+titel = "Antwort evatr-0000"
+klasse = "Valid number, the place differs (B): confirmed with the difference shown."
+quelle_kb = "umsatzsteuer/ust-idnr-pruefung.md#REST-Schnittstelle (eVATR API)"
+norm = "§ 18e Nr. 1 UStG; Abschnitt 18e.1 Abs. 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18e.html"
+[fall.gegeben]
+antwort = { status = "evatr-0000", ergFirmenname = "A", ergOrt = "B", ergPlz = "A", ergStrasse = "A" }
+[fall.erwartet]
+ergebnis = "bestaetigt"
+abweichend = ["ort"]
