@@ -336,8 +336,10 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
   await sheet.getByRole('radio', { name: 'Ja' }).check()
   await sheet.getByRole('checkbox', { name: /Verzicht auf die Kleinunternehmerregelung/ }).check()
   await sheet.getByLabel('Gilt ab').fill('2026-03-02')
+  // The toast of the first save may still show: wait for this save's answer, not for a toast.
+  const gespeichert = page.waitForResponse((r) => r.url().endsWith('/commands/stammdaten.ab_setzen') && r.ok())
   await sheet.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.locator('.toast')).toContainText('Gespeichert')
+  await gespeichert
   const nach = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
   expect([nach.kleinunternehmer, nach.wechsel, nach.verzicht]).toEqual([false, null, { ab_jahr: 2026, widerruf_ab_jahr: 2031 }])
 })
