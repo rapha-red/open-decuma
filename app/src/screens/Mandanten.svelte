@@ -29,6 +29,7 @@
   let busy = $state(false)
   const key = crypto.randomUUID()
 
+  let rahmen = $state('skr04')
   async function anlegen(e: SubmitEvent) {
     e.preventDefault()
     busy = true
@@ -37,7 +38,7 @@
       const natuerlich = art === 'natuerliche_person'
       const r = await command(
         'mandant.anlegen',
-        { anzeigename: name.trim(), mandantenart: art, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [] },
+        { anzeigename: name.trim(), mandantenart: art, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
         { idempotencyKey: key },
       )
       await laden()
@@ -62,6 +63,10 @@
       {#if art === 'natuerliche_person'}
         <div class="field"><label for="m-vor">{t('feld.vorname')}</label><input id="m-vor" bind:value={vorname} required autocomplete="given-name" /></div>
         <div class="field"><label for="m-nach">{t('feld.nachname')}</label><input id="m-nach" bind:value={nachname} required autocomplete="family-name" /></div>
+      {/if}
+      {#if app.profi && art !== 'natuerliche_person'}
+        <div class="field"><label for="m-rahmen">{t('feld.kontenrahmen')}</label><select id="m-rahmen" bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></div>
+        <p class="quiet small">{t('feld.kontenrahmen.fest')}</p>
       {/if}
       <Refusal {error} />
     </form>

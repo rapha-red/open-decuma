@@ -13,6 +13,8 @@
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
   type Schritt = 'art' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'fertig'
+  // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
+  let rahmen = $state('skr04')
   const a = $state({
     art: null as Art | null,
     vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
@@ -77,11 +79,11 @@
       const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
       const r = await command(
         'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen },
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0] })
+      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.ust === 'klein' && a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
@@ -178,6 +180,10 @@
         </div>
       {:else if schritt === 'fertig'}
         <p>{t('ob.abschluss.text')}</p>
+        {#if app.profi && a.art !== 'privat'}
+          <label class="field"><span>{t('feld.kontenrahmen')}</span><select bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></label>
+          <p class="quiet small">{t('feld.kontenrahmen.fest')}</p>
+        {/if}
         <Refusal {error} />
         <button type="button" class="btn primary big" disabled={busy} onclick={anlegen}>{t('mandant.anlegen')}</button>
       {/if}

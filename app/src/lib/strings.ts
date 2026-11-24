@@ -1315,6 +1315,8 @@ export const S = {
   'log.kette.ok': { de: 'Kette intakt: {n} Einträge geprüft.', en: 'Chain intact: {n} entries checked.' },
   'log.kette.fehler': { de: 'Die Kette ist unterbrochen. {n} Einträge geprüft.', en: 'The chain is broken. {n} entries checked.' },
   'log.dieses': { de: 'Verlauf dazu', en: 'Its Verlauf' },
+  'feld.kontenrahmen': { de: 'Kontenrahmen', en: 'Kontenrahmen (chart of accounts)' },
+  'feld.kontenrahmen.fest': { de: 'Der Kontenrahmen gilt ab dem Anlegen und lässt sich danach nicht mehr wechseln.', en: 'The Kontenrahmen applies from creation and cannot be changed afterwards.' },
   'start.verlauf': { de: 'Verlauf', en: 'Verlauf' },
 } satisfies Record<string, Entry>
 
