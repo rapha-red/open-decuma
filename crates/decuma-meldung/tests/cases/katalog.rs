@@ -168,9 +168,6 @@ struct Vorgang {
     anzahlung: bool,
     #[serde(default)]
     unternehmerischer_anteil_prozent: Option<Betrag>,
-    /// The assignment of an object used partly privately (Abschnitt 15.2c Abs. 2 UStAE).
-    #[serde(default)]
-    zuordnung: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
     /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
@@ -887,6 +884,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
             betrieb_id: Uuid::nil(),
             beleg_ids: vec![],
             bei_zahlung: false,
+            uneinbringlich: false,
             satz: None,
             ist_bei_zahlung: false,
             ist: false,

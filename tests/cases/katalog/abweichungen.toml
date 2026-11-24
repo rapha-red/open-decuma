@@ -88,8 +88,3 @@ herleitung = "Not expressible: the product has no input for a partly deductible 
 id = "ustva-vst-013"
 urteil = "nicht_gebaut"
 herleitung = "Mixed use of an asset (Zuordnung, unentgeltliche Wertabgabe in the Kennzahl of its rate in every period of use) is no input of the product yet; Books 4 block 3 builds it (verdict 5c of decuma-plugin e1384eb)."
-
-[[abweichung]]
-id = "ustva-vst-015"
-urteil = "nicht_gebaut"
-herleitung = "The kb refuses mixed use for a GmbH, vehicles and land (verdict 5c, decuma-plugin e1384eb); the engine books the Vorsteuer in 2026-01 without asking because it has no input for the use. Books 4 block 3 adds the refusal."
