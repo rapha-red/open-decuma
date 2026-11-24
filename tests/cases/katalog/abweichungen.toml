@@ -10,15 +10,15 @@
 
 [[abweichung]]
 id = "ustva-rc-anzahlung-001"
-herleitung = "§ 13b Abs. 4 Satz 2 UStG (payment before the service) is not built: the line carries the Leistung as deciding day, so 46/47/67 land in February instead of January (ADR 0025: Anzahlungen only warn)."
+herleitung = "Books 4 (Anzahlungen): § 13b Abs. 4 Satz 2 UStG (payment before the service) is not built; the line carries the Leistung as deciding day, so 46/47/67 land in February instead of January."
 
 [[abweichung]]
 id = "ustva-soll-anzahlung-001"
-herleitung = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG (Anzahlung under Soll) is not built: a payment before the Leistung only warns (zahlung_vor_leistung), the whole Entgelt lands in May."
+herleitung = "Books 4 (Anzahlungen): § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG is not built; a payment before the Leistung only warns (zahlung_vor_leistung), the whole Entgelt lands in May."
 
 [[abweichung]]
 id = "ustva-vst-012"
-herleitung = "Einfuhrumsatzsteuer: the rule data have no key EUST (Kz 62 is a line without rule, docs/ustva-2026-nicht-unterstuetzt.md); the capture refuses it."
+herleitung = "Books 4 (Einfuhrumsatzsteuer): the rule data have no key EUST (Kz 62 is a line without rule); the capture refuses it."
 
 # Rule-data decisions: the catalog takes the kb's inference, the rule data do not guess.
 
@@ -40,20 +40,20 @@ herleitung = "Not expressible: the product has no input for a foreign VAT on the
 
 [[abweichung]]
 id = "ustva-rc-zahlungsgebuehr-001"
-herleitung = "The fee carries no treatment in the case, so it enters no Kennzahl; the engine leaves 46/47/67 empty without blocking (the Kategorie bankgebuehren with VST_KEINE would do the same)."
+herleitung = "Gate needs a new input: the fee carries no treatment and the product does not recognise a foreign payment provider's fee, so 46/47/67 cannot carry a Rückfrage; Kz 81 and 83 match."
 
 [[abweichung]]
 id = "ustva-svz-006"
-herleitung = "sondervorauszahlung.erfassen records the declared amount without a payment state; it is deducted in December whether paid or not."
+herleitung = "Gate needs a new input: a recorded Sondervorauszahlung has no payment state, so the December deduction cannot be held until the person states whether it was paid (§ 48 Abs. 4 Satz 1 UStDV names the festgesetzte amount)."
 
 
 [[abweichung]]
 id = "ustva-vst-011"
-herleitung = "VST_19 on fuel is deducted like any invoice; the product has no input for whose vehicle it is and does not ask."
+herleitung = "Gate needs a new input: the product has no fact for whose vehicle the fuel is, so it cannot ask before deducting."
 
 [[abweichung]]
 id = "ustva-kor-uneinbringlich-002"
-herleitung = "The case expects the refusal of an automatic reduction; the product never reduces a Forderung automatically, so the given sale is simply booked. Not applicable rather than wrong: decide whether this counts as passed."
+herleitung = "Passes by its written criterion (no Meldung contains a reduction; the product never reduces a Forderung automatically), but the runner has no check for an action that must not happen automatically; the expectation is a refusal of an event the product does not offer."
 
 [[abweichung]]
 id = "ustva-soll-schlussrechnung-001"
