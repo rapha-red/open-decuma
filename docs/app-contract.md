@@ -69,7 +69,7 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 | `account.lesen` (query) | `{}` | `{account_id, email, anzeigename, sprache, email_bestaetigt, zweiter_faktor_aktiv}`; `sprache` is `de`, `en` or null (not chosen: the browser decides) |
 | `account.daten_setzen` | `{anzeigename?, sprache?}` | as `account.lesen` |
 | `account.passwort_aendern` | `{passwort, neues_passwort}` | `{ok}`. `not_allowed`: wrong current password |
-| `account.zweiter_faktor.einrichten` | `{passwort}` | `{geheimnis, otpauth_url}` |
+| `account.zweiter_faktor.einrichten` | `{passwort}` | `{geheimnis, otpauth_url}`. `conflict` while the second factor is on: replacing it goes through `account.zweiter_faktor.ausschalten` |
 | `account.zweiter_faktor.bestaetigen` | `{code}` | `{ok}`. `validation`: code does not match |
 | `account.wiederherstellungscodes_erzeugen` | `{passwort}` | `{codes: [8 strings]}`, shown once; new codes invalidate the old. `conflict` while the second factor is off |
 | `account.zweiter_faktor.ausschalten` | `{passwort}` | `{ok}`; removes the recovery codes. `not_allowed`: wrong password |

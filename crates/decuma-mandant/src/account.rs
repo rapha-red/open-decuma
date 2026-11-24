@@ -580,6 +580,20 @@ impl Command for ZweiterFaktorEinrichten {
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<ZweiterFaktor, Error> {
         let account = account_of(&ctx.actor)?;
         passwort_bestaetigen(ctx, account, &p.passwort).await?;
+        // A new secret switches the factor off: replacing it goes through the switch-off, which
+        // needs the factor (D-256), not through the password alone.
+        let aktiv: bool = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
+            .bind(account.0)
+            .fetch_one(ctx.db())
+            .await?;
+        if aktiv {
+            return Err(Error::new(Code::Conflict, "the second factor is on already")
+                .de("Der zweite Faktor ist schon an.")
+                .next("To replace it, switch it off first (account.zweiter_faktor.ausschalten), then set it up again.")
+                .next_de(
+                    "Zum Ersetzen zuerst ausschalten (account.zweiter_faktor.ausschalten), dann neu einrichten.",
+                ));
+        }
         let raw: Vec<u8> = Uuid::new_v4()
             .as_bytes()
             .iter()

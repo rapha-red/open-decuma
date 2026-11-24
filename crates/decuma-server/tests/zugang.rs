@@ -214,9 +214,10 @@ impl I {
         .await
     }
     async fn key(&self, token: &str, mandant: &str, klassen: Value, bis: Option<&str>) -> (String, String) {
-        decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
-            .await
-            .unwrap();
+        // On from an earlier key of the same Account: set-up refuses while the factor is on.
+        if let Err(e) = decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT).await {
+            assert!(e.to_string().contains("is on already"), "{e}");
+        }
         let (s, r) = self
             .cmd(
                 "api_schluessel.anlegen",
@@ -2119,5 +2120,57 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
         .cmd("api_schluessel.anlegen", Some(&t), Some(&m), faelle[2].2.clone())
         .await;
     assert_eq!(s, 200, "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// architecture.md section 12, D-256: removing or replacing the second factor needs the factor.
+/// Setting it up again while it is on would switch it off with the password alone.
+#[tokio::test]
+async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenting_it() {
+    let i = start().await;
+    let (_, t) = i.account("faktor@example.com").await;
+    let (_, f) = i
+        .cmd(
+            "account.zweiter_faktor.einrichten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    let geheimnis = f["geheimnis"].as_str().unwrap().to_string();
+    let code = decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap();
+    assert_eq!(
+        i.cmd(
+            "account.zweiter_faktor.bestaetigen",
+            Some(&t),
+            None,
+            json!({ "code": code })
+        )
+        .await
+        .0,
+        200
+    );
+    let (s, r) = i
+        .cmd(
+            "account.zweiter_faktor.einrichten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("account.zweiter_faktor.ausschalten"),
+        "{r}"
+    );
+    let ohne_code = json!({ "email": "faktor@example.com", "passwort": PASSWORT });
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, ohne_code).await.0,
+        422,
+        "the factor is still on"
+    );
     i.db.drop().await.unwrap();
 }
