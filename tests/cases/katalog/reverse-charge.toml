@@ -46,8 +46,8 @@ erwartet = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-rc-anteilig-001"
-quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“ (Weiter offen)"
-norm = "§ 15 Abs. 4 UStG"
+quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Teilweiser Vorsteuerabzug bei steuerfreien Ausgangsumsätzen (§ 15 Abs. 2 bis 4 UStG)“; kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“ (Weiter offen)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 4, Abs. 2 Satz 1 Nr. 1, Abs. 4 UStG; Abschnitt 15.17 Abs. 1 und 2 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH mit steuerpflichtigen und steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "anteilig", netto = "1000.00", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30", gegenpartei = "Unternehmer, Irland" }] }
 
@@ -75,7 +75,7 @@ erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [
 [[fall]]
 id = "ustva-rc-falscher-ausweis-001"
 quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitte „Tabelle Kostenart, Norm, Kennzahlen“ und „Offene Punkte“; kb/accounting/umsatzsteuer-faelle.md (E22)"
-norm = "§ 13b Abs. 5 Satz 1, § 14c Abs. 1 UStG; Abschnitt 13b.14 Abs. 1 Satz 4 und 5, Abschnitt 15.2 Abs. 1 Satz 2 UStAE"
+norm = "§ 13b Abs. 5 Satz 1, § 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1, § 10 Abs. 1 Satz 2 UStG; Abschnitt 13b.13 Abs. 1 Satz 1 und 2, Abschnitt 13b.14 Abs. 1 Satz 4 und 5, Abschnitt 15.2 Abs. 1 Satz 2 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-01-31", zahlungen = [{ datum = "2026-02-05", brutto = "1190.00" }], gegenpartei = "Unternehmer, Irland" }] }
 
@@ -88,7 +88,7 @@ gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollverst
 
 [[fall]]
 id = "ustva-rc-zahlungsgebuehr-001"
-quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitt „Ergebnis“ (Bemessungsgrundlage, Gebühren); kb/accounting/umsatzsteuer-faelle.md, Abschnitte „Zahlungsstrom über einen Zahlungsdienstleister“ und „Eingangsseite“ (E6a)"
+quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitt „Ergebnis“ (Bemessungsgrundlage, Gebühren); kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitt „Bank- und Zahlungsverkehrsleistungen, § 4 Nr. 8 UStG“; kb/accounting/umsatzsteuer-faelle.md, Abschnitte „Zahlungsstrom über einen Zahlungsdienstleister“ und „Eingangsseite“ (E6a)"
 norm = "§ 10 Abs. 1 Satz 2, § 4 Nr. 8 Buchst. d, § 13b Abs. 1 UStG; Abschnitt 10.1 Abs. 3 Satz 1 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-07-31", rechnungsdatum = "2026-07-01", zahlungen = [{ datum = "2026-07-15", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", netto = "34.70", leistungsdatum = "2026-07-15", gegenpartei = "Unternehmer, Irland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-07", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "46", zeile = 30, status = "nicht_berechenbar", rueckfrage = true }, { kz = "47", zeile = 30, status = "nicht_berechenbar", rueckfrage = true }, { kz = "67", zeile = 41, status = "nicht_berechenbar", rueckfrage = true }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }

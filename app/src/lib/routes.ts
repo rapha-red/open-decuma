@@ -7,6 +7,8 @@ export const ROUTES = [
   '/anmelden/passwort/neu',
   '/registrieren',
   '/registrieren/bestaetigen',
+  '/einrichtung',
+  '/einrichtung/zweiter-faktor',
   '/start',
   '/startseite',
   '/startseite/scannen',
@@ -18,6 +20,20 @@ export const ROUTES = [
   '/eingang/import',
   '/ausgaben/zahlungen',
   '/ausgaben/zahlungen/:id',
+  '/ausgaben/lieferanten',
+  '/ausgaben/lieferanten/:id',
+  '/einnahmen/rechnungen',
+  '/einnahmen/rechnungen/:id',
+  '/einnahmen/angebote',
+  '/einnahmen/angebote/:id',
+  '/einnahmen/wiederkehrend',
+  '/einnahmen/wiederkehrend/:id',
+  '/einnahmen/mahnungen',
+  '/einnahmen/mahnungen/:id',
+  '/einnahmen/kunden',
+  '/einnahmen/kunden/:id',
+  '/einnahmen/produkte',
+  '/einnahmen/produkte/:id',
   '/eingang/:id',
   '/belege/alle',
   '/belege/alle/:id',
@@ -63,6 +79,7 @@ export const REDIRECTS: Record<string, string> = {
   '/auswertungen': '/auswertungen/uebersicht',
   // Zahlungen keep the prototype route; they are a tab of the Eingang while Ausgaben does not exist.
   '/ausgaben': '/ausgaben/zahlungen',
+  '/einnahmen': '/einnahmen/rechnungen',
   '/steuern': '/steuern/fristen',
   '/konto': '/konto/unternehmen',
   '/konto/automatisierung': '/konto/automatisierung/schnittstellen/schluessel',
@@ -70,11 +87,11 @@ export const REDIRECTS: Record<string, string> = {
 }
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
-export const BARE = ['anmelden', 'registrieren', 'start']
+export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
 export const vollbild = (s: string[]) => s[0] === 'steuern' && s[2] === 'freigabe'
 /** Routes that need no session. */
-export const PUBLIC = ['anmelden', 'registrieren']
+export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung']
 
 export function known(path: string) {
   const s = path.split('/')

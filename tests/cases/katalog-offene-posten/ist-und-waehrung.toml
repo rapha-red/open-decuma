@@ -32,7 +32,7 @@ erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderu
 
 [[fall]]
 id = "op-ist-005"
-quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md (Vereinnahmung bei Istversteuerung); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Regel Verrechnungskonto)"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“; kb/umsatzsteuer/saas-erloese-und-stripe.md (Vereinnahmung bei Istversteuerung); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Regel Verrechnungskonto)"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0016", partner = "Kunde über Zahlungsdienstleister", datum = "2027-03-28", netto = "100.00", steuer = "19.00", brutto = "119.00", offen = "119.00" }], ereignisse = [{ nr = 1, art = "Zahlung des Kunden an den Zahlungsdienstleister", datum = "2027-03-30", betrag = "119.00" }, { nr = 2, art = "Auszahlung des Zahlungsdienstleisters auf das Bankkonto", datum = "2027-04-02", betrag = "116.00" }] }

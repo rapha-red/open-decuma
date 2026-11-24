@@ -82,7 +82,8 @@ pub struct Parameter {
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
     pub schluessel: String,
-    /// vorzeichen (not negative) or pflicht (always filled).
+    /// vorzeichen (not negative), pflicht (always filled) or paar (a Bemessungsgrundlage and its
+    /// tax, entered together).
     pub code: String,
     pub felder: Vec<String>,
     pub fundstelle: String,
@@ -193,7 +194,8 @@ impl Definition {
             .find(|p| p.schluessel == name)
             .ok_or(format!("no parameter {name}"))?;
         match (name, p.wert.as_str()) {
-            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden") | ("steuer_basis", "exakte_summe") => Ok(&p.wert),
+            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden")
+            | ("steuer_basis", "exakte_summe" | "gerundete_bmg") => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
     }
@@ -317,6 +319,9 @@ fn cent(x: Betrag) -> Betrag {
 /// Computes every field of the definition in order; then runs the checks.
 pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
     let bmg = d.param("bemessungsgrundlage").unwrap_or("kaufmaennisch");
+    // exakte_summe: rate times the exact sum per rate; gerundete_bmg: rate times that sum in full
+    // euros by `bemessungsgrundlage` (ADR 0039: a rounding parameter, on the reservation list).
+    let gerundet = d.param("steuer_basis") == Ok("gerundete_bmg");
     let mut werte: Vec<Wert> = Vec::new();
     for f in &d.felder {
         let mut beitraege = Vec::new();
@@ -333,7 +338,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 .map_or(Betrag::ZERO, |w| w.gemeldet)
         };
         let (exakt, gemeldet) = if let Some(basis) = &f.aus {
-            // Rate times the exact sum of the Bemessungsgrundlage, per rate (steuer_basis exakte_summe).
+            // Rate times the sum of the Bemessungsgrundlage, per rate, by steuer_basis.
             let b = werte
                 .iter()
                 .find(|w| &w.feld.schluessel == basis)
@@ -348,7 +353,10 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             }
             let steuer = je_satz
                 .values()
-                .map(|(satz, s)| cent(*s * *satz / Betrag::ONE_HUNDRED))
+                .map(|(satz, s)| {
+                    let s = if gerundet { euro(*s, bmg) } else { *s };
+                    cent(s * *satz / Betrag::ONE_HUNDRED)
+                })
                 .sum();
             (summe, steuer)
         } else if !f.abzug_von.is_empty() {
@@ -488,6 +496,47 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
     Ergebnis { werte, pruefungen }
 }
 
+/// Kennzahl 70 after a change by the limit whose crossing turnover was performed on another day
+/// than its Entgelt was received: whether the "Datum des Umsatzes" is the one or the other no source
+/// settles (kb kleinunternehmer-19-ustg.md, open point); it is gated (ADR 0039).
+pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -> Pruefung {
+    let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
+    Pruefung {
+        code: "kz70_datum".into(),
+        kennzahl: Some("70".into()),
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Der Umsatz, mit dem du die Kleinunternehmergrenze überschritten hast, wurde am {l} ausgeführt und am {e} vereinnahmt. Welches Datum in Kennzahl 70 gehört, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
+            ),
+            Sprache::En => format!(
+                "The turnover that crossed the Kleinunternehmer limit was performed on {l} and received on {e}. Which date belongs in Kennzahl 70 Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
+            ),
+        },
+    }
+}
+
+/// An overpayment of a Forderung received in the period on a line without own tax: the period of
+/// the excess the sources leave open (kb steuerschluessel-und-kennzahlen.md, Meldezeitraum je
+/// Kennzahl); until the person decides, the period is blocked (ADR 0039). The excess of own tax is
+/// computed (Books 2, `zahlung::Zaehlt::Mehrbetrag`) and blocks nothing.
+pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
+    let d = datum.format("%d.%m.%Y");
+    Pruefung {
+        code: "ueberzahlung".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Am {d} ging {mehr} mehr ein als offen war. Entscheide in der Rückfrage im Eingang, ob der Mehrbetrag erstattet oder verrechnet wird; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "On {d}, {mehr} more than open was received. Decide in the Rückfrage in the Eingang whether the excess is paid back or set off; until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
 pub fn text(w: &Wert) -> String {
     match w.feld.einheit.as_str() {
@@ -501,19 +550,37 @@ pub fn text(w: &Wert) -> String {
     }
 }
 
-/// The values of the Meldungsstand: every field with a value, and the required ones always.
-pub fn werte(d: &Definition, r: &Ergebnis) -> BTreeMap<String, String> {
+/// The values of the Meldungsstand: every field with a value, and the required ones always; a
+/// field without a value stays empty, not 0. In a Berichtigung (`vorher`: the values of the
+/// transmitted version it corrects) a Kennzahl reported before that falls to zero is sent as 0
+/// (kb rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz": a Nullwert only in a
+/// Berichtigung). A Bemessungsgrundlage and its tax named by a check `paar` are entered together:
+/// one with a value brings the other, with 0 (same section: "nur gemeinsam").
+pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, String>>) -> BTreeMap<String, String> {
     let pflicht: BTreeSet<&str> = d
         .pruefungen
         .iter()
         .filter(|p| p.code == "pflicht")
         .flat_map(|p| p.felder.iter().map(String::as_str))
         .collect();
-    r.werte
+    let mut out: BTreeMap<String, String> = r
+        .werte
         .iter()
-        .filter(|w| !w.gemeldet.is_zero() || pflicht.contains(w.feld.schluessel.as_str()))
+        .filter(|w| {
+            !w.gemeldet.is_zero()
+                || pflicht.contains(w.feld.schluessel.as_str())
+                || w.feld.kennzahl.is_some() && vorher.is_some_and(|v| v.contains_key(&w.feld.schluessel))
+        })
         .map(|w| (w.feld.schluessel.clone(), text(w)))
-        .collect()
+        .collect();
+    for p in d.pruefungen.iter().filter(|p| p.code == "paar") {
+        if p.felder.iter().any(|f| out.contains_key(f)) {
+            for w in r.werte.iter().filter(|w| p.felder.contains(&w.feld.schluessel)) {
+                out.entry(w.feld.schluessel.clone()).or_insert_with(|| text(w));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -712,7 +779,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         );
         assert_eq!(zeilen("2"), [(5, b("10.00"))], "line 6 belongs to April");
         assert_eq!(
-            werte(&def, &r),
+            werte(&def, &r, None),
             BTreeMap::from([
                 ("1".into(), "900".into()),
                 ("1.steuer".into(), "171.00".into()),
@@ -747,6 +814,22 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
                 .unwrap()
                 .gemeldet,
             b("100")
+        );
+
+        // steuer_basis gerundete_bmg: 19 % of the reported 900, not of 899.99.
+        let mut rund = def.clone();
+        rund.parameter
+            .iter_mut()
+            .find(|p| p.schluessel == "steuer_basis")
+            .unwrap()
+            .wert = "gerundete_bmg".into();
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z)).wert("1.steuer").unwrap().gemeldet,
+            b("171.00")
+        );
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z[..2])).wert("1.steuer").unwrap().gemeldet,
+            b("63.27")
         );
 
         // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines

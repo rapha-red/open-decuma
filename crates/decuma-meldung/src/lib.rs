@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 pub mod befehle;
 pub mod formular;
+pub mod zeitraum;
 
 use formular::{Definition, Ergebnis, Zeile};
 
@@ -37,6 +38,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::ExternErfassen>(),
         entry::<befehle::Organkreis>(),
         entry::<befehle::Sondervorauszahlung>(),
+        entry::<zeitraum::Pruefen>(),
     ]
 }
 
@@ -337,6 +339,7 @@ pub(crate) async fn berechnen(
     steuernummer: &Option<String>,
     ist_fest: Option<bool>,
     abzug: Option<Betrag>,
+    vorher: Option<&BTreeMap<String, String>>,
 ) -> Result<Berechnet, Error> {
     let (version, def) = definition(ctx, z.von).await?;
     let zeilen = zeilen(ctx, z, ist_fest).await?;
@@ -363,6 +366,35 @@ pub(crate) async fn berechnen(
         },
     );
     let mut ergebnis = ergebnis;
+    let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
+        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art = 'ueberzahlung' and r.zustand = 'offen' and coalesce((r.bezug->>'sperrt')::boolean, true)
+           and u.buchungstag between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    for (d, mehr) in ueber {
+        let mehr: Betrag = mehr.parse().unwrap_or_default();
+        ergebnis
+            .pruefungen
+            .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
+    }
+    if let Some(w) = datum_wechsel {
+        // The Leistungsdatum of the crossing turnover, stored with the answer of the Rückfrage.
+        let leistung: Option<String> = sqlx::query_scalar(
+            "select bezug->>'leistungsdatum' from rueckfrage where art = 'kleinunternehmer_grenze'
+               and antwort = 'regelbesteuerung' and bezug->>'datum' = $1 limit 1",
+        )
+        .bind(w.to_string())
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+        if let Some(l) = leistung.and_then(|v| v.parse::<NaiveDate>().ok()).filter(|l| *l != w) {
+            ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
+        }
+    }
     // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
     // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
     // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.
@@ -390,7 +422,7 @@ pub(crate) async fn berechnen(
             },
         });
     }
-    let werte = formular::werte(&def, &ergebnis);
+    let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
     let stand = stand_json(&def, steuernummer, z, nummer, &werte);
     let hash = hash(&stand);
     Ok(Berechnet {
@@ -643,13 +675,14 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
     let fest = gesendet.last().map(|g| g.ist);
-    let mut b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
+    let vorher = gesendet.last().map(|g| g.werte.clone());
+    let mut b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug, vorher.as_ref()).await?;
     let mut abweichend = false;
     if let Some(g) = gesendet.last() {
         abweichend = kennzahlwerte(&b.def, &g.werte) != kennzahlwerte(&b.def, &b.werte);
         if !abweichend {
             nummer = letzte;
-            b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
+            b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug, vorher.as_ref()).await?;
         }
     }
     if gesendet.is_empty() && !kleinunternehmer_meldet(ctx, &z, &b.zeilen).await? {

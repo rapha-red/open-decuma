@@ -341,7 +341,6 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
   await sheet.getByRole('checkbox', { name: /Verzicht auf die Kleinunternehmerregelung/ }).check()
   await sheet.getByLabel('Gilt ab').fill('2026-03-02')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.locator('.toast')).toContainText('Gespeichert')
   // The toast of the first save may still show: wait for the stored state itself.
   await expect
     .poll(async () => {

@@ -1,14 +1,14 @@
 <script lang="ts" module>
   import { cent, dezimal } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
-  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), kostenstelle_id: z.kostenstelle || undefined }
+    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, kostenstelle_id: z.kostenstelle || undefined }
   }
 </script>
 
@@ -26,7 +26,10 @@
   const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
   function kategorie(z: Zeile) {
     const s = saetze(z.kategorie)
-    if (!s.includes(z.satz)) z.satz = s[0] ?? ''
+    // A Kategorie that asks (Fachbücher, Porto, Fortbildung) preselects its proposal; the person confirms the rate.
+    const v = liste.find((x) => x.schluessel === z.kategorie)?.vorschlag
+    if (v && s.includes(v)) z.satz = v
+    else if (!s.includes(z.satz)) z.satz = s[0] ?? ''
     vonNetto(z)
   }
   function vonNetto(z: Zeile) {
@@ -68,6 +71,7 @@
         {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
       </select>
     </label>
+    {#if kat(z.kategorie)?.nachfrage}<p class="quiet small" data-testid="nachfrage">{kat(z.kategorie)!.nachfrage}</p>{/if}
     {#if app.profi && kat(z.kategorie)}<p class="quiet mono">{kat(z.kategorie)!.konto} · {kat(z.kategorie)!.steuerschluessel[z.satz] ?? ''}</p>{/if}
     <div class="satz">
       <label class="field"><span>{t('beleg.feld.netto')}</span><input inputmode="decimal" bind:value={z.netto} oninput={() => vonNetto(z)} /></label>
@@ -91,6 +95,7 @@
       </label>
     {/if}
     {#if zeilen.length > 1}
+      <label class="field"><span>{t('erfassen.zeile.leistungsdatum')}</span><input type="date" bind:value={z.leistungsdatum} /></label>
       <button type="button" class="link-btn" onclick={() => zeilen.splice(i, 1)}><Icon name="close" size={14} />{t('erfassen.zeile.entfernen', { n: i + 1 })}</button>
     {/if}
   </fieldset>

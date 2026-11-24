@@ -22,6 +22,7 @@ pub fn exit_code(code: &str) -> u8 {
         "idempotency_conflict" => 8,
         "not_found" => 9,
         "conflict" => 10,
+        "second_factor_required" => 11,
         _ => 1,
     }
 }

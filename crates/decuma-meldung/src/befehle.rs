@@ -941,6 +941,10 @@ pub struct Blattzeile {
     pub wert: String,
     pub wert_roh: String,
     pub art: String,
+    /// Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
+    /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
+    /// rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+    pub eingeben: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -984,6 +988,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
                     wert: formatiert(&feld.einheit, roh),
                     wert_roh: roh.clone(),
                     art: feld.art.clone(),
+                    eingeben: feld.kennzahl.is_some(),
                 })
             })
             .collect();
@@ -1273,6 +1278,7 @@ pub struct Freigeben;
 
 impl Command for Freigeben {
     const NAME: &'static str = "meldung.freigeben";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;

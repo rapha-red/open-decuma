@@ -10,11 +10,17 @@ pub mod abgleich;
 pub mod bank;
 pub mod bankformat;
 pub mod eingang;
+pub mod erechnung;
 pub mod erfassung;
 pub mod journal;
 pub mod kleinunternehmer;
 pub mod kostenstelle;
+pub mod mahnung;
+pub mod partner;
+pub mod pdf;
+pub mod rechnung;
 pub mod regeln;
+pub mod serie;
 pub mod zahlung;
 
 pub use eingang::Grenzen;
@@ -71,6 +77,56 @@ pub fn commands() -> Vec<Entry> {
         entry::<kostenstelle::Loeschen>(),
         entry::<kostenstelle::ListeAbfrage>(),
         entry::<kostenstelle::KontenrahmenWaehlen>(),
+        entry::<partner::Anlegen>(),
+        entry::<partner::Aendern>(),
+        entry::<partner::Archivieren>(),
+        entry::<partner::Lesen>(),
+        entry::<partner::ListeAbfrage>(),
+        entry::<partner::Importieren>(),
+        entry::<partner::UstIdPruefen>(),
+        entry::<partner::ProduktAnlegen>(),
+        entry::<partner::ProduktAendern>(),
+        entry::<partner::ProduktArchivieren>(),
+        entry::<partner::ProduktListe>(),
+        entry::<rechnung::EntwurfAnlegen>(),
+        entry::<rechnung::EntwurfAendern>(),
+        entry::<rechnung::EntwurfLoeschen>(),
+        entry::<rechnung::Vorschau>(),
+        entry::<rechnung::Ausstellen>(),
+        entry::<rechnung::Stornieren>(),
+        entry::<rechnung::Korrigieren>(),
+        entry::<rechnung::Einliefern>(),
+        entry::<rechnung::Lesen>(),
+        entry::<rechnung::ListeAbfrage>(),
+        entry::<rechnung::Ausgeben>(),
+        entry::<rechnung::AngabenLesen>(),
+        entry::<rechnung::AngabenSetzenCmd>(),
+        entry::<rechnung::Senden>(),
+        entry::<rechnung::AlsGesendetMarkieren>(),
+        entry::<serie::AngebotAnlegen>(),
+        entry::<serie::AngebotAendern>(),
+        entry::<serie::AngebotStatus>(),
+        entry::<serie::InRechnungUmwandeln>(),
+        entry::<serie::AngebotLesen>(),
+        entry::<serie::AngebotListe>(),
+        entry::<serie::SerieAnlegen>(),
+        entry::<serie::SerieAendern>(),
+        entry::<serie::SeriePausieren>(),
+        entry::<serie::SerieFortsetzen>(),
+        entry::<serie::SerieLesen>(),
+        entry::<serie::SerieListe>(),
+        entry::<serie::SerieAusfuehren>(),
+        entry::<serie::EinnahmenFaellig>(),
+        entry::<mahnung::EinstellungenLesen>(),
+        entry::<mahnung::Einstellen>(),
+        entry::<mahnung::ListeAbfrage>(),
+        entry::<mahnung::FallLesen>(),
+        entry::<mahnung::Erstellen>(),
+        entry::<mahnung::Senden>(),
+        entry::<mahnung::AlsGesendetMarkieren>(),
+        entry::<mahnung::Verwerfen>(),
+        entry::<mahnung::Aussetzen>(),
+        entry::<mahnung::Fortsetzen>(),
     ]
 }
 

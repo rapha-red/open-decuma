@@ -21,3 +21,6 @@ node_modules/
 .claude/settings.local.json
 CLAUDE.local.md
 .claude/worktrees/
+# Self-hosting: the setup log and the backups next to compose.yaml
+.setup.log
+backups/

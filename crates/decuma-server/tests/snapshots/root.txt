@@ -15,6 +15,10 @@ Commands:
           End the stored session and remove it
   mcp
           MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  einrichtungslink
+          Print a one-time link that creates an Account while registration is closed (the first Inhaber). Only to a terminal: a log must not hold it
+  zugang-zuruecksetzen
+          Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
   account.daten_setzen
@@ -31,6 +35,8 @@ Commands:
           Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
   account.passwort_aendern
           Change your password; needs the current one.
+  account.passwort_mit_wiederherstellungscode
+          Set a new password with your e-mail address and an unused recovery code; ends every session.
   account.passwort_vergessen
           Send a link to set a new password. Answers the same whether the address has an Account or not.
   account.passwort_zuruecksetzen
@@ -41,12 +47,26 @@ Commands:
           Verify the hash chain of the Account's Command-Log and report the first broken link.
   account.wiederherstellungscodes_erzeugen
           Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.
+  account.zugang_zuruecksetzen
+          Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).
   account.zweiter_faktor.ausschalten
           Switch the second factor off and remove the recovery codes. Needs your password.
   account.zweiter_faktor.bestaetigen
           Switch the second factor on with a code from the authenticator app.
   account.zweiter_faktor.einrichten
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
+  angebot.aendern
+          Change an Angebot (angebot_id and the fields sent).
+  angebot.anlegen
+          Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books.
+  angebot.in_rechnung_umwandeln
+          Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position).
+  angebot.lesen
+          One Angebot with its state and the Rechnung made from it.
+  angebot.liste
+          Angebote with search, filter by state, sorting and CSV.
+  angebot.status_setzen
+          Set an Angebot offen, angenommen or abgelehnt.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
@@ -181,6 +201,8 @@ Commands:
           Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
   einladung.zurueckziehen
           Withdraw an open invitation; its link stops working.
+  einnahmen.faellig
+          What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
   email.empfangen
           A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
   email_empfang.absender_setzen
@@ -209,10 +231,26 @@ Commands:
           Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
+  geschaeftspartner.aendern
+          Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
+  geschaeftspartner.anlegen
+          Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer.
+  geschaeftspartner.archivieren
+          Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
+  geschaeftspartner.importieren
+          PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
+  geschaeftspartner.lesen
+          One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
+  geschaeftspartner.liste
+          Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
+  installation.einrichtungscode_erzeugen
+          Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
+  installation.einrichtungscode_lesen
+          The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
-          The links to terms, privacy notice and legal notice of this installation; null where unset.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kategorie.liste
@@ -235,6 +273,26 @@ Commands:
           The Kostenstellen of the Mandant.
   kostenstelle.loeschen
           Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
+  mahnfall.aussetzen
+          Suspend the Mahnung case of a Rechnung, with a required reason.
+  mahnfall.fortsetzen
+          Resume a suspended Mahnung case.
+  mahnfall.lesen
+          The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
+  mahnung.als_gesendet_markieren
+          Mark a Mahnung as sent outside the product, with day and way.
+  mahnung.erstellen
+          Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.
+  mahnung.liste
+          Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.
+  mahnung.senden
+          Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.
+  mahnung.verwerfen
+          Drop the draft of a Mahnung.
+  mahnwesen.einstellen
+          Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
+  mahnwesen.einstellungen
+          The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
@@ -269,6 +327,44 @@ Commands:
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
+  produkt.aendern
+          Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung.
+  produkt.anlegen
+          Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate.
+  produkt.archivieren
+          Archive a Produkt: no longer offered in the editor.
+  produkt.liste
+          Produkte and Leistungen with search, filters, sorting and CSV.
+  rechnung.als_gesendet_markieren
+          Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
+  rechnung.ausgeben
+          The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.
+  rechnung.ausstellen
+          Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden).
+  rechnung.einliefern
+          An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.
+  rechnung.entwurf_aendern
+          Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung.
+  rechnung.entwurf_anlegen
+          Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule.
+  rechnung.entwurf_loeschen
+          Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.
+  rechnung.korrigieren
+          Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.
+  rechnung.lesen
+          One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
+  rechnung.liste
+          Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.
+  rechnung.senden
+          Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.
+  rechnung.stornieren
+          Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.
+  rechnung.vorschau
+          The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
+  rechnungsangaben.lesen
+          The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
+  rechnungsangaben.setzen
+          Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
   regel.aendern
           Change a Regel; one paused by the loop limit may be switched on again afterwards.
   regel.aktivieren
@@ -297,6 +393,20 @@ Commands:
           Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.
   rueckfrage.zurueckziehen
           Withdraw an open Rückfrage; the Vorgang returns to the state before it.
+  serie.aendern
+          Change a series (serie_id and the fields sent); applies from the next run.
+  serie.anlegen
+          Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it.
+  serie.ausfuehren
+          One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.
+  serie.fortsetzen
+          Resume a paused series; the runs missed while paused are not caught up.
+  serie.lesen
+          One series with its state, the next run with its amount, the next three dates and the runs so far.
+  serie.liste
+          The series of recurring Rechnungen.
+  serie.pausieren
+          Pause a series: it creates nothing until it is resumed.
   sitzung.abmelden
           Sign out: end the session this call comes with.
   sitzung.alle_beenden
@@ -325,12 +435,18 @@ Commands:
           One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
   team.liste
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
+  ustidnr.pruefen
+          Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
   verlauf.lesen
           One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
   verlauf.liste
           The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.
   verlauf.pruefen
           Verify the hash chain of the Mandant's Command-Log and report the first broken link.
+  voranmeldungszeitraum.pruefen
+          Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
+  voranmeldungszeitraum.vorschlag
+          The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.
   vorgang.lesen
           Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen

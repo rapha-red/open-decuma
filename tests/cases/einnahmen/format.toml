@@ -1,0 +1,146 @@
+# Validator verdicts on the files the writers produce (golden files of erechnung.toml): the KoSIT
+# validator with the XRechnung configuration for XML, Mustang with veraPDF for the ZUGFeRD PDF
+# (scripts/orakel/e-rechnung-pruefen.sh, DECUMA_ORAKEL=1).
+
+[[fall]]
+id = "einnahmen.format.standard_ubl"
+titel = "Standardrechnung UBL: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-standard-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.standard_cii"
+titel = "Standardrechnung CII: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-standard-cii.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.standard_zugferd"
+titel = "ZUGFeRD EN 16931 XML (Szenario EN16931 CII): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/zugferd-standard.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.kleinunternehmer"
+titel = "Kleinunternehmer: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-kleinunternehmer-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.reverse_charge"
+titel = "Steuerschuldnerschaft des Leistungsempfängers: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-reverse-charge-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.gutschrift_381"
+titel = "Gutschrift 381: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-gutschrift-381-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.igl"
+titel = "Innergemeinschaftliche Lieferung: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-igl-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.ausfuhr"
+titel = "Ausfuhr: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-ausfuhr-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.storno_384"
+titel = "Storno 384: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-storno-384-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.steuer_falsch_cii"
+titel = "Mutation 210,50 statt 209,00: abgewiesen mit BR-CO-17"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.3 UBL-Datei der Standardrechnung (Gegenprobe)"
+norm = "EN 16931 BR-CO-17, BR-S-09"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-steuer-falsch-cii.xml"
+[fall.erwartet]
+regel = "BR-CO-17"
+
+[[fall]]
+id = "einnahmen.format.standard_zugferd_pdf"
+titel = "ZUGFeRD PDF/A-3: von Mustang und veraPDF angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.3 PDF/A"
+norm = "§ 14 Abs. 1 Satz 6 UStG; ZUGFeRD 2.5.2; ISO 19005-3"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "zugferd"
+datei = "target/orakel/zugferd-standard.pdf"
+[fall.erwartet]
+gueltig = true

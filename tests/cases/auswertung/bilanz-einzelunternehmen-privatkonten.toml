@@ -1,4 +1,4 @@
-titel = "Einzelunternehmen: free range 2030-2049 and private accounts ending in 9 join the equity item; 2100 (partnership) has no position"
+titel = "Einzelunternehmen: a balance on 2100 (a partnership account, no position) refuses the Bilanz and names 2101"
 kb = "jahresabschluss/gliederung-bilanz-und-guv.md (decuma-plugin 75337b3): Bilanz, Aktivseite (eigene Zeilen der Listen, Anzahlungen), SKR03: Kontenbereiche je Posten, Konten mit wechselnder Bilanzseite"
 norm = "§ 247 Abs. 1 HGB"
 rechtsform = "einzelunternehmen"
@@ -15,5 +15,5 @@ zeilen = [["2109", "s", "1000.00"], ["1800", "h", "1000.00"]]
 datum = "2026-06-01"
 zeilen = [["2100", "s", "100.00"], ["1800", "h", "100.00"]]
 [erwartet]
-werte = { "passiva.A" = "9000.00" }
+ablehnung = "2101"
 ohne_position = ["2100"]

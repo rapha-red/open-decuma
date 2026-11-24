@@ -142,7 +142,11 @@ impl I {
             .json()
             .await
             .unwrap();
-        r["token"].as_str().unwrap().into()
+        let t: String = r["token"].as_str().unwrap().into();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
     }
     async fn mandant(&self, t: &str, payload: Value) -> String {
         let (s, r) = self
@@ -397,6 +401,12 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
     let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
     let gebucht = r["buchung_id"].clone();
+    // A Kategorie that asks (kb catalog kat-aus-011): no rate is assumed, the Beleg decides.
+    let porto = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
+        "zeilen": [{ "kategorie": "porto", "brutto": "0.95" }] } });
+    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", porto).await;
+    refused(&r, "validation");
+    assert!(r["detail"].as_str().unwrap().contains("Umsatzsteuer"), "{r}");
 
     i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
         .await;
@@ -1177,7 +1187,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
-    assert_eq!(codes(&r), ["meldezeitraum_offen"]);
+    // Kz 45 by the Leistungsausführung (ADR 0039): booked without a warning.
+    assert!(codes(&r).is_empty(), "{r}");
     i.ok(
         &t,
         &m,
@@ -1200,7 +1211,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         s, 200,
         "Books 2: taxed revenue under Ist is booked, due at payment: {r}"
     );
-    // Tax-free or non-taxable own turnover has no documented period under Ist: refused.
+    // Non-taxable own turnover without a period rule for Ist (Kz 45): refused; Kz 21 and 41 follow
+    // § 18b UStG under Ist too and are booked (cases ustva-ist-007, ustva-ist-008).
     let b = i.beleg(&t, &m, "Ist frei").await;
     let (s, r) = i
         .cmd(
@@ -1209,7 +1221,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "buchung.erfassen",
             json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "erloes_eu_unternehmer", "netto": "100.00" }] } }),
+            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");

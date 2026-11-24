@@ -127,6 +127,10 @@ pub struct Eintrag {
     pub tage_nach_ablauf: Option<u64>,
     #[serde(default)]
     pub monate: Option<u32>,
+    /// Dauerfristverlängerung: the days the month runs from, as candidates while the rule is
+    /// unsettled: `unverschoben` (the end before § 108 Abs. 3 AO) and `verschoben` (after it).
+    #[serde(default)]
+    pub beginn: Vec<String>,
     #[serde(default)]
     pub norm: Option<String>,
     #[serde(default)]
@@ -225,21 +229,48 @@ pub fn berechnen(
     let dfv = eintrag(e, "dauerfristverlaengerung")?;
     let roh = |schluessel: &str| -> Result<NaiveDate, Error> {
         let tage = eintrag(e, schluessel)?.tage_nach_ablauf.unwrap_or_default();
-        let d = zeitraum.bis + Days::new(tage);
-        Ok(if dauerfristverlaengerung {
-            d + Months::new(dfv.monate.unwrap_or_default())
-        } else {
-            d
-        })
+        Ok(zeitraum.bis + Days::new(tage))
     };
-    let (abgabe_roh, zahlung_roh) = (roh("abgabe")?, roh("zahlung")?);
+    let (abgabe_ohne, zahlung_ohne) = (roh("abgabe")?, roh("zahlung")?);
+    let monate = Months::new(dfv.monate.unwrap_or_default());
     // Holidays count only where the Land is known and the holiday data cover the days.
     let kal = kalender
         .iter()
-        .find(|k| k.deckt(abgabe_roh) && k.deckt(zahlung_roh))
+        .find(|k| {
+            let bis = if dauerfristverlaengerung {
+                abgabe_ohne.max(zahlung_ohne) + monate
+            } else {
+                abgabe_ohne.max(zahlung_ohne)
+            };
+            k.deckt(if dauerfristverlaengerung {
+                abgabe_ohne.min(zahlung_ohne) + monate
+            } else {
+                abgabe_ohne.min(zahlung_ohne)
+            }) && k.deckt(bis)
+        })
         .zip(land);
-    let (abgabe_bis, verschoben) = verschieben(abgabe_roh, kal);
-    let (zahlung_bis, _) = verschieben(zahlung_roh, kal);
+    // The ends by each candidate start of the extension: the earlier tells the user when to act,
+    // the later judges lateness (ADR 0026, owner decision 2026-11-24).
+    let enden = |d: NaiveDate| -> (NaiveDate, NaiveDate, Vec<Verschiebung>) {
+        if !dauerfristverlaengerung {
+            let (x, v) = verschieben(d, kal);
+            return (x, x, v);
+        }
+        let mut c: Vec<(NaiveDate, Vec<Verschiebung>)> = dfv
+            .beginn
+            .iter()
+            .map(|b| if b == "verschoben" { verschieben(d, kal).0 } else { d })
+            .chain(dfv.beginn.is_empty().then_some(d))
+            .map(|start| verschieben(start + monate, kal))
+            .collect();
+        c.sort_by_key(|(x, _)| *x);
+        let spaet = c.last().map(|x| x.0).unwrap_or(d);
+        let (frueh, v) = c.swap_remove(0);
+        (frueh, spaet, v)
+    };
+    let (abgabe_bis, abgabe_spaet, verschoben) = enden(abgabe_ohne);
+    let (zahlung_bis, _, _) = enden(zahlung_ohne);
+    let abgabe_roh = verschoben.first().map_or(abgabe_bis, |v| v.datum);
     let kal = kal.filter(|(k, _)| k.deckt(abgabe_bis) && k.deckt(zahlung_bis));
     let (feiertagspruefung, hinweis) = match kal {
         Some((k, l)) => {
@@ -273,7 +304,7 @@ pub fn berechnen(
             .to_string(),
         ),
     };
-    let lage = match heute.cmp(&abgabe_bis) {
+    let lage = match heute.cmp(&abgabe_spaet) {
         std::cmp::Ordering::Less => Lage::Offen,
         std::cmp::Ordering::Equal => Lage::Heute,
         std::cmp::Ordering::Greater => Lage::Abgelaufen,
@@ -313,7 +344,11 @@ pub fn berechnen(
         feiertagspruefung,
         hinweis,
         lage,
-        tage: (abgabe_bis - heute).num_days(),
+        tage: if heute > abgabe_bis {
+            (abgabe_spaet - heute).num_days()
+        } else {
+            (abgabe_bis - heute).num_days()
+        },
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
@@ -324,24 +359,29 @@ fn monatsende(d: NaiveDate) -> NaiveDate {
     (d.with_day(1).unwrap() + Months::new(1)).pred_opt().unwrap()
 }
 
-/// The Voranmeldungszeiträume that begin in `jahr`, each by the value valid on its first day.
+/// The Voranmeldungszeiträume that begin in `jahr`, each by the value valid on its first day, or
+/// on the last day of its first month when the value starts inside that month (a business that
+/// began then). A quarter whose earlier months have no period of their own is the whole calendar
+/// quarter (D-274: a quarterly period stated in November is the fourth quarter, not December).
 /// `befreit` and months without a value yield none.
 pub fn zeitraeume(jahr: i32, am: impl Fn(NaiveDate) -> Option<Voranmeldungszeitraum>) -> Vec<Zeitraum> {
-    let mut out = Vec::new();
+    let mut out: Vec<Zeitraum> = Vec::new();
     let mut m = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
     while m.year() == jahr {
-        let bis = match am(m) {
-            Some(Voranmeldungszeitraum::Monat) => monatsende(m),
+        let (von, bis) = match am(m).or_else(|| am(monatsende(m))) {
+            Some(Voranmeldungszeitraum::Monat) => (m, monatsende(m)),
             // ponytail: a switch inside a quarter runs to the quarter's end; the kb does not cover it.
             Some(Voranmeldungszeitraum::Quartal) => {
-                monatsende(NaiveDate::from_ymd_opt(jahr, (m.month() - 1) / 3 * 3 + 3, 1).unwrap())
+                let anfang = NaiveDate::from_ymd_opt(jahr, (m.month() - 1) / 3 * 3 + 1, 1).unwrap();
+                let frei = out.last().is_none_or(|z| z.bis < anfang);
+                (if frei { anfang } else { m }, monatsende(anfang + Months::new(2)))
             }
             _ => {
                 m = m + Months::new(1);
                 continue;
             }
         };
-        out.push(Zeitraum { von: m, bis });
+        out.push(Zeitraum { von, bis });
         m = bis + Days::new(1);
     }
     out
@@ -631,5 +671,25 @@ mod tests {
             ]
         );
         assert!(zeitraeume(2026, |_| Some(Voranmeldungszeitraum::Befreit)).is_empty());
+    }
+
+    #[test]
+    fn a_quarterly_period_stated_inside_a_quarter_is_the_whole_quarter() {
+        // D-274: "Jedes Quartal" answered on 24 November 2026 gave "Voranmeldung Dezember 2026".
+        let ab = |von: &'static str, v: Voranmeldungszeitraum| move |t: NaiveDate| (t >= d(von)).then_some(v);
+        let k = |z: Vec<Zeitraum>| z.iter().map(Zeitraum::kennung).collect::<Vec<_>>();
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-11-24", Voranmeldungszeitraum::Quartal))),
+            ["2026-Q4"]
+        );
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-01-01", Voranmeldungszeitraum::Quartal))),
+            ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+        );
+        // A monthly period that begins inside a month includes that month.
+        assert_eq!(
+            k(zeitraeume(2026, ab("2026-11-24", Voranmeldungszeitraum::Monat))),
+            ["2026-11", "2026-12"]
+        );
     }
 }

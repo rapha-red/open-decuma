@@ -606,6 +606,7 @@ async fn mailen(
         betreff,
         text,
         link: Some(link.into()),
+        ..Default::default()
     };
     if let Err(e) = post.0.senden(&n).await {
         tracing::warn!(error = %e, "invitation mail not delivered");

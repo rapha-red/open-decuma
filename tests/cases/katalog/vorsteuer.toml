@@ -67,8 +67,8 @@ erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-vst-010"
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (letzter Absatz) und „Offene Punkte“"
-norm = "§ 15 Abs. 2 Satz 1 Nr. 1, Abs. 4 UStG"
+quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Teilweiser Vorsteuerabzug bei steuerfreien Ausgangsumsätzen (§ 15 Abs. 2 bis 4 UStG)“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (letzter Absatz)"
+norm = "§ 15 Abs. 2 Satz 1 Nr. 1, Abs. 4 Satz 1 bis 3 UStG; Abschnitt 15.16 Abs. 2, Abschnitt 15.17 Abs. 1 und 2 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH mit steuerpflichtigen und steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-06-10", rechnungsdatum = "2026-06-12", gegenpartei = "Unternehmer, Inland" }] }
 

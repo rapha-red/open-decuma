@@ -26,7 +26,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "steuerschluessel-standard-2026-01-01",
-        "gated: NSTB_AUSLAND and UST_13B_AUSGANG have meldezeitraum offen, Prüfung zeitraum_offen",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039)",
     ),
 ];
 

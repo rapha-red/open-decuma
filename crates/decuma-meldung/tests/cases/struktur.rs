@@ -25,6 +25,16 @@ const MIT_CENT: [&str; 17] = [
 ];
 const OHNE_VORZEICHEN: [&str; 3] = ["37", "39", "50"];
 const ANKREUZ: [&str; 4] = ["10", "22", "26", "29"];
+/// Bemessungsgrundlage and tax entered only together.
+const PAARE: [(&str, &str); 7] = [
+    ("35", "36"),
+    ("46", "47"),
+    ("73", "74"),
+    ("76", "80"),
+    ("84", "85"),
+    ("94", "96"),
+    ("95", "98"),
+];
 
 /// A violated rule: its name and the field.
 pub fn pruefen(werte: &[(String, String)]) -> Result<(), String> {
@@ -78,6 +88,10 @@ pub fn pruefen(werte: &[(String, String)]) -> Result<(), String> {
     }
     if !werte.iter().any(|(k, _)| k == "83") {
         return Err("kz83_pflicht".into());
+    }
+    let da = |kz: &str| werte.iter().any(|(k, _)| k == kz);
+    if let Some((b, s)) = PAARE.iter().find(|(b, s)| da(b) != da(s)) {
+        return Err(format!("paar:{b}_{s}"));
     }
     Ok(())
 }

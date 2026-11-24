@@ -143,6 +143,77 @@ fn warnung_prozent(ctx: &Ctx) -> Betrag {
         .unwrap_or_else(|_| Betrag::from(90))
 }
 
+/// The status of an own turnover performed while a Kleinunternehmer: after the change by the limit
+/// on `wechsel`, a turnover whose Entgelt is received on or after that day is taxable, the
+/// crossing one included (Abschnitt 19.1 Abs. 2 Satz 4 and 19.7 Abs. 1 UStAE, kb
+/// kleinunternehmer-19-ustg.md). Under Soll the period of such a turnover performed in an earlier
+/// month than its receipt is open (supply or receipt): refused (ADR 0039).
+pub fn status_nach_grenze(
+    st: regeln::Status,
+    leistung: NaiveDate,
+    wechsel: Option<NaiveDate>,
+    erhalten: Option<NaiveDate>,
+) -> Result<regeln::Status, Error> {
+    let (Some(w), Some(e)) = (wechsel, erhalten) else {
+        return Ok(st);
+    };
+    if !st.kleinunternehmer || e < w || leistung >= w {
+        return Ok(st);
+    }
+    // ponytail: same calendar month as the conservative test for "same Voranmeldungszeitraum";
+    // a quarterly filer with supply and receipt in different months of one quarter is refused too.
+    if !st.ist && (leistung.year(), leistung.month()) != (e.year(), e.month()) {
+        return Err(validation(
+            format!("this turnover was performed on {leistung}, before the change to regular taxation, and its Entgelt was received on {e}; in which Voranmeldungszeitraum its tax is declared Decuma does not determine"),
+            format!("Dieser Umsatz wurde am {leistung} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
+        )
+        .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere.")
+        .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    Ok(regeln::Status {
+        kleinunternehmer: false,
+        ..st
+    })
+}
+
+/// [`status_nach_grenze`] with the day of the change by the limit from the master data and the
+/// receipt: `sofort` (paid on capture) or the first payment of the Posten a Korrektur replaces.
+pub(crate) async fn status_umsatz(
+    ctx: &mut Ctx,
+    st: regeln::Status,
+    leistung: NaiveDate,
+    sofort: Option<NaiveDate>,
+    korrektur_von: Option<Uuid>,
+) -> Result<regeln::Status, Error> {
+    if !st.kleinunternehmer {
+        return Ok(st);
+    }
+    let wechsel: Option<NaiveDate> = sqlx::query_scalar(
+        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+           and wert = '\"grenze\"'::jsonb and gueltig_ab > $1 and extract(year from gueltig_ab) = $2",
+    )
+    .bind(leistung)
+    .bind(leistung.year())
+    .fetch_one(ctx.db())
+    .await?;
+    let Some(w) = wechsel else { return Ok(st) };
+    let erhalten = match (sofort, korrektur_von) {
+        (Some(d), _) => Some(d),
+        (None, Some(p)) => {
+            sqlx::query_scalar(
+                "select min(z.datum) from zahlung z where z.posten_id = $1 and z.betrag > 0 and z.datum >= $2
+               and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
+            )
+            .bind(p)
+            .bind(w)
+            .fetch_one(ctx.db())
+            .await?
+        }
+        _ => None,
+    };
+    status_nach_grenze(st, leistung, Some(w), erhalten)
+}
+
 /// The open Rückfrage of the threshold watch, if any: (rueckfrage_id, vorgang_id).
 pub(crate) async fn offene(ctx: &mut Ctx) -> Result<Option<(Uuid, Uuid)>, Error> {
     Ok(sqlx::query_as(
@@ -300,6 +371,27 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             };
             stammdatum(ctx, "kleinunternehmer", ab, json!(false)).await?;
             stammdatum(ctx, "kleinunternehmer_wechsel", ab, json!(grund)).await?;
+            if grund == "grenze" {
+                // The Leistungsdatum of the crossing turnover, for Kennzahl 70 (Meldung: gated when
+                // it is not the day of the receipt).
+                let posten: Option<Uuid> = sqlx::query_scalar(
+                    "select posten_id from zahlung where buchung_id = $1 and art = 'forderung' order by betrag desc limit 1",
+                )
+                .bind(bezug["buchung_id"].as_str().and_then(|s| s.parse::<Uuid>().ok()))
+                .fetch_optional(ctx.db())
+                .await?;
+                let leistung = match posten {
+                    Some(p) => crate::zahlung::einer(ctx, p).await.ok().and_then(|o| o.leistungsdatum),
+                    None => None,
+                };
+                if let Some(l) = leistung {
+                    sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('leistungsdatum', $2::text) where id = $1")
+                        .bind(id)
+                        .bind(l.to_string())
+                        .execute(ctx.db())
+                        .await?;
+                }
+            }
             let (en, de) = if grund == "grenze" {
                 (
                     format!(

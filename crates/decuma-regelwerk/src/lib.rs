@@ -28,6 +28,12 @@ pub enum Art {
     Grenze,
     Gliederung,
     Bwa,
+    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    Zins,
+    /// Versions and identifiers of the e-invoice formats (Books 3).
+    ERechnung,
+    /// Formats of the USt-IdNr. per member state (Books 3).
+    Ustid,
 }
 
 impl Art {
@@ -41,6 +47,9 @@ impl Art {
             Art::Grenze => "grenze",
             Art::Gliederung => "gliederung",
             Art::Bwa => "bwa",
+            Art::Zins => "zins",
+            Art::ERechnung => "e_rechnung",
+            Art::Ustid => "ustid",
         }
     }
 }

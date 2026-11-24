@@ -1251,6 +1251,59 @@ fn eigenkapital_ein_posten(b: &Basis, passiva: &mut [Knoten]) {
         .collect();
 }
 
+/// A balance on a Konto without a position is never left out of a Bilanz: the Bilanz is refused,
+/// naming the Konto and, where the block of a Konto ending in 0 has a Konto ending in 1 with a
+/// position (the Einzelunternehmen counterpart, kb jahresabschluss/gliederung-bilanz-und-guv.md,
+/// Einzelunternehmen und Personengesellschaften), that Konto.
+pub fn ohne_position_pruefen(b: &Basis, ohne: &[String]) -> Result<(), Error> {
+    if ohne.is_empty() {
+        return Ok(());
+    }
+    let mit_position = |nr: &str| {
+        b.konto(nr).is_some_and(|k| k.position.is_some())
+            || decuma_buchhaltung::regeln::position_der_nummer(&b.plan.gliederung, &b.plan.version.kennung, nr)
+                .is_some()
+    };
+    let wege: Vec<String> = ohne
+        .iter()
+        .filter_map(|nr| {
+            let eins = format!("{}1", nr.strip_suffix('0')?);
+            mit_position(&eins).then(|| format!("{nr} -> {eins}"))
+        })
+        .collect();
+    let liste = ohne.join(", ");
+    let (next, next_de) = if wege.is_empty() {
+        (
+            format!(
+                "Rebook them by Storno and a new Buchung on a Konto with a position (kontenplan.lesen shows the positions): {liste}."
+            ),
+            format!(
+                "Buche sie per Storno und neuer Buchung auf ein Konto mit Posten um (kontenplan.lesen zeigt die Posten): {liste}."
+            ),
+        )
+    } else {
+        (
+            format!(
+                "Rebook them by Storno and a new Buchung on the Konto of the Einzelunternehmen: {}.",
+                wege.join(", ")
+            ),
+            format!(
+                "Buche sie per Storno und neuer Buchung auf das Konto des Einzelunternehmens um: {}.",
+                wege.join(", ")
+            ),
+        )
+    };
+    Err(Error::new(
+        Code::Conflict,
+        format!("the Bilanz cannot show the balance of Konto {liste}: it belongs to no position"),
+    )
+    .de(format!(
+        "Die Bilanz kann den Saldo von Konto {liste} nicht zeigen: Es gehört zu keinem Posten."
+    ))
+    .next(next)
+    .next_de(next_de))
+}
+
 /// The Bilanz on `b.z.bis` (comparison `b.v.bis`) in a form.
 pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
     let (mut konten, mut ohne) = (BTreeMap::new(), vec![]);
@@ -1312,6 +1365,12 @@ impl Command for Bilanz {
             mut ohne,
         } = bilanz(&b, q.form);
         virtuell_benennen(ctx, &mut passiva);
+        {
+            let mut o = ohne.clone();
+            o.sort();
+            o.dedup();
+            ohne_position_pruefen(&b, &o)?;
+        }
         let s = |k: &[Knoten]| -> (Betrag, Betrag) {
             (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum())
         };

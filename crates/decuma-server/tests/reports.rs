@@ -1066,6 +1066,10 @@ async fn verlauf_and_search() {
     let a = d["aenderung"].as_array().unwrap();
     assert!(a.iter().any(|x| x["alt"] != x["neu"]), "{a:?}");
 
+    // Creating an API-Schlüssel needs the second factor of the person.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let k = i
         .ok(
             &t,

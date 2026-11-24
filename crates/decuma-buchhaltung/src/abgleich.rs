@@ -829,6 +829,10 @@ async fn an_posten(
             .map(|(p, b)| *b - p.rest)
             .filter(|d| *d > Betrag::ZERO)
             .sum::<Betrag>();
+        let mut sperrt = false;
+        for (p, _) in teile.iter().filter(|(p, b)| *b > p.rest) {
+            sperrt |= zahlung::ueberzahlung_sperrt_posten(ctx, p).await?;
+        }
         eingang::rueckfrage_anlegen(
             ctx,
             v,
@@ -837,6 +841,8 @@ async fn an_posten(
             json!({
                 "umsatz_id": u.umsatz_id,
                 "betrag": mehr.to_string(),
+                // The excess of own tax is computed; only another line blocks the Meldung.
+                "sperrt": sperrt,
                 "zeile": format!("Überzahlung {mehr} vom {}", u.buchungstag),
                 "frage_de": format!("{mehr} mehr als offen: Wird der Mehrbetrag erstattet oder verrechnet?"),
                 "frage_en": format!("{mehr} more than open: is the excess paid back or set off?"),
@@ -1304,6 +1310,7 @@ impl Command for Klaeren {
                     erstattung: false,
                     bezahlt: Some(Bezahlt::Bank),
                     text: None,
+                    geschaeftspartner_id: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

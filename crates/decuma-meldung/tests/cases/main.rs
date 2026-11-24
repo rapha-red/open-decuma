@@ -7,11 +7,13 @@
 //! and the golden files.
 
 mod abdeckung;
+mod einnahmen;
 mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_fristen;
+mod kategorien;
 mod regeln;
 mod struktur;
 mod ustva;
@@ -281,7 +283,9 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
-const DOMAENEN: [(&str, Runner); 3] = [
+// einnahmen first: its writer cases produce the files the oracle checks (target/orakel/).
+const DOMAENEN: [(&str, Runner); 4] = [
+    ("einnahmen", einnahmen::fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
     ("kleinunternehmer", grenze::fall),
@@ -380,7 +384,11 @@ fn main() {
     bestanden += kat.bestanden;
     durchgefallen += kat.fehler.len();
     fehler.extend(kat.fehler.iter().cloned());
-    je_domaene.push(format!("katalog: {}", kat.n));
+    let (kn, kok, kf) = kategorien::alle(&r);
+    bestanden += kok;
+    durchgefallen += kf.len();
+    fehler.extend(kf);
+    je_domaene.push(format!("katalog: {}, kategorien: {kn}", kat.n));
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
@@ -422,10 +430,14 @@ fn main() {
     );
     println!(
         "oracle cases: {} ported, {} pass, {} disagree ({})",
-        kat.n,
-        kat.bestanden,
+        kat.n + kn,
+        kat.bestanden + kok,
         kat.abweichend.len(),
         kat.abweichend.join(", ")
+    );
+    println!(
+        "rounding variants: {} runs under the other parameter settings, {} pass",
+        kat.varianten.0, kat.varianten.1
     );
     for (d, k) in &weitere {
         println!(

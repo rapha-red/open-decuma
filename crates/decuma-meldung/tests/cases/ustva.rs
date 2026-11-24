@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use decuma_buchhaltung::journal::{self, Basis, Rolle, Seite, Teil, Zeile as JZeile};
 use decuma_buchhaltung::regeln::{Status, Tage};
-use decuma_buchhaltung::{erfassung, zahlung};
+use decuma_buchhaltung::{erfassung, kleinunternehmer, zahlung};
 use decuma_commands::{Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Zeitraum};
@@ -167,12 +167,20 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             .rechnung
             .or(tage(erste).leistung)
             .expect("a day of the Beleg");
+        let wechsel = g.regelbesteuerung_ab.filter(|_| g.wechsel.as_deref() == Some("grenze"));
+        let erhalten = wechsel.and_then(|w| erste.zahlung.iter().map(|z| z.datum).filter(|d| *d >= w).min());
         let status = st.status(belegdatum);
+        let status_einnahme = kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten);
         let mut teile = vec![];
         let mut einnahme = false;
         for b in &zeilen_des_belegs {
             let regel = plan.regel(&b.schluessel)?;
             einnahme |= regel.richtung == "ausgang";
+            let status = if regel.richtung == "ausgang" {
+                status_einnahme.clone()?
+            } else {
+                status
+            };
             let abziehbar = journal::zulassen(regel, status, &plan.schluessel)?;
             let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
             let (betrag, ist_brutto) = match (b.netto, b.brutto) {
@@ -242,17 +250,26 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
         let mut vorher = Betrag::ZERO;
         for z in &erste.zahlung {
             let betrag = z.betrag.unwrap_or(brutto - vorher);
-            let rechnung: Vec<(JZeile, bool)> = zeilen
+            for l in zeilen.iter().filter(|l| l.rolle == Some(Rolle::Basis)) {
+                if let Some(regel) = l.steuerschluessel.as_deref().and_then(|k| r.regel(k)) {
+                    zahlung::vor_leistung_pruefen(regel, l.meldedatum, z.datum, betrag)?;
+                }
+            }
+            let rechnung: Vec<(JZeile, zahlung::Zaehlt)> = zeilen
                 .iter()
                 .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer)) && !l.bei_zahlung)
                 .filter(|l| l.steuerschluessel.is_some())
                 .map(|l| {
-                    let zaehlt = l
+                    let eigen = l
                         .steuerschluessel
                         .as_deref()
                         .and_then(|k| r.regel(k))
-                        .is_some_and(|x| x.eigene_steuer())
-                        && l.meldedatum.is_some_and(|d| st.ist(d));
+                        .is_some_and(|x| x.eigene_steuer());
+                    let zaehlt = match l.meldedatum {
+                        Some(d) if eigen && st.ist(d) => zahlung::Zaehlt::Ist,
+                        Some(_) if eigen => zahlung::Zaehlt::Mehrbetrag,
+                        _ => zahlung::Zaehlt::Nein,
+                    };
                     (l.clone(), zaehlt)
                 })
                 .collect();
@@ -308,7 +325,17 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
         .regelbesteuerung_ab
         .filter(|d| *d >= z.von && *d <= z.bis)
         .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht")));
-    formular::berechnen(
+    // The crossing turnover: a Buchung with a payment on the day of the change by the limit.
+    let kreuzend = datum_wechsel
+        .filter(|_| g.wechsel.as_deref() == Some("grenze"))
+        .and_then(|w| {
+            g.buchung
+                .iter()
+                .filter(|b| b.zahlung.iter().any(|z| z.datum == w))
+                .find_map(|b| b.leistung.or(b.tag).filter(|l| *l != w))
+                .map(|l| (l, w))
+        });
+    let mut e = formular::berechnen(
         &r.def,
         &Eingabe {
             von: z.von,
@@ -319,7 +346,38 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
             sondervorauszahlung: g.sondervorauszahlung,
             sprache: Sprache::De,
         },
-    )
+    );
+    if let Some((l, w)) = kreuzend {
+        e.pruefungen.push(formular::kz70_datum_offen(Sprache::De, l, w));
+    }
+    // An overpayment of a Forderung with a line whose excess is not computed (no own tax, with a
+    // Kennzahl): the Abgleich raises the Rückfrage `ueberzahlung`, which blocks the period while
+    // it is open.
+    for b in g.buchung.iter().filter(|b| !b.zahlung.is_empty()) {
+        let Some(regel) = r.regel(&b.schluessel).filter(|x| zahlung::ueberzahlung_sperrt(x)) else {
+            continue;
+        };
+        // ponytail: one line per Beleg; a Beleg of several lines is not summed here.
+        let brutto = b.brutto.or(b.netto.map(|n| {
+            n + b
+                .steuer
+                .unwrap_or_else(|| decuma_buchhaltung::regeln::steuer_aus_netto(n, regel.satz.unwrap_or_default()))
+        }));
+        let Some(brutto) = brutto else { continue };
+        let mut summe = Betrag::ZERO;
+        for zz in &b.zahlung {
+            let vorher = summe;
+            summe += zz.betrag.unwrap_or(brutto - vorher);
+            if summe > brutto && zz.datum >= z.von && zz.datum <= z.bis {
+                e.pruefungen.push(formular::ueberzahlung_offen(
+                    Sprache::De,
+                    zz.datum,
+                    summe - brutto.max(vorher),
+                ));
+            }
+        }
+    }
+    e
 }
 
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
@@ -349,7 +407,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         return Err("a Meldung is due, expected none".into());
     }
     let ergebnis = rechnen(r, &g, &z, &zeilen);
-    let werte = formular::werte(&r.def, &ergebnis);
+    let werte = formular::werte(&r.def, &ergebnis, None);
     let mut diff = vec![];
     let alle: BTreeSet<&String> = werte.keys().chain(e.werte.keys()).collect();
     for k in alle {

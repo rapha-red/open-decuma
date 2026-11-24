@@ -3,8 +3,7 @@
 // (read only, apart from one API-Schlüssel and one Kostenstelle per run); the figures themselves are
 // proven by the golden tests of the instance. The `origins` fixture fails a test whose app requested
 // another origin, also while a chart is shown.
-import { randomUUID } from 'node:crypto'
-import { test, expect, a11y, keinQuerscrollen, api, konto } from './hilfe'
+import { test, expect, a11y, keinQuerscrollen, api, konto, faktorAn } from './hilfe'
 import type { Page } from '@playwright/test'
 
 const JAHR = 'von=2026-01-01&bis=2026-12-31'
@@ -96,12 +95,7 @@ test('Ohne Bilanz: eine Personengesellschaft ohne Gewinnermittlung hat keine Tab
 })
 
 test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API-Schlüssel; Kette prüfen', async ({ page }) => {
-  const mandant = await muster(page)
-  const k = await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: `Shop ${randomUUID().slice(0, 4)}`, freigabeklassen: ['ledger_write'] }, { 'Decuma-Mandant': mandant })
-  expect(k.status, JSON.stringify(k.body)).toBe(200)
-  const r = await page.request.post('/v1/commands/kostenstelle.anlegen', { headers: { Authorization: `Bearer ${k.body.token}`, 'Content-Type': 'application/json' }, data: { payload: { nummer: randomUUID().slice(0, 6), bezeichnung: 'Shop' } } })
-  expect(r.status(), await r.text()).toBe(200)
-
+  await muster(page)
   await page.goto('/#/verlauf?q=korrigiert')
   await page.getByRole('link', { name: 'Belegdaten korrigiert' }).click()
   const d = page.getByRole('dialog')
@@ -111,7 +105,16 @@ test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API
   await a11y(page)
   await d.getByRole('button', { name: 'Schließen' }).click()
 
+  // An API-Schlüssel needs the second factor of the person: an own Account, not the shared seed.
+  await page.context().clearCookies()
+  const { mandant } = await konto(page, { mandant: 'Verlauf Muster GmbH' })
+  await faktorAn(page.request)
+  const k = await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: 'Shop', freigabeklassen: ['ledger_write'] }, { 'Decuma-Mandant': mandant! })
+  expect(k.status, JSON.stringify(k.body)).toBe(200)
+  const r = await page.request.post('/v1/commands/kostenstelle.anlegen', { headers: { Authorization: `Bearer ${k.body.token}`, 'Content-Type': 'application/json' }, data: { payload: { nummer: '100', bezeichnung: 'Shop' } } })
+  expect(r.status(), await r.text()).toBe(200)
   await page.goto('/#/verlauf?f.actor_art=api_schluessel')
+  await page.reload()
   const rows = page.getByRole('table', { name: 'Verlauf' }).locator('tbody tr')
   await expect(rows.first()).toBeVisible()
   for (const row of await rows.all()) await expect(row).toContainText('API-Schlüssel')

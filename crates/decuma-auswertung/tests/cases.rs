@@ -63,6 +63,9 @@ struct Erwartet {
     vortrag: Option<String>,
     #[serde(default)]
     geprueft: Option<bool>,
+    /// The Bilanz is refused; the text its next step contains (a balance on a Konto without a position).
+    #[serde(default)]
+    ablehnung: Option<String>,
     /// Konten booked but in no position (Bilanz).
     #[serde(default)]
     ohne_position: Vec<String>,
@@ -235,6 +238,19 @@ fn every_case_of_the_report_logic() {
                 summe = Some(s(&t.aktiva));
                 ergebnis = Some(t.ergebnis);
                 plan_ohne = t.ohne.clone();
+                match (
+                    decuma_auswertung::ohne_position_pruefen(&b, &t.ohne),
+                    &fall.erwartet.ablehnung,
+                ) {
+                    (Err(e), Some(text)) => assert!(
+                        format!("{} {}", e.message, e.next_step.clone().unwrap_or_default()).contains(text.as_str()),
+                        "{}: refusal {e:?} names {text}",
+                        fall.titel
+                    ),
+                    (Ok(()), Some(text)) => panic!("{}: no refusal, expected one naming {text}", fall.titel),
+                    (Err(e), None) => panic!("{}: refused: {e:?}", fall.titel),
+                    (Ok(()), None) => {}
+                }
             }
             "guv" => {
                 let (k, e, _, _) = decuma_auswertung::guv_baum(&b, form);

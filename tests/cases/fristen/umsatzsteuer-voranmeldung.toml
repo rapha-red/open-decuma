@@ -307,7 +307,7 @@ quelle_kb = "umsatzsteuer/dauerfristverlaengerung.md#Offene Punkte (Monatsverlä
 norm = "§ 46 Satz 1 UStDV; § 108 Abs. 3 AO; § 152 Abs. 1 AO"
 norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
 herleitung = "Product decision: where the product judges lateness (late mark, consequence, Säumnis hints) it uses the later candidate (11.06.2026) or stays silent; on 11.06. that is the last day, not passed."
-bekannt_abweichend = "engine-fix: fristen::berechnen judges lage and folge on abgabe_bis (the earlier candidate) and shows the period as passed"
+
 [fall.gegeben]
 zeitraum = "2026-04"
 land = "alle"
