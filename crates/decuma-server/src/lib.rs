@@ -272,9 +272,11 @@ impl App {
         };
         let zeitzone = decuma_commands::zeitzone::Zeitzone::from_env().map_err(anyhow::Error::msg)?;
         let grenzen = decuma_buchhaltung::Grenzen::from_env().map_err(anyhow::Error::msg)?;
+        let netz = decuma_arbeit::webhook::Netz::from_env().map_err(anyhow::Error::msg)?;
         let mut services = Services::default()
             .with(zeitzone)
             .with(grenzen)
+            .with(netz)
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);

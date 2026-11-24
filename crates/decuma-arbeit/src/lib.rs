@@ -9,6 +9,7 @@ use decuma_commands::{Entry, Executor, entry};
 
 pub mod ereignisse;
 pub mod regel;
+pub mod webhook;
 
 pub fn commands() -> Vec<Entry> {
     vec![
@@ -28,10 +29,26 @@ pub fn commands() -> Vec<Entry> {
         entry::<regel::BestaetigungListe>(),
         entry::<regel::Annehmen>(),
         entry::<regel::Ablehnen>(),
+        entry::<webhook::Anlegen>(),
+        entry::<webhook::Aendern>(),
+        entry::<webhook::Rotieren>(),
+        entry::<webhook::Pausieren>(),
+        entry::<webhook::Aktivieren>(),
+        entry::<webhook::Loeschen>(),
+        entry::<webhook::WebhookListe>(),
+        entry::<webhook::Zustellungen>(),
+        entry::<webhook::Senden>(),
     ]
 }
 
 /// The outbox consumers of Work 1, in the order they see an Event.
 pub fn consumers(exec: &Executor) -> Vec<Arc<dyn Consumer>> {
-    vec![Arc::new(regel::Engine { exec: exec.clone() })]
+    let netz = exec.services.get::<webhook::Netz>().unwrap_or_default();
+    vec![
+        Arc::new(regel::Engine { exec: exec.clone() }),
+        Arc::new(webhook::Zusteller {
+            exec: exec.clone(),
+            netz,
+        }),
+    ]
 }
