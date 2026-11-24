@@ -23,6 +23,7 @@
     { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`ereignis.status.${x}` as Key)]), value: (e) => t(`ereignis.status.${e.status}` as Key) },
     { key: 'seq', label: t('ereignis.nr'), sort: true, value: (e) => String(e.seq) },
   ]
+  let anzahl = $state<number | null>(null)
   let typen = $state<[string, string][]>([])
   query('ereignis.typen', {}).then((x) => (typen = x.map((y) => [y.typ, y.typ])), () => {})
   const ereignisCols = $derived(cols.map((c) => (c.key === 'typ' ? { ...c, options: typen } : c)))
@@ -44,7 +45,8 @@
   <Webhooks />
 {:else if tab === 'ereignisse'}
   <p class="lead">{t('ereignis.lead')}</p>
-  <Table label={t('schnittstellen.tab.ereignisse')} columns={ereignisCols} liste="ereignis.liste" />
+  <Table label={t('schnittstellen.tab.ereignisse')} columns={ereignisCols} liste="ereignis.liste" onpage={(p) => (anzahl = p.gefiltert)} />
+  {#if anzahl === 0}<p class="quiet">{t('ereignis.leer')}</p>{/if}
 {:else if tab === 'cli'}
   <p class="lead">{t('cli.lead')}</p>
   <ul class="rows">

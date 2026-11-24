@@ -1439,6 +1439,7 @@ export const S = {
   'schnittstellen.tab.cli': { de: 'CLI und MCP', en: 'CLI and MCP' },
   'schnittstellen.tab.cli.tip': { de: 'Decuma vom Terminal oder aus einem Agenten', en: 'Decuma from the terminal or an agent' },
   'ereignis.lead': { de: 'Jedes Ereignis des Mandanten mit dem Stand seiner Zustellung an die Webhooks.', en: 'Every event of the Mandant with the state of its delivery to the webhooks.' },
+  'ereignis.leer': { de: 'Keine Ereignisse für diese Auswahl.', en: 'No events for this selection.' },
   'ereignis.typ': { de: 'Ereignis', en: 'Event' },
   'ereignis.zeit': { de: 'Zeit', en: 'Time' },
   'ereignis.status': { de: 'Status', en: 'Status' },
