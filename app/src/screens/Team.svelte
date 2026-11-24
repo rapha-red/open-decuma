@@ -3,7 +3,7 @@
   // restrict or revoke in the row; a row opens the detail sheet with the switches and what the person
   // did; "Zugriff erteilen" is a sheet. Who may give a Freigabe stays with the Inhaber.
   import { command, query, type Schemas, type Warnung } from '../lib/api'
-  import { app, inhaber } from '../lib/app.svelte'
+  import { app, inhaber, waehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, go } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
@@ -118,6 +118,34 @@
     }
   }
 
+  // Inhaberschaft übertragen: only to a team member with an accepted, active Zugriff; the second
+  // factor is asked by the step-up of the app (critical action).
+  let kandidaten = $state<Z[]>([])
+  let an = $state('')
+  let ihFehler = $state<unknown>(null)
+  $effect(() => {
+    if (s[2] !== 'inhaber') return
+    an = ''
+    ihFehler = null
+    query('team.liste', {}).then((l) => (kandidaten = l.zeilen.filter((z) => z.art === 'teammitglied' && z.zustand === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
+  })
+  const anName = $derived(kandidaten.find((z) => z.id === an))
+  async function uebertragen() {
+    busy = true
+    ihFehler = null
+    try {
+      await command('inhaberschaft.uebertragen', { zugriff_id: an })
+      toast(t('ih.done', { name: anName!.name || anName!.email }))
+      waehlen(app.mandant)
+      neu()
+      go(basis)
+    } catch (e) {
+      ihFehler = e
+    } finally {
+      busy = false
+    }
+  }
+
   // detail
   let person = $state<Schemas['ZugriffDetail'] | null>(null)
   let warnungen = $state<Warnung[]>([])
@@ -127,7 +155,7 @@
     person = null
     warnungen = []
     detailFehler = null
-    if (id && id !== 'neu') query('zugriff.lesen', { zugriff_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
+    if (id && id !== 'neu' && id !== 'inhaber') query('zugriff.lesen', { zugriff_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
   })
   const eigen = $derived(!!person && person.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase())
   async function setzen(r: Required<R>) {
@@ -189,6 +217,7 @@
   {/snippet}
 </Table>
 <p class="actions left"><a class="btn primary" href={`${basis}/neu`}>{t('team.erteilen')}</a><span class="quiet">{t('team.erteilen.zeile')}</span></p>
+{#if app.meiner?.art === 'inhaber'}<p><a class="quiet" href={`${basis}/inhaber`}>{t('ih.title')}</a></p>{/if}
 
 {#if s[2] === 'neu'}
   <Sheet title={erteilt ? t('team.link.titel') : t('team.erteilen')} close={basis} {trail}>
@@ -208,6 +237,23 @@
     {#snippet foot()}
       {#if erteilt}<a class="btn primary" href={basis}>{t('aktion.fertig')}</a>
       {:else}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="team-neu" disabled={busy}>{t('team.einladen')}</button>{/if}
+    {/snippet}
+  </Sheet>
+{:else if s[2] === 'inhaber'}
+  <Sheet title={t('ih.title')} close={basis} {trail}>
+    {#if kandidaten.length}
+      <div class="field">
+        <label for="ih-an">{t('ih.an')}</label>
+        <select id="ih-an" bind:value={an}><option value="" disabled>{t('ih.waehlen')}</option>{#each kandidaten as z (z.id)}<option value={z.id}>{z.name || z.email}</option>{/each}</select>
+      </div>
+      {#if anName}<p>{t('ih.folge', { name: anName.name || anName.email, mandant: app.mandant?.anzeigename ?? '' })}</p>{/if}
+    {:else}
+      <p>{t('ih.niemand')}</p>
+    {/if}
+    <Refusal error={ihFehler} />
+    {#snippet foot()}
+      <a class="btn" href={basis}>{t('aktion.abbrechen')}</a>
+      <button type="button" class="btn primary" disabled={!anName || busy} onclick={uebertragen}>{t('ih.title')}</button>
     {/snippet}
   </Sheet>
 {:else if s[2]}

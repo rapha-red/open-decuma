@@ -429,12 +429,18 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
     let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
     let gebucht = r["buchung_id"].clone();
-    // A Kategorie that asks (kb catalog kat-aus-011): no rate is assumed, the Beleg decides.
-    let porto = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
-        "zeilen": [{ "kategorie": "porto", "brutto": "0.95" }] } });
-    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", porto).await;
-    refused(&r, "validation");
-    assert!(r["detail"].as_str().unwrap().contains("Umsatzsteuer"), "{r}");
+    // R5: a Kategorie that asks (kb catalog kat-aus-007, -011, -012) never books without the
+    // answer: no rate is assumed, not even the preselected one; the Beleg decides.
+    for kategorie in ["porto", "fachliteratur", "fortbildung"] {
+        let frage = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
+            "zeilen": [{ "kategorie": kategorie, "brutto": "0.95" }] } });
+        let (_, r) = i.cmd(&t, &m, "buchung.erfassen", frage).await;
+        refused(&r, "validation");
+        assert!(
+            r["detail"].as_str().unwrap().contains("Umsatzsteuer"),
+            "{kategorie}: {r}"
+        );
+    }
 
     i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
         .await;
@@ -706,8 +712,48 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
             (a["zustand"].as_str(), a["buchung_id"].is_null()),
             (Some("erledigt_ohne_buchung"), true)
         );
+        // R9: the file stays filed and the reason names the Beleg it repeats.
+        let v = i
+            .q(
+                &t,
+                &m,
+                "vorgang.lesen",
+                json!({ "vorgang_id": zustaende[1]["vorgang_id"] }),
+            )
+            .await;
+        assert_eq!(v["belege"][0]["beleg_id"], zustaende[1]["beleg_id"]);
+        assert_eq!(v["erledigt"]["grund"], "doppelt");
+        assert!(
+            v["erledigt"]["notiz"]
+                .as_str()
+                .unwrap()
+                .starts_with("Derselbe Beleg wie Beleg"),
+            "{v}"
+        );
     }
     assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0);
+    // R9 "Nein, ein anderer": a Beleg of its own with its own Vorschlag, booked once.
+    let bytes = pdf("Drittes");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    i.fake.setzen(&hash, felder.clone());
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": v["rueckfragen"][0]["rueckfrage_id"], "antwort": "nicht_derselbe" }),
+        )
+        .await;
+    assert_ne!(a["zustand"], "erledigt_ohne_buchung", "{a}");
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .await;
+    assert!(v["vorschlag"].is_object(), "own Vorschlag: {v}");
     i.ende().await;
 }
 
