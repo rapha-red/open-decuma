@@ -1687,6 +1687,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/rechnung.zustimmung_14c_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the Meldung of that period is filed by hand. */
+        post: operations["rechnung.zustimmung_14c_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/rechnungsangaben.setzen": {
         parameters: {
             query?: never;
@@ -7008,6 +7025,8 @@ export interface components {
             buchung_id?: string | null;
             dateien: components["schemas"]["RechnungDatei"][];
             eigene_nummer: boolean;
+            /** @description steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE). */
+            empfaenger_unternehmer?: boolean | null;
             /** Format: date-time */
             erstellt_am: string;
             /** Format: date */
@@ -7646,7 +7665,8 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
+             * @description leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3
+             *     UStG), rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
@@ -7687,10 +7707,17 @@ export interface components {
         StornoPayload: {
             /**
              * Format: date
-             * @description entgelt_geaendert: the day of the change (or of the repayment).
+             * @description entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day
+             *     the corrected Rechnung reaches the recipient.
              * @default null
              */
             datum?: string | null;
+            /**
+             * @description steuer_zu_hoch: whether the recipient is an Unternehmer for its business; towards a final
+             *     consumer no tax under § 14c Abs. 1 UStG arises (Abschnitt 14c.1 Abs. 1a UStAE). Required.
+             * @default null
+             */
+            empfaenger_unternehmer?: boolean | null;
             /** @description Warum wird die Rechnung storniert? Required. */
             grund: components["schemas"]["Grund2"];
             /** Format: uuid */
@@ -8586,6 +8613,32 @@ export interface components {
             webhook_id: string;
             /** Format: uuid */
             zustellung_id: string;
+        };
+        ZustimmungErfasst: {
+            betrag: string | number;
+            /** Format: uuid */
+            rechnung_id: string;
+            /** Format: date */
+            zeitraum_tag: string;
+        };
+        ZustimmungPayload: {
+            /** @description The amount the Finanzamt names. */
+            betrag: string | number;
+            /**
+             * Format: date
+             * @description The day of the Finanzamt's notice.
+             */
+            mitgeteilt_am: string;
+            /**
+             * Format: uuid
+             * @description The Rechnung reversed for tax shown without right (grund unberechtigter_steuerausweis).
+             */
+            rechnung_id: string;
+            /**
+             * Format: date
+             * @description A day of the Besteuerungszeitraum the Finanzamt names for the correction.
+             */
+            zeitraum_tag: string;
         };
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
@@ -12517,6 +12570,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.zustimmung_14c_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZustimmungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZustimmungErfasst"];
                 };
             };
             /** @description Problem */

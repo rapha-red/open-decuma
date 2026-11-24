@@ -436,15 +436,6 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         )
         .await;
     assert_eq!(s, 422, "no Storno without a reason");
-    let (s, e) = i
-        .cmd(
-            &t,
-            &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
-        )
-        .await;
-    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
     let st = i
         .ok(
             &t,
@@ -1237,5 +1228,126 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .await
         .unwrap();
     assert_eq!(n, 2, "creation and the explicit query");
+    i.ende().await;
+}
+
+/// § 14c UStG as Commands (kb umsatzsteuer/storno-und-14c.md, "Folgen für die Software", b1 and c):
+/// a Korrektur "Steuer zu hoch" puts the excess into Kennzahl 69 from the issue and gates the period
+/// the corrected Rechnung reaches the recipient; a Storno "unberechtigter Steuerausweis" takes the
+/// turnover out and keeps the whole tax in Kennzahl 69; the Finanzamt's consent gates its period.
+#[tokio::test(flavor = "multi_thread")]
+async fn tax_shown_too_high_or_without_right() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let (t, m) = i.mandant("14c@example.com", false).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let p = i.produkt(&t, &m, "1000.00").await;
+    let werte = |l: &Value| -> Value { l["stand"]["werte"].clone() };
+    let gesperrt = |l: &Value| {
+        l["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "kz69_berichtigung" && p["ok"] == false)
+    };
+
+    // b1: 19 % shown for a turnover owed at 7 %, the gross unchanged (1,190.00).
+    let r1 = i.rechnung(&t, &m, &k, &p, "1").await;
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.korrigieren",
+            json!({ "rechnung_id": r1["rechnung_id"], "grund": "steuer_zu_hoch" }),
+        )
+        .await;
+    assert_eq!(s, 422, "the Folgefragen are required: {e}");
+    let ko = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.korrigieren",
+            json!({ "rechnung_id": r1["rechnung_id"], "grund": "steuer_zu_hoch",
+            "empfaenger_unternehmer": true, "datum": "2026-04-02" }),
+        )
+        .await;
+    i.ok(&t, &m, "rechnung.entwurf_aendern", json!({ "rechnung_id": ko["rechnung_id"], "kunde_id": k, "leistungsdatum": "2026-03-02",
+        "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1112.15", "kategorie": "erloes_inland_7", "steuersatz": "7" }] }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": ko["rechnung_id"] }),
+    )
+    .await;
+    let maerz = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    let w = werte(&maerz);
+    assert_eq!(
+        (&w["86"], &w["z14.steuer"], &w["69"], &w["83"], w.get("81")),
+        (
+            &json!("1112"),
+            &json!("77.85"),
+            &json!("112.15"),
+            &json!("190.00"),
+            None
+        ),
+        "{maerz}"
+    );
+    assert!(!gesperrt(&maerz));
+    assert!(gesperrt(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+            .await
+    ));
+
+    // c: an invoice to the wrong recipient, reversed; the consent of the Finanzamt names May.
+    let r2 = i.rechnung(&t, &m, &k, &p, "1").await;
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.zustimmung_14c_erfassen",
+            json!({ "rechnung_id": r2["rechnung_id"],
+            "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.00" }),
+        )
+        .await;
+    assert_eq!(s, 409, "only after the Storno");
+    let st = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": st["rechnung_id"] }),
+    )
+    .await;
+    let w = werte(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+            .await,
+    );
+    assert_eq!(
+        (&w["69"], &w["83"], w.get("81")),
+        (&json!("302.15"), &json!("380.00"), None),
+        "{w}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "rechnung.zustimmung_14c_erfassen",
+        json!({ "rechnung_id": r2["rechnung_id"],
+        "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.00" }),
+    )
+    .await;
+    assert!(gesperrt(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+            .await
+    ));
     i.ende().await;
 }

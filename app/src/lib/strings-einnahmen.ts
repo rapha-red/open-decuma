@@ -189,6 +189,8 @@ export const EINNAHMEN = {
   're.markiert': { de: 'Als gesendet markiert.', en: 'Marked as sent.' },
   're.storno': { de: 'Stornorechnung', en: 'Stornorechnung' },
   're.korrektur': { de: 'Korrekturrechnung', en: 'Korrekturrechnung' },
+  're.grund.zugang': { de: 'Tag, an dem die berichtigte Rechnung beim Kunden ankommt', en: 'Day the corrected Rechnung reaches the customer' },
+  're.grund.unternehmer': { de: 'Der Kunde ist Unternehmer und hat die Leistung für sein Unternehmen bezogen', en: 'The customer is an Unternehmer and received the service for the business' },
   're.storno.angelegt': { de: 'Entwurf der Stornorechnung angelegt.', en: 'Draft of the Stornorechnung created.' },
   're.korrektur.angelegt': { de: 'Entwurf der Korrekturrechnung angelegt.', en: 'Draft of the Korrekturrechnung created.' },
 

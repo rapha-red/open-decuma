@@ -654,9 +654,38 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
     diff
 }
 
+/// § 14c Abs. 2: the reduction of Kennzahl 69 after a Storno, as the Command decides it
+/// (rechnung::zustimmung_pruefen, then the gate of the period it names).
+fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_commands::Error>> {
+    let g = &k.gegeben;
+    g.storno_dem_rechnungsempfaenger_zugegangen_am?;
+    let z = g.zustimmung_des_finanzamts.as_ref().and_then(|v| {
+        let zeitraum = ustva::zeitraum(v.get("berichtigungszeitraum")?.as_str()?).ok()?;
+        let betrag: Betrag = v.get("betrag")?.as_str()?.parse().ok()?;
+        Some((zeitraum.von, betrag))
+    });
+    Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     let g = abbilden(r, k)?;
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
+    match minderung_14c(k) {
+        Some(Err(_)) if k.erwartet_ablehnung.is_some() => return Ok(Gedeckt::new()),
+        Some(Ok((tag, betrag))) if k.erwartet_status.as_deref() == Some("nicht_berechenbar") => {
+            let p = kennung(tag, quartal);
+            let mut l = melden(r, k, &g, &p)?.ok_or("no Meldung")?;
+            l.ergebnis
+                .pruefungen
+                .push(formular::kz69_berichtigung_offen(decuma_commands::Sprache::De, betrag));
+            return if l.ergebnis.pruefungen.iter().any(|x| !x.ok) {
+                Ok(Gedeckt::new())
+            } else {
+                Err("the reduction is not gated".into())
+            };
+        }
+        _ => {}
+    }
     if k.erwartet_ablehnung.is_some() {
         return match ustva::buchen(r, &g) {
             Err(_) => Ok(Gedeckt::new()),

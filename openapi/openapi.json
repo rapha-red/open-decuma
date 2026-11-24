@@ -10463,6 +10463,13 @@
           "eigene_nummer": {
             "type": "boolean"
           },
+          "empfaenger_unternehmer": {
+            "description": "steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "erstellt_am": {
             "format": "date-time",
             "type": "string"
@@ -12364,7 +12371,7 @@
             ]
           },
           "meldezeitraum": {
-            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
+            "description": "leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3\nUStG), rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
           "norm": {
@@ -12472,10 +12479,18 @@
         "properties": {
           "datum": {
             "default": null,
-            "description": "entgelt_geaendert: the day of the change (or of the repayment).",
+            "description": "entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day\nthe corrected Rechnung reaches the recipient.",
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "empfaenger_unternehmer": {
+            "default": null,
+            "description": "steuer_zu_hoch: whether the recipient is an Unternehmer for its business; towards a final\nconsumer no tax under § 14c Abs. 1 UStG arises (Abschnitt 14c.1 Abs. 1a UStAE). Required.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -15259,6 +15274,66 @@
           "erstellt_am",
           "status",
           "versuche"
+        ],
+        "type": "object"
+      },
+      "ZustimmungErfasst": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rechnung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeitraum_tag": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechnung_id",
+          "zeitraum_tag",
+          "betrag"
+        ],
+        "type": "object"
+      },
+      "ZustimmungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "description": "The amount the Finanzamt names.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "mitgeteilt_am": {
+            "description": "The day of the Finanzamt's notice.",
+            "format": "date",
+            "type": "string"
+          },
+          "rechnung_id": {
+            "description": "The Rechnung reversed for tax shown without right (grund unberechtigter_steuerausweis).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeitraum_tag": {
+            "description": "A day of the Besteuerungszeitraum the Finanzamt names for the correction.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechnung_id",
+          "mitgeteilt_am",
+          "zeitraum_tag",
+          "betrag"
         ],
         "type": "object"
       },
@@ -23129,6 +23204,86 @@
           }
         ],
         "summary": "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.",
+        "tags": [
+          "rechnung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/rechnung.zustimmung_14c_erfassen": {
+      "post": {
+        "operationId": "rechnung.zustimmung_14c_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZustimmungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZustimmungErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the Meldung of that period is filed by hand.",
         "tags": [
           "rechnung"
         ],

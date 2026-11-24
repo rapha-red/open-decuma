@@ -55,6 +55,7 @@ umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsa
 zustellung = "a delivery is a fact; a later state is a row of its own"
 ustid_abfrage = "a confirmation query of a USt-IdNr. and the record received are proof (Abschnitt 18e.1 Abs. 2 UStAE); a new query is a new row"
 buchung_partner = "the Geschäftspartner of an immutable Buchung"
+steuerausweis_berichtigung = "a reduction of Kennzahl 69 that became due (§ 14c UStG) is a fact"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -72,6 +73,7 @@ zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
+steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]
