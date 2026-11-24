@@ -48,6 +48,11 @@ alter table freigaberichtlinie drop constraint freigaberichtlinie_actor_kind_che
 alter table freigaberichtlinie add constraint freigaberichtlinie_actor_kind_check
   check (actor_kind in ('api_schluessel', 'regel', 'agent', 'teammitglied'));
 alter table freigaberichtlinie drop constraint freigaberichtlinie_bedingung_check;
+-- `freigabe` (only in the class filing): this Actor may also give the Freigabe of a Meldung
+-- (D-260). The shipped policy has no such row; widening is a change of data, not of code.
+alter table freigaberichtlinie drop constraint freigaberichtlinie_entscheidung_check;
+alter table freigaberichtlinie add constraint freigaberichtlinie_entscheidung_check
+  check (entscheidung in ('allow', 'ask') or (entscheidung = 'freigabe' and freigabeklasse = 'filing'));
 
 -- ---------- Regeln ----------
 

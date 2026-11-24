@@ -470,6 +470,31 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
             .unwrap_err();
         assert_eq!(e.code, decuma_commands::Code::NeedsHuman, "{actor:?}");
     }
+    // D-260: the Freigabe is data. A row "freigabe" (written by no Command) widens it for the Agent.
+    let mut db = i.admin().await;
+    sqlx::query("update freigaberichtlinie set entscheidung = 'freigabe' where mandant_id = $1 and actor_kind = 'agent' and freigabeklasse = 'filing'")
+        .bind(Uuid::parse_str(&m).unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let e = i
+        .exec_als(Actor::Agent { id: freigabe }, &m, "meldung.freigeben", payload.clone())
+        .await
+        .unwrap_err();
+    assert_ne!(
+        e.code,
+        decuma_commands::Code::NeedsHuman,
+        "the row widens the mark: {e:?}"
+    );
+    let e = i
+        .exec_als(Actor::Regel { id: freigabe }, &m, "meldung.freigeben", payload.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        e.code,
+        decuma_commands::Code::NeedsHuman,
+        "only for the Actor kind of the row"
+    );
     // A team member without the capability: needs_human with "Freigabe anfragen".
     let (s, r) = i.cmd(&tm, &m, "meldung.freigeben", payload.clone()).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
@@ -1084,8 +1109,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         (r2["ergebnis"].as_str(), r2["einlieferung_id"].clone()),
         (Some("bekannt"), r1["einlieferung_id"].clone())
     );
-    let unbekannt =
-        decuma_arbeit::eingang::zustellen(exec, "niemand-123@example.net", von, Some(&zwei), false).await;
+    let unbekannt = decuma_arbeit::eingang::zustellen(exec, "niemand-123@example.net", von, Some(&zwei), false).await;
     assert_eq!(unbekannt.unwrap_err().code, decuma_commands::Code::NotFound);
     let ohne = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m2@example.org", &[], "Hallo")), false)
         .await
@@ -1112,10 +1136,15 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         json!({ "absender": ["@erlaubt.example"] }),
     )
     .await;
-    let fremd =
-        decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m4@example.org", &[("c.pdf", &pdf("C"))], "")), false)
-            .await
-            .unwrap();
+    let fremd = decuma_arbeit::eingang::zustellen(
+        exec,
+        &a,
+        von,
+        Some(&mail("m4@example.org", &[("c.pdf", &pdf("C"))], "")),
+        false,
+    )
+    .await
+    .unwrap();
     assert_eq!(fremd["grund"], "absender_nicht_erlaubt");
     let liste = i.q(&t, &m, "email_empfang.lesen", json!({})).await;
     let gruende: Vec<_> = liste["nachrichten"]

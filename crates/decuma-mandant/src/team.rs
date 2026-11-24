@@ -831,7 +831,9 @@ struct Gefunden {
 /// secret; an unknown or wrong token is `not_found`.
 async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
     let unbekannt = || Error::new(Code::NotFound, "unknown invitation link").de("Diesen Einladungslink gibt es nicht.");
-    let (mandant, id, secret) = parse_token(t.trim(), "de").ok_or_else(unbekannt)?;
+    // The token, or the whole link of the invitation.
+    let t = t.trim().rsplit("token=").next().unwrap_or_default();
+    let (mandant, id, secret) = parse_token(t, "de").ok_or_else(unbekannt)?;
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
         .execute(ctx.db())

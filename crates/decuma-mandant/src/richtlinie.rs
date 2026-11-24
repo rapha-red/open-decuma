@@ -169,7 +169,8 @@ async fn zeile(
             }
             Some(Err(_)) => false,
         };
-        if entscheidung == "allow" && gilt {
+        // `freigabe` (class filing only) allows as well, and also the Freigabe itself (D-260).
+        if (entscheidung == "allow" || entscheidung == "freigabe") && gilt {
             Decision::Allow
         } else {
             Decision::AskHuman
@@ -293,13 +294,35 @@ impl Policy for Richtlinie {
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
             }
-            // Fixed in code: a Regel and the Agent never act alone in the class of the Übermittlung.
-            if kind != "api_schluessel" && klasse == Freigabeklasse::Filing {
-                return Ok(Decision::AskHuman);
-            }
             Ok(zeile(db, kind, Some(id), klasse, entry, payload)
                 .await?
                 .unwrap_or(Decision::AskHuman))
+        })
+    }
+
+    fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        _target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async move {
+            let (kind, id) = match actor {
+                Actor::ApiSchluessel { id } => ("api_schluessel", *id),
+                Actor::Regel { id } => ("regel", *id),
+                Actor::Agent { id } => ("agent", *id),
+                _ => return Ok(false),
+            };
+            // The row "Freigabe": entscheidung `freigabe` in the Freigabeklasse filing. The
+            // shipped policy has none and no Command of the open layer writes one.
+            Ok(sqlx::query_scalar(
+                "select exists(select 1 from freigaberichtlinie where freigabeklasse = 'filing'
+                   and entscheidung = 'freigabe' and ((actor_id = $2) or (actor_id is null and actor_kind = $1)))",
+            )
+            .bind(kind)
+            .bind(id)
+            .fetch_one(db)
+            .await?)
         })
     }
 

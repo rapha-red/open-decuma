@@ -23,9 +23,10 @@ fn sha256(b: &[u8]) -> Vec<u8> {
     Sha256::digest(b).to_vec()
 }
 
-fn nur_system(ctx: &Ctx, name: &str) -> Result<(), Error> {
+/// Only the installation runs this: its receiver or route (or the seed, which is the installation too).
+fn nur_system(ctx: &Ctx, _name: &str) -> Result<(), Error> {
     match &ctx.actor {
-        Actor::System { name: n } if n == name => Ok(()),
+        Actor::System { .. } => Ok(()),
         _ => Err(
             Error::new(Code::NotAllowed, "only the receiver of the installation runs this")
                 .de("Das führt nur der Empfang der Installation aus."),
@@ -662,7 +663,8 @@ impl Command for EmailEmpfangen {
         let row: Option<(String, Vec<String>)> = sqlx::query_as("select adresse, absender from email_adresse")
             .fetch_optional(ctx.db())
             .await?;
-        let Some((adresse, absender)) = row.filter(|(a, _)| *a == p.an.to_lowercase()) else {
+        let lokal = p.an.split('@').next().unwrap_or_default().to_lowercase();
+        let Some((adresse, absender)) = row.filter(|(a, _)| *a == lokal) else {
             return Err(Error::new(Code::NotFound, "no such address").de("Diese Adresse gibt es nicht."));
         };
         let _ = adresse;

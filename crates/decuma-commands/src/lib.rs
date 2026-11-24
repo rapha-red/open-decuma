@@ -740,6 +740,19 @@ pub trait Policy: Send + Sync {
         entry: &'a Entry,
         payload: &'a Value,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
+    /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
+    /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
+    /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
+    /// the Mandant gives a Freigabe.
+    fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(false) })
+    }
     /// Whether the Actor could ever execute the entry on the target; a Command that only needs
     /// a human's confirmation stays visible. Filters the MCP tools.
     fn visible<'a>(
@@ -921,7 +934,14 @@ impl Executor {
             }
         }
         (entry.validate)(&call.payload)?;
-        if entry.human_inhaber_only && !access.human_inhaber_only_passes(&call.actor, entry) {
+        let durch_richtlinie = entry.human_inhaber_only
+            && entry.freigabeklasse == Some(Freigabeklasse::Filing)
+            && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
+            && self
+                .policy
+                .freigabe_ohne_menschen(&mut tx, &call.actor, call.target)
+                .await?;
+        if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
             return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
         }
         if self
