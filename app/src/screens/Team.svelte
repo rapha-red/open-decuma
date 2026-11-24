@@ -194,8 +194,8 @@
 {/if}
 <Table label={t('konto.tab.team')} columns={cols} liste="team.liste" {reload}>
   {#snippet cell(z, c)}
-    {#if c.key === 'name' && z.art === 'teammitglied'}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}<span class="quiet small"> {z.email}</span>{/if}
-    {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}<span class="quiet small"> {z.email}</span>{/if}
+    {#if c.key === 'name' && z.art === 'teammitglied'}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
+    {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else}{c.value(z)}{/if}
   {/snippet}
   {#snippet actions(z)}
