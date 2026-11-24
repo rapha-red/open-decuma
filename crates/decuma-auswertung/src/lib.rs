@@ -444,11 +444,12 @@ pub(crate) async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<S
          left join lateral (select d.felder from beleg x join belegdaten d on d.beleg_id = x.id
                             where x.vorgang_id = v.id order by d.erfasst_am desc limit 1) d on true
          where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
-           and coalesce((d.felder->'belegdatum'->>'wert')::date, (v.erstellt_am at time zone 'Europe/Berlin')::date)
+           and coalesce((d.felder->'belegdatum'->>'wert')::date, (v.erstellt_am at time zone $3)::date)
                between $1 and $2",
     )
     .bind(b.z.von)
     .bind(b.z.bis)
+    .bind(ctx.zeitzone().0.name())
     .fetch_one(ctx.db())
     .await?;
     let mut hinweise = vec![];
@@ -1124,6 +1125,32 @@ pub struct BilanzTeile {
     pub ohne: Vec<String>,
 }
 
+/// The computed lines of the equity in the caller's language.
+fn virtuell_benennen(ctx: &Ctx, knoten: &mut [Knoten]) {
+    for n in knoten {
+        for k in &mut n.konten {
+            match k.virtuell.as_deref() {
+                Some("vortrag") => {
+                    k.bezeichnung = tx(
+                        ctx,
+                        "Result of earlier Wirtschaftsjahre, not carried forward",
+                        "Ergebnis früherer Wirtschaftsjahre, nicht vorgetragen",
+                    )
+                }
+                Some("ergebnis") => {
+                    k.bezeichnung = tx(
+                        ctx,
+                        "Result of the Wirtschaftsjahr according to the GuV",
+                        "Ergebnis des Wirtschaftsjahres laut GuV",
+                    )
+                }
+                _ => {}
+            }
+        }
+        virtuell_benennen(ctx, &mut n.kinder);
+    }
+}
+
 /// The Bilanz on `b.z.bis` (comparison `b.v.bis`) in a form.
 pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
     let (mut konten, mut ohne) = (BTreeMap::new(), vec![]);
@@ -1175,11 +1202,12 @@ impl Command for Bilanz {
         mit_bilanz(ctx, b.z.bis).await?;
         let BilanzTeile {
             aktiva,
-            passiva,
+            mut passiva,
             ergebnis,
             ergebnis_v,
             mut ohne,
         } = bilanz(&b, q.form);
+        virtuell_benennen(ctx, &mut passiva);
         let s = |k: &[Knoten]| -> (Betrag, Betrag) {
             (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum())
         };
@@ -1652,7 +1680,7 @@ impl Command for Liquiditaet {
         };
         let letzte_bankdaten: Option<NaiveDate> = sqlx::query_scalar(
             "select greatest((select max(u.buchungstag) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1),
-                             (select max(z.datum) from zahlung z where z.weg = 'bank'))",
+                             (select max(z.datum) from zahlung z join buchung x on x.id = z.buchung_id where z.weg = 'bank' and x.betrieb_id = $1))",
         )
         .bind(b.betrieb)
         .fetch_one(ctx.db())

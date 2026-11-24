@@ -334,6 +334,25 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
     let bil = |form: &str| json!({ "von": "2026-01-01", "bis": "2026-12-31", "form": form, "vergleich_von": "2026-01-01", "vergleich_bis": "2026-01-01" });
     let k = i.q(&t, &m, "bericht.bilanz", bil("kleinst")).await;
     assert!(k["geprueft"].as_bool().unwrap(), "{}", k["differenz"]);
+    // The computed line of the equity speaks the caller's language.
+    let en: Value = i
+        .http
+        .post(format!("{}/v1/queries/bericht.bilanz", i.url))
+        .json(&json!({ "payload": bil("kleinst") }))
+        .header("accept-language", "en")
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        en.to_string()
+            .contains("Result of the Wirtschaftsjahr according to the GuV"),
+        "{en}"
+    );
     assert_eq!(
         (dec(&k["summe_aktiva"]), dec(&k["summe_aktiva_vergleich"])),
         (b("116950.32"), b("58500.00"))
@@ -534,7 +553,7 @@ fn every_erfolgskonto_falls_into_exactly_one_bwa_row() {
 /// rows, and the CLI writes the same file; Kostenstellen; Liquidität.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_year_reports_exports_and_liquiditaet() {
-    let i = start("2026-06-15T09:00:00Z").await;
+    let i = start("2026-07-20T09:00:00Z").await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.liste", Some(&t), None, json!({})).await;
@@ -715,13 +734,16 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .await;
     let p = offen["zeilen"][0].clone();
     let konto_bank = bk["bankkonten"][0]["bankkonto_id"].clone();
-    i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": p["posten_id"] }], "datum": "2026-06-15", "weg": "bank", "bankkonto_id": konto_bank })).await;
+    i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": p["posten_id"] }], "datum": "2026-07-20", "weg": "bank", "bankkonto_id": konto_bank })).await;
     let l2 = i.q(&t, &m, "bericht.liquiditaet", json!({})).await;
     assert_eq!(
         dec(&l2["bestand"]["betrag"]),
         dec(&l1["bestand"]["betrag"]) - dec(&p["rest"])
     );
-    assert_eq!(l2["letzte_bankdaten"], "2026-06-15");
+    assert_eq!(
+        l2["letzte_bankdaten"], "2026-07-20",
+        "after the last bank statement of the seed (2026-07-18), on the day of the instance clock"
+    );
 }
 
 /// A Mandant without a balance sheet has no Bilanz and no GuV: refused with not_allowed and a
