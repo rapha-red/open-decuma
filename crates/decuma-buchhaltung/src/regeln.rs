@@ -146,6 +146,11 @@ impl SchluesselRegel {
     pub fn vorsteuer(&self) -> bool {
         self.konto_vorsteuer.is_some()
     }
+    /// Own turnover whose tax the Unternehmer owes: under Istversteuerung it arises at payment
+    /// (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+    pub fn eigene_steuer(&self) -> bool {
+        self.richtung == "ausgang" && self.steuer_schuldet.as_deref() == Some("leistender")
+    }
 }
 
 /// A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate.
