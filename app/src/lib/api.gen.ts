@@ -931,7 +931,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed. */
+        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. */
         post: operations["freigaberichtlinie.setzen"];
         delete?: never;
         options?: never;
@@ -5312,8 +5312,8 @@ export interface components {
         };
         SetzenPayload2: {
             /**
-             * @description The complete new policy without the fixed rows of Freigabeklasse filing; it replaces the
-             *     other rows.
+             * @description The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
+             *     with a human of the Mandant whatever a row of filing says).
              */
             regeln: components["schemas"]["Regel"][];
         };

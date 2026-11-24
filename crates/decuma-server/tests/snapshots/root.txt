@@ -188,7 +188,7 @@ Commands:
   freigaberichtlinie.lesen
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
   freigaberichtlinie.setzen
-          Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed.
+          Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
   freigaberichtlinie.tabelle
           The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
   freigaberichtlinie.zelle_setzen
