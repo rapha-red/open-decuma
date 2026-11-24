@@ -1,0 +1,365 @@
+//! One payroll month of a Betrieb, pure: per person gross to net, the Beitragsnachweis per
+//! Einzugsstelle, the Kennzahlen of the Lohnsteuer-Anmeldung, the Buchungssätze by function
+//! (kb lohn/beispiel-muster-gmbh-lohn-2026.md, steps 1 to 6) and what is due to whom.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use decuma_commands::{Code, Error};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::lohnsteuer::{self, Merkmale, Vorsorge};
+use crate::sv::{self, Krankenversicherung};
+use crate::werte::Werte;
+
+/// The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the
+/// Kategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Funktion {
+    Gehaelter,
+    Geschaeftsfuehrergehalt,
+    GesetzlicheSozialeAufwendungen,
+    VerbindlichkeitenLohnsteuer,
+    VerbindlichkeitenSozialeSicherheit,
+    VerbindlichkeitenLohnGehalt,
+    LoehneGeringfuegig,
+    PauschsteuerGeringfuegig,
+    Bank,
+}
+
+impl Funktion {
+    pub fn name(self) -> &'static str {
+        match self {
+            Funktion::Gehaelter => "Gehälter",
+            Funktion::Geschaeftsfuehrergehalt => "Geschäftsführergehalt",
+            Funktion::GesetzlicheSozialeAufwendungen => "Gesetzliche soziale Aufwendungen",
+            Funktion::VerbindlichkeitenLohnsteuer => "Verbindlichkeiten aus Lohnsteuer und Kirchensteuer",
+            Funktion::VerbindlichkeitenSozialeSicherheit => "Verbindlichkeiten im Rahmen der sozialen Sicherheit",
+            Funktion::VerbindlichkeitenLohnGehalt => "Verbindlichkeiten aus Lohn und Gehalt",
+            Funktion::LoehneGeringfuegig => "Löhne für geringfügig Beschäftigte",
+            Funktion::PauschsteuerGeringfuegig => "Pauschale Lohnsteuer für geringfügig Beschäftigte (Aufwand)",
+            Funktion::Bank => "Bank",
+        }
+    }
+    pub fn kategorie(self) -> &'static str {
+        match self {
+            Funktion::Gehaelter => "lohn.gehaelter",
+            Funktion::Geschaeftsfuehrergehalt => "lohn.geschaeftsfuehrergehalt",
+            Funktion::GesetzlicheSozialeAufwendungen => "lohn.soziale_aufwendungen",
+            Funktion::VerbindlichkeitenLohnsteuer => "lohn.verbindlichkeiten_lohnsteuer",
+            Funktion::VerbindlichkeitenSozialeSicherheit => "lohn.verbindlichkeiten_soziale_sicherheit",
+            Funktion::VerbindlichkeitenLohnGehalt => "lohn.verbindlichkeiten_lohn_gehalt",
+            Funktion::LoehneGeringfuegig => "lohn.loehne_geringfuegig",
+            Funktion::PauschsteuerGeringfuegig => "lohn.pauschsteuer_geringfuegig",
+            Funktion::Bank => "bank",
+        }
+    }
+}
+
+/// One line of a Buchungssatz: Soll or Haben of one Funktion.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zeile {
+    pub nr: u32,
+    pub soll: bool,
+    pub funktion: Funktion,
+    pub betrag: Decimal,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Art {
+    Angestellte,
+    Geschaeftsfuehrer,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Person {
+    pub nr: u32,
+    pub art: Art,
+    pub arbeitslohn: Decimal,
+    pub lohnsteuer: Merkmale,
+    pub sv: sv::Merkmale,
+    #[serde(default)]
+    pub geburtsdatum: Option<NaiveDate>,
+    /// Einzugsstelle (Krankenkasse) and its Umlagen; None without contributions.
+    #[serde(default)]
+    pub einzugsstelle: Option<String>,
+    #[serde(default)]
+    pub umlagen: sv::Umlagen,
+    /// Land of residence, when known: a Kirchensteuer rate other than the Betriebsstätte's is a
+    /// Rückfrage (which Land decides is a parameter of the reservation list).
+    #[serde(default)]
+    pub wohnsitz_land: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Abrechnung {
+    pub nr: u32,
+    pub brutto: Decimal,
+    pub lohnsteuer: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    pub kirchensteuer: Decimal,
+    pub konfession: Option<lohnsteuer::Konfession>,
+    pub bemessungsgrundlage_kirchensteuer: Decimal,
+    pub pap: crate::pap2026::Ausgabe,
+    pub beitraege: sv::Beitraege,
+    pub arbeitnehmeranteil: Decimal,
+    pub arbeitgeberanteil: Decimal,
+    pub umlagen: Decimal,
+    pub nettolohn: Decimal,
+    pub gesamtkosten: Decimal,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Monat {
+    pub abrechnungen: Vec<Abrechnung>,
+    /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.
+    pub beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>>,
+    /// Lohnsteuer-Anmeldung: Kennzahl and value.
+    pub lohnsteuer_anmeldung: Vec<(String, Decimal)>,
+    pub buchungen: Vec<Zeile>,
+}
+
+/// Settles one month for every person. `land` is the Land of the Betriebsstätte (its Kirchensteuer
+/// rate: parameter `kirchensteuer.land` of the reservation list).
+pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Error> {
+    let mut abrechnungen = Vec::new();
+    for p in personen {
+        lohnsteuer::pruefen(&p.lohnsteuer)?;
+        let gesetzlich = p.sv.gesetzlich();
+        let v = Vorsorge {
+            rentenversicherung: p.sv.rentenversicherung,
+            arbeitslosenversicherung: p.sv.arbeitslosenversicherung,
+            zusatzbeitragssatz: gesetzlich.then_some(p.sv.zusatzbeitragssatz),
+            pv_zuschlag: p.sv.kinderlos_ueber_23 && gesetzlich,
+            pv_abschlaege: if gesetzlich { p.sv.pv_abschlaege() } else { 0 },
+            sachsen: p.sv.sachsen,
+            zuschuss_privat_monat: Decimal::ZERO,
+        };
+        if !matches!(
+            p.sv.krankenversicherung,
+            Krankenversicherung::Pflicht | Krankenversicherung::Keine
+        ) {
+            return Err(Error::new(
+                Code::Validation,
+                "An Angestellte who is voluntarily or privately insured is not settled in a run yet.",
+            )
+            .de("Eine freiwillig oder privat versicherte Angestellte wird noch nicht abgerechnet.")
+            .next("Settle this person outside the product for now.")
+            .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
+        }
+        let jahr = w.jahr;
+        let alter = lohnsteuer::altersentlastung(w, p.geburtsdatum, jahr)?;
+        let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &v, p.arbeitslohn, alter);
+        let a = lohnsteuer::pap(w, &e)?;
+        let lst = lohnsteuer::euro(a.LSTLZZ);
+        let solz = lohnsteuer::euro(a.SOLZLZZ);
+        let bk = lohnsteuer::euro(a.BK);
+        let kist = match p.lohnsteuer.konfession {
+            Some(_) => {
+                let satz = lohnsteuer::kirchensteuersatz(w, land)?;
+                if let Some(wl) = &p.wohnsitz_land
+                    && lohnsteuer::kirchensteuersatz(w, wl)? != satz
+                {
+                    return Err(Error::new(
+                        Code::Validation,
+                        format!("Person {}: the Kirchensteuer rate of the Land of residence differs from the Betriebsstätte's; which one applies depends on your case.", p.nr),
+                    )
+                    .de(format!("Person {}: Der Kirchensteuersatz des Wohnsitzlandes weicht von dem der Betriebsstätte ab; welcher gilt, hängt von deinem Fall ab.", p.nr))
+                    .next("Ask the Finanzamt of the Betriebsstätte which rate to withhold, then settle the month.")
+                    .next_de("beim Betriebsstättenfinanzamt nachfragen, welcher Satz einzubehalten ist; dann den Monat abrechnen"));
+                }
+                lohnsteuer::kirchensteuer(w, bk, satz)?
+            }
+            None => Decimal::ZERO,
+        };
+        let b = sv::beitraege(w, &p.sv, &p.umlagen, p.arbeitslohn, 30)?;
+        let an = b.summe_arbeitnehmer();
+        let ag = b.summe_arbeitgeber_beitraege();
+        let um = b.summe_umlagen();
+        abrechnungen.push(Abrechnung {
+            nr: p.nr,
+            brutto: p.arbeitslohn,
+            lohnsteuer: lst,
+            solidaritaetszuschlag: solz,
+            kirchensteuer: kist,
+            konfession: p.lohnsteuer.konfession,
+            bemessungsgrundlage_kirchensteuer: bk,
+            pap: a,
+            arbeitnehmeranteil: an,
+            arbeitgeberanteil: ag,
+            umlagen: um,
+            nettolohn: p.arbeitslohn - lst - solz - kist - an,
+            gesamtkosten: p.arbeitslohn + ag + um,
+            beitraege: b,
+        });
+    }
+    let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();
+    for (p, a) in personen.iter().zip(&abrechnungen) {
+        let Some(es) = &p.einzugsstelle else { continue };
+        if a.beitraege.zeilen.is_empty() {
+            continue;
+        }
+        let felder = beitragsnachweise.entry(es.clone()).or_default();
+        for z in &a.beitraege.zeilen {
+            let f = z.zweig.beitragsnachweis().to_string();
+            let betrag = z.arbeitnehmer + z.arbeitgeber;
+            match felder.iter_mut().find(|(k, _)| *k == f) {
+                Some((_, x)) => *x += betrag,
+                None => felder.push((f, betrag)),
+            }
+        }
+    }
+    for felder in beitragsnachweise.values_mut() {
+        let summe = felder.iter().map(|(_, b)| *b).sum();
+        felder.push(("Gesamtsumme".into(), summe));
+    }
+    let summe = |f: fn(&Abrechnung) -> Decimal| abrechnungen.iter().map(f).sum::<Decimal>();
+    let kist = |k| {
+        abrechnungen
+            .iter()
+            .filter(|a| a.konfession == Some(k))
+            .map(|a| a.kirchensteuer)
+            .sum::<Decimal>()
+    };
+    let kz42 = summe(|a| a.lohnsteuer);
+    let kz49 = summe(|a| a.solidaritaetszuschlag);
+    let (kz61, kz62) = (kist(lohnsteuer::Konfession::Ev), kist(lohnsteuer::Konfession::Rk));
+    let kz48 = kz42;
+    let lohnsteuer_anmeldung = vec![
+        ("86".into(), Decimal::from(abrechnungen.len())),
+        ("42".into(), kz42),
+        ("48".into(), kz48),
+        ("49".into(), kz49),
+        ("61".into(), kz61),
+        ("62".into(), kz62),
+        ("83".into(), kz48 + kz49 + kz61 + kz62),
+    ];
+    // Buchungssätze (kb step 6): 1 gross against the three liabilities, 2 employer's shares and Umlagen.
+    let mut buchungen = Vec::new();
+    let mut z = |nr, soll, funktion, betrag: Decimal, text: &str| {
+        if !betrag.is_zero() {
+            buchungen.push(Zeile {
+                nr,
+                soll,
+                funktion,
+                betrag,
+                text: text.into(),
+            })
+        }
+    };
+    for (p, a) in personen.iter().zip(&abrechnungen) {
+        let f = match p.art {
+            Art::Geschaeftsfuehrer => Funktion::Geschaeftsfuehrergehalt,
+            Art::Angestellte => Funktion::Gehaelter,
+        };
+        z(1, true, f, a.brutto, "Bruttogehalt");
+    }
+    z(
+        1,
+        false,
+        Funktion::VerbindlichkeitenLohnsteuer,
+        kz42 + kz49 + kz61 + kz62,
+        "Lohnsteuer, Solidaritätszuschlag und Kirchensteuer",
+    );
+    z(
+        1,
+        false,
+        Funktion::VerbindlichkeitenSozialeSicherheit,
+        summe(|a| a.arbeitnehmeranteil),
+        "Arbeitnehmeranteile",
+    );
+    z(
+        1,
+        false,
+        Funktion::VerbindlichkeitenLohnGehalt,
+        summe(|a| a.nettolohn),
+        "Nettolöhne",
+    );
+    let ag = summe(|a| a.arbeitgeberanteil + a.umlagen);
+    z(
+        2,
+        true,
+        Funktion::GesetzlicheSozialeAufwendungen,
+        ag,
+        "Arbeitgeberanteile und Umlagen",
+    );
+    z(
+        2,
+        false,
+        Funktion::VerbindlichkeitenSozialeSicherheit,
+        ag,
+        "Arbeitgeberanteile und Umlagen",
+    );
+    Ok(Monat {
+        abrechnungen,
+        beitragsnachweise,
+        lohnsteuer_anmeldung,
+        buchungen,
+    })
+}
+
+/// The Buchungssätze of a Minijob month (kb lohn/minijob-und-midijob.md, "Buchungssätze zum
+/// Minijob-Beispiel"), all three Haben lines on the Konto of the soziale Sicherheit.
+pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: Decimal) -> Vec<Zeile> {
+    let mut out = Vec::new();
+    let mut z = |nr, soll, funktion, betrag: Decimal, text: &str| {
+        if !betrag.is_zero() {
+            out.push(Zeile {
+                nr,
+                soll,
+                funktion,
+                betrag,
+                text: text.into(),
+            })
+        }
+    };
+    z(1, true, Funktion::LoehneGeringfuegig, arbeitsentgelt, "Arbeitsentgelt");
+    z(
+        1,
+        false,
+        Funktion::VerbindlichkeitenSozialeSicherheit,
+        m.rentenversicherung_arbeitnehmer,
+        "Eigenanteil zur Rentenversicherung",
+    );
+    z(
+        1,
+        false,
+        Funktion::VerbindlichkeitenLohnGehalt,
+        m.auszahlung,
+        "Auszahlungsbetrag",
+    );
+    let abgaben = m.summe_arbeitgeber - m.pauschsteuer;
+    z(
+        2,
+        true,
+        Funktion::GesetzlicheSozialeAufwendungen,
+        abgaben,
+        "Abgaben des Arbeitgebers",
+    );
+    z(
+        2,
+        false,
+        Funktion::VerbindlichkeitenSozialeSicherheit,
+        abgaben,
+        "Abgaben des Arbeitgebers",
+    );
+    z(
+        3,
+        true,
+        Funktion::PauschsteuerGeringfuegig,
+        m.pauschsteuer,
+        "einheitliche Pauschsteuer",
+    );
+    z(
+        3,
+        false,
+        Funktion::VerbindlichkeitenSozialeSicherheit,
+        m.pauschsteuer,
+        "einheitliche Pauschsteuer",
+    );
+    out
+}

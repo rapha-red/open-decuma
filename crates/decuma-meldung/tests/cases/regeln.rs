@@ -17,6 +17,10 @@ pub struct Regeln {
     pub frist: Regel,
     pub kalender: Kalender,
     pub grenzen: Grenzwerte,
+    /// Payroll values of 2026; 2025 is not rule data (Märzklausel cases).
+    pub lohn: decuma_lohn::werte::Werte,
+    pub lohn_2025: Option<decuma_lohn::werte::Werte>,
+    pub frist_lsta: Regel,
     /// The raw entries per (art, kennung), for the coverage matrix.
     pub roh: Vec<(Art, String, Value)>,
 }
@@ -37,6 +41,7 @@ impl Regeln {
         let (_, _, _, f) = eine(Art::Frist, "umsatzsteuer_voranmeldung");
         let (_, _, k_ab, k) = eine(Art::Frist, "feiertage");
         let (_, _, _, g) = eine(Art::Grenze, "kleinunternehmer");
+        let (_, _, _, fl) = eine(Art::Frist, "lohnsteuer_anmeldung");
         // The holiday file states its end itself (gueltig_bis); the loader keeps it out of `inhalte`.
         let bis = decuma_regelwerk::eingebaut()
             .iter()
@@ -61,6 +66,12 @@ impl Regeln {
                 eintraege: serde_json::from_value(k).unwrap(),
             },
             grenzen: Grenzwerte::aus(g.as_array().unwrap()).unwrap(),
+            lohn: crate::katalog_lohn::lohn_werte(2026).expect("payroll rule data 2026"),
+            lohn_2025: crate::katalog_lohn::lohn_werte(2025),
+            frist_lsta: Regel {
+                quelle_url: String::new(),
+                eintraege: serde_json::from_value(fl).unwrap(),
+            },
             roh: alle.into_iter().map(|(a, k, _, v)| (a, k, v)).collect(),
         }
     }

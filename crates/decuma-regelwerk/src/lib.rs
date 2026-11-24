@@ -26,6 +26,8 @@ pub enum Art {
     Formulardefinition,
     Frist,
     Grenze,
+    /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
+    Lohn,
 }
 
 impl Art {
@@ -37,6 +39,7 @@ impl Art {
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
             Art::Grenze => "grenze",
+            Art::Lohn => "lohn",
         }
     }
 }

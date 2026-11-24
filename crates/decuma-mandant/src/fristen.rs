@@ -320,6 +320,67 @@ pub fn berechnen(
     })
 }
 
+/// Due days of the Sozialversicherung (§ 23 Abs. 1 Satz 2 SGB IV, § 28f Abs. 3 SGB IV; kb
+/// lohn/sozialversicherung-beitraege.md, "Bankarbeitstag"): a Bankarbeitstag is Monday to Friday,
+/// not a statutory holiday at the seat of the Einzugsstelle's Hauptverwaltung and not 24 or 31
+/// December. Counted backwards from the month's end, a missing holiday makes the day later than it
+/// is; so a day is computed only when the holiday data of that Land cover the month completely
+/// (no holiday of the Land left out), else the caller is refused.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct SvTermine {
+    /// Third-last Bankarbeitstag of the month: the contributions are due.
+    pub faellig: NaiveDate,
+    /// The Beitragsnachweis must be there at the start (0:00) of the fifth-last Bankarbeitstag,
+    /// that is by the end (24:00) of this calendar day.
+    pub beitragsnachweis_bis: NaiveDate,
+}
+
+pub fn sv_termine(monat: NaiveDate, kalender: &[Kalender], sitz: Land) -> Result<SvTermine, Error> {
+    let erster = monat.with_day(1).unwrap();
+    let letzter = monatsende(erster);
+    let land = land_code(sitz);
+    let k = kalender
+        .iter()
+        .find(|k| k.deckt(erster) && k.deckt(letzter))
+        .filter(|k| {
+            k.eintraege
+                .iter()
+                .any(|e| e.schluessel == land && e.nicht_geprueft.is_empty())
+        })
+        .ok_or_else(|| {
+            Error::new(
+                Code::Conflict,
+                format!(
+                    "No complete public holidays of the Land {land} are on record for {}-{:02}; the due day of the contributions is not computed.",
+                    erster.year(),
+                    erster.month()
+                ),
+            )
+            .de(format!(
+                "Für {}-{:02} liegen die Feiertage des Landes {land} nicht vollständig vor; der Fälligkeitstag der Beiträge wird nicht berechnet.",
+                erster.year(),
+                erster.month()
+            ))
+            .next("Take the due day from the published dates of the Einzugsstelle.")
+            .next_de("Fälligkeitstag aus den veröffentlichten Terminen der Einzugsstelle übernehmen")
+        })?;
+    let mut tage = Vec::new();
+    let mut d = letzter;
+    while tage.len() < 5 {
+        let frei = matches!(d.weekday(), Weekday::Sat | Weekday::Sun)
+            || (d.month() == 12 && (d.day() == 24 || d.day() == 31))
+            || k.feiertag(&land, d).is_some();
+        if !frei {
+            tage.push(d);
+        }
+        d = d.pred_opt().unwrap();
+    }
+    Ok(SvTermine {
+        faellig: tage[2],
+        beitragsnachweis_bis: tage[4].pred_opt().unwrap(),
+    })
+}
+
 fn monatsende(d: NaiveDate) -> NaiveDate {
     (d.with_day(1).unwrap() + Months::new(1)).pred_opt().unwrap()
 }

@@ -98,6 +98,7 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "christi_himmelfahrt",
         "pfingstmontag",
         "fronleichnam",
+        "uhrzeit",
     ];
     if let Some(k) = e
         .and_then(Value::as_table)
@@ -205,6 +206,39 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+        "Lohnsteuer-Anmeldung" if s(g, "anmeldungszeitraum").is_some_and(|z| z.len() == 7 && !z.contains('Q')) => {
+            // A Dauerfristverlängerung of the Umsatzsteuer does not move it (rule data monate = 0).
+            let ist = crate::katalog_lohn::lsta_frist(r, s(g, "anmeldungszeitraum").unwrap())?;
+            if Some(ist) != datum(e) {
+                return Err(format!("the engine shows {ist}, expected {:?}", datum(e)));
+            }
+            Ok(())
+        }
+        "Sozialversicherungsbeiträge" | "Beitragsnachweis" | "Sozialversicherungsbeiträge, Restbeitrag" => {
+            let mut monat: NaiveDate = format!("{}-01", s(g, "monat").ok_or("monat")?).parse().unwrap();
+            if regel.ends_with("Restbeitrag") {
+                monat = monat + chrono::Months::new(1);
+            }
+            let sitz = land(s(g, "sitz_einzugsstelle").ok_or("sitz_einzugsstelle")?)?;
+            let t = fristen::sv_termine(monat, std::slice::from_ref(&r.kalender), sitz);
+            match (t, f.get("erwartet_ablehnung").is_some()) {
+                (Err(_), true) => Ok(()),
+                (Ok(t), true) => Err(format!("computed {} instead of refusing", t.faellig)),
+                (Err(x), false) => Err(x.message),
+                (Ok(t), false) => {
+                    let ist = if regel == "Beitragsnachweis" {
+                        t.beitragsnachweis_bis
+                    } else {
+                        t.faellig
+                    };
+                    let uhr = e.and_then(|e| s(e, "uhrzeit"));
+                    if Some(ist) != datum(e) || uhr.is_some_and(|u| u != "24:00" || regel != "Beitragsnachweis") {
+                        return Err(format!("the engine shows {ist}, expected {:?}", datum(e)));
+                    }
+                    Ok(())
+                }
+            }
+        }
         x => Err(format!("not expressible: the product has no rule \"{x}\"")),
     }
 }
@@ -294,10 +328,10 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
 
 pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
     let dir = crate::wurzel().join("tests/cases").join(verzeichnis);
-    let lauf: fn(&Regeln, &Value) -> Result<(), String> = if verzeichnis == "katalog-fristen" {
-        fristen_fall
-    } else {
-        op_fall
+    let lauf: fn(&Regeln, &Value) -> Result<(), String> = match verzeichnis {
+        "katalog-fristen" => fristen_fall,
+        "katalog-lohn" => crate::katalog_lohn::fall,
+        _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
         .ok()

@@ -1,0 +1,31 @@
+# Cases of the ported payroll catalog the product answers differently than "nicht berechenbar":
+# verdict and our derivation. The expectation stays as the catalog states it (ADR 0038). Each is a
+# parameter of the reservation list (regelwerk/lohn-*.toml, status "vorbehalt"): under the gate
+# rule (D-262, ADR 0039) a choice whose worst case is a rounding difference is a versioned
+# parameter, used silently and guarded by crates/decuma-lohn/tests/vorbehalte.rs, not a refusal.
+# An entry whose case passes fails the run.
+
+[[abweichung]]
+id = "lohn-sv-008"
+urteil = "produktentscheidung"
+herleitung = "Parameter sv.rundung_kv_zusatzbeitrag = getrennt (gate rule, worst case one cent per side): 3333.33 x 7.3 % = 243.33, x 1.45 % = 48.33, together 291.66 per side; the joint reading gives 291.67. Rentenversicherung 310.00, Arbeitslosenversicherung 43.33, Pflegeversicherung 60.00, Zuschlag 20.00 as the catalog determines."
+
+[[abweichung]]
+id = "lohn-sv-018"
+urteil = "produktentscheidung"
+herleitung = "Every determined value agrees (Zuschuss 424.31 + 84.28 + 104.63 = 613.22, Beitragsgruppe 9-1-1-1, RV, ALV, Umlagen). The total contribution of a voluntarily insured person rests on parameter sv.rundung_freiwillig = verdoppeln (halves rounded and doubled, § 2 Abs. 1 BVV; worst case one cent of the total, 848.62 against 848.63)."
+
+[[abweichung]]
+id = "lohn-midi-002"
+urteil = "produktentscheidung"
+herleitung = "Rentenversicherung, Arbeitslosenversicherung and Pflegeversicherung agree. Krankenversicherung and Zusatzbeitrag use parameter sv.rundung_kv_zusatzbeitrag = getrennt: total 2 x round(854.06 x 7.3 %) = 124.70 and 2 x round(854.06 x 1.45 %) = 24.76, employee round(568.36 x 7.3 %) = 41.49 and round(568.36 x 1.45 %) = 8.24, as the catalog's candidate."
+
+[[abweichung]]
+id = "lohn-offen-010"
+urteil = "produktentscheidung"
+herleitung = "Parameter kirchensteuer.rundung = abschneiden (fractions of a cent dropped, as the BMF calculator displays; worst case one cent): 8 % of 4224.66 = 337.9728, shown 337.97. Kappung and Mindestkirchensteuer are not computed; the result carries the warning kirchensteuer_ohne_kappung."
+
+[[abweichung]]
+id = "lohn-offen-014"
+urteil = "produktentscheidung"
+herleitung = "Owner decision D-254: a Geschäftsführer without SV duty is settled without Umlagen as a provisional parameter (sv.umlagen_ohne_sv_pflicht = nein), as the worked example of the Muster GmbH sets nothing; the point stays to be checked."

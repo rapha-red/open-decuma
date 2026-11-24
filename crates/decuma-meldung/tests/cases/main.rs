@@ -12,6 +12,7 @@ mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_fristen;
+mod katalog_lohn;
 mod regeln;
 mod struktur;
 mod ustva;
@@ -384,7 +385,7 @@ fn main() {
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
-    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten"]
+    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten", "katalog-lohn"]
         .into_iter()
         .map(|d| (d, katalog_fristen::alle(&r, d)))
         .collect();

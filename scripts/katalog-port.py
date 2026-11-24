@@ -26,6 +26,10 @@ def ohne_prosa(v):
     return v
 
 
+def schluessel(k):
+    return k if k.replace("_", "").replace("-", "").isascii() and k.replace("_", "").replace("-", "").isalnum() else json.dumps(k, ensure_ascii=False)
+
+
 def toml_wert(v):
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -38,7 +42,7 @@ def toml_wert(v):
     if isinstance(v, list):
         return "[" + ", ".join(toml_wert(x) for x in v) + "]"
     if isinstance(v, dict):
-        return "{ " + ", ".join(f"{k} = {toml_wert(x)}" for k, x in v.items()) + " }"
+        return "{ " + ", ".join(f"{schluessel(k)} = {toml_wert(x)}" for k, x in v.items()) + " }"
     raise TypeError(type(v))
 
 
