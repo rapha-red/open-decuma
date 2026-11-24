@@ -1,0 +1,336 @@
+//! Books 4 (#124, ADR 0031): reading a structured incoming E-Rechnung into Belegdaten without any
+//! model: XRechnung in UBL (Invoice, CreditNote) or CII, and the CII embedded as `factur-x.xml`
+//! in a ZUGFeRD PDF. The element paths are those of kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md
+//! (section 2, "Herkunft der Pfade"), the same the writers of `erechnung` use. A file whose
+//! specification identifier (BT-24) is not one of the identifiers of a format the BMF names as an
+//! E-Rechnung (kb section 1, Rn. 25 and 30: XRechnung, ZUGFeRD from 2.0.1 except MINIMUM and
+//! BASIC-WL) is no E-Rechnung for the product: read as an ordinary document with a note.
+
+use std::io::Read;
+
+use chrono::NaiveDate;
+use decuma_core::Betrag;
+use quick_xml::Reader;
+use quick_xml::events::Event;
+
+use crate::eingang::{Belegart, Feld, Felder, ZeileFelder, Zustand};
+
+/// BT-24 identifiers of formats that meet the standard, from the kb tables (sections 1.1 and 1.3).
+/// The identifiers of MINIMUM and BASIC WL are not in the kb; any identifier not listed here is
+/// not read as an E-Rechnung.
+pub const KENNUNGEN: [&str; 4] = [
+    "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+    "urn:cen.eu:en16931:2017",
+    "urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic",
+    "urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended",
+];
+
+/// What the file is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Gelesen {
+    /// An E-Rechnung: its Belegdaten, every field `gelesen`.
+    ERechnung {
+        syntax: &'static str,
+        kennung: String,
+        felder: Box<Felder>,
+    },
+    /// A structured file of a profile that does not meet the standard: an ordinary document.
+    KeinStandard { kennung: String },
+    /// No structured invoice data.
+    Keine,
+}
+
+/// (path of local names joined by '/', text) for every element with text.
+fn knoten(xml: &str) -> Option<Vec<(String, String)>> {
+    if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
+        return None;
+    }
+    let mut r = Reader::from_str(xml);
+    let mut stapel: Vec<String> = vec![];
+    let mut out = vec![];
+    loop {
+        match r.read_event().ok()? {
+            Event::Start(e) => stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned()),
+            Event::End(_) => {
+                stapel.pop();
+            }
+            Event::Text(t) => {
+                let s = t.decode().ok()?.trim().to_string();
+                if !s.is_empty() {
+                    let s = quick_xml::escape::unescape(&s).ok()?.into_owned();
+                    out.push((stapel.join("/"), s));
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+fn feld<T>(wert: T) -> Option<Feld<T>> {
+    Some(Feld {
+        wert,
+        zustand: Zustand::Gelesen,
+    })
+}
+
+struct K(Vec<(String, String)>);
+
+impl K {
+    fn erst(&self, pfad: &str) -> Option<String> {
+        self.0.iter().find(|(p, _)| p.ends_with(pfad)).map(|x| x.1.clone())
+    }
+    fn alle(&self, pfad: &str) -> Vec<String> {
+        self.0
+            .iter()
+            .filter(|(p, _)| p.ends_with(pfad))
+            .map(|x| x.1.clone())
+            .collect()
+    }
+    fn betrag(&self, pfad: &str) -> Option<Betrag> {
+        self.erst(pfad).and_then(|x| x.parse().ok())
+    }
+}
+
+fn adresse(teile: [Option<String>; 4]) -> Option<String> {
+    let [strasse, plz, ort, land] = teile;
+    let ort = [plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let s: Vec<String> = [strasse, Some(ort), land]
+        .into_iter()
+        .flatten()
+        .filter(|x| !x.is_empty())
+        .collect();
+    (!s.is_empty()).then(|| s.join(", "))
+}
+
+fn tag(s: Option<String>) -> Option<NaiveDate> {
+    let s = s?;
+    NaiveDate::parse_from_str(&s, "%Y-%m-%d")
+        .or_else(|_| NaiveDate::parse_from_str(&s, "%Y%m%d"))
+        .ok()
+}
+
+/// VAT breakdown (BG-23) to lines: one per category and rate.
+fn zeilen(netto: Vec<String>, steuer: Vec<String>, satz: Vec<String>) -> Vec<ZeileFelder> {
+    netto
+        .iter()
+        .zip(steuer.iter().chain(std::iter::repeat(&String::new())))
+        .zip(satz.iter().chain(std::iter::repeat(&String::new())))
+        .map(|((n, s), p)| ZeileFelder {
+            netto: n.parse().ok().and_then(feld),
+            steuer: s.parse().ok().and_then(feld),
+            steuersatz: p.parse().ok().and_then(feld),
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn ubl(k: &K) -> Felder {
+    let sp = "AccountingSupplierParty/Party/";
+    let bp = "AccountingCustomerParty/Party/";
+    let a = |p: &str, t: &str| k.erst(&format!("{p}PostalAddress/{t}"));
+    Felder {
+        belegart: feld(Belegart::Rechnung),
+        rechnungsnummer: k.erst("Invoice/ID").or(k.erst("CreditNote/ID")).and_then(feld),
+        belegdatum: tag(k.erst("Invoice/IssueDate").or(k.erst("CreditNote/IssueDate"))).and_then(feld),
+        leistungsdatum: tag(k.erst("Delivery/ActualDeliveryDate")).and_then(feld),
+        aussteller: k
+            .erst(&format!("{sp}PartyLegalEntity/RegistrationName"))
+            .or(k.erst(&format!("{sp}PartyName/Name")))
+            .and_then(feld),
+        aussteller_anschrift: adresse([
+            a(sp, "StreetName"),
+            a(sp, "PostalZone"),
+            a(sp, "CityName"),
+            a(sp, "Country/IdentificationCode"),
+        ])
+        .and_then(feld),
+        aussteller_steuernummer: k.erst(&format!("{sp}PartyTaxScheme/CompanyID")).and_then(feld),
+        empfaenger: k
+            .erst(&format!("{bp}PartyLegalEntity/RegistrationName"))
+            .or(k.erst(&format!("{bp}PartyName/Name")))
+            .and_then(feld),
+        empfaenger_anschrift: adresse([
+            a(bp, "StreetName"),
+            a(bp, "PostalZone"),
+            a(bp, "CityName"),
+            a(bp, "Country/IdentificationCode"),
+        ])
+        .and_then(feld),
+        leistung: Some(k.alle("InvoiceLine/Item/Name").join("; "))
+            .filter(|s| !s.is_empty())
+            .or(Some(k.alle("CreditNoteLine/Item/Name").join("; ")).filter(|s| !s.is_empty()))
+            .and_then(feld),
+        waehrung: k.erst("DocumentCurrencyCode").filter(|w| w != "EUR").and_then(feld),
+        brutto: k.betrag("LegalMonetaryTotal/TaxInclusiveAmount").and_then(feld),
+        zeilen: zeilen(
+            k.alle("TaxTotal/TaxSubtotal/TaxableAmount"),
+            k.alle("TaxTotal/TaxSubtotal/TaxAmount"),
+            k.alle("TaxSubtotal/TaxCategory/Percent"),
+        ),
+        ..Default::default()
+    }
+}
+
+fn cii(k: &K) -> Felder {
+    let ag = "ApplicableHeaderTradeAgreement/";
+    let a = |p: &str, t: &str| k.erst(&format!("{ag}{p}/PostalTradeAddress/{t}"));
+    let st = "ApplicableHeaderTradeSettlement/ApplicableTradeTax/";
+    Felder {
+        belegart: feld(Belegart::Rechnung),
+        rechnungsnummer: k.erst("ExchangedDocument/ID").and_then(feld),
+        belegdatum: tag(k.erst("ExchangedDocument/IssueDateTime/DateTimeString")).and_then(feld),
+        leistungsdatum: tag(k.erst("ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString")).and_then(feld),
+        aussteller: k.erst(&format!("{ag}SellerTradeParty/Name")).and_then(feld),
+        aussteller_anschrift: adresse([
+            a("SellerTradeParty", "LineOne"),
+            a("SellerTradeParty", "PostcodeCode"),
+            a("SellerTradeParty", "CityName"),
+            a("SellerTradeParty", "CountryID"),
+        ])
+        .and_then(feld),
+        aussteller_steuernummer: k
+            .erst(&format!("{ag}SellerTradeParty/SpecifiedTaxRegistration/ID"))
+            .and_then(feld),
+        empfaenger: k.erst(&format!("{ag}BuyerTradeParty/Name")).and_then(feld),
+        empfaenger_anschrift: adresse([
+            a("BuyerTradeParty", "LineOne"),
+            a("BuyerTradeParty", "PostcodeCode"),
+            a("BuyerTradeParty", "CityName"),
+            a("BuyerTradeParty", "CountryID"),
+        ])
+        .and_then(feld),
+        leistung: Some(
+            k.alle("IncludedSupplyChainTradeLineItem/SpecifiedTradeProduct/Name")
+                .join("; "),
+        )
+        .filter(|s| !s.is_empty())
+        .and_then(feld),
+        waehrung: k
+            .erst("ApplicableHeaderTradeSettlement/InvoiceCurrencyCode")
+            .filter(|w| w != "EUR")
+            .and_then(feld),
+        brutto: k
+            .betrag("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")
+            .and_then(feld),
+        zeilen: zeilen(
+            k.alle(&format!("{st}BasisAmount")),
+            k.alle(&format!("{st}CalculatedAmount")),
+            k.alle(&format!("{st}RateApplicablePercent")),
+        ),
+        ..Default::default()
+    }
+}
+
+/// Reads an XML file (UBL or CII).
+pub fn xml(text: &str) -> Gelesen {
+    let Some(n) = knoten(text) else { return Gelesen::Keine };
+    let k = K(n);
+    let wurzel =
+        k.0.first()
+            .map(|(p, _)| p.split('/').next().unwrap_or_default().to_string())
+            .unwrap_or_default();
+    let (syntax, kennung) = match wurzel.as_str() {
+        "Invoice" | "CreditNote" => ("ubl", k.erst(&format!("{wurzel}/CustomizationID"))),
+        "CrossIndustryInvoice" => ("cii", k.erst("GuidelineSpecifiedDocumentContextParameter/ID")),
+        _ => return Gelesen::Keine,
+    };
+    let kennung = kennung.unwrap_or_default();
+    if !KENNUNGEN.contains(&kennung.as_str()) {
+        return Gelesen::KeinStandard { kennung };
+    }
+    let felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
+    Gelesen::ERechnung {
+        syntax,
+        kennung,
+        felder: Box::new(felder),
+    }
+}
+
+/// The embedded `factur-x.xml` of a ZUGFeRD PDF: the stream whose dictionary is of
+/// `/Type /EmbeddedFile`, inflated when `/FlateDecode`.
+// ponytail: scans the raw PDF for the stream object; an embedded file inside an encrypted PDF
+// or behind an indirect /Length is not found (read as an ordinary document).
+pub fn pdf(bytes: &[u8]) -> Gelesen {
+    let mut i = 0;
+    while let Some(p) = find(&bytes[i..], b"/EmbeddedFile") {
+        let start = i + p;
+        let Some(s) = find(&bytes[start..], b"stream") else {
+            break;
+        };
+        let dict = &bytes[start..start + s];
+        let mut d = start + s + 6;
+        if bytes.get(d) == Some(&b'\r') {
+            d += 1;
+        }
+        if bytes.get(d) == Some(&b'\n') {
+            d += 1;
+        }
+        let Some(e) = find(&bytes[d..], b"endstream") else {
+            break;
+        };
+        let roh = &bytes[d..d + e];
+        let inhalt = if find(dict, b"/FlateDecode").is_some() {
+            let mut out = String::new();
+            if flate2::read::ZlibDecoder::new(roh).read_to_string(&mut out).is_err() {
+                i = d + e;
+                continue;
+            }
+            out
+        } else {
+            String::from_utf8_lossy(roh).into_owned()
+        };
+        match xml(&inhalt) {
+            Gelesen::Keine => {}
+            g => return g,
+        }
+        i = d + e;
+    }
+    Gelesen::Keine
+}
+
+fn find(h: &[u8], n: &[u8]) -> Option<usize> {
+    h.windows(n.len()).position(|w| w == n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wurzel() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// The worked example of the kb (section 7.3, accepted by the KoSIT validator) read back.
+    #[test]
+    fn liest_die_ubl_datei_der_kb() {
+        let t = std::fs::read_to_string(wurzel().join("tests/fixtures/e-rechnung/rechnung-ubl.xml")).unwrap();
+        let Gelesen::ERechnung { syntax, felder: f, .. } = xml(&t) else {
+            panic!("not read")
+        };
+        assert_eq!(syntax, "ubl");
+        assert_eq!(f.rechnungsnummer.unwrap().wert, "RE-2026-0100");
+        assert_eq!(f.belegdatum.unwrap().wert.to_string(), "2026-11-24");
+        assert_eq!(f.leistungsdatum.unwrap().wert.to_string(), "2026-11-20");
+        assert_eq!(f.aussteller.unwrap().wert, "Muster Dienste GmbH");
+        assert_eq!(f.empfaenger.unwrap().wert, "Beispiel Handel GmbH");
+        assert_eq!(f.brutto.unwrap().wert.to_string(), "1308.99");
+        assert_eq!(f.zeilen.len(), 1);
+        assert_eq!(f.zeilen[0].netto.as_ref().unwrap().wert.to_string(), "1099.99");
+        assert_eq!(f.zeilen[0].steuer.as_ref().unwrap().wert.to_string(), "209.00");
+        assert!(f.waehrung.is_none());
+    }
+
+    #[test]
+    fn ein_anderes_profil_ist_keine_e_rechnung() {
+        let t = std::fs::read_to_string(wurzel().join("tests/fixtures/e-rechnung/rechnung-ubl.xml"))
+            .unwrap()
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:beispiel:ein-anderes-profil",
+            );
+        assert!(matches!(xml(&t), Gelesen::KeinStandard { .. }));
+        assert_eq!(xml("<!DOCTYPE x><Invoice/>"), Gelesen::Keine);
+    }
+}

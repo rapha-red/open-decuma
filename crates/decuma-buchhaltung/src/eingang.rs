@@ -31,9 +31,16 @@ pub struct Grenzen {
 impl Default for Grenzen {
     fn default() -> Self {
         Self {
-            typen: ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"]
-                .map(String::from)
-                .to_vec(),
+            typen: [
+                "application/pdf",
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "image/heic",
+                "application/xml",
+            ]
+            .map(String::from)
+            .to_vec(),
             max_bytes: 25 * 1024 * 1024,
             max_seiten: 20,
             ku_warnung_prozent: Betrag::from(90),
@@ -111,6 +118,11 @@ impl Grenzen {
 fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
     match medientyp {
         "application/pdf" => b.starts_with(b"%PDF-"),
+        // An E-Rechnung in XRechnung (Books 4): an XML document.
+        "application/xml" => {
+            let b = b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b);
+            b.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'<')
+        }
         "image/jpeg" => b.starts_with(&[0xFF, 0xD8, 0xFF]),
         "image/png" => b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/webp" => b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP",
@@ -629,7 +641,17 @@ impl Command for Einliefern {
         };
         let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, dublette_von, &[], None).await?;
         let mut belegdaten = None;
-        if let Ok(port) = ctx.services.get::<Lesung>() {
+        // A structured E-Rechnung is read from its data, without any model (Books 4).
+        if let Some(felder) = strukturiert_lesen(ctx, &seiten).await? {
+            belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
+            if let Some(v) = vorgang {
+                zustand_setzen(ctx, v, "gelesen").await?;
+                if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
+                    rueckfrage_dublette(ctx, v, andere).await?;
+                }
+            }
+            belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
+        } else if let Ok(port) = ctx.services.get::<Lesung>() {
             let ablage = ctx.services.get::<Ablage>()?;
             let mut s = vec![];
             let decuma_commands::Target::Mandant(m) = ctx.target else {
@@ -2008,4 +2030,33 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
     let mut e = v.erfassung;
     e.vorgang_id = Some(vorgang);
     Ok(crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id)
+}
+
+/// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with
+/// an embedded `factur-x.xml`); a structured file of a profile that does not meet the standard
+/// warns `kein_e_rechnung_profil` and is kept as an ordinary document.
+async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<Felder>, Error> {
+    let decuma_commands::Target::Mandant(m) = ctx.target else {
+        return Ok(None);
+    };
+    let ablage = ctx.services.get::<Ablage>()?;
+    for h in seiten {
+        let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
+        let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
+        let g = match d.medientyp.as_str() {
+            "application/xml" => crate::erechnung_lesen::xml(&String::from_utf8_lossy(&inhalt)),
+            "application/pdf" => crate::erechnung_lesen::pdf(&inhalt),
+            _ => continue,
+        };
+        match g {
+            crate::erechnung_lesen::Gelesen::ERechnung { felder, .. } => return Ok(Some(*felder)),
+            crate::erechnung_lesen::Gelesen::KeinStandard { kennung } => ctx.warn(
+                "kein_e_rechnung_profil",
+                &format!("The file carries invoice data of the profile {kennung:?}, which is no E-Rechnung under § 14 Abs. 1 UStG; it is kept as an ordinary document and its data are not read."),
+                &format!("Die Datei enthält Rechnungsdaten des Profils {kennung:?}, das keine E-Rechnung nach § 14 Abs. 1 UStG ist; sie wird als gewöhnlicher Beleg abgelegt, ihre Daten werden nicht gelesen."),
+            ),
+            crate::erechnung_lesen::Gelesen::Keine => {}
+        }
+    }
+    Ok(None)
 }
