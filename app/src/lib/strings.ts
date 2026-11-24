@@ -3,6 +3,8 @@
 // without its knowledge-base document (`quelle`, the path of the knowledge-base document it rests on).
 // German domain terms stay German in English text.
 
+import { EINNAHMEN } from './strings-einnahmen.ts'
+
 type Entry = { de: string; en: string; quelle?: string }
 
 export const S = {
@@ -1188,6 +1190,7 @@ export const S = {
   'klein.grenze.laufend': { de: 'Grenze des laufenden Jahres; Hinweis ab {warnung}.', en: 'Limit of the running year; notice from {warnung}.' },
   'klein.grenze.gruendung': { de: 'Grenze im Jahr der Gründung; Hinweis ab {warnung}.', en: 'Limit in the year of foundation; notice from {warnung}.' },
   'klein.quelle': { de: 'Quelle, abgerufen am {datum}', en: 'Source, retrieved on {datum}' },
+  ...EINNAHMEN,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S
