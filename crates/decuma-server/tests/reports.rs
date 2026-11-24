@@ -382,6 +382,9 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         "decuma", "bericht.susa", "--url", &i.url, "--mandant", &m, "--von", "2026-01-01", "--bis", "2026-06-30", "--format", "xlsx",
         "--ausgabe", pfad.to_str().unwrap(), "--output", "json",
     ];
+    // The CLI asks in the language of LANG; the REST calls above ask in German.
+    // SAFETY: no other test of this binary reads LANG.
+    unsafe { std::env::set_var("LANG", "de_DE.UTF-8") };
     let mm = decuma_server::cli(&r).try_get_matches_from(args).unwrap();
     let (name, sub) = mm.subcommand().unwrap();
     assert_eq!(decuma_cli::run(&r, name, sub, Some(t.clone())).await, 0);
