@@ -32,3 +32,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0026 | [Fristen computed on read from rule data and master data](0026-fristen.md) | accepted |
 | 0027 | [Books 2: Bankkonto and bank import](0027-books-2-bank-import.md) | accepted |
 | 0028 | [Books 2: Offene Posten, payments, Abgleich, Istversteuerung, Kleinunternehmer](0028-books-2-abgleich.md) | accepted |
+| 0030 | [Work 1: Zugriffe, Regel engine, webhooks, e-mail receiver, notifications](0030-work-1.md) | accepted |
