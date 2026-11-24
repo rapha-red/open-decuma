@@ -3,7 +3,7 @@
 
 use chrono::NaiveDate;
 use decuma_buchhaltung::mahnung::{self, ZinsEintrag, Zinsdaten};
-use decuma_buchhaltung::{erechnung, rechnung};
+use decuma_buchhaltung::{erechnung, partner, rechnung};
 use decuma_core::Betrag;
 use decuma_regelwerk::Art;
 use serde::Deserialize;
@@ -31,6 +31,24 @@ pub fn golden_datei(name: &str, inhalt: &[u8]) -> Result<(), String> {
         &format!("{name}.sha256"),
         &format!("{}\n", hex::encode(sha2::Sha256::digest(inhalt))),
     )
+}
+
+fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::Ustid && k == "format")
+        .expect("ustid format");
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            (
+                x["schluessel"].as_str().unwrap().to_string(),
+                serde_json::from_value(x["formate"].clone()).unwrap(),
+            )
+        })
+        .collect()
 }
 
 fn formate(r: &Regeln) -> Vec<erechnung::Format> {
@@ -347,6 +365,35 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 },
             };
             gleich(ist, erwartet(f)?)
+        }
+        "ustidnr" if f.id.contains(".format_") => {
+            #[derive(Deserialize)]
+            struct G {
+                nummer: String,
+            }
+            #[derive(Deserialize)]
+            struct E {
+                format_gueltig: bool,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            gleich(partner::format_gueltig(&g.nummer, &ustid_formate(r)), e.format_gueltig)
+        }
+        "ustidnr" => {
+            #[derive(Deserialize)]
+            struct G {
+                antwort: serde_json::Value,
+            }
+            #[derive(Deserialize)]
+            struct E {
+                ergebnis: String,
+                abweichend: Vec<String>,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            let (ergebnis, _, abgleich) = partner::auswerten(&g.antwort);
+            let ab: Vec<String> = abgleich.into_iter().filter(|(_, v)| v == "B").map(|(k, _)| k).collect();
+            gleich((ergebnis.to_string(), ab), (e.ergebnis, e.abweichend))
         }
         t => Err(format!("unknown topic {t}")),
     }

@@ -320,21 +320,55 @@ impl Uebermittlungsweg for VonHand {
 #[derive(Clone)]
 pub struct Uebermittlungswege(pub Vec<Arc<dyn Uebermittlungsweg>>);
 
-/// The confirmation of a foreign USt-IdNr. by the official service (§ 18e UStG). `Ok(true)`
-/// confirmed, `Ok(false)` invalid, `Err` the check was not possible. This build ships only the
-/// fake of `decuma dev`; without a provider no check is possible (ADR 0029).
-pub trait UstId: Send + Sync {
-    fn pruefen<'a>(&'a self, ust_idnr: &'a str) -> BoxFuture<'a, Result<bool, String>>;
+/// A confirmation query of a foreign USt-IdNr. (§ 18e UStG; the fields of the eVATR interface of
+/// the BZSt, kb umsatzsteuer/ust-idnr-pruefung.md). With `firmenname` and `ort` it is qualified.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Bestaetigungsanfrage {
+    pub anfragende_ustid: String,
+    pub angefragte_ustid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub firmenname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plz: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strasse: Option<String>,
 }
 
-#[derive(Clone)]
-pub struct UstIdPruefung(pub Arc<dyn UstId>);
+/// The confirmation service. `Ok` is the record the service answered, unchanged (its `status`
+/// decides, not the HTTP code); `Err` no answer (unreachable, timeout).
+pub trait UstId: Send + Sync {
+    fn abfragen<'a>(&'a self, a: &'a Bestaetigungsanfrage) -> BoxFuture<'a, Result<serde_json::Value, String>>;
+}
 
-/// The fake: confirms every number except one ending in `000`, which it calls invalid.
+/// The service and its name as the record states it (`fake`, `bzst`).
+#[derive(Clone)]
+pub struct UstIdPruefung(pub Arc<dyn UstId>, pub &'static str);
+
+/// The fake of `decuma dev`: a number ending in `000` is not issued (evatr-2001), one ending in
+/// `999` gets no answer; any other is valid, each sent field matching (A), the others not asked (C).
 pub struct UstIdFake;
 
 impl UstId for UstIdFake {
-    fn pruefen<'a>(&'a self, ust_idnr: &'a str) -> BoxFuture<'a, Result<bool, String>> {
-        Box::pin(async move { Ok(!ust_idnr.ends_with("000")) })
+    fn abfragen<'a>(&'a self, a: &'a Bestaetigungsanfrage) -> BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            if a.angefragte_ustid.ends_with("999") {
+                return Err("no answer (fake)".into());
+            }
+            if a.angefragte_ustid.ends_with("000") {
+                return Ok(serde_json::json!({ "id": "fake", "status": "evatr-2001" }));
+            }
+            let abgleich = |f: &Option<String>| if f.is_some() { "A" } else { "C" };
+            Ok(serde_json::json!({
+                "id": "fake",
+                "status": "evatr-0000",
+                "ergFirmenname": abgleich(&a.firmenname),
+                "ergOrt": abgleich(&a.ort),
+                "ergPlz": abgleich(&a.plz),
+                "ergStrasse": abgleich(&a.strasse),
+            }))
+        })
     }
 }
