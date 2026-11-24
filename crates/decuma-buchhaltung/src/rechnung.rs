@@ -274,6 +274,46 @@ fn ku_steuer() -> Error {
     .next_de("Position ohne Steuer (Kleinunternehmer) anlegen")
 }
 
+/// What the treatment of a position without a chosen Kategorie depends on.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Ableitung {
+    pub kleinunternehmer: bool,
+    pub sitz: Sitz,
+    pub kundenart: Option<Kundenart>,
+    pub ust_idnr: bool,
+    pub art: ProduktArt,
+    pub produkt_kategorie: Option<String>,
+    pub satz: Option<String>,
+}
+
+/// The Kategorie by the rule of the contract table (kb umsatzsteuer/saas-erloese-und-stripe.md,
+/// rechnungsanforderungen-vorsteuer.md, kleinunternehmer-19-ustg.md); the reason (en, de) when
+/// the rule does not decide. Cases: tests/cases/einnahmen/behandlung-*.toml.
+pub fn kategorie_ableiten(a: &Ableitung) -> Result<String, (&'static str, &'static str)> {
+    if a.kleinunternehmer {
+        return Ok("erloes_kleinunternehmer".into());
+    }
+    match (a.sitz, a.kundenart, a.ust_idnr, a.art) {
+        (Sitz::Inland, ..) => match (&a.produkt_kategorie, a.satz.as_deref()) {
+            (Some(k), _) => Ok(k.clone()),
+            // A free line in Germany: the inland Kategorie of the rate (rule data keys).
+            (None, Some(s @ ("19" | "7"))) => Ok(format!("erloes_inland_{s}")),
+            (None, _) => Err(("a free line without Produkt and rate", "freie Zeile ohne Produkt und Steuersatz")),
+        },
+        (_, _, _, ProduktArt::Lieferung) => Err(("a Lieferung abroad", "Lieferung ins Ausland")),
+        (Sitz::Eu, Some(Kundenart::Unternehmer), true, _) => Ok("erloes_eu_unternehmer".into()),
+        (Sitz::Drittland, Some(Kundenart::Unternehmer), _, _) => Ok("erloes_drittland_unternehmer".into()),
+        (Sitz::Eu, Some(Kundenart::Unternehmer), false, _) => Err((
+            "an EU Kunde without USt-IdNr. counts as a consumer",
+            "ein EU-Kunde ohne USt-IdNr. gilt als Verbraucher",
+        )),
+        _ => Err((
+            "the place of a service to a consumer abroad depends on the 10,000 euro threshold of § 3a Abs. 5 UStG",
+            "der Ort einer Leistung an einen Verbraucher im Ausland hängt von der 10.000-Euro-Schwelle des § 3a Abs. 5 UStG ab",
+        )),
+    }
+}
+
 /// Resolves the positions: Produkt values of the day, the treatment by the rule (the table of the
 /// contract), the rate and key of the Kategorie, the net amount to the cent. Returns the notes
 /// the treatments require.
@@ -318,42 +358,18 @@ pub(crate) async fn behandeln(
             })?;
         let art = produkt.as_ref().map_or(ProduktArt::Leistung, |p| p.art);
         let satz_gegeben = e.steuersatz.or(produkt.as_ref().and_then(|p| p.steuersatz));
-        let kname = match (&e.kategorie, ku) {
-            (Some(k), _) => k.clone(),
-            (None, true) => "erloes_kleinunternehmer".into(),
-            (None, false) => match (kunde.sitz, kunde.kundenart, &kunde.ust_idnr, art) {
-                (Sitz::Inland, ..) => match (&produkt, satz_gegeben.map(|s| satz_text(Some(s)))) {
-                    (Some(p), _) => p.kategorie.clone(),
-                    // A free line in Germany: the inland Kategorie of the rate (rule data keys).
-                    (None, Some(s)) if s == "19" || s == "7" => format!("erloes_inland_{s}"),
-                    (None, _) => {
-                        return Err(nicht_ableitbar(
-                            n,
-                            "a free line without Produkt and rate",
-                            "freie Zeile ohne Produkt und Steuersatz",
-                        ));
-                    }
-                },
-                (_, _, _, ProduktArt::Lieferung) => {
-                    return Err(nicht_ableitbar(n, "a Lieferung abroad", "Lieferung ins Ausland"));
-                }
-                (Sitz::Eu, Some(Kundenart::Unternehmer), Some(_), _) => "erloes_eu_unternehmer".into(),
-                (Sitz::Drittland, Some(Kundenart::Unternehmer), _, _) => "erloes_drittland_unternehmer".into(),
-                (Sitz::Eu, Some(Kundenart::Unternehmer), None, _) => {
-                    return Err(nicht_ableitbar(
-                        n,
-                        "an EU Kunde without USt-IdNr. counts as a consumer",
-                        "ein EU-Kunde ohne USt-IdNr. gilt als Verbraucher",
-                    ));
-                }
-                _ => {
-                    return Err(nicht_ableitbar(
-                        n,
-                        "the place of a service to a consumer abroad depends on the 10,000 euro threshold of § 3a Abs. 5 UStG",
-                        "der Ort einer Leistung an einen Verbraucher im Ausland hängt von der 10.000-Euro-Schwelle des § 3a Abs. 5 UStG ab",
-                    ));
-                }
-            },
+        let kname = match &e.kategorie {
+            Some(k) => k.clone(),
+            None => kategorie_ableiten(&Ableitung {
+                kleinunternehmer: ku,
+                sitz: kunde.sitz,
+                kundenart: kunde.kundenart,
+                ust_idnr: kunde.ust_idnr.is_some(),
+                art,
+                produkt_kategorie: produkt.as_ref().map(|p| p.kategorie.clone()),
+                satz: satz_gegeben.map(|s| satz_text(Some(s))),
+            })
+            .map_err(|(en, de)| nicht_ableitbar(n, en, de))?,
         };
         let k: &KategorieRegel = kategorien
             .iter()
@@ -1926,7 +1942,7 @@ pub struct Ausgeben;
 
 impl Command for Ausgeben {
     const NAME: &'static str = "rechnung.ausgeben";
-    const DESCRIPTION: &'static str = "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF only; ZUGFeRD and XRechnung wait for their kb document.";
+    const DESCRIPTION: &'static str = "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.";
     const KIND: Kind = Kind::Query;
     type Payload = RechnungId;
     type Output = Dateien;
@@ -2310,6 +2326,32 @@ impl Command for AlsGesendetMarkieren {
 
 #[cfg(test)]
 mod tests {
+    /// Every case file of the treatment: given -> expected Kategorie or "nicht_ableitbar".
+    #[test]
+    fn treatment_cases() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases/einnahmen");
+        let mut n = 0;
+        for f in std::fs::read_dir(&dir).unwrap() {
+            let p = f.unwrap().path();
+            if !p.file_name().unwrap().to_string_lossy().starts_with("behandlung-") {
+                continue;
+            }
+            #[derive(serde::Deserialize)]
+            struct Fall {
+                quelle: String,
+                norm: String,
+                gegeben: super::Ableitung,
+                erwartet: String,
+            }
+            let f: Fall = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            assert!(!f.quelle.is_empty() && !f.norm.is_empty(), "{p:?} cites kb and norm");
+            let ist = super::kategorie_ableiten(&f.gegeben).unwrap_or_else(|_| "nicht_ableitbar".into());
+            assert_eq!(ist, f.erwartet, "{p:?}");
+            n += 1;
+        }
+        assert!(n >= 9, "{n} cases");
+    }
+
     #[test]
     fn number_patterns() {
         assert_eq!(super::nummer_nach("RE-{jahr}-{nummer:4}", 2026, 7), "RE-2026-0007");

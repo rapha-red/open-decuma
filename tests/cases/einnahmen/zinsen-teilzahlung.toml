@@ -1,0 +1,10 @@
+# A payment ends a section; the remainder is the base of the next.
+quelle = "kb buchfuehrung/mahnung-und-verzug.md, Formel für Verzugszinsen (Abschnitt)"
+norm = "§ 288 Abs. 1 BGB; § 289 Satz 1 BGB"
+grundlage = "1190.00"
+ab = "2026-07-01"
+bis = "2026-07-31"
+aufschlag = "verbraucher"
+zahlungen = [["2026-07-10", "190.00"]]
+abschnitte = ["10 6.52 2.13", "21 6.52 3.75"]
+betrag = "5.88"

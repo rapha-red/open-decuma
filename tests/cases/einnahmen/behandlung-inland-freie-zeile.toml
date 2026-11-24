@@ -1,0 +1,11 @@
+# A free line at home with a rate: the inland Kategorie of that rate.
+quelle = "kb umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 12 Abs. 1 UStG"
+erwartet = "erloes_inland_19"
+[gegeben]
+kleinunternehmer = false
+sitz = "inland"
+kundenart = "verbraucher"
+ust_idnr = false
+art = "leistung"
+satz = "19"

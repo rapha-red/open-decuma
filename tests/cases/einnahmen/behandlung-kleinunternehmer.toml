@@ -1,0 +1,11 @@
+# A Kleinunternehmer: tax-free under § 19 UStG for every Kunde.
+quelle = "kb umsatzsteuer/kleinunternehmer-19-ustg.md, Folgen für die Software Nr. 4"
+norm = "§ 19 Abs. 1 UStG; § 34a UStDV"
+erwartet = "erloes_kleinunternehmer"
+[gegeben]
+kleinunternehmer = true
+sitz = "eu"
+kundenart = "unternehmer"
+ust_idnr = true
+art = "leistung"
+produkt_kategorie = "erloes_inland_19"

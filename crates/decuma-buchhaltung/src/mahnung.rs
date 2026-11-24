@@ -161,7 +161,7 @@ pub struct EinstellungenLesen;
 
 impl Command for EinstellungenLesen {
     const NAME: &'static str = "mahnwesen.einstellungen";
-    const DESCRIPTION: &'static str = "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what the kb says may be charged and the Basiszinssatz of today.";
+    const DESCRIPTION: &'static str = "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Mahnwesen;
@@ -295,7 +295,8 @@ pub struct Zinsaufstellung {
     pub hinweis: String,
 }
 
-const ZINS_HINWEIS: &str = "Zinsmethode nach kb buchfuehrung/mahnung-und-verzug.md, dort als nicht verifiziert markiert: erster Zinstag der Tag nach Zugang der ersten Mahnung (hier ihr Versandtag), letzter Zinstag der Tag der Zahlung oder der Mahnung, Tage einschließlich, Jahr mit 365 Tagen (366 im Schaltjahr), je Abschnitt kaufmännisch auf Cent gerundet.";
+// The conventions of kb buchfuehrung/mahnung-und-verzug.md, marked unverified there (ADR 0029).
+const ZINS_HINWEIS: &str = "Zinsberechnung: erster Zinstag der Tag nach Zugang der ersten Mahnung (hier ihr Versandtag), letzter Zinstag der Tag der Zahlung oder der Mahnung, Tage einschließlich, Jahr mit 365 Tagen (366 im Schaltjahr), je Abschnitt kaufmännisch auf Cent gerundet.";
 
 /// Interest per section of kb `buchfuehrung/mahnung-und-verzug.md`: Betrag x (Basiszinssatz +
 /// Aufschlag) x Tage / Tage des Jahres; a new section on each 1 January and 1 July and after
@@ -345,7 +346,7 @@ pub fn zinsen(
     let betrag = abschnitte.iter().map(|a| a.betrag).sum::<Option<Betrag>>();
     Zinsaufstellung {
         hinweis: if betrag.is_none() {
-            format!("{ZINS_HINWEIS} Für einen Abschnitt fehlt der Basiszinssatz in den Regeldaten: bitte die Regeldaten aktualisieren.")
+            format!("{ZINS_HINWEIS} Für einen Zeitraum liegt der Basiszinssatz noch nicht vor; diese Zinsen werden nach der Aktualisierung berechnet.")
         } else {
             ZINS_HINWEIS.into()
         },
@@ -541,7 +542,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
                 betrag: None,
                 ab: None,
                 abschnitte: vec![],
-                hinweis: "Für heute fehlt der Basiszinssatz in den Regeldaten: bitte die Regeldaten aktualisieren.".into(),
+                hinweis: "Für heute liegt der Basiszinssatz noch nicht vor; die Zinsen werden nach der Aktualisierung berechnet.".into(),
             },
             (true, Some(erste), Some(d)) => {
                 let aufschlag = if kundenart == Some(Kundenart::Verbraucher) {
@@ -1256,43 +1257,65 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> 
 mod tests {
     use super::*;
 
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    /// The Basiszinssatz rule file of the build as `Zinsdaten`.
+    fn regeldaten() -> Zinsdaten {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let t: toml::Table = std::fs::read_to_string(root.join("regelwerk/zins-basiszins-2024-01-01.toml"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let e: Vec<(String, Betrag)> = t["eintrag"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| (x["schluessel"].as_str().unwrap().into(), x["satz"].as_str().unwrap().parse().unwrap()))
+            .collect();
+        let get = |k: &str| e.iter().find(|x| x.0 == k).unwrap().1;
+        Zinsdaten {
+            eintraege: e.iter().filter_map(|(k, v)| k.parse().ok().map(|d| (d, *v))).collect(),
+            aufschlag_verbraucher: get("aufschlag_verbraucher"),
+            aufschlag_unternehmer: get("aufschlag_unternehmer"),
+            quelle_url: String::new(),
+            abgerufen_am: NaiveDate::MIN,
+        }
     }
 
-    /// The example of kb buchfuehrung/mahnung-und-verzug.md: 5,950.00 in Verzug from 02.04.2026,
-    /// paid on 31.08.2026, Basiszinssatz plus 9 points: 150.67 + 106.32 = 256.99; a partial
-    /// payment splits the section; a half-year without rate is not computed.
+    /// Every interest case file: sections as "Tage Satz Betrag" and the sum ("-" not computed).
     #[test]
-    fn interest_of_the_kb_example() {
-        let daten = Zinsdaten {
-            eintraege: vec![(d("2026-01-01"), "1.27".parse().unwrap()), (d("2026-07-01"), "1.52".parse().unwrap())],
-            aufschlag_verbraucher: Betrag::from(5),
-            aufschlag_unternehmer: Betrag::from(9),
-            quelle_url: String::new(),
-            abgerufen_am: d("2026-11-23"),
-        };
-        let z = zinsen("5950.00".parse().unwrap(), &[], d("2026-04-02"), d("2026-08-31"), Betrag::from(9), &daten);
-        let teile: Vec<String> = z
-            .abschnitte
-            .iter()
-            .map(|a| format!("{} {} {}", a.tage, a.satz.unwrap(), a.betrag.unwrap()))
-            .collect();
-        assert_eq!(teile, ["90 10.27 150.67", "62 10.52 106.32"]);
-        assert_eq!(z.betrag, Some("256.99".parse().unwrap()));
-        let mit = zinsen(
-            "5950.00".parse().unwrap(),
-            &[(d("2026-05-15"), "2950.00".parse().unwrap())],
-            d("2026-04-02"),
-            d("2026-06-30"),
-            Betrag::from(9),
-            &daten,
-        );
-        assert_eq!(mit.abschnitte.len(), 2);
-        assert_eq!(mit.abschnitte[1].grundlage, "3000.00".parse::<Betrag>().unwrap());
-        assert_eq!(
-            zinsen(Betrag::ONE_HUNDRED, &[], d("2027-01-02"), d("2027-01-31"), Betrag::from(9), &daten).betrag,
-            None
-        );
+    fn interest_cases() {
+        #[derive(Deserialize)]
+        struct Fall {
+            quelle: String,
+            norm: String,
+            grundlage: Betrag,
+            ab: NaiveDate,
+            bis: NaiveDate,
+            aufschlag: String,
+            zahlungen: Vec<(NaiveDate, Betrag)>,
+            abschnitte: Vec<String>,
+            betrag: String,
+        }
+        let daten = regeldaten();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases/einnahmen");
+        let mut n = 0;
+        for f in std::fs::read_dir(&dir).unwrap() {
+            let p = f.unwrap().path();
+            if !p.file_name().unwrap().to_string_lossy().starts_with("zinsen-") {
+                continue;
+            }
+            let f: Fall = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            assert!(!f.quelle.is_empty() && !f.norm.is_empty(), "{p:?} cites kb and norm");
+            let auf = if f.aufschlag == "verbraucher" { daten.aufschlag_verbraucher } else { daten.aufschlag_unternehmer };
+            let z = zinsen(f.grundlage, &f.zahlungen, f.ab, f.bis, auf, &daten);
+            let txt = |x: Option<Betrag>| x.map_or("-".to_string(), |b| b.normalize().to_string());
+            let teile: Vec<String> = z
+                .abschnitte
+                .iter()
+                .map(|a| format!("{} {} {}", a.tage, txt(a.satz), a.betrag.map_or("-".into(), |b| b.to_string())))
+                .collect();
+            assert_eq!((teile, z.betrag.map_or("-".into(), |b| b.to_string())), (f.abschnitte, f.betrag), "{p:?}");
+            n += 1;
+        }
+        assert!(n >= 3, "{n} cases");
     }
 }
