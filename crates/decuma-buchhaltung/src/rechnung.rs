@@ -1779,6 +1779,7 @@ async fn zeitraum_pruefen(ctx: &mut Ctx, r: &Roh) -> Result<(), Error> {
 }
 
 /// One capture line per Kategorie and rate, "noch offen" against Forderungen, the given Beleg.
+#[allow(clippy::too_many_arguments)]
 async fn buchen_mit_beleg(
     ctx: &mut Ctx,
     r: &Roh,
@@ -1862,6 +1863,7 @@ async fn buchen_mit_beleg(
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn buchen(
     ctx: &mut Ctx,
     r: &Roh,

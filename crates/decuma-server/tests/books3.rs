@@ -514,7 +514,6 @@ async fn mandatory_content_per_kind() {
     assert_eq!(s, 422);
     assert!(f["detail"].as_str().unwrap().contains("Straße des Kunden"), "{f}");
 
-    const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
     let eu = i
         .kunde(
             &t,

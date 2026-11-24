@@ -340,7 +340,7 @@ pub(crate) async fn erfassen(
             },
             &Tage {
                 leistung: z.leistungsdatum.or(tage.leistung),
-                ..tage.clone()
+                ..tage
             },
         )?;
         teile.push(Teil {
