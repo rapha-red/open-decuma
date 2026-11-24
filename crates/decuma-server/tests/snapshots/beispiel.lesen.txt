@@ -11,4 +11,6 @@ Options:
       --mandant <mandant>    The Mandant a session acts on (an API-Schlüssel is bound to its own) [env: DECUMA_MANDANT]
   -h, --help                 Print help
 
-Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, 6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict.
+Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, 6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict, 11 second factor required.
+
+A value @PATH reads that file (a base64 field gets the file encoded); a boolean takes --flag or --flag=false.

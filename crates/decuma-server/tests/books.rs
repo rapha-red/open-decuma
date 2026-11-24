@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use base64::Engine;
 use decuma_cli::Client;
 use decuma_core::{SettableClock, Uuid};
 use decuma_ports::LesungFake;
@@ -311,8 +310,29 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
         );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
-    let inhalt = base64::engine::general_purpose::STANDARD.encode(pdf("Papier Muster KG R-101"));
-    let d = cli(&["datei.ablegen", "--medientyp", "application/pdf", "--inhalt", &inhalt]);
+    // Upload by path (@PATH, base64 on the way) and download to a path.
+    let dir = std::env::temp_dir().join(format!("decuma-cli-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let datei = dir.join("r-101.pdf");
+    std::fs::write(&datei, pdf("Papier Muster KG R-101")).unwrap();
+    let d = cli(&[
+        "datei.ablegen",
+        "--medientyp",
+        "application/pdf",
+        "--inhalt",
+        &format!("@{}", datei.display()),
+    ]);
+    let zurueck = dir.join("zurueck.pdf");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["datei-laden", d["hash"].as_str().unwrap(), "--ziel"])
+        .arg(&zurueck)
+        .env("DECUMA_URL", &i.url)
+        .env("DECUMA_API_KEY", &key)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read(&zurueck).unwrap(), std::fs::read(&datei).unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
     let b2 = cli(&[
         "beleg.einliefern",
         "--payload",
@@ -611,6 +631,17 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
         vorher + 1,
         "one Einlieferung for one key"
     );
+    // A new file under a repeated key: the first result again, with the warning that it is a duplicate.
+    let (_, d2) = i.hochladen(&t, &m, pdf("Neu"), "application/pdf").await;
+    let body = json!({ "payload": { "seiten": [d2["hash"]] } });
+    let (_, a) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-2"))
+        .await;
+    let (_, b) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-2"))
+        .await;
+    assert_eq!((codes(&a).len(), b["beleg_id"].clone()), (0, a["beleg_id"].clone()));
+    assert_eq!(codes(&b), ["dublette"]);
     i.ende().await;
 }
 

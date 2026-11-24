@@ -54,14 +54,65 @@ pub enum Kodierung {
     Latin1,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-pub enum Datumsformat {
-    #[serde(rename = "TT.MM.JJJJ")]
-    TagMonatJahr,
-    #[serde(rename = "JJJJ-MM-TT")]
-    Iso,
-    #[serde(rename = "TT.MM.JJ")]
-    TagMonatJahrKurz,
+/// The date formats a CSV mapping profile can name, as data: the name and its chrono pattern.
+/// A new format is one line here.
+pub const DATUMSFORMATE: &[(&str, &str)] = &[
+    ("TT.MM.JJJJ", "%d.%m.%Y"),
+    ("JJJJ-MM-TT", "%Y-%m-%d"),
+    ("TT.MM.JJ", "%d.%m.%y"),
+    ("TT-MM-JJJJ", "%d-%m-%Y"),
+    ("TT-MM-JJ", "%d-%m-%y"),
+    ("TT/MM/JJJJ", "%d/%m/%Y"),
+    ("TT/MM/JJ", "%d/%m/%y"),
+    ("JJJJ/MM/TT", "%Y/%m/%d"),
+    ("JJJJ.MM.TT", "%Y.%m.%d"),
+    ("MM/TT/JJJJ", "%m/%d/%Y"),
+];
+
+fn datumsformat_namen() -> Vec<&'static str> {
+    DATUMSFORMATE.iter().map(|(n, _)| *n).collect()
+}
+
+/// One of [`DATUMSFORMATE`] by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct Datumsformat(String);
+
+impl Datumsformat {
+    fn muster(&self) -> &'static str {
+        DATUMSFORMATE
+            .iter()
+            .find(|(n, _)| *n == self.0)
+            .map(|(_, m)| *m)
+            .expect("checked when read")
+    }
+}
+
+impl<'de> Deserialize<'de> for Datumsformat {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        if datumsformat_namen().contains(&s.as_str()) {
+            Ok(Self(s))
+        } else {
+            Err(serde::de::Error::custom(format!(
+                "unknown variant `{s}`, expected one of {}",
+                datumsformat_namen()
+                    .iter()
+                    .map(|n| format!("`{n}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )))
+        }
+    }
+}
+
+impl schemars::JsonSchema for Datumsformat {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Datumsformat".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "enum": datumsformat_namen() })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -843,14 +894,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             "Nach den übersprungenen Zeilen bleibt keine Zeile.".into(),
         ));
     }
-    let datum = |s: &str| {
-        let f = match p.datumsformat {
-            Datumsformat::TagMonatJahr => "%d.%m.%Y",
-            Datumsformat::Iso => "%Y-%m-%d",
-            Datumsformat::TagMonatJahrKurz => "%d.%m.%y",
-        };
-        NaiveDate::parse_from_str(s.trim(), f).ok()
-    };
+    let datum = |s: &str| NaiveDate::parse_from_str(s.trim(), p.datumsformat.muster()).ok();
     let zahl = |s: &str| {
         let t: String = s
             .chars()
@@ -980,5 +1024,21 @@ mod tests {
         );
         let z = mt_umsatz("2512310101CR5,00NTRFNONREF").unwrap();
         assert_eq!(z.buchungstag.to_string(), "2026-01-01");
+    }
+
+    /// Every date format reads 31 January 2026 in its own notation; an unknown one names the others.
+    #[test]
+    fn date_formats_are_data() {
+        let tag = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        for (name, muster) in DATUMSFORMATE {
+            let f: Datumsformat = serde_json::from_value(serde_json::json!(name)).unwrap();
+            assert_eq!(
+                NaiveDate::parse_from_str(&tag.format(muster).to_string(), f.muster()),
+                Ok(tag),
+                "{name}"
+            );
+        }
+        let e = serde_json::from_value::<Datumsformat>(serde_json::json!("TT_MM_JJJJ")).unwrap_err();
+        assert!(e.to_string().contains("expected one of `TT.MM.JJJJ`"), "{e}");
     }
 }

@@ -173,6 +173,7 @@ pub enum Builtin {
         #[arg(long)]
         seed: Option<String>,
         /// The instance time (RFC 3339); it stands still until moved through PUT /dev/clock.
+        /// Second-factor codes are also accepted at the real time, for an authenticator app.
         #[arg(long)]
         clock: Option<DateTime<Utc>>,
         #[arg(long, default_value = "127.0.0.1:0")]
@@ -207,6 +208,19 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Download a file of the Mandant to a path: the hash of a stored file (datei.ablegen,
+    /// beleg.lesen) or the download_url of an export. Uploads take @PATH in datei.ablegen --inhalt.
+    DateiLaden {
+        /// The SHA-256 of the file, or the download reference (`/v1/dateien/...`).
+        r#ref: String,
+        /// Where to write the file.
+        #[arg(long)]
+        ziel: std::path::PathBuf,
+        #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
+        url: String,
+        #[arg(long, env = "DECUMA_MANDANT", hide_env_values = true)]
+        mandant: Option<String>,
+    },
     /// Print a one-time link that creates an Account while registration is closed (the first
     /// Inhaber). Only to a terminal: a log must not hold it.
     Einrichtungslink {
@@ -235,6 +249,7 @@ pub const BUILTINS: &[&str] = &[
     "mcp",
     "login",
     "logout",
+    "datei-laden",
     "einrichtungslink",
     "zugang-zuruecksetzen",
     "regelwerk-pruefen",
@@ -326,6 +341,10 @@ impl App {
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);
+        if dev {
+            // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
+            services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
+        }
         let post: Arc<dyn Post> = if dev {
             let sammler = Arc::new(Sammler::default());
             services = services.with_arc(sammler.clone());

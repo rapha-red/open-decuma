@@ -3,7 +3,11 @@
 #   docker compose up -d --build
 # The app listens on 127.0.0.1:8080 (DECUMA_BIND, DECUMA_PORT); put a TLS reverse proxy in front of it.
 # A variable listed without a value below is passed only when .env (or the shell) sets it.
-name: decuma
+# The project name prefixes the volumes and containers: a second install on the same host needs its own
+# (COMPOSE_PROJECT_NAME in .env; setup.sh writes it from the folder name or --projekt).
+# The receiver for Belege by e-mail is off unless DECUMA_EMAIL_EMPFANG is set; its port is published by
+# deploy/compose.email.yaml (COMPOSE_FILE=compose.yaml:deploy/compose.email.yaml in .env).
+name: ${COMPOSE_PROJECT_NAME:-decuma}
 services:
   db:
     image: postgres:16
@@ -57,6 +61,10 @@ services:
       - DECUMA_SMTP_USER
       - DECUMA_SMTP_PASSWORD
       - DECUMA_SMTP_FROM
+      - DECUMA_EMAIL_EMPFANG
+      - DECUMA_EMAIL_DOMAIN
+      - DECUMA_EMAIL_MAX_MB
+      - DECUMA_EMAIL_AUTHSERV_ID
       - AWS_ACCESS_KEY_ID
       - AWS_SECRET_ACCESS_KEY
       - AWS_REGION

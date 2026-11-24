@@ -15,6 +15,8 @@ Commands:
           End the stored session and remove it
   mcp
           MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  datei-laden
+          Download a file of the Mandant to a path: the hash of a stored file (datei.ablegen, beleg.lesen) or the download_url of an export. Uploads take @PATH in datei.ablegen --inhalt
   einrichtungslink
           Print a one-time link that creates an Account while registration is closed (the first Inhaber). Only to a terminal: a log must not hold it
   zugang-zuruecksetzen
@@ -86,7 +88,7 @@ Commands:
   bankkonto.aendern
           Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
   bankkonto.anlegen
-          Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the opening balance at the start of its date.
+          Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.
   bankkonto.liste
           The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
   bankkonto.schliessen
@@ -372,7 +374,7 @@ Commands:
   meldung.liste
           Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step.
   meldung.uebermitteln
-          Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.
+          Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.
   offene_posten.liste
           The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
   offener_posten.lesen

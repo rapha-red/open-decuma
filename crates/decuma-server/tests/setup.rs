@@ -52,6 +52,8 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
             "belege",
             "--s3-key",
             "muster-key",
+            "--email",
+            "belege.example.com",
         ],
     );
     assert_eq!(
@@ -69,13 +71,35 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
     assert_eq!(value(&env, "DECUMA_ABLAGE"), Some("s3://belege"));
     assert_eq!(value(&env, "AWS_SECRET_ACCESS_KEY"), Some("muster-geheim"));
     assert!(value(&env, "DECUMA_SMTP_HOST").is_none(), "skip is the default");
+    let projekt = format!("decuma-setup-{}", std::process::id());
+    assert_eq!(
+        value(&env, "COMPOSE_PROJECT_NAME"),
+        Some(projekt.as_str()),
+        "the folder name"
+    );
+    assert_eq!(
+        (
+            value(&env, "DECUMA_EMAIL_DOMAIN"),
+            value(&env, "DECUMA_EMAIL_EMPFANG"),
+            value(&env, "DECUMA_EMAIL_PORT"),
+            value(&env, "COMPOSE_FILE")
+        ),
+        (
+            Some("belege.example.com"),
+            Some("0.0.0.0:2525"),
+            Some("25"),
+            Some("compose.yaml:deploy/compose.email.yaml")
+        )
+    );
     let pw = value(&env, "POSTGRES_PASSWORD").unwrap().to_string();
     assert_eq!(pw.len(), 48);
     assert_ne!(value(&env, "DECUMA_APP_PASSWORD"), Some(pw.as_str()));
     let schluessel = value(&env, "DECUMA_GEHEIMNIS_SCHLUESSEL").unwrap().to_string();
     assert_eq!(schluessel.len(), 43, "32 bytes, base64url without padding");
 
-    let env = run(&dir, &["--zugang", "lokal", "--ablage", "ordner"]);
+    let env = run(&dir, &["--zugang", "lokal", "--ablage", "ordner", "--email", "skip"]);
+    assert_eq!(value(&env, "COMPOSE_PROJECT_NAME"), Some(projekt.as_str()), "kept");
+    assert!(value(&env, "COMPOSE_FILE").is_none() && value(&env, "DECUMA_EMAIL_EMPFANG").is_none());
     assert_eq!(
         value(&env, "POSTGRES_PASSWORD"),
         Some(pw.as_str()),

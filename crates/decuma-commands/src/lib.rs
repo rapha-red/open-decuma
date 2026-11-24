@@ -413,7 +413,17 @@ pub struct Entry {
 }
 
 fn validation(e: serde_json::Error) -> Error {
-    Error::new(Code::Validation, e.to_string())
+    let text = e.to_string();
+    // serde names the allowed values of an enum: "unknown variant `x`, expected one of `a`, `b`".
+    if let Some((_, werte)) = text.split_once("expected one of ") {
+        let werte = werte.split(" at line ").next().unwrap_or(werte);
+        return Error::new(Code::Validation, text.clone())
+            .next(format!("Use one of {werte}."))
+            .next_de(format!("Nimm einen dieser Werte: {werte}."));
+    }
+    Error::new(Code::Validation, text)
+        .next("Correct the field named above: its allowed values and fields are in decuma <command> --help and the OpenAPI document (/v1/openapi.json).")
+        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
 }
 
 pub fn entry<C: Command>() -> Entry {
@@ -956,7 +966,7 @@ impl Executor {
             .await?;
             if let Some((first_payload, result)) = first {
                 return if first_payload == payload {
-                    Ok(result)
+                    Ok(wiederholt(result, call.sprache))
                 } else {
                     Err(Error::new(
                         Code::IdempotencyConflict,
@@ -1314,6 +1324,33 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
         }
         other => serde_json::json!({ "result": other, "warnungen": w }),
     }
+}
+
+/// The first result of a repeated idempotency key, with the warning `dublette` that this request
+/// arrived before (unless the first result carries one already): a caller that delivers the same
+/// file again under the same key learns that it is a duplicate.
+fn wiederholt(result: Value, sprache: Sprache) -> Value {
+    let hat = result["warnungen"]
+        .as_array()
+        .is_some_and(|w| w.iter().any(|w| w["code"] == "dublette"));
+    if hat {
+        return result;
+    }
+    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnungen"].clone()).unwrap_or_default();
+    warnungen.push(Warnung {
+        code: "dublette".into(),
+        text: sprache
+            .pick(
+                "This request arrived before under the same idempotency key: this is the result of the first one, nothing was done again.",
+                "Diese Anfrage kam unter demselben Idempotency-Key schon einmal: das ist das Ergebnis der ersten, nichts wurde erneut ausgeführt.",
+            )
+            .into(),
+    });
+    let mut out = result;
+    if let Value::Object(map) = &mut out {
+        map.remove("warnungen");
+    }
+    with_warnings(out, warnungen)
 }
 
 /// The log stores microseconds; the hash is computed over the stored time.
