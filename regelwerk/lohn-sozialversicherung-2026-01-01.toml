@@ -216,23 +216,3 @@ norm = "§ 20 Abs. 2a SGB IV; Deutsche Rentenversicherung, Faktor F 2026"
 url = "https://www.deutsche-rentenversicherung.de/DRV/DE/Experten/Arbeitgeber-und-Steuerberater/summa-summarum/Lexikon/U/uebergangsbereich.html"
 abgerufen_am = 2026-11-23
 
-# Parameters of the reservation list (internal; a change is a new version of this file).
-# Zusatzbeitrag rounded on its own, apart from the Krankenversicherung (kb: open, one cent per side).
-[[eintrag]]
-schluessel = "sv.rundung_kv_zusatzbeitrag"
-wert = "getrennt"
-status = "vorbehalt"
-norm = "§ 2 Abs. 1 BVV"
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/beitrvv/__2.html"
-abgerufen_am = 2026-11-23
-# Umlagen U1, U2 and Insolvenzgeldumlage for a Geschäftsführer without SV duty: none, as the
-# worked example of the kb (D-254: provisional, a point to check).
-[[eintrag]]
-schluessel = "sv.umlagen_ohne_sv_pflicht"
-wert = "nein"
-status = "vorbehalt"
-norm = "§ 7 AAG; § 358 SGB III"
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/aufag/__7.html"
-abgerufen_am = 2026-11-23

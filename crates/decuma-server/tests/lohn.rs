@@ -50,6 +50,21 @@ fn regeln() -> Vec<decuma_regelwerk::Datei> {
             ("6020", "Gehälter", 6, "aufwand", "GuV 6. a)"),
             ("6024", "Geschäftsführergehälter", 6, "aufwand", "GuV 6. a)"),
             ("6110", "Gesetzliche soziale Aufwendungen", 6, "aufwand", "GuV 6. b)"),
+            ("6035", "Löhne für geringfügig Beschäftigte", 6, "aufwand", "GuV 6. a)"),
+            (
+                "6036",
+                "Pauschale Steuer für geringfügig Beschäftigte",
+                6,
+                "aufwand",
+                "GuV 6. a)",
+            ),
+            (
+                "6171",
+                "Soziale Abgaben für geringfügig Beschäftigte",
+                6,
+                "aufwand",
+                "GuV 6. b)",
+            ),
         ] {
             k.text.push_str(&format!(
                 "\n[[eintrag]]\nschluessel = \"{nr}\"\nbezeichnung = \"{name}\"\nklasse = {klasse}\nart = \"{art}\"\nposten = \"{posten}\"\nnorm = \"§ 266, § 275 HGB\"\nnummer_geprueft = true\n"
@@ -195,7 +210,7 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
             json!({ "name": "Martin Muster", "gueltig_ab": "2026-01-01", "stand": {
                 "art": "geschaeftsfuehrer", "beginn": "2020-01-01", "arbeitslohn": "6000.00",
                 "lohnsteuer": merkmale(None, "600.00"), "elstam_abgerufen_am": "2026-01-05",
-                "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false },
+                "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
                 "status_herkunft": "eigene_angabe" } }),
         )
         .await;
@@ -323,7 +338,7 @@ async fn muster_januar_end_to_end() {
         json!({ "arbeitnehmer_id": _gf, "gueltig_ab": ab, "stand": {
         "art": "geschaeftsfuehrer", "beginn": "2020-01-01", "arbeitslohn": "6500.00",
         "lohnsteuer": merkmale(None, "600.00"), "elstam_abgerufen_am": "2026-01-05",
-        "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false },
+        "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
         "status_herkunft": "eigene_angabe" } })
     };
     let (s, r) = i.cmd(&t, &m, "arbeitnehmer.aendern", stand("2026-01-01")).await;
@@ -403,7 +418,7 @@ async fn ablehnungen() {
             json!({ "name": "Neu", "gueltig_ab": "2026-03-01", "stand": {
                 "art": "geschaeftsfuehrer", "beginn": "2026-03-01", "arbeitslohn": "4000.00",
                 "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-03-01",
-                "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false } } }),
+                "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false } } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");
@@ -414,7 +429,7 @@ async fn ablehnungen() {
         json!({ "name": "Teilmonat", "gueltig_ab": "2026-03-16", "stand": {
             "art": "geschaeftsfuehrer", "beginn": "2026-03-16", "arbeitslohn": "4000.00",
             "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-03-16",
-            "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false },
+            "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
             "status_herkunft": "bescheid" } }),
     )
     .await;
@@ -430,5 +445,83 @@ async fn ablehnungen() {
         )
         .await;
     assert_eq!(s, 422, "{r}");
+    i.ende().await;
+}
+
+async fn summe(i: &I, t: &str, m: &str, konto: &str, seite: &str) -> decuma_core::Betrag {
+    let (s, b) = i.q(t, m, "konto.blatt", json!({ "konto": konto })).await;
+    assert_eq!(s, 200, "{b}");
+    b["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z[seite].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+        .sum()
+}
+
+/// A Minijob month (kb lohn/minijob-und-midijob.md, 500 euro, Pauschsteuer by the employer):
+/// posted to the Minijob Konten (kb lohn/lohnkonten-skr03-skr04.md), the Pauschsteuer under the
+/// personnel cost, absent from the Lohnsteuer-Anmeldung, the person counted in Kennzahl 86.
+#[tokio::test]
+async fn minijob_lauf() {
+    let i = start("2026-11-10T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.anlegen",
+        json!({ "name": "Aushilfe", "gueltig_ab": "2026-11-01", "stand": {
+            "art": "minijob", "beginn": "2026-11-01", "arbeitslohn": "500.00",
+            "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-11-01",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": false } } }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "lohnlauf.abrechnen",
+            json!({ "monat": "2026-11", "lohnzahlung": "2026-11-30" }),
+        )
+        .await;
+    let bn = &r["ergebnis"]["beitragsnachweise"]["Minijob-Zentrale"];
+    assert_eq!(bn.as_array().unwrap().last().unwrap()[1], "173.85", "{bn}");
+    for (konto, seite, betrag) in [
+        ("6035", "soll", "500.00"),
+        ("6036", "soll", "10.00"),
+        ("6171", "soll", "145.85"),
+        ("3740", "haben", "173.85"),
+        ("3720", "haben", "482.00"),
+    ] {
+        assert_eq!(
+            summe(&i, &t, &m, konto, seite).await,
+            betrag.parse().unwrap(),
+            "{konto}"
+        );
+    }
+    let (_, la) = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "monat": "2026-11" }))
+        .await;
+    let kz = |k: &str| {
+        la["kennzahlen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kz"] == k)
+            .unwrap()["wert"]
+            .clone()
+    };
+    assert_eq!(
+        (kz("86"), kz("42"), kz("83")),
+        (json!("1"), json!("0"), json!("0")),
+        "{la}"
+    );
     i.ende().await;
 }

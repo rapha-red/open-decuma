@@ -53,6 +53,12 @@ pub struct Merkmale {
     pub beitrag_private_kv: Decimal,
     #[serde(default)]
     pub beitrag_private_pv: Decimal,
+    /// The person is a Geschäftsführer (set by the run from the Art).
+    #[serde(default)]
+    pub geschaeftsfuehrer: bool,
+    /// Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.
+    #[serde(default)]
+    pub beschaeftigter: Option<bool>,
 }
 
 impl Merkmale {
@@ -139,9 +145,19 @@ pub struct Zuschuss {
     pub zusatzbeitrag: Decimal,
     pub pflegeversicherung: Decimal,
     pub gesamt: Decimal,
+    /// The member's own contribution (voluntarily insured).
+    pub mitglied: Option<Mitglied>,
     /// The Höchstbeträge for a privately insured person.
     pub hoechst_kv: Decimal,
     pub hoechst_pv: Decimal,
+}
+
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Mitglied {
+    pub krankenversicherung: Decimal,
+    pub zusatzbeitrag: Decimal,
+    pub pflegeversicherung_mit_zuschlag: Decimal,
+    pub gesamt: Decimal,
 }
 
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
@@ -259,12 +275,9 @@ pub fn auf_basis(
         Krankenversicherung::Pflicht => {
             let kv = halbe(kv_basis, kv_satz);
             zeilen.push(zeile(Zweig::Krankenversicherung, kv_satz, kv_basis, kv_gekappt, kv, kv));
-            // Parameter `sv.rundung_kv_zusatzbeitrag` (reservation list): rounded on its own, or
-            // the joint rate rounded once and the Zusatzbeitrag the rest.
-            let zb = match w.s("sv.rundung_kv_zusatzbeitrag")?.as_str() {
-                "gemeinsam" => halbe(kv_basis, kv_satz + m.zusatzbeitragssatz) - kv,
-                _ => halbe(kv_basis, m.zusatzbeitragssatz),
-            };
+            // The Zusatzbeitrag is computed and rounded on its own (§ 2 Abs. 1 BVV; GKV-Spitzenverband,
+            // RS 2014/254; kb sozialversicherung-beitraege.md, "Rechnen und runden").
+            let zb = halbe(kv_basis, m.zusatzbeitragssatz);
             zeilen.push(zeile(
                 Zweig::Zusatzbeitrag,
                 m.zusatzbeitragssatz,
@@ -297,19 +310,29 @@ pub fn auf_basis(
             ));
         }
         Krankenversicherung::FreiwilligFirmenzahler | Krankenversicherung::FreiwilligSelbstzahler => {
-            // § 257 Abs. 1 SGB V, § 61 Abs. 1 SGB XI: what the employer would bear under duty,
-            // halves rounded as under § 2 Abs. 1 BVV (parameter `sv.rundung_freiwillig`).
-            if w.s("sv.rundung_freiwillig")? != "verdoppeln" {
-                return Err(crate::werte::fehlt(w.jahr, "sv.rundung_freiwillig"));
-            }
+            // § 257 Abs. 1 SGB V, § 61 Abs. 1 SGB XI: the Zuschuss is what the employer would bear
+            // under duty (the half rounded, § 2 BVV). The member's own contribution is per rate the
+            // rounded product of the income and the full rate (RS 2014/254, Abschnitt 1.12;
+            // Beitragsverfahrensgrundsätze Selbstzahler § 9), also for a Firmenzahler.
             let k = halbe(kv_basis, kv_satz);
             let zb = halbe(kv_basis, m.zusatzbeitragssatz);
             let pv = runden(kv_basis * pz(pv_ag));
+            let pv_mitglied_satz = w.d("sv.pv_satz")? + if m.kinderlos_ueber_23 { zuschlag } else { Decimal::ZERO }
+                - Decimal::from(m.pv_abschlaege()) * w.d("sv.pv_abschlag")?;
+            let mk = runden(kv_basis * pz(kv_satz));
+            let mzb = runden(kv_basis * pz(m.zusatzbeitragssatz));
+            let mpv = runden(kv_basis * pz(pv_mitglied_satz));
             zuschuss = Some(Zuschuss {
                 krankenversicherung: k,
                 zusatzbeitrag: zb,
                 pflegeversicherung: pv,
                 gesamt: k + zb + pv,
+                mitglied: Some(Mitglied {
+                    krankenversicherung: mk,
+                    zusatzbeitrag: mzb,
+                    pflegeversicherung_mit_zuschlag: mpv,
+                    gesamt: mk + mzb + mpv,
+                }),
                 ..Default::default()
             });
         }
@@ -327,6 +350,7 @@ pub fn auf_basis(
                 pflegeversicherung: pv,
                 gesamt: k + pv,
                 hoechst_kv,
+                mitglied: None,
                 hoechst_pv,
             });
         }
@@ -343,10 +367,31 @@ pub fn auf_basis(
         zeilen.push(zeile(Zweig::Arbeitslosenversicherung, s, rv_basis, rv_gekappt, x, x));
     }
     // Umlagen on the Entgelt of the pension insurance, also when not insured there (§ 7 Abs. 2
-    // AAG, § 358 Abs. 2 SGB III). None for a person without any Beschäftigung in the sense of the
-    // Sozialversicherung (parameter `sv.umlagen_ohne_sv_pflicht`, D-254).
-    let beschaeftigt = m.krankenversicherung != Krankenversicherung::Keine || m.rentenversicherung;
-    if beschaeftigt || w.s("sv.umlagen_ohne_sv_pflicht")? == "ja" {
+    // AAG, § 358 Abs. 2 SGB III), for every Beschäftigter (§ 7 Abs. 1 SGB IV). A Geschäftsführer
+    // who is no Beschäftigter has none (lines of 0.00); whether he is one is asked, never assumed;
+    // the Insolvenzgeldumlage of an employed Geschäftsführer is an open point
+    // (kb lohn/geschaeftsfuehrer-gmbh.md, "Umlagen U1, U2 und Insolvenzgeldumlage").
+    let mut ohne_umlagen = false;
+    if m.geschaeftsfuehrer {
+        match m.beschaeftigter {
+            Some(false) => ohne_umlagen = true,
+            Some(true) => w.offen(
+                "sv.umlagen_gf_beschaeftigt",
+                "Umlagen of a Geschäftsführer who is a Beschäftigter are not settled yet.",
+                "Die Umlagen eines Geschäftsführers, der Beschäftigter ist, werden noch nicht abgerechnet.",
+            )?,
+            None => {
+                return Err(decuma_commands::Error::new(
+                    decuma_commands::Code::Validation,
+                    "Whether the Geschäftsführer is a Beschäftigter (§ 7 Abs. 1 SGB IV) decides the Umlagen; it depends on your case.",
+                )
+                .de("Ob der Geschäftsführer Beschäftigter ist (§ 7 Abs. 1 SGB IV), entscheidet über die Umlagen; das hängt von deinem Fall ab.")
+                .next("Answer beschaeftigter (true or false) from the Statusfeststellung or your advice on it.")
+                .next_de("beschaeftigter beantworten (ja oder nein), nach der Statusfeststellung oder deiner Beratung"));
+            }
+        }
+    }
+    {
         let u1 = if u.u1_pflichtig {
             runden(rv_basis * pz(u.satz_u1))
         } else {
@@ -377,6 +422,11 @@ pub fn auf_basis(
             Decimal::ZERO,
             runden(rv_basis * pz(ins)),
         ));
+    }
+    if ohne_umlagen {
+        for z in zeilen.iter_mut().filter(|z| z.zweig.ist_umlage()) {
+            z.arbeitgeber = Decimal::ZERO;
+        }
     }
     Ok(Beitraege {
         zeilen,

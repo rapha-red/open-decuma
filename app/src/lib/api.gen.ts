@@ -361,6 +361,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/arbeitnehmer.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with. */
+        post: operations["arbeitnehmer.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/arbeitnehmer.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day. */
+        post: operations["arbeitnehmer.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -1171,6 +1205,74 @@ export interface paths {
         put?: never;
         /** Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen. */
         post: operations["konto.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/krankenkasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used. */
+        post: operations["krankenkasse.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohn.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1. */
+        post: operations["lohn.einstellungen_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnlauf.abrechnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren. */
+        post: operations["lohnlauf.abrechnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnlauf.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one. */
+        post: operations["lohnlauf.korrigieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2996,6 +3098,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/lohnlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The runs of a month as stored, the replaced ones included. */
+        post: operations["lohnlauf.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnlauf.vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way. */
+        post: operations["lohnlauf.vorschau"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer.berechnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values. */
+        post: operations["lohnsteuer.berechnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal. */
+        post: operations["lohnsteuer_anmeldung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/mahnfall.lesen": {
         parameters: {
             query?: never;
@@ -3771,6 +3941,14 @@ export interface components {
             hash: string;
             medientyp: string;
         };
+        Abgerechnet: {
+            /** Format: uuid */
+            beleg_id: string;
+            buchungen: string[];
+            ergebnis: components["schemas"]["Monat"];
+            /** Format: uuid */
+            lohnlauf_id: string;
+        };
         Abgleich: {
             bankkonto: components["schemas"]["KontoKurz"];
             kandidaten: components["schemas"]["Kandidat"][];
@@ -3788,6 +3966,39 @@ export interface components {
             auth: string;
             endpoint: string;
             p256dh: string;
+        };
+        AbrechnenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @description The day of the Lohnzahlung, inside the month it settles; never assumed.
+             */
+            lohnzahlung: string;
+            /** @description YYYY-MM */
+            monat: string;
+        };
+        Abrechnung: {
+            arbeitgeberanteil: string | number;
+            arbeitnehmeranteil: string | number;
+            beitraege: components["schemas"]["Beitraege"];
+            bemessungsgrundlage_kirchensteuer: string | number;
+            brutto: string | number;
+            gesamtkosten: string | number;
+            kirchensteuer: string | number;
+            konfession?: components["schemas"]["Konfession"] | null;
+            lohnsteuer: string | number;
+            /** @description Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale). */
+            minijob?: components["schemas"]["MinijobErgebnis"] | null;
+            nettolohn: string | number;
+            /** Format: uint32 */
+            nr: number;
+            pap: components["schemas"]["Ausgabe"];
+            solidaritaetszuschlag: string | number;
+            umlagen: string | number;
         };
         Abschnitt: {
             aufschlag: string | number;
@@ -4070,6 +4281,14 @@ export interface components {
             email: string;
             passwort: string;
         };
+        Anmeldung: {
+            /** Format: date */
+            frist?: string | null;
+            /** @description Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer. */
+            journal_stimmt: boolean;
+            kennzahlen: components["schemas"]["Kennzahl"][];
+            monat: string;
+        };
         /** @description One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim. */
         Anrechnung: {
             /** Format: date */
@@ -4087,16 +4306,63 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
         };
+        ArbeitnehmerAenderung: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: date */
+            gueltig_ab: string;
+            stand: components["schemas"]["Stand"];
+        };
+        ArbeitnehmerId: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: int32 */
+            personalnummer: number;
+        };
+        ArbeitnehmerNeu: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            gueltig_ab: string;
+            name: string;
+            stand: components["schemas"]["Stand"];
+        };
+        Art: ("angestellte" | "geschaeftsfuehrer") | "minijob";
         /** @enum {string} */
-        Art: "forderung" | "verbindlichkeit";
+        Art2: "forderung" | "verbindlichkeit";
         /** @enum {string} */
-        Art2: "kontierungsregel" | "automatisierung" | "webhook_aktion";
-        Art3: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid";
+        Art3: "kontierungsregel" | "automatisierung" | "webhook_aktion";
+        Art4: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "lohn" | "zins" | "e_rechnung" | "ustid";
         AusfuehrenPayload: {
             /** Format: date */
             datum: string;
             /** Format: uuid */
             serie_id: string;
+        };
+        /**
+         * @description The outputs of PAP section 3.2 (cent), plus the intermediate values a person needs to follow
+         *     the result.
+         */
+        Ausgabe: {
+            BK: string | number;
+            BKS: string | number;
+            JBMG: string | number;
+            LSTJAHR: string | number;
+            LSTLZZ: string | number;
+            SOLZLZZ: string | number;
+            SOLZS: string | number;
+            STS: string | number;
+            VSP: string | number;
+            /**
+             * @description Rechenweg (euro): Jahresarbeitslohn, Vorsorgepauschale, zu versteuernder Jahresbetrag,
+             *     Jahreslohnsteuer, Bemessungsgrundlage mit Freibeträgen für Kinder.
+             */
+            ZRE4J: string | number;
+            ZTABFB: string | number;
+            ZVE: string | number;
         };
         Ausgefuehrt: {
             /** Format: date */
@@ -4279,6 +4545,11 @@ export interface components {
             gebuehr: string;
             text: string;
         };
+        Beitraege: {
+            beitragsgruppe: string;
+            zeilen: components["schemas"]["Zeile"][];
+            zuschuss?: components["schemas"]["Zuschuss"] | null;
+        };
         Beitrag: {
             beleg_ids: string[];
             betrag: string | number;
@@ -4433,6 +4704,32 @@ export interface components {
             gelesen: boolean;
             link?: string | null;
             text: string;
+        };
+        BerechnenPayload: {
+            arbeitslohn: string | number;
+            /**
+             * Format: date
+             * @default null
+             */
+            geburtsdatum?: string | null;
+            /**
+             * @description Land of the Betriebsstätte (two letters) for the Kirchensteuer rate.
+             * @default null
+             */
+            land?: string | null;
+            lohnsteuer: components["schemas"]["Merkmale"];
+            /** @description The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan. */
+            monat: string;
+            sv: components["schemas"]["Merkmale2"];
+        };
+        Berechnet: {
+            bemessungsgrundlage_kirchensteuer: string | number;
+            /** @description Eingaben und Rechenweg: the PAP inputs (cent) and its intermediate values (euro). */
+            eingaben: components["schemas"]["Eingabe"];
+            kirchensteuer?: string | number | null;
+            lohnsteuer: string | number;
+            rechenweg: components["schemas"]["Ausgabe"];
+            solidaritaetszuschlag: string | number;
         };
         Bereitschaft: {
             /** @description Whether the Mandant files it at all. */
@@ -4705,6 +5002,118 @@ export interface components {
             /** @description What it was for. */
             zweck: string;
         };
+        /** @description The input parameters of PAP section 3.1 (amounts in cent). */
+        Eingabe: {
+            /**
+             * Format: int32
+             * @default 0
+             */
+            AJAHR?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ALTER1?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ALV?: number;
+            /** @default 0 */
+            JFREIB?: string | number;
+            /** @default 0 */
+            JHINZU?: string | number;
+            /** @default 0 */
+            JRE4?: string | number;
+            /** @default 0 */
+            JRE4ENT?: string | number;
+            /** @default 0 */
+            JVBEZ?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            KRV?: number;
+            /** @default 0 */
+            KVZ?: string | number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            LZZ?: number;
+            /** @default 0 */
+            LZZFREIB?: string | number;
+            /** @default 0 */
+            LZZHINZU?: string | number;
+            /** @default 0 */
+            MBV?: string | number;
+            /** @default 0 */
+            PKPV?: string | number;
+            /** @default 0 */
+            PKPVAGZ?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PKV?: number;
+            /** @default 0 */
+            PVA?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PVS?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PVZ?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            R?: number;
+            /** @default 0 */
+            RE4?: string | number;
+            /** @default 0 */
+            SONSTB?: string | number;
+            /** @default 0 */
+            SONSTENT?: string | number;
+            /** @default 0 */
+            STERBE?: string | number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            STKL?: number;
+            /** @default 0 */
+            VBEZ?: string | number;
+            /** @default 0 */
+            VBEZM?: string | number;
+            /** @default 0 */
+            VBEZS?: string | number;
+            /** @default 0 */
+            VBS?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            VJAHR?: number;
+            /** @default 0 */
+            ZKF?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ZMVB?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            af?: number;
+            /** @default 1 */
+            f?: string | number;
+        };
         EingabeblattAusgabe: {
             berichtigte_anmeldung: boolean;
             /** Format: uuid */
@@ -4817,6 +5226,12 @@ export interface components {
             /** Format: int32 */
             frist_vorlauf_tage: number;
         };
+        Einstellungen2: {
+            /** @description Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen. */
+            land: string;
+            /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
+            u1_pflichtig: boolean;
+        };
         EinstellungenAusgabe: {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
@@ -4827,6 +5242,16 @@ export interface components {
             unter_altem_wert: components["schemas"]["AlterWert"][];
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             weg: string;
+        };
+        EinstellungenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            einstellungen: components["schemas"]["Einstellungen2"];
+            /** Format: date */
+            gueltig_ab: string;
         };
         EmailEinstellungen: {
             absender: string[];
@@ -5238,6 +5663,12 @@ export interface components {
             text: string;
             url: string;
         };
+        /**
+         * @description The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the
+         *     Kategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).
+         * @enum {string}
+         */
+        Funktion: "gehaelter" | "geschaeftsfuehrergehalt" | "gesetzliche_soziale_aufwendungen" | "verbindlichkeiten_lohnsteuer" | "verbindlichkeiten_soziale_sicherheit" | "verbindlichkeiten_lohn_gehalt" | "loehne_geringfuegig" | "pauschsteuer_geringfuegig" | "soziale_abgaben_geringfuegig" | "bank";
         Gebucht: {
             /** Format: uuid */
             buchung_id: string;
@@ -5408,7 +5839,7 @@ export interface components {
             version: components["schemas"]["Version"];
         };
         GueltigPayload: {
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date */
             datum: string;
             kennung: string;
@@ -5417,7 +5848,7 @@ export interface components {
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -5667,6 +6098,15 @@ export interface components {
              */
             richtung?: string | null;
         };
+        Kennzahl: {
+            /** @description The Abrechnungen behind it: Personalnummer and amount. */
+            abrechnungen: [
+                number,
+                string | number
+            ][];
+            kz: string;
+            wert: string | number;
+        };
         Kennzahlwert: {
             art: string;
             betriebe: components["schemas"]["BetriebAnteil"][];
@@ -5724,6 +6164,11 @@ export interface components {
         };
         /** @enum {string} */
         Kodierung: "utf-8" | "iso-8859-1";
+        /**
+         * @description The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.
+         * @enum {string}
+         */
+        Konfession: "ev" | "rk";
         Kontenplan: {
             klassen: components["schemas"]["Klasse"][];
             kontenrahmen: components["schemas"]["Version"];
@@ -5812,6 +6257,34 @@ export interface components {
             /** Format: uuid */
             storno_id: string;
         };
+        Korrigiert3: {
+            /** Format: uuid */
+            lohnlauf_id: string;
+            storno: string[];
+        };
+        KrankenkasseId: {
+            /** Format: uuid */
+            krankenkasse_id: string;
+        };
+        KrankenkasseNeu: {
+            /** @description Its number as Einzugsstelle. */
+            betriebsnummer: string;
+            /** Format: date */
+            gueltig_ab: string;
+            /**
+             * Format: uuid
+             * @description An existing Krankenkasse gets a new state from `gueltig_ab`.
+             * @default null
+             */
+            krankenkasse_id?: string | null;
+            name: string;
+            /** @description Land of the seat of its Hauptverwaltung (two letters): it decides the Bankarbeitstage. */
+            sitz_land: string;
+            umlagesatz_u1: string | number;
+            umlagesatz_u2: string | number;
+            zusatzbeitragssatz: string | number;
+        };
+        Krankenversicherung: "privat" | "pflicht" | "freiwillig_firmenzahler" | "freiwillig_selbstzahler" | "keine";
         /** @enum {string} */
         Kundenart: "unternehmer" | "verbraucher";
         /** @enum {string} */
@@ -5822,6 +6295,18 @@ export interface components {
          */
         Land: "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
         Lauf: {
+            /** Format: uuid */
+            beleg_id: string;
+            buchungen: string[];
+            ergebnis: unknown;
+            ersetzt: boolean;
+            /** Format: uuid */
+            lohnlauf_id: string;
+            /** Format: date */
+            lohnzahlung: string;
+            monat: string;
+        };
+        Lauf2: {
             /** Format: date */
             datum: string;
             /** Format: uuid */
@@ -6536,11 +7021,138 @@ export interface components {
             von: string;
             zustand: string;
         };
+        /** @description Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG). */
+        Merkmale: {
+            /**
+             * @description Another denomination than the two offered (refused).
+             * @default false
+             */
+            andere_konfession?: boolean;
+            /**
+             * @description Faktor with three decimals (Steuerklasse IV only).
+             * @default null
+             */
+            faktor?: string | number | null;
+            /** @default 0 */
+            freibetrag_monat?: string | number;
+            /** @default 0 */
+            hinzurechnungsbetrag_monat?: string | number;
+            /** @default 0 */
+            kinderfreibetraege?: string | number;
+            /**
+             * @description A Kappung or Mindestkirchensteuer is to be applied (refused while it is an open point).
+             * @default false
+             */
+            kirchensteuer_kappung?: boolean;
+            /**
+             * @description None: no Kirchensteuermerkmal.
+             * @default null
+             */
+            konfession?: components["schemas"]["Konfession"] | null;
+            /**
+             * @description Monthly Beiträge zur privaten Basiskranken- und Pflege-Pflichtversicherung (§ 39 Abs. 4 Nr. 4 Buchst. b EStG).
+             * @default 0
+             */
+            private_basisbeitraege_monat?: string | number;
+            /** Format: uint8 */
+            steuerklasse: number;
+        };
+        Merkmale2: {
+            arbeitslosenversicherung: boolean;
+            /**
+             * @description Monthly premiums of a private insurance (Zuschuss: half, at most the Höchstbetrag).
+             * @default 0
+             */
+            beitrag_private_kv?: string | number;
+            /** @default 0 */
+            beitrag_private_pv?: string | number;
+            /**
+             * @description Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.
+             * @default null
+             */
+            beschaeftigter?: boolean | null;
+            /**
+             * @description The person is a Geschäftsführer (set by the run from the Art).
+             * @default false
+             */
+            geschaeftsfuehrer?: boolean;
+            /**
+             * Format: uint32
+             * @default 0
+             */
+            kinder_unter_25?: number;
+            /** @default false */
+            kinderlos_ueber_23?: boolean;
+            krankenversicherung: components["schemas"]["Krankenversicherung"];
+            rentenversicherung: boolean;
+            /**
+             * @description Beschäftigungsort in Sachsen.
+             * @default false
+             */
+            sachsen?: boolean;
+            /**
+             * @description Kassenindividueller Zusatzbeitragssatz in percent.
+             * @default 0
+             */
+            zusatzbeitragssatz?: string | number;
+        };
+        MinijobErgebnis: {
+            an_die_minijob_zentrale: string | number;
+            auszahlung: string | number;
+            beitragsgruppe: string;
+            gesamtkosten: string | number;
+            insolvenzgeldumlage: string | number;
+            krankenversicherung_pauschal: string | number;
+            pauschsteuer: string | number;
+            personengruppe: string;
+            rentenversicherung_arbeitgeber: string | number;
+            rentenversicherung_arbeitnehmer: string | number;
+            rentenversicherung_gesamt: string | number;
+            summe_arbeitgeber: string | number;
+            umlage_u1: string | number;
+            umlage_u2: string | number;
+        };
         MitCodePayload: {
             /** @description An unused recovery code of the second factor. */
             code: string;
             email: string;
             neues_passwort: string;
+        };
+        Mitglied: {
+            gesamt: string | number;
+            krankenversicherung: string | number;
+            pflegeversicherung_mit_zuschlag: string | number;
+            zusatzbeitrag: string | number;
+        };
+        Monat: {
+            abrechnungen: components["schemas"]["Abrechnung"][];
+            /** @description Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb. */
+            beitragsnachweise: {
+                [key: string]: [
+                    string,
+                    string | number
+                ][];
+            };
+            buchungen: components["schemas"]["Zeile2"][];
+            /** @description Lohnsteuer-Anmeldung: Kennzahl and value. */
+            lohnsteuer_anmeldung: [
+                string,
+                string | number
+            ][];
+            /**
+             * @description Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
+             *     gesetzlich pflichtversichert (warning; the status is not changed).
+             */
+            ueber_versicherungspflichtgrenze: number[];
+        };
+        MonatPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @description YYYY-MM */
+            monat: string;
         };
         NaechsteStufe: {
             /** Format: date */
@@ -6586,7 +7198,7 @@ export interface components {
             alter_tage: number;
             /** @description bis_30, 31_60, 61_90, ueber_90 (a classification of the product). */
             altersklasse: string;
-            art: components["schemas"]["Art"];
+            art: components["schemas"]["Art2"];
             beleg_ids: string[];
             betrag: string | number;
             buchung?: components["schemas"]["Buchung"] | null;
@@ -6626,6 +7238,9 @@ export interface components {
             zustand: string;
         };
         Ok_: {
+            ok: boolean;
+        };
+        Ok_2: {
             ok: boolean;
         };
         /** @enum {string} */
@@ -7231,7 +7846,7 @@ export interface components {
         Regel2: {
             aktion: components["schemas"]["Aktion"];
             aktiv: boolean;
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art3"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -7250,7 +7865,7 @@ export interface components {
         };
         RegelDaten: {
             aktion: components["schemas"]["Aktion"];
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art3"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -7377,7 +7992,7 @@ export interface components {
             kunde: string;
             /** Format: uuid */
             kunde_id: string;
-            laeufe: components["schemas"]["Lauf"][];
+            laeufe: components["schemas"]["Lauf2"][];
             /** Format: date */
             letzter_tag?: string | null;
             naechste_termine: string[];
@@ -7540,6 +8155,48 @@ export interface components {
             steuernummer?: string | null;
             /** @default null */
             ust_idnr?: string | null;
+        };
+        /** @description The state of an Arbeitnehmer from a day: Beschäftigung, Lohnsteuerabzugsmerkmale, Sozialversicherung. */
+        Stand: {
+            /** @description Fixed monthly Arbeitsentgelt. */
+            arbeitslohn: string | number;
+            art: components["schemas"]["Art"];
+            /** Format: date */
+            beginn: string;
+            /**
+             * Format: date
+             * @description The day the Merkmale were read in the official portal.
+             */
+            elstam_abgerufen_am: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            ende?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            geburtsdatum?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            krankenkasse_id?: string | null;
+            lohnsteuer: components["schemas"]["Merkmale"];
+            /**
+             * @description For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
+             * @default null
+             */
+            status_herkunft?: string | null;
+            sv: components["schemas"]["Merkmale2"];
+            /**
+             * @description Minijob: exempt from the pension insurance on application.
+             * @default false
+             */
+            von_rv_befreit?: boolean;
+            /** @default null */
+            wohnsitz_land?: string | null;
         };
         StatusPayload: {
             /** Format: uuid */
@@ -7982,7 +8639,7 @@ export interface components {
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -7997,7 +8654,7 @@ export interface components {
         };
         VersionenPayload: {
             /** @default null */
-            art?: components["schemas"]["Art3"] | null;
+            art?: components["schemas"]["Art4"] | null;
             /** @default null */
             kennung?: string | null;
         };
@@ -8090,6 +8747,19 @@ export interface components {
             payload: unknown;
             /** Format: uuid */
             regel_id: string;
+        };
+        VorschauAusgabe: {
+            ergebnis: components["schemas"]["Monat"];
+            /** @description Konto per Funktion as the run would post. */
+            konten: [
+                components["schemas"]["Funktion"],
+                string
+            ][];
+            monat: string;
+            personen: [
+                string,
+                string
+            ][];
         };
         Vorschlag: {
             /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
@@ -8244,6 +8914,23 @@ export interface components {
             /** Format: int64 */
             nummer: number;
             posten: components["schemas"]["PostenStand"][];
+        };
+        Zeile: {
+            arbeitgeber: string | number;
+            arbeitnehmer: string | number;
+            bemessungsgrundlage: string | number;
+            gekappt: boolean;
+            satz: string | number;
+            zweig: components["schemas"]["Zweig"];
+        };
+        /** @description One line of a Buchungssatz: Soll or Haben of one Funktion. */
+        Zeile2: {
+            betrag: string | number;
+            funktion: components["schemas"]["Funktion"];
+            /** Format: uint32 */
+            nr: number;
+            soll: boolean;
+            text: string;
         };
         ZeileEingabe: {
             betrag: string | number;
@@ -8488,6 +9175,17 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
         };
+        Zuschuss: {
+            gesamt: string | number;
+            /** @description The Höchstbeträge for a privately insured person. */
+            hoechst_kv: string | number;
+            hoechst_pv: string | number;
+            krankenversicherung: string | number;
+            /** @description The member's own contribution (voluntarily insured). */
+            mitglied?: components["schemas"]["Mitglied"] | null;
+            pflegeversicherung: string | number;
+            zusatzbeitrag: string | number;
+        };
         /** @enum {string} */
         Zustand: "gelesen" | "bitte_pruefen";
         Zustellung: {
@@ -8527,6 +9225,8 @@ export interface components {
             /** Format: uuid */
             zustellung_id: string;
         };
+        /** @enum {string} */
+        Zweig: "Krankenversicherung" | "Zusatzbeitrag" | "Rentenversicherung" | "Arbeitslosenversicherung" | "Pflegeversicherung" | "ZuschlagKinderlose" | "UmlageU1" | "UmlageU2" | "Insolvenzgeldumlage";
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
             geheimnis: string;
@@ -9323,6 +10023,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "arbeitnehmer.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ArbeitnehmerAenderung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "arbeitnehmer.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ArbeitnehmerNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
                 };
             };
             /** @description Problem */
@@ -11259,6 +12039,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Konto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "krankenkasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KrankenkasseNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KrankenkasseId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinstellungenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.abrechnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AbrechnenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Abgerechnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Korrigiert3"];
                 };
             };
             /** @description Problem */
@@ -15491,6 +16431,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Blatt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lauf"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.vorschau": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorschauAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer.berechnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BerechnenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Berechnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
                 };
             };
             /** @description Problem */

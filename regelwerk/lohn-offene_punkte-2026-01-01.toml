@@ -101,20 +101,17 @@ url = "https://www.gesetze-im-internet.de/sgb_4/__23.html"
 abgerufen_am = 2026-11-24
 
 [[eintrag]]
-schluessel = "minijob.pauschsteuer_guv_posten"
+schluessel = "kirchensteuer.kappung_mindestbetrag"
 status = "offen"
-norm = "§ 275 HGB; § 40a Abs. 2 EStG"
+norm = "Kirchensteuergesetze der Länder"
 [eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
 abgerufen_am = 2026-11-24
 
-# Rounding of the contributions of a voluntarily insured person: the halves rounded and doubled as
-# under § 2 Abs. 1 BVV (worst case one cent of the total).
 [[eintrag]]
-schluessel = "sv.rundung_freiwillig"
-wert = "verdoppeln"
-status = "vorbehalt"
-norm = "§ 2 Abs. 1 BVV"
+schluessel = "sv.umlagen_gf_beschaeftigt"
+status = "offen"
+norm = "§ 358 Abs. 2 SGB III; § 7 AAG"
 [eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/beitrvv/__2.html"
+url = "https://www.gesetze-im-internet.de/sgb_3/__358.html"
 abgerufen_am = 2026-11-24

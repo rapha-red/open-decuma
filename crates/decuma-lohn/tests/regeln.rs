@@ -115,28 +115,17 @@ fn rechner_faelle_a_und_b() {
 /// here and in tests/cases/katalog-lohn/abweichungen.toml where a case rests on it.
 #[test]
 fn vorbehalte() {
-    assert_eq!(
-        werte(2026).vorbehalte(),
-        [
-            "kirchensteuer.land",
-            "kirchensteuer.rundung",
-            "sv.rundung_freiwillig",
-            "sv.rundung_kv_zusatzbeitrag",
-            "sv.umlagen_ohne_sv_pflicht",
-        ]
-    );
+    assert_eq!(werte(2026).vorbehalte(), ["kirchensteuer.land"]);
 }
 
-/// Changing a parameter of the reservation list changes the result and nothing else: the
-/// Kirchensteuer of BK 4.224,66 at 8 percent (kb case lohn-offen-010) is 337.97 cut, 337.97 rounded
-/// too; at 9 percent 380.2194: both 380.21.
+/// The one parameter of the reservation list changes the result and nothing else: with another
+/// value of `kirchensteuer.land` the month is refused, never computed with a guessed Land.
 #[test]
 fn parameter_aendert_nur_das_ergebnis() {
     let mut w = werte(2026);
-    let bk: Decimal = "782.41".parse().unwrap();
-    assert_eq!(lohnsteuer::kirchensteuer(&w, bk, d(9)).unwrap().to_string(), "70.41");
-    w.eintraege.get_mut("kirchensteuer.rundung").unwrap().wert = Some("kaufmaennisch".into());
-    assert_eq!(lohnsteuer::kirchensteuer(&w, bk, d(9)).unwrap().to_string(), "70.42");
+    assert!(decuma_lohn::monat::abrechnen(&w, "NW", &[]).is_ok());
+    w.eintraege.get_mut("kirchensteuer.land").unwrap().wert = Some("wohnsitz".into());
+    assert!(decuma_lohn::monat::abrechnen(&w, "NW", &[]).is_err());
 }
 
 /// A year without final rule data is refused and names the missing value; nothing falls back.

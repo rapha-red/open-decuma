@@ -68,3 +68,7 @@ How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 car
 - **E-Bilanz, E-Rechnung, payroll**: no writer in this repository yet, so no oracle has run on one.
 
 The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.
+
+## Payroll: the Programmablaufplan against the official pseudocode
+
+Recorded oracle run (2026-11-24, commit `bcd93d4`): the Rust translation of the PAP 2026 (`crates/decuma-lohn/src/pap2026.rs`) was compared with an independent interpreter of the official BMF pseudocode `Lohnsteuer2026.xml` (`scripts/orakel/pap-pruefen.py`) on 40,000 random inputs covering every Lohnzahlungszeitraum, Steuerklasse I to VI, Faktor, Versorgungsbezüge, sonstige Bezüge, Freibetrag, Hinzurechnungsbetrag, Altersentlastungsbetrag and private Kranken- und Pflegeversicherung, plus the 91 recorded answers of the BMF test interface: 0 differences in LSTLZZ, SOLZLZZ, BK, STS, SOLZS and BKS. The recorded answers themselves run in the case suite (`tests/cases/katalog-lohn`); the interface is never called by a test or the product. To repeat: generate inputs, run the script on them and `pap2026::berechnen` on the same inputs, compare line by line.

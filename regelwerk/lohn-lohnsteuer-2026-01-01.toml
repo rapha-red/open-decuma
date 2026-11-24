@@ -290,19 +290,7 @@ norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
 url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
 abgerufen_am = 2026-11-23
 
-# Parameters of the reservation list (internal; a change is a new version of this file).
-# Rounding of the Kirchensteuer: fractions of a cent dropped, as the BMF calculator shows
-# (kb lohn/lohnsteuer-berechnung.md, "Kirchensteuer"; the rule of the Länder is an open point there,
-# its worst case is one cent).
-[[eintrag]]
-schluessel = "kirchensteuer.rundung"
-wert = "abschneiden"
-status = "vorbehalt"
-norm = "Kirchensteuergesetze der Länder"
-[eintrag.quelle]
-url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
-abgerufen_am = 2026-11-23
-
+# Parameter of the reservation list (internal; a change is a new version of this file).
 # Which Land sets the rate: the Land of the Betriebsstätte (the lohnsteuerliche Betriebsstätte
 # collects the Kirchenlohnsteuer). Open point of the kb ("maßgebliches Land").
 [[eintrag]]

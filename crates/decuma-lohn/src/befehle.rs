@@ -264,6 +264,9 @@ pub struct Stand {
     pub status_herkunft: Option<String>,
     #[serde(default)]
     pub wohnsitz_land: Option<String>,
+    /// Minijob: exempt from the pension insurance on application.
+    #[serde(default)]
+    pub von_rv_befreit: bool,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -303,7 +306,10 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
             }
         }
     }
-    if s.sv.krankenversicherung == sv::Krankenversicherung::Pflicht && s.krankenkasse_id.is_none() {
+    if s.sv.krankenversicherung == sv::Krankenversicherung::Pflicht
+        && s.krankenkasse_id.is_none()
+        && s.art != Art::Minijob
+    {
         return Err(Error::new(
             Code::Validation,
             "krankenkasse_id is required for a gesetzlich insured person",
@@ -563,6 +569,13 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
                     },
                 )
             }
+            None if s.art == Art::Minijob => (
+                Some("Minijob-Zentrale".to_string()),
+                sv::Umlagen {
+                    u1_pflichtig: einstellungen.u1_pflichtig,
+                    ..Default::default()
+                },
+            ),
             None => (None, sv::Umlagen::default()),
         };
         let person = Person {
@@ -575,6 +588,7 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
             einzugsstelle,
             umlagen,
             wohnsitz_land: s.wohnsitz_land.clone(),
+            von_rv_befreit: s.von_rv_befreit,
         };
         personen.push((id, name, s, person));
     }
@@ -624,7 +638,7 @@ fn konten(w: &Werte, plan: &journal::Plan, funktionen: &[Funktion]) -> Result<Ve
     let mut out = Vec::new();
     for f in funktionen {
         let konto = w
-            .s(&format!("konto.{}", f.kategorie()))
+            .s(&format!("konto.{}.{}", plan.version.kennung, f.kategorie()))
             .ok()
             .filter(|k| plan.konten.contains_key(k))
             .ok_or_else(|| {
@@ -757,7 +771,7 @@ impl Command for Abrechnen {
         )
         .await?;
         let mut buchungen = Vec::new();
-        for nr in [1u32, 2] {
+        for nr in [1u32, 2, 3] {
             let zeilen: Vec<JZeile> = ergebnis
                 .buchungen
                 .iter()
@@ -783,10 +797,10 @@ impl Command for Abrechnen {
                 Neu {
                     betrieb: d.betrieb,
                     datum: p.lohnzahlung,
-                    text: if nr == 1 {
-                        format!("Löhne und Gehälter {}", p.monat)
-                    } else {
-                        format!("Arbeitgeberanteile und Umlagen {}", p.monat)
+                    text: match nr {
+                        1 => format!("Löhne und Gehälter {}", p.monat),
+                        2 => format!("Arbeitgeberanteile und Umlagen {}", p.monat),
+                        _ => format!("Pauschsteuer geringfügig Beschäftigter {}", p.monat),
                     },
                     zeilen,
                     belege: vec![beleg],
@@ -995,7 +1009,10 @@ impl Command for AnmeldungLesen {
             .map(|k| k.wert)
             .unwrap_or_default();
         let w = werte(ctx, monatsende(m)).await?;
-        let konto = w.s(&format!("konto.{}", Funktion::VerbindlichkeitenLohnsteuer.kategorie()))?;
+        let konto = w.s(&format!(
+            "konto.skr04.{}",
+            Funktion::VerbindlichkeitenLohnsteuer.kategorie()
+        ))?;
         let gebucht: Option<Decimal> = sqlx::query_scalar(
             "select sum(betrag) from buchungszeile where buchung_id = any($1) and konto = $2 and seite = 'haben'",
         )

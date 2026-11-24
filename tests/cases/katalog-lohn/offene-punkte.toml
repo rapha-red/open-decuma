@@ -67,10 +67,10 @@ gegeben = { jahr = 2026, arbeitnehmer = { steuerklasse = 5, kinderfreibetraege =
 
 [[fall]]
 id = "lohn-offen-010"
-quelle_kb = "kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Kirchensteuer“ und „Offene Punkte“"
-norm = "Kirchensteuergesetze der Länder"
-erwartet_status = "nicht_berechenbar"
-gegeben = { jahr = 2026, abrechnung = { bemessungsgrundlage_kirchensteuer = "4224.66", land = "Bayern" } }
+quelle_kb = "kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Kirchensteuer“"
+norm = "§ 51a Abs. 2a EStG; PAP 2026 MSOLZ (BK); Anzeige des Lohnsteuerrechners des BMF"
+gegeben = { jahr = 2026, abrechnung = { bemessungsgrundlage_kirchensteuer = "782.41", kirchensteuersatz = "9", land = "Nordrhein-Westfalen" } }
+erwartet = { kirchensteuer = "70.41", ungerundet = "70.4169" }
 
 [[fall]]
 id = "lohn-offen-011"
@@ -88,17 +88,17 @@ gegeben = { jahr = 2026, abrechnung = { zuschuss_gezahlt = "700.00", zuschuss_ge
 
 [[fall]]
 id = "lohn-offen-013"
-quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“, Buchungssätze"
-norm = "§ 275 HGB; § 40a Abs. 2 EStG"
-erwartet_status = "nicht_berechenbar"
-gegeben = { jahr = 2026, buchung = { soll = "Pauschale Lohnsteuer für geringfügig Beschäftigte (Aufwand)", betrag = "10.00" } }
+quelle_kb = "kb/lohn/lohnkonten-skr03-skr04.md, Abschnitte „Konten je Funktion“ und „Anwendung“ (Minijob-Monat)"
+norm = "§ 275 Abs. 2 Nr. 6 HGB; Kontenrahmenlisten SKR04 und SKR03 2026"
+gegeben = { jahr = 2026, buchungen = [{ funktion = "Entgelt geringfügig Beschäftigter", betrag = "500.00" }, { funktion = "einheitliche Pauschsteuer des Minijobs", betrag = "10.00" }, { funktion = "soziale Abgaben für geringfügig Beschäftigte", betrag = "145.85" }] }
+erwartet = { posten = [{ funktion = "Entgelt geringfügig Beschäftigter", skr04 = "6035", skr03 = "4195", guv = "6 a Löhne und Gehälter" }, { funktion = "einheitliche Pauschsteuer des Minijobs", skr04 = "6036", skr03 = "4194", guv = "6 a Löhne und Gehälter" }, { funktion = "soziale Abgaben für geringfügig Beschäftigte", skr04 = "6171", skr03 = "4144", guv = "6 b soziale Abgaben" }], summe_guv_6a = "510.00", summe_guv_6b = "145.85" }
 
 [[fall]]
 id = "lohn-offen-014"
-quelle_kb = "kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Schritt 2 und „Was das Beispiel nicht zeigt“"
-norm = "§ 7 AAG; § 358 SGB III"
-erwartet_status = "nicht_berechenbar"
-gegeben = { jahr = 2026, arbeitnehmer = { rolle = "Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht", arbeitslohn = "6000.00" } }
+quelle_kb = "kb/lohn/geschaeftsfuehrer-gmbh.md, Abschnitt „Umlagen U1, U2 und Insolvenzgeldumlage“"
+norm = "§ 7 Abs. 2 AAG; § 358 Abs. 2 SGB III; Grundsätzliche Hinweise des GKV-Spitzenverbandes zum U1- und U2-Verfahren vom 19.11.2019, Abschnitte 1.5.3, 2.2.2.2, 2.2.2.3"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { rolle = "Geschäftsführer, alleiniger Gesellschafter", beschaeftigter_im_sinne_des_7_sgb_iv = false, arbeitslohn = "6000.00" } }
+erwartet = { umlage_u1 = "0.00", umlage_u2 = "0.00", insolvenzgeldumlage = "0.00" }
 
 [[fall]]
 id = "lohn-offen-015"
@@ -134,3 +134,17 @@ quelle_kb = "kb/lohn/lohnsteuer-testfaelle-bmf-schnittstelle.md, Abschnitt „Nu
 norm = "Nutzungshinweis des BMF zur externen Programmierschnittstelle"
 erwartet_ablehnung = true
 gegeben = { jahr = 2026, anforderung = "Lohnsteuer einer echten Abrechnung über die Schnittstelle des BMF ermitteln" }
+
+[[fall]]
+id = "lohn-offen-020"
+quelle_kb = "kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Kirchensteuer“ und „Offene Punkte“"
+norm = "Kirchensteuergesetze der Länder"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, abrechnung = { bemessungsgrundlage_kirchensteuer = "4224.66", land = "Bayern" } }
+
+[[fall]]
+id = "lohn-offen-021"
+quelle_kb = "kb/lohn/geschaeftsfuehrer-gmbh.md, Abschnitt „Umlagen U1, U2 und Insolvenzgeldumlage“"
+norm = "§ 358 Abs. 2 SGB III; Gemeinsame Verlautbarung zur Insolvenzgeldumlage vom 03.11.2010"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { rolle = "Fremdgeschäftsführer", beschaeftigter_im_sinne_des_7_sgb_iv = true, arbeitslohn = "6000.00" } }

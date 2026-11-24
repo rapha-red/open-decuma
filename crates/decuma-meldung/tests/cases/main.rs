@@ -15,7 +15,6 @@ mod katalog;
 mod katalog_fristen;
 mod katalog_lohn;
 mod kategorien;
->>>>>>> origin/main
 mod regeln;
 mod struktur;
 mod ustva;

@@ -47,9 +47,9 @@ erwartet = { einnahmen = [{ arbeitsentgelt = "603.01", gesamtbeitrag = "399.14",
 [[fall]]
 id = "lohn-midi-002"
 quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Anwendung“, Beispiel Midijob, und „Offene Punkte“"
-norm = "§ 2 Abs. 2 BVV"
+norm = "§ 2 Abs. 2 BVV; GKV-Spitzenverband, Rundschreiben RS 2014/254"
 gegeben = { jahr = 2026, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 1 }, abrechnung = { zeitraum = "2026-01", sozialversicherungstage = 30, arbeitsentgelt = "1000.00" } }
-erwartet = { einnahme_gesamtbeitrag = "854.06", einnahme_arbeitnehmeranteil = "568.36", beitraege = [{ zweig = "Rentenversicherung", gesamt = "158.86", arbeitnehmer = "52.86", arbeitgeber = "106.00" }, { zweig = "Arbeitslosenversicherung", gesamt = "22.20", arbeitnehmer = "7.39", arbeitgeber = "14.81" }, { zweig = "Pflegeversicherung", gesamt = "30.74", arbeitnehmer = "10.23", arbeitgeber = "20.51" }, { zweig = "Krankenversicherung und Zusatzbeitrag", status = "nicht_berechenbar" }] }
+erwartet = { einnahme_gesamtbeitrag = "854.06", einnahme_arbeitnehmeranteil = "568.36", beitraege = [{ zweig = "Rentenversicherung", gesamt = "158.86", arbeitnehmer = "52.86", arbeitgeber = "106.00" }, { zweig = "Arbeitslosenversicherung", gesamt = "22.20", arbeitnehmer = "7.39", arbeitgeber = "14.81" }, { zweig = "Pflegeversicherung", gesamt = "30.74", arbeitnehmer = "10.23", arbeitgeber = "20.51" }, { zweig = "Krankenversicherung", gesamt = "124.70", arbeitnehmer = "41.49", arbeitgeber = "83.21" }, { zweig = "Zusatzbeitrag", gesamt = "24.76", arbeitnehmer = "8.24", arbeitgeber = "16.52" }] }
 
 [[fall]]
 id = "lohn-midi-003"

@@ -59,7 +59,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "sv" => sv_fall(r, id, g, f),
         "mini" | "midi" => minijob_fall(r, id, g, f.get("erwartet").ok_or("erwartet")?),
         "muster" => muster_fall(r, id, g, f.get("erwartet").ok_or("erwartet")?),
-        "offen" => offen_fall(r, id, g),
+        "offen" => offen_fall(r, id, g, f),
+        "konten" => konten_fall(r, id, f),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -117,6 +118,8 @@ pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
         sachsen: false,
         beitrag_private_kv: dz(a, "beitrag_private_krankenversicherung").unwrap_or_default(),
         beitrag_private_pv: dz(a, "beitrag_private_pflegeversicherung").unwrap_or_default(),
+        geschaeftsfuehrer: false,
+        beschaeftigter: None,
     }
 }
 
@@ -159,10 +162,6 @@ fn zeilen_vergleich(diff: &mut Vec<String>, soll: &[Value], ist: &[sv::Zeile]) {
 fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let w = &r.lohn;
     let mut diff = vec![];
-    if f.get("erwartet_status").is_some() {
-        // sv-008: the two readings of the rounding of KV and Zusatzbeitrag (a parameter).
-        return Err("computed with the parameter sv.rundung_kv_zusatzbeitrag".into());
-    }
     let e = f.get("erwartet").ok_or("erwartet")?;
     if let Some(liste) = g.get("zeitraeume").and_then(Value::as_array) {
         let soll: Vec<i64> = e
@@ -279,10 +278,9 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
                     dz(a, "vorjahr_beitragspflichtig_renten_arbeitslosen").unwrap_or_default(),
                 )
                 .map_err(|x| x.message)?;
-                // The contributions themselves need the rates of December of the previous year.
-                if e.get("beitraege").and_then(|b| b.get("status")).is_some() && r.lohn_2025.is_none() {
-                    // expected: nicht_berechenbar, and the product has no 2025 rule data: agrees.
-                } else {
+                // The contributions themselves need the rates of December of the previous year,
+                // which are no rule data: the catalog states none, the product computes none.
+                if e.get("beitraege").is_some() {
                     diff.push("contributions of the previous year".into());
                 }
                 p
@@ -331,13 +329,25 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
         vergleich(&mut diff, e, "hoechstzuschuss_krankenversicherung", z.hoechst_kv);
         vergleich(&mut diff, e, "hoechstzuschuss_pflegeversicherung", z.hoechst_pv);
     }
-    // sv-018: the total contribution of a voluntarily insured person rests on the rounding
-    // parameter sv.rundung_freiwillig (computed silently): a recorded disagreement.
-    if e.get("gesamtbeitrag_kranken_und_pflegeversicherung")
-        .and_then(|x| x.get("status"))
-        .is_some()
-    {
-        diff.push("gesamtbeitrag: computed with the parameter sv.rundung_freiwillig".into());
+    if let (Some(soll), Some(mi)) = (
+        e.get("beitrag_des_mitglieds"),
+        res.zuschuss.as_ref().and_then(|z| z.mitglied.as_ref()),
+    ) {
+        vergleich(&mut diff, soll, "krankenversicherung", mi.krankenversicherung);
+        vergleich(&mut diff, soll, "zusatzbeitrag", mi.zusatzbeitrag);
+        vergleich(
+            &mut diff,
+            soll,
+            "pflegeversicherung_mit_zuschlag",
+            mi.pflegeversicherung_mit_zuschlag,
+        );
+        vergleich(&mut diff, soll, "gesamt", mi.gesamt);
+        vergleich(
+            &mut diff,
+            e,
+            "verbleibt_beim_arbeitnehmer",
+            mi.gesamt - res.zuschuss.as_ref().unwrap().gesamt,
+        );
     }
     let _ = id;
     ergebnis(diff)
@@ -406,10 +416,15 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         if let Some(soll) = e.get("buchungen").and_then(Value::as_array) {
             let ist = monat::minijob_buchungen(&m, ae);
             // Payments (Nr. 4 and 5) are what is due: to the Minijob-Zentrale and the net pay.
-            let mut ist: Vec<(u32, bool, String, Decimal)> = ist
-                .iter()
-                .map(|z| (z.nr, z.soll, z.funktion.name().to_string(), z.betrag))
-                .collect();
+            // The kb's Minijob example names the Konto of Buchung 2 "Gesetzliche soziale
+            // Aufwendungen"; it is the Konto of the soziale Abgaben for geringfügig Beschäftigte
+            // (kb lohn/lohnkonten-skr03-skr04.md), the same GuV position 6 b.
+            let name = |f: monat::Funktion| match f {
+                monat::Funktion::SozialeAbgabenGeringfuegig => "Gesetzliche soziale Aufwendungen".to_string(),
+                f => f.name().to_string(),
+            };
+            let mut ist: Vec<(u32, bool, String, Decimal)> =
+                ist.iter().map(|z| (z.nr, z.soll, name(z.funktion), z.betrag)).collect();
             ist.extend(zahlung(
                 4,
                 monat::Funktion::VerbindlichkeitenSozialeSicherheit,
@@ -526,7 +541,9 @@ fn muster_personen(g: &Value) -> Vec<Person> {
             let gf = s(p, "rolle").unwrap_or_default().starts_with("Geschäftsführer");
             let mut m = sv_merkmale(p);
             if gf && !b(p, "rentenversicherung") {
+                // The example's status: no Beschäftigung in the sense of the Sozialversicherung.
                 m.krankenversicherung = Krankenversicherung::Keine;
+                m.beschaeftigter = Some(false);
             }
             Person {
                 nr: p.get("nr").and_then(Value::as_integer).unwrap() as u32,
@@ -548,6 +565,7 @@ fn muster_personen(g: &Value) -> Vec<Person> {
                 einzugsstelle: (!gf).then(|| "Muster-Krankenkasse".to_string()),
                 wohnsitz_land: None,
                 umlagen: u.clone(),
+                von_rv_befreit: false,
             }
         })
         .collect()
@@ -741,7 +759,7 @@ pub fn lsta_frist(r: &Regeln, zeitraum: &str) -> Result<NaiveDate, String> {
 
 /// The open points of the kb: the product refuses each with its single check, or the case states a
 /// product rule that a test elsewhere proves.
-fn offen_fall(r: &Regeln, id: &str, g: &Value) -> Result<(), String> {
+fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let w = &r.lohn;
     let an = g
         .get("arbeitnehmer")
@@ -783,11 +801,86 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value) -> Result<(), String> {
             abgelehnt(lohnsteuer::pruefen(&m))
         }
         "lohn-offen-018" => abgelehnt(w.offen("lohnsteuer.versorgungsbezuege", "x", "x")),
+        "lohn-offen-020" => abgelehnt(lohnsteuer::kappung_pruefen(w)),
+        "lohn-offen-021" | "lohn-offen-014" => {
+            let ag = g.get("arbeitgeber");
+            let (u, _) = umlagen(ag);
+            let m = sv::Merkmale {
+                krankenversicherung: Krankenversicherung::Keine,
+                rentenversicherung: false,
+                arbeitslosenversicherung: false,
+                zusatzbeitragssatz: Decimal::ZERO,
+                kinderlos_ueber_23: false,
+                kinder_unter_25: 0,
+                sachsen: false,
+                beitrag_private_kv: Decimal::ZERO,
+                beitrag_private_pv: Decimal::ZERO,
+                geschaeftsfuehrer: true,
+                beschaeftigter: an.get("beschaeftigter_im_sinne_des_7_sgb_iv").and_then(Value::as_bool),
+            };
+            let res = sv::beitraege(w, &m, &u, dz(&an, "arbeitslohn").unwrap_or_default(), 30);
+            if id == "lohn-offen-021" {
+                return abgelehnt(res.map(|_| ()));
+            }
+            let res = res.map_err(|x| x.message)?;
+            let e = f.get("erwartet").ok_or("erwartet")?;
+            let mut diff = vec![];
+            for (k, z) in [
+                ("umlage_u1", sv::Zweig::UmlageU1),
+                ("umlage_u2", sv::Zweig::UmlageU2),
+                ("insolvenzgeldumlage", sv::Zweig::Insolvenzgeldumlage),
+            ] {
+                let ist = res
+                    .zeilen
+                    .iter()
+                    .find(|x| x.zweig == z)
+                    .map(|x| x.arbeitgeber)
+                    .ok_or(k)?;
+                vergleich(&mut diff, e, k, ist);
+            }
+            ergebnis(diff)
+        }
+        "lohn-offen-010" => {
+            let a = g.get("abrechnung").ok_or("abrechnung")?;
+            let e = f.get("erwartet").ok_or("erwartet")?;
+            let ist = lohnsteuer::kirchensteuer(
+                w,
+                dz(a, "bemessungsgrundlage_kirchensteuer").unwrap(),
+                dz(a, "kirchensteuersatz").unwrap(),
+            )
+            .map_err(|x| x.message)?;
+            let mut diff = vec![];
+            vergleich(&mut diff, e, "kirchensteuer", ist);
+            ergebnis(diff)
+        }
+        "lohn-offen-013" => {
+            let e = f.get("erwartet").ok_or("erwartet")?;
+            let mut diff = vec![];
+            let (mut a, mut b6) = (Decimal::ZERO, Decimal::ZERO);
+            for (soll, buchung) in e
+                .get("posten")
+                .and_then(Value::as_array)
+                .ok_or("posten")?
+                .iter()
+                .zip(g.get("buchungen").and_then(Value::as_array).ok_or("buchungen")?)
+            {
+                let k = funktion_schluessel(s(soll, "funktion").unwrap()).ok_or("funktion")?;
+                konten_vergleich(&mut diff, w, k, soll);
+                let betrag = dz(buchung, "betrag").unwrap();
+                if s(soll, "guv").is_some_and(|x| x.starts_with("6 a")) {
+                    a += betrag
+                } else {
+                    b6 += betrag
+                }
+            }
+            vergleich(&mut diff, e, "summe_guv_6a", a);
+            vergleich(&mut diff, e, "summe_guv_6b", b6);
+            ergebnis(diff)
+        }
         "lohn-offen-012" => abgelehnt(w.offen("sv.zuschuss_ueber_hoechstbetrag", "x", "x")),
         "lohn-offen-015" => abgelehnt(w.offen("sv.jahresarbeitsentgeltgrenze_pruefung", "x", "x")),
         "lohn-offen-016" => abgelehnt(w.offen("lohnsteuer.zuschuss_gf_steuerfrei", "x", "x")),
         "lohn-offen-017" => abgelehnt(w.offen("sv.faelligkeit_einmalzahlung_spaet", "x", "x")),
-        "lohn-offen-013" => abgelehnt(w.offen("minijob.pauschsteuer_guv_posten", "x", "x")),
         // Contributions of December 2025: no rule data of 2025 in the product.
         "lohn-offen-011" => match &r.lohn_2025 {
             None => Ok(()),
@@ -830,6 +923,86 @@ pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, Strin
         }
         gedeckt.insert(format!("lohn.kirchensteuer.satz.{l}"));
     }
-    gedeckt.insert("lohn.kirchensteuer.rundung".into());
     Ok(gedeckt)
+}
+
+/// The key of a payroll Kategorie for a function as the kb's account table names it.
+fn funktion_schluessel(name: &str) -> Option<&'static str> {
+    let n = name.to_lowercase();
+    Some(match () {
+        _ if n.starts_with("löhne und gehälter, sammelkonto") => "loehne_gehaelter_sammel",
+        _ if n.starts_with("löhne (gewerbliche") => "loehne",
+        _ if n.starts_with("gehälter (angestellte") => "gehaelter",
+        _ if n.contains("geschäftsführers, der gesellschafter") => "geschaeftsfuehrergehalt",
+        _ if n.contains("geschäftsführers, der nicht gesellschafter") => "geschaeftsfuehrergehalt_fremd",
+        _ if n.starts_with("löhne für aushilfen") => "loehne_aushilfen",
+        _ if n.starts_with("entgelt geringfügig") => "loehne_geringfuegig",
+        _ if n.starts_with("einheitliche pauschsteuer") => "pauschsteuer_geringfuegig",
+        _ if n.starts_with("pauschale lohnsteuer für arbeitnehmer") => "pauschale_lohnsteuer",
+        _ if n.starts_with("pauschale lohnsteuer für aushilfen") => "pauschale_lohnsteuer_aushilfen",
+        _ if n.starts_with("gesetzliche soziale aufwendungen") => "soziale_aufwendungen",
+        _ if n.starts_with("beitrag zur gesetzlichen unfallversicherung") => "unfallversicherung",
+        _ if n.starts_with("soziale abgaben für geringfügig") => "soziale_abgaben_geringfuegig",
+        _ if n.starts_with("verbindlichkeiten aus lohn und gehalt") => "verbindlichkeiten_lohn_gehalt",
+        _ if n.starts_with("verbindlichkeiten aus lohnsteuer") => "verbindlichkeiten_lohnsteuer",
+        _ if n.starts_with("verbindlichkeiten im rahmen") => "verbindlichkeiten_soziale_sicherheit",
+        _ => return None,
+    })
+}
+
+fn konten_vergleich(diff: &mut Vec<String>, w: &Werte, k: &str, soll: &Value) {
+    for chart in ["skr04", "skr03"] {
+        let ist = w.s(&format!("konto.{chart}.lohn.{k}")).unwrap_or_default();
+        if s(soll, chart).is_some_and(|x| x != ist) {
+            diff.push(format!("{k} {chart}: expected {:?}, rule data {ist}", s(soll, chart)));
+        }
+    }
+}
+
+/// lohn-konten-001: the account table for both charts; -002: the Muster month posted in both.
+fn konten_fall(r: &Regeln, id: &str, f: &Value) -> Result<(), String> {
+    let w = &r.lohn;
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let mut diff = vec![];
+    if id == "lohn-konten-001" {
+        for soll in e.get("konten").and_then(Value::as_array).ok_or("konten")? {
+            let name = s(soll, "funktion").unwrap();
+            match funktion_schluessel(name) {
+                Some(k) => konten_vergleich(&mut diff, w, k, soll),
+                None => diff.push(format!("no Kategorie for {name}")),
+            }
+        }
+        return ergebnis(diff);
+    }
+    let datei: toml::Table = toml::from_str(
+        &std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog-lohn/muster-gmbh-monat.toml")).unwrap(),
+    )
+    .unwrap();
+    let g1 = datei["fall"].as_array().unwrap()[0].get("gegeben").unwrap().clone();
+    let m = monat::abrechnen(w, "NW", &muster_personen(&g1)).map_err(|x| x.message)?;
+    let mut ist: BTreeMap<(u32, bool, String, String), Decimal> = BTreeMap::new();
+    for z in &m.buchungen {
+        let k = z.funktion.kategorie().trim_start_matches("lohn.");
+        let k04 = w.s(&format!("konto.skr04.lohn.{k}")).map_err(|x| x.message)?;
+        let k03 = w.s(&format!("konto.skr03.lohn.{k}")).map_err(|x| x.message)?;
+        *ist.entry((z.nr, z.soll, k04, k03)).or_default() += z.betrag;
+    }
+    let mut soll: BTreeMap<(u32, bool, String, String), Decimal> = BTreeMap::new();
+    for z in e.get("buchungen").and_then(Value::as_array).ok_or("buchungen")? {
+        let nr = z.get("nr").and_then(Value::as_integer).unwrap() as u32;
+        let betrag = dz(z, "betrag").unwrap();
+        if let (Some(a), Some(b)) = (s(z, "soll_skr04"), s(z, "soll_skr03")) {
+            *soll.entry((nr, true, a.into(), b.into())).or_default() += betrag;
+        }
+        if let (Some(a), Some(b)) = (s(z, "haben_skr04"), s(z, "haben_skr03")) {
+            *soll.entry((nr, false, a.into(), b.into())).or_default() += betrag;
+        }
+    }
+    if soll != ist {
+        diff.push(format!("buchungen: expected {soll:?}, engine {ist:?}"));
+    }
+    let su = |f: fn(&monat::Abrechnung) -> Decimal| m.abrechnungen.iter().map(f).sum::<Decimal>();
+    vergleich(&mut diff, e, "summe_guv_6a", su(|a| a.brutto));
+    vergleich(&mut diff, e, "summe_guv_6b", su(|a| a.arbeitgeberanteil + a.umlagen));
+    ergebnis(diff)
 }

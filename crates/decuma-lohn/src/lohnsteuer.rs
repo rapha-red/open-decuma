@@ -36,6 +36,9 @@ pub struct Merkmale {
     /// Another denomination than the two offered (refused).
     #[serde(default)]
     pub andere_konfession: bool,
+    /// A Kappung or Mindestkirchensteuer is to be applied (refused while it is an open point).
+    #[serde(default)]
+    pub kirchensteuer_kappung: bool,
     #[serde(default)]
     pub freibetrag_monat: Decimal,
     #[serde(default)]
@@ -216,15 +219,20 @@ pub fn eingabe_monat(m: &Merkmale, v: &Vorsorge, arbeitslohn: Decimal, alter: (i
     }
 }
 
-/// Kirchensteuer: BK times the rate of the Land, fractions of a cent dropped (parameter
-/// `kirchensteuer.rundung` of the reservation list). Kappung and Mindestbetrag are not computed.
-pub fn kirchensteuer(w: &Werte, bk_euro: Decimal, satz_prozent: Decimal) -> Result<Decimal, Error> {
-    let r = w.s("kirchensteuer.rundung")?;
-    let strategie = match r.as_str() {
-        "abschneiden" => RoundingStrategy::ToZero,
-        _ => RoundingStrategy::MidpointAwayFromZero,
-    };
-    Ok((bk_euro * satz_prozent / Decimal::ONE_HUNDRED).round_dp_with_strategy(2, strategie))
+/// Kirchensteuer: the rate of the Land on BK, fractions of a cent dropped, as the BMF calculator
+/// shows (kb lohn/lohnsteuer-berechnung.md, "Kirchensteuer"; case lohn-offen-010). Kappung and
+/// Mindestkirchensteuer are not computed: asked for, they are refused ([`kappung_pruefen`]).
+pub fn kirchensteuer(_w: &Werte, bk_euro: Decimal, satz_prozent: Decimal) -> Result<Decimal, Error> {
+    Ok((bk_euro * satz_prozent / Decimal::ONE_HUNDRED).round_dp_with_strategy(2, RoundingStrategy::ToZero))
+}
+
+/// A Kappung or Mindestkirchensteuer of the Land (open point `kirchensteuer.kappung_mindestbetrag`).
+pub fn kappung_pruefen(w: &Werte) -> Result<(), Error> {
+    w.offen(
+        "kirchensteuer.kappung_mindestbetrag",
+        "A Kappung or Mindestkirchensteuer of the Land is not applied in payroll yet.",
+        "Eine Kappung oder Mindestkirchensteuer des Landes wird in der Lohnabrechnung noch nicht angewandt.",
+    )
 }
 
 /// The Kirchensteuer rate of a Land (`kirchensteuer.satz.<Land>`, percent).

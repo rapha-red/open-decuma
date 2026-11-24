@@ -26,6 +26,7 @@ pub enum Funktion {
     VerbindlichkeitenLohnGehalt,
     LoehneGeringfuegig,
     PauschsteuerGeringfuegig,
+    SozialeAbgabenGeringfuegig,
     Bank,
 }
 
@@ -40,6 +41,7 @@ impl Funktion {
             Funktion::VerbindlichkeitenLohnGehalt => "Verbindlichkeiten aus Lohn und Gehalt",
             Funktion::LoehneGeringfuegig => "Löhne für geringfügig Beschäftigte",
             Funktion::PauschsteuerGeringfuegig => "Pauschale Lohnsteuer für geringfügig Beschäftigte (Aufwand)",
+            Funktion::SozialeAbgabenGeringfuegig => "Soziale Abgaben für geringfügig Beschäftigte",
             Funktion::Bank => "Bank",
         }
     }
@@ -53,6 +55,7 @@ impl Funktion {
             Funktion::VerbindlichkeitenLohnGehalt => "lohn.verbindlichkeiten_lohn_gehalt",
             Funktion::LoehneGeringfuegig => "lohn.loehne_geringfuegig",
             Funktion::PauschsteuerGeringfuegig => "lohn.pauschsteuer_geringfuegig",
+            Funktion::SozialeAbgabenGeringfuegig => "lohn.soziale_abgaben_geringfuegig",
             Funktion::Bank => "bank",
         }
     }
@@ -73,6 +76,8 @@ pub struct Zeile {
 pub enum Art {
     Angestellte,
     Geschaeftsfuehrer,
+    /// Gewerblicher Minijob with Verdienstgrenze, Pauschsteuer borne by the employer.
+    Minijob,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -93,6 +98,9 @@ pub struct Person {
     /// Rückfrage (which Land decides is a parameter of the reservation list).
     #[serde(default)]
     pub wohnsitz_land: Option<String>,
+    /// Minijob: exempt from the pension insurance on application.
+    #[serde(default)]
+    pub von_rv_befreit: bool,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -111,6 +119,8 @@ pub struct Abrechnung {
     pub umlagen: Decimal,
     pub nettolohn: Decimal,
     pub gesamtkosten: Decimal,
+    /// Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale).
+    pub minijob: Option<crate::minijob::MinijobErgebnis>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -139,8 +149,45 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         .map(|p| p.nr)
         .collect();
     let mut abrechnungen = Vec::new();
+    let mut minijob_zeilen = Vec::new();
     for p in personen {
+        if p.art == Art::Minijob {
+            let m = crate::minijob::minijob(
+                w,
+                &crate::minijob::Minijob {
+                    arbeitsentgelt: p.arbeitslohn,
+                    gesetzlich_krankenversichert: p.sv.krankenversicherung != Krankenversicherung::Privat,
+                    von_rv_befreit: p.von_rv_befreit,
+                    u1_pflichtig: p.umlagen.u1_pflichtig,
+                },
+            )?;
+            minijob_zeilen.extend(minijob_buchungen(&m, p.arbeitslohn));
+            abrechnungen.push(Abrechnung {
+                nr: p.nr,
+                brutto: p.arbeitslohn,
+                lohnsteuer: Decimal::ZERO,
+                solidaritaetszuschlag: Decimal::ZERO,
+                kirchensteuer: Decimal::ZERO,
+                konfession: None,
+                bemessungsgrundlage_kirchensteuer: Decimal::ZERO,
+                pap: Default::default(),
+                beitraege: sv::Beitraege {
+                    beitragsgruppe: m.beitragsgruppe.clone(),
+                    ..Default::default()
+                },
+                arbeitnehmeranteil: m.rentenversicherung_arbeitnehmer,
+                arbeitgeberanteil: m.krankenversicherung_pauschal + m.rentenversicherung_arbeitgeber,
+                umlagen: m.umlage_u1 + m.umlage_u2 + m.insolvenzgeldumlage,
+                nettolohn: m.auszahlung,
+                gesamtkosten: m.gesamtkosten,
+                minijob: Some(m),
+            });
+            continue;
+        }
         lohnsteuer::pruefen(&p.lohnsteuer)?;
+        if p.lohnsteuer.kirchensteuer_kappung {
+            lohnsteuer::kappung_pruefen(w)?;
+        }
         let gesetzlich = p.sv.gesetzlich();
         let v = Vorsorge {
             rentenversicherung: p.sv.rentenversicherung,
@@ -188,7 +235,9 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             }
             None => Decimal::ZERO,
         };
-        let b = sv::beitraege(w, &p.sv, &p.umlagen, p.arbeitslohn, 30)?;
+        let mut sv_m = p.sv.clone();
+        sv_m.geschaeftsfuehrer = p.art == Art::Geschaeftsfuehrer;
+        let b = sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?;
         let an = b.summe_arbeitnehmer();
         let ag = b.summe_arbeitgeber_beitraege();
         let um = b.summe_umlagen();
@@ -207,6 +256,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             nettolohn: p.arbeitslohn - lst - solz - kist - an,
             gesamtkosten: p.arbeitslohn + ag + um,
             beitraege: b,
+            minijob: None,
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();
@@ -222,6 +272,34 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             match felder.iter_mut().find(|(k, _)| *k == f) {
                 Some((_, x)) => *x += betrag,
                 None => felder.push((f, betrag)),
+            }
+        }
+    }
+    for a in &abrechnungen {
+        let Some(m) = &a.minijob else { continue };
+        let felder = beitragsnachweise.entry("Minijob-Zentrale".into()).or_default();
+        let rv = if m.rentenversicherung_arbeitnehmer.is_zero() {
+            (
+                "Rentenversicherung, Pauschalbeitrag (0500)",
+                m.rentenversicherung_arbeitgeber,
+            )
+        } else {
+            ("Rentenversicherung, voller Beitrag (0100)", m.rentenversicherung_gesamt)
+        };
+        for (f, b) in [
+            (
+                "Krankenversicherung, Pauschalbeitrag (6000)",
+                m.krankenversicherung_pauschal,
+            ),
+            rv,
+            ("Umlage U1", m.umlage_u1),
+            ("Umlage U2", m.umlage_u2),
+            ("Insolvenzgeldumlage (0050)", m.insolvenzgeldumlage),
+            ("Einheitliche Pauschsteuer", m.pauschsteuer),
+        ] {
+            match felder.iter_mut().find(|(k, _)| k == f) {
+                Some((_, x)) => *x += b,
+                None => felder.push((f.into(), b)),
             }
         }
     }
@@ -267,9 +345,18 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         let f = match p.art {
             Art::Geschaeftsfuehrer => Funktion::Geschaeftsfuehrergehalt,
             Art::Angestellte => Funktion::Gehaelter,
+            Art::Minijob => continue,
         };
         z(1, true, f, a.brutto, "Bruttogehalt");
     }
+    // Minijobs post their own Buchungssätze (minijob_buchungen).
+    let summe_r = |f: fn(&Abrechnung) -> Decimal| {
+        abrechnungen
+            .iter()
+            .filter(|a| a.minijob.is_none())
+            .map(f)
+            .sum::<Decimal>()
+    };
     z(
         1,
         false,
@@ -281,17 +368,17 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         1,
         false,
         Funktion::VerbindlichkeitenSozialeSicherheit,
-        summe(|a| a.arbeitnehmeranteil),
+        summe_r(|a| a.arbeitnehmeranteil),
         "Arbeitnehmeranteile",
     );
     z(
         1,
         false,
         Funktion::VerbindlichkeitenLohnGehalt,
-        summe(|a| a.nettolohn),
+        summe_r(|a| a.nettolohn),
         "Nettolöhne",
     );
-    let ag = summe(|a| a.arbeitgeberanteil + a.umlagen);
+    let ag = summe_r(|a| a.arbeitgeberanteil + a.umlagen);
     z(
         2,
         true,
@@ -306,6 +393,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         ag,
         "Arbeitgeberanteile und Umlagen",
     );
+    buchungen.extend(minijob_zeilen);
     Ok(Monat {
         abrechnungen,
         beitragsnachweise,
@@ -349,7 +437,7 @@ pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: De
     z(
         2,
         true,
-        Funktion::GesetzlicheSozialeAufwendungen,
+        Funktion::SozialeAbgabenGeringfuegig,
         abgaben,
         "Abgaben des Arbeitgebers",
     );
