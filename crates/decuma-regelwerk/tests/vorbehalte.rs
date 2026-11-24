@@ -41,6 +41,10 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "setting: Kennzahl 70 not repeated in later Meldungen of the year; carries no amount, never a block (owner decision 2026-11-24)",
     ),
     (
+        "kategorie-ausgaben-2026-01-01",
+        "suggestion: the list awaits the owner's approval (Books 4: Bewirtung, Einfuhrumsatzsteuer)",
+    ),
+    (
         "kategorie-dienstleistung-2026-01-01",
         "suggestion: the list awaits the owner's approval",
     ),
