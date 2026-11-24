@@ -26,6 +26,7 @@ fn b(s: &str) -> Betrag {
 
 struct I {
     clock: Arc<SettableClock>,
+    geheimnisse: std::sync::Mutex<std::collections::HashMap<String, String>>,
     ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
@@ -51,6 +52,7 @@ async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
         clock,
+        geheimnisse: Default::default(),
         ablage_dir,
         db,
         url,
@@ -129,9 +131,10 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
-        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
         let natuerlich = art == "natuerliche_person";
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
@@ -273,6 +276,21 @@ impl I {
             }
         }
         panic!("the outbox does not settle");
+    }
+    /// Moves the clock and signs in again (the session ended with the time).
+    async fn uhr(&self, zeit: &str, email: &str) -> String {
+        self.clock.set(zeit.parse().unwrap());
+        let g = self.geheimnisse.lock().unwrap().get(email).cloned().unwrap();
+        let code = decuma_mandant::totp_code(&g, decuma_core::Clock::now(&*self.clock)).unwrap();
+        let (_, r) = self
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT, "code": code }),
+            )
+            .await;
+        r["token"].as_str().unwrap().to_string()
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -1374,5 +1392,147 @@ async fn kleindifferenz_regel() {
         .q(&t, &m, "buchung.lesen", json!({ "buchung_id": erlass["buchung_id"] }))
         .await;
     assert_eq!(bu["actor"]["kind"], "regel", "{bu}");
+    i.ende().await;
+}
+
+/// Fixkosten (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md, catalog op-serie-001
+/// and -009): with the clock moved over three intervals exactly three expected expenses exist and
+/// nothing is booked; a Bankumsatz with the Lieferant and the amount completes one on import
+/// (Aufwand 1000.00 and Vorsteuer 190.00 against the bank, Kz 66 of March 190.00), linking it again
+/// is refused and the Beleg of the month is a further Beleg of the same Buchung; a debit with
+/// another amount completes nothing and a link of it is `conflict`.
+#[tokio::test(flavor = "multi_thread")]
+async fn fixkosten_by_the_clock() {
+    let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let email = "fixkosten@example.org";
+    let (t, m) = i.mandant(email, "juristische_person", "soll", false).await;
+    let konto = i.bankkonto(&t, &m).await;
+    let l = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt" }),
+        )
+        .await;
+    let vertrag = i.beleg(&t, &m, "Leasingvertrag V-0001").await;
+    let f = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.anlegen",
+            json!({ "lieferant_id": l["geschaeftspartner_id"], "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
+                "steuer": "190.00", "intervall": "monat", "erster_termin": "2026-03-01", "vertrag_beleg_id": vertrag["beleg_id"],
+                "vertragsdatum": "2026-02-10" }),
+        )
+        .await;
+    assert_eq!(
+        f["naechste_termine"],
+        json!(["2026-04-01", "2026-05-01", "2026-06-01"]),
+        "{f}"
+    );
+    let id = f["fixkosten_id"].clone();
+    decuma_server::takt(&i.app).await;
+    let t = i.uhr("2026-05-01T09:00:00Z", email).await;
+    decuma_server::takt(&i.app).await;
+    decuma_server::takt(&i.app).await;
+    let f = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": id })).await;
+    let laeufe = f["laeufe"].as_array().unwrap();
+    assert_eq!(laeufe.len(), 3, "{f}");
+    assert!(laeufe.iter().all(|l| l["zustand"] == "erwartet"), "{f}");
+    let journal = "journal.liste";
+    assert_eq!(
+        i.q(&t, &m, journal, json!({})).await["gesamt"],
+        0,
+        "the run never books"
+    );
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-03-02", "-1190.00", "Muster Leasing GmbH", "Dauerauftrag V-0001"),
+                ("2026-05-04", "-1309.00", "Muster Leasing GmbH", "V-0001 Rate Mai"),
+            ],
+        )
+        .await;
+    let f = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": id })).await;
+    let maerz = &f["laeufe"][0];
+    assert_eq!(
+        (&maerz["termin"], &maerz["zustand"]),
+        (&json!("2026-03-01"), &json!("erfuellt")),
+        "{f}"
+    );
+    assert_eq!(
+        f["laeufe"][2]["zustand"], "erwartet",
+        "another amount completes nothing"
+    );
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": maerz["buchung_id"] }))
+        .await;
+    let z = |k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == k)
+            .map(|z| (z["seite"].clone(), dec(&z["betrag"])))
+    };
+    assert_eq!(
+        (z("6310"), z("1406"), z("1800")),
+        (
+            Some((json!("soll"), b("1000.00"))),
+            Some((json!("soll"), b("190.00"))),
+            Some((json!("haben"), b("1190.00")))
+        ),
+        "{bu}"
+    );
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("190.00"));
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "fixkosten_lauf_id": maerz["lauf_id"] }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "fixkosten_lauf_id": f["laeufe"][2]["lauf_id"] }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    assert!(e["next_step"].as_str().unwrap().contains("Nachtrag"), "{e}");
+    let rechnung = i.beleg(&t, &m, "Monatsrechnung März V-0001").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.beleg_zuordnen",
+            json!({ "lauf_id": maerz["lauf_id"], "beleg_id": rechnung["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (&r["buchung_id"], &r["neue_buchung"]),
+        (&maerz["buchung_id"], &json!(false)),
+        "{r}"
+    );
+    assert_eq!(
+        i.q(&t, &m, journal, json!({})).await["gesamt"],
+        1,
+        "one Buchung for the rate"
+    );
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let tabellen = decuma_server::export::tabellen(&mut db).await.unwrap();
+    for n in ["fixkosten", "fixkosten_betrag", "fixkosten_lauf"] {
+        assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
+    }
     i.ende().await;
 }

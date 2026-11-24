@@ -1166,9 +1166,25 @@ Owner decision D-279 (kb buchfuehrung/kassenbuch-und-bargeld.md, "Folgen für di
 
 The Kategorie `bewirtung` (rule data `regelwerk/kategorie-ausgaben-2026-01-01.toml`, kennung `ausgaben`, listed by `kategorie.liste` with the others; 7 and 19 percent) needs `bewirtung` with `anlass` and at least one `teilnehmer`, else `validation` (`next_step`: without a business occasion close the Vorgang with `grund: "privat"`). The net amount of each line splits into 70 percent on `6640` and 30 percent on `6644` (the 30 percent share rounded to the cent); the Vorsteuer stays in full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
 
+### Fixkosten
+
+A recurring expense from a contract (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md, "Folgen für die Software"); the contract is the Beleg of the whole series. The run never books: on each date it records the expected expense. A debit to the Lieferant with the agreed amount, the Beleg of the month or the confirmed Teilleistung completes it, exactly once. Route `#/ausgaben/wiederkehrend`.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `fixkosten.anlegen` | `{betrieb_id?, lieferant_id, kategorie, brutto, netto?, steuer?, intervall: monat\|quartal\|jahr, erster_termin, ende?, vertrag_beleg_id, vertragsdatum, zeitraum_je_rate?}`; `netto` and `steuer` only as the contract shows them | `Fixkosten` = `{fixkosten_id, lieferant, kategorie, intervall, erster_termin, ende, brutto, netto, steuer, zustand: aktiv\|beendet, naechster_termin, naechste_termine, laeufe: [{lauf_id, termin, brutto, zustand: erwartet\|erfuellt, buchung_id}]}`. `validation`: no Lieferant, no expense Kategorie, amounts that do not add up, a tax amount on a Kategorie without Vorsteuer. Warning `vorsteuer_ungeklaert` when the Kategorie carries Vorsteuer and the contract shows no tax amount: no Vorsteuer, nothing completed on its own, never computed from the gross amount. The contract's Vorgang in the Eingang is closed (`fixkosten_vertrag`) |
+| `fixkosten.aendern` | `{fixkosten_id, brutto, netto?, steuer?, ab?, beleg_id?, belegdatum?}` | from the next rate not run, or from `ab` (a Nachtrag naming an open rate); `conflict` for a rate completed already; a waiting debit with the new amount is linked |
+| `fixkosten.beenden` | `{fixkosten_id, ende}` | no rate after `ende`; a later debit to the Lieferant is no rate and goes the way of any Bankumsatz without candidate |
+| `fixkosten.lesen`, `fixkosten.liste` (queries) | `{fixkosten_id}`, list query | |
+| `fixkosten.ausfuehren` | `{fixkosten_id, termin}` | by the instance clock only (`System` named `fixkosten:<id>`; `einnahmen.faellig` lists the due dates under `fixkosten`); records the expected expense |
+| `fixkosten.beleg_zuordnen` | `{lauf_id, beleg_id}` | `{lauf_id, buchung_id, neue_buchung}`: a completed rate takes the Beleg of the month as a further Beleg of its Buchung; an open one is booked against Verbindlichkeiten, settled later by its payment |
+| `fixkosten.bezug_bestaetigen` | `{lauf_id}` | books an unpaid rate against Verbindlichkeiten with the contract as Beleg; `conflict` when the contract does not name the period of each rate |
+
+In the Abgleich an open expected expense is a candidate `fixkosten` (`lauf_id`) of a debit to its Lieferant (name) from five days before its date on; `passt` with the agreed amount. `bankumsatz.zuordnen` takes `fixkosten_lauf_id` and books Entgelt and Vorsteuer (or the gross amount for a Kategorie without Vorsteuer) against the bank, citing the contract and the statement. An import, a run and a change of the amount link a debit whose only candidate it is. Another amount is `conflict` with `next_step` the Nachtrag; a second link of the same rate is `conflict`. The Vorsteuer belongs to the period of the rate's date, or later the day the payment document or the Beleg of the month is there when the contract does not name the period of each rate (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 14.5 Abs. 17 Satz 1 and 15.2 Abs. 2 Satz 6 UStAE).
+
 ### Export and isolation
 
-New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse` and `kassenbuch_eintrag` (all insert-only) are in the export of the Mandant and in the isolation suite.
+New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse`, `kassenbuch_eintrag`, `fixkosten_betrag` (all insert-only), `fixkosten` and `fixkosten_lauf` are in the export of the Mandant and in the isolation suite.
 
 ### Books 4 block 3 (verdicts 5, 7, 11 of the requirements session; ADR 0031)
 

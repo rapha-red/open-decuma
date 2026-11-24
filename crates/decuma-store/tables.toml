@@ -70,6 +70,7 @@ forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchu
 kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
 kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
 gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten given to them; their Buchungen cite those Konten"
+fixkosten_betrag = "the amount of a recurring expense from a date on; a change (Nachtrag) is a row of its own"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]

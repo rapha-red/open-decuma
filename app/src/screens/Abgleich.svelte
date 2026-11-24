@@ -47,7 +47,8 @@
   }
   laden()
 
-  const schluessel = (k: Kandidat) => `${k.art === 'zahlung' ? 'zahlung' : k.art === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.art === 'zahlung' ? k.buchung_id : k.art === 'umbuchung' ? k.umsatz_id : k.posten_id}`
+  const schluessel = (k: Kandidat) =>
+    k.art === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.art === 'zahlung' ? 'zahlung' : k.art === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.art === 'zahlung' ? k.buchung_id : k.art === 'umbuchung' ? k.umsatz_id : k.posten_id}`
   function waehlen(key: string, an: boolean) {
     // A payment or a transfer is the one link; Posten may be several.
     if (!an) wahl = wahl.filter((x) => x !== key)
@@ -70,7 +71,7 @@
     try {
       const [art, id] = wahl[0].split(':')
       const p: Parameters<typeof command<'bankumsatz.zuordnen'>>[1] =
-        art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz as 'rest_offen' | 'bankgebuehr') : undefined }
+        art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz as 'rest_offen' | 'bankgebuehr') : undefined }
       const r = await command('bankumsatz.zuordnen', p, { idempotencyKey: crypto.randomUUID() })
       toast(t('abgleich.zugeordnet'))
       zaehlen()
@@ -128,7 +129,7 @@
     }
   }
 
-  const ART: Record<string, Key> = { posten: 'abgleich.art.posten', zahlung: 'abgleich.art.zahlung', umbuchung: 'abgleich.art.umbuchung', rueckbuchung: 'abgleich.art.rueckbuchung' }
+  const ART: Record<string, Key> = { posten: 'abgleich.art.posten', zahlung: 'abgleich.art.zahlung', umbuchung: 'abgleich.art.umbuchung', rueckbuchung: 'abgleich.art.rueckbuchung', fixkosten: 'abgleich.art.fixkosten' }
   const von = () => location.hash.slice(1)
 </script>
 

@@ -5,6 +5,7 @@
 
 import { EINNAHMEN } from './strings-einnahmen.ts'
 import { EST } from './strings/est.ts'
+import { FIXKOSTEN } from './strings/fixkosten.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1885,6 +1886,7 @@ export const S = {
   'email.grund.zu_gross': { de: 'abgelehnt: zu groß', en: 'refused: too large' },
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
   ...EST,
+  ...FIXKOSTEN,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

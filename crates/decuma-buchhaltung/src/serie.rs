@@ -345,7 +345,7 @@ pub enum Intervall {
 }
 
 impl Intervall {
-    fn monate(self) -> u32 {
+    pub fn monate(self) -> u32 {
         match self {
             Intervall::Monat => 1,
             Intervall::Quartal => 3,
@@ -813,6 +813,8 @@ pub struct FaelligerLauf {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Faellig {
     pub laeufe: Vec<FaelligerLauf>,
+    /// The due dates of recurring expenses (Fixkosten) without an expected expense yet.
+    pub fixkosten: Vec<crate::fixkosten::FaelligerTermin>,
     pub mahnungen: Vec<Uuid>,
     pub mahnungen_senden: bool,
 }
@@ -821,7 +823,7 @@ pub struct EinnahmenFaellig;
 
 impl Command for EinnahmenFaellig {
     const NAME: &'static str = "einnahmen.faellig";
-    const DESCRIPTION: &'static str = "What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.";
+    const DESCRIPTION: &'static str = "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Faellig;
@@ -841,6 +843,7 @@ impl Command for EinnahmenFaellig {
         let (mahnungen, mahnungen_senden) = crate::mahnung::faellige(ctx).await?;
         Ok(Faellig {
             laeufe,
+            fixkosten: crate::fixkosten::faellige(ctx).await?,
             mahnungen,
             mahnungen_senden,
         })

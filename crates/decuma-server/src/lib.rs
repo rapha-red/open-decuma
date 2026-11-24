@@ -597,7 +597,8 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 
 /// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
 /// series as `serie.ausfuehren` by the System named after the series, then issuing and sending
-/// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); and the
+/// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
+/// of a recurring expense as `fixkosten.ausfuehren` by the System named after it; and the
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
 /// skipped; the clock never retries in a loop.
 pub async fn takt(app: &App) -> serde_json::Value {
@@ -661,6 +662,20 @@ pub async fn takt(app: &App) -> serde_json::Value {
                         ))
                         .await;
                 }
+            }
+        }
+        // Each due date of a recurring expense as `fixkosten.ausfuehren` by the System named
+        // after it: the expected expense, never a Buchung.
+        for l in f["fixkosten"].as_array().into_iter().flatten() {
+            let id = l["fixkosten_id"].as_str().unwrap_or_default().to_string();
+            let p = serde_json::json!({ "fixkosten_id": id, "termin": l["termin"] });
+            if app
+                .exec
+                .execute(call(system(&format!("fixkosten:{id}")), m, "fixkosten.ausfuehren", p))
+                .await
+                .is_ok()
+            {
+                laeufe += 1;
             }
         }
         for r in f["mahnungen"].as_array().into_iter().flatten() {
