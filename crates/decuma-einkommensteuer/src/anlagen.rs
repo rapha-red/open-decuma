@@ -112,7 +112,11 @@ pub fn afa(
 }
 
 /// Kaufpreisaufteilung by the ratio of the values (H 7.3 EStH): (Gebäude, Boden).
-pub fn kaufpreisaufteilung(anschaffungskosten: Decimal, gebaeudewert: Decimal, bodenwert: Decimal) -> (Decimal, Decimal) {
+pub fn kaufpreisaufteilung(
+    anschaffungskosten: Decimal,
+    gebaeudewert: Decimal,
+    bodenwert: Decimal,
+) -> (Decimal, Decimal) {
     let g = cent(anschaffungskosten * gebaeudewert / (gebaeudewert + bodenwert));
     (g, anschaffungskosten - g)
 }
@@ -120,7 +124,13 @@ pub fn kaufpreisaufteilung(anschaffungskosten: Decimal, gebaeudewert: Decimal, b
 /// § 82b EStDV: the share of a spread Erhaltungsaufwand paid in `bezahlt` for the year `jahr`; in
 /// the year the letting ends the rest. The share is A / n; when it is not a full euro the estimate
 /// rounds and carries `VERTEILUNG_RUNDUNG`.
-pub fn verteilter_anteil(aufwand: Decimal, jahre: i64, bezahlt: i32, jahr: i32, ende: Option<i32>) -> (Decimal, Option<Offen>) {
+pub fn verteilter_anteil(
+    aufwand: Decimal,
+    jahre: i64,
+    bezahlt: i32,
+    jahr: i32,
+    ende: Option<i32>,
+) -> (Decimal, Option<Offen>) {
     let roh = aufwand / dec(jahre);
     let vermerk = (roh != roh.trunc()).then_some(VERTEILUNG_RUNDUNG);
     let anteil = cent(roh);
@@ -156,7 +166,12 @@ pub struct Anschaffungsnah {
 
 /// 15-Prozent-Regel (§ 6 Abs. 1 Nr. 1a EStG, BMF vom 26.01.2026 Rn. 62): the three years run to the
 /// day from the transfer; above the limit every counted measure of the period is Herstellungskosten.
-pub fn anschaffungsnah(p: &Parameter, gebaeude: Decimal, uebergang: NaiveDate, massnahmen: &[Massnahme]) -> Result<Anschaffungsnah, Fehlt> {
+pub fn anschaffungsnah(
+    p: &Parameter,
+    gebaeude: Decimal,
+    uebergang: NaiveDate,
+    massnahmen: &[Massnahme],
+) -> Result<Anschaffungsnah, Fehlt> {
     let jahre = p.d("vermietung", "anschaffungsnah_jahre")?;
     let monate = u32::try_from(jahre.trunc().mantissa() * 12).unwrap_or(36);
     let bis = uebergang + Months::new(monate) - chrono::Days::new(1);
@@ -226,7 +241,12 @@ pub fn jahr_der_einnahme(eingang: NaiveDate, gehoert_zu: i32) -> i32 {
 
 /// Trips to the object: kilometres driven times the rate per kilometre (§ 9 Abs. 1 Satz 3 Nr. 4a,
 /// Abs. 3 EStG). More than twelve trips a year without the answer to the Rückfrage are not settled.
-pub fn fahrten_mietobjekt(p: &Parameter, fahrten: i64, einfache_km: i64, regelmaessig: Option<bool>) -> Result<Result<(i64, Decimal), Offen>, Fehlt> {
+pub fn fahrten_mietobjekt(
+    p: &Parameter,
+    fahrten: i64,
+    einfache_km: i64,
+    regelmaessig: Option<bool>,
+) -> Result<Result<(i64, Decimal), Offen>, Fehlt> {
     // ponytail: "häufig" is more than once a month until the rules name a limit.
     if regelmaessig == Some(true) || (regelmaessig.is_none() && fahrten > 12) {
         return Ok(Err(FAHRTEN_REGELMAESSIG));
@@ -248,7 +268,10 @@ pub fn besteuerungsanteil(p: &Parameter, beginn: i32) -> Result<Decimal, Fehlt> 
     let ab = p.d("renten", "besteuerungsanteil_ab")?.trunc().mantissa() as i32;
     let t = p.liste("renten", "besteuerungsanteil")?;
     let i = (beginn.max(ab) - ab) as usize;
-    Ok(*t.get(i).or(t.last()).ok_or_else(|| Fehlt("renten.besteuerungsanteil".into()))?)
+    Ok(*t
+        .get(i)
+        .or(t.last())
+        .ok_or_else(|| Fehlt("renten.besteuerungsanteil".into()))?)
 }
 
 /// Completed years of age on a day (the birthday completes the year).
@@ -267,8 +290,7 @@ pub fn ertragsanteil(p: &Parameter, alter: i64) -> Result<Decimal, Fehlt> {
         .into_iter()
         .flatten()
         .filter_map(|r| Some((r.get(0)?.as_i64()?, r.get(1)?.as_i64()?)))
-        .filter(|(ab, _)| *ab <= alter)
-        .last()
+        .rfind(|(ab, _)| *ab <= alter)
         .map(|(_, v)| dec(v))
         .ok_or_else(|| Fehlt("renten.ertragsanteil".into()))
 }

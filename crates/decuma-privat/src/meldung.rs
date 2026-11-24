@@ -99,6 +99,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFreigabe")]
 pub struct Freigabe {
     pub freigabe_id: Uuid,
     pub hash: String,
@@ -118,6 +119,7 @@ pub struct Schaetzung {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstMeldungSchritt")]
 pub struct Schritt {
     pub code: String,
     pub text: String,
@@ -125,6 +127,7 @@ pub struct Schritt {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstAbweichung")]
 pub struct Abweichung {
     pub schluessel: String,
     pub uebermittelt: Option<String>,
@@ -177,7 +180,9 @@ async fn fakten(ctx: &mut Ctx, meldung: &str, jetzt: &[u8]) -> Result<Fakten, Er
 fn personen_namen(s: &Stand) -> Vec<String> {
     match s.fuer {
         Some(i) => vec![s.g.personen[i].name.clone()],
-        None if s.e.gewaehlt == Veranlagungsart::Zusammenveranlagung => s.g.personen.iter().map(|p| p.name.clone()).collect(),
+        None if s.e.gewaehlt == Veranlagungsart::Zusammenveranlagung => {
+            s.g.personen.iter().map(|p| p.name.clone()).collect()
+        }
         None => s.g.personen.iter().take(1).map(|p| p.name.clone()).collect(),
     }
 }
@@ -185,11 +190,21 @@ fn personen_namen(s: &Stand) -> Vec<String> {
 /// The one thing that keeps the Freigabe from being given, or none.
 fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
     let href = format!("#/steuern/{}/freigabe", s.meldung);
-    let schritt = |code: &str, en: &str, de: &str, href: String| Schritt { code: code.into(), text: tx(sp, en, de), href };
+    let schritt = |code: &str, en: &str, de: &str, href: String| Schritt {
+        code: code.into(),
+        text: tx(sp, en, de),
+        href,
+    };
     if !s.g.haushalt.ausserhalb.is_empty() {
-        let next = "In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt";
+        let next =
+            "In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt";
         return Some((
-            schritt("ausserhalb_des_umfangs", "Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.", next, format!("#/steuern/{}/eingabeblatt", s.meldung)),
+            schritt(
+                "ausserhalb_des_umfangs",
+                "Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.",
+                next,
+                format!("#/steuern/{}/eingabeblatt", s.meldung),
+            ),
             conflict(
                 "the Erklärung contains a case this product does not compute",
                 "Die Erklärung enthält einen Fall, den das Programm nicht rechnet.",
@@ -201,7 +216,12 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
     if let Some(o) = s.e.offen.iter().find(|o| o.sperrt) {
         return Some((
             schritt(o.code, o.text_en, o.text, "#/privat/est".into()),
-            conflict(o.text_en, o.text, "Change the Angabe in its section.", "Angabe im Abschnitt ändern"),
+            conflict(
+                o.text_en,
+                o.text,
+                "Change the Angabe in its section.",
+                "Angabe im Abschnitt ändern",
+            ),
         ));
     }
     let personen: Vec<usize> = match s.fuer {
@@ -209,9 +229,18 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
         None if s.e.gewaehlt == Veranlagungsart::Zusammenveranlagung => (0..s.g.personen.len()).collect(),
         None => vec![0],
     };
-    if personen.iter().any(|i| s.g.personen.get(*i).is_none_or(|p| p.stamm.identifikationsnummer.is_none())) {
+    if personen.iter().any(|i| {
+        s.g.personen
+            .get(*i)
+            .is_none_or(|p| p.stamm.identifikationsnummer.is_none())
+    }) {
         return Some((
-            schritt("identifikationsnummer_fehlt", "Enter the Identifikationsnummer of every Person.", "Identifikationsnummer jeder Person eintragen", "#/konto/unternehmen/haushalt".into()),
+            schritt(
+                "identifikationsnummer_fehlt",
+                "Enter the Identifikationsnummer of every Person.",
+                "Identifikationsnummer jeder Person eintragen",
+                "#/konto/unternehmen/haushalt".into(),
+            ),
             conflict(
                 "the Identifikationsnummer of a Person is missing",
                 "Die Identifikationsnummer einer Person fehlt.",
@@ -223,7 +252,12 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
     let gewinn = s.e.betriebe.iter().any(|b| personen.contains(&b.person));
     if gewinn && s.g.steuernummer.is_none() {
         return Some((
-            schritt("steuernummer_fehlt", "Enter the Steuernummer.", "Steuernummer eintragen", "#/konto/unternehmen".into()),
+            schritt(
+                "steuernummer_fehlt",
+                "Enter the Steuernummer.",
+                "Steuernummer eintragen",
+                "#/konto/unternehmen".into(),
+            ),
             conflict(
                 "the Mandant has no Steuernummer",
                 "Der Mandant hat keine Steuernummer.",
@@ -248,6 +282,7 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstMeldungPayload")]
 pub struct MeldungPayload {
     pub meldung: String,
 }
@@ -285,7 +320,12 @@ impl Command for MeldungLesen {
             }
             .into(),
             am: *am,
-            personen: st["personen"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
+            personen: st["personen"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect(),
         });
         let rechnung = match s.fuer {
             Some(i) => s.e.einzeln.get(i),
@@ -296,7 +336,11 @@ impl Command for MeldungLesen {
             solidaritaetszuschlag: rechnung.map_or(Decimal::ZERO, |r| r.solidaritaetszuschlag),
             kirchensteuer: rechnung.and_then(|r| r.kirchensteuer),
             erstattung: rechnung.map_or(Decimal::ZERO, |r| r.erstattung),
-            hinweis: tx(sp, "Estimate by the formula of the statute; the Finanzamt computes the tax.", "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt."),
+            hinweis: tx(
+                sp,
+                "Estimate by the formula of the statute; the Finanzamt computes the tax.",
+                "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt.",
+            ),
         };
         let abweichungen = match &f.uebermittelt {
             Some((_, alt)) => {
@@ -319,7 +363,11 @@ impl Command for MeldungLesen {
         let freigabe_fehlt = fehlt(&s, &f, sp).map(|x| x.0).or_else(|| {
             (zustand == "entwurf").then(|| Schritt {
                 code: "offene_punkte_bestaetigen".into(),
-                text: tx(sp, "I have read the open points and release anyway.", "Ich habe die offenen Punkte gelesen und gebe trotzdem frei."),
+                text: tx(
+                    sp,
+                    "I have read the open points and release anyway.",
+                    "Ich habe die offenen Punkte gelesen und gebe trotzdem frei.",
+                ),
                 href: format!("#/steuern/{}/freigabe", s.meldung),
             })
         });
@@ -331,21 +379,24 @@ impl Command for MeldungLesen {
                 "Bei Zusammenveranlagung schuldet jeder von euch die gesamte Steuer (§ 44 Abs. 1 AO).",
             )
         });
-        let anlage_euer = s
-            .e
-            .betriebe
-            .iter()
-            .map(|b| {
-                tx(
-                    sp,
-                    format!("The Anlage EÜR of {} is a filing of its own.", b.bezeichnung),
-                    format!("Die Anlage EÜR von {} ist eine eigene Abgabe.", b.bezeichnung),
-                )
-            })
-            .collect();
+        let anlage_euer =
+            s.e.betriebe
+                .iter()
+                .map(|b| {
+                    tx(
+                        sp,
+                        format!("The Anlage EÜR of {} is a filing of its own.", b.bezeichnung),
+                        format!("Die Anlage EÜR von {} ist eine eigene Abgabe.", b.bezeichnung),
+                    )
+                })
+                .collect();
         let offene_punkte = erkl.offene_punkte;
         Ok(EstMeldung {
-            bezeichnung: tx(sp, format!("Einkommensteuererklärung {}", s.jahr), format!("Einkommensteuererklärung {}", s.jahr)),
+            bezeichnung: tx(
+                sp,
+                format!("Einkommensteuererklärung {}", s.jahr),
+                format!("Einkommensteuererklärung {}", s.jahr),
+            ),
             meldung: s.meldung.clone(),
             jahr: s.jahr,
             personen,
@@ -367,6 +418,7 @@ impl Command for MeldungLesen {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstFreigebenPayload")]
 pub struct FreigebenPayload {
     pub meldung: String,
     /// `stand_hash` of the Meldung the person saw.
@@ -379,6 +431,7 @@ pub struct FreigebenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFreigegeben")]
 pub struct Freigegeben {
     pub freigabe_id: Uuid,
     pub meldung: String,
@@ -463,6 +516,7 @@ impl Command for Freigeben {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstBlattzeile")]
 pub struct Blattzeile {
     pub anlage: String,
     pub person: Option<String>,
@@ -499,10 +553,21 @@ const REIHENFOLGE: &[&str] = &[
 
 fn blatt(s: &Stand, freigabe_id: Uuid, freigegeben: &[u8], sp: Sprache) -> EstEingabeblatt {
     let mut werte = s.werte.clone();
-    werte.sort_by_key(|w| (REIHENFOLGE.iter().position(|a| *a == w.anlage).unwrap_or(99), w.person, w.objekt, w.zeile.unwrap_or(999)));
+    werte.sort_by_key(|w| {
+        (
+            REIHENFOLGE.iter().position(|a| *a == w.anlage).unwrap_or(99),
+            w.person,
+            w.objekt,
+            w.zeile.unwrap_or(999),
+        )
+    });
     let mut hinweise = vec![];
     if !s.e.betriebe.is_empty() {
-        hinweise.push(tx(sp, "The Anlage EÜR of each Betrieb is a filing of its own.", "Die Anlage EÜR jedes Betriebs ist eine eigene Abgabe."));
+        hinweise.push(tx(
+            sp,
+            "The Anlage EÜR of each Betrieb is a filing of its own.",
+            "Die Anlage EÜR jedes Betriebs ist eine eigene Abgabe.",
+        ));
     }
     EstEingabeblatt {
         meldung: s.meldung.clone(),
@@ -513,7 +578,9 @@ fn blatt(s: &Stand, freigabe_id: Uuid, freigegeben: &[u8], sp: Sprache) -> EstEi
             .into_iter()
             .map(|w| Blattzeile {
                 anlage: w.anlage.into(),
-                person: w.person.map(|i| s.g.personen.get(i).map_or(String::new(), |p| p.name.clone())),
+                person: w
+                    .person
+                    .map(|i| s.g.personen.get(i).map_or(String::new(), |p| p.name.clone())),
                 objekt: w.objekt.map(|o| o + 1),
                 zeile: w.zeile,
                 bezeichnung: w.bezeichnung.into(),
@@ -528,7 +595,8 @@ pub struct Eingabeblatt;
 
 impl Command for Eingabeblatt {
     const NAME: &'static str = "est.eingabeblatt";
-    const DESCRIPTION: &'static str = "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.";
+    const DESCRIPTION: &'static str =
+        "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = MeldungPayload;
     type Output = EstEingabeblatt;
@@ -536,7 +604,12 @@ impl Command for Eingabeblatt {
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
         let Some((id, h, _, _)) = f.freigabe else {
-            return Err(conflict("the Meldung has no Freigabe", "Die Meldung ist nicht freigegeben.", "Release it first.", "erst freigeben"));
+            return Err(conflict(
+                "the Meldung has no Freigabe",
+                "Die Meldung ist nicht freigegeben.",
+                "Release it first.",
+                "erst freigeben",
+            ));
         };
         Ok(blatt(&s, id, &h, ctx.sprache))
     }
@@ -560,7 +633,12 @@ impl Command for Uebermitteln {
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
-            return Err(conflict("already filed", "Schon abgegeben.", "A corrected Erklärung is filed in Mein ELSTER.", "Eine berichtigte Erklärung in Mein ELSTER abgeben"));
+            return Err(conflict(
+                "already filed",
+                "Schon abgegeben.",
+                "A corrected Erklärung is filed in Mein ELSTER.",
+                "Eine berichtigte Erklärung in Mein ELSTER abgeben",
+            ));
         }
         let Some((fid, h, st, _)) = f.freigabe.filter(|x| x.1 == s.hash) else {
             return Err(conflict(
@@ -592,18 +670,23 @@ impl Command for Uebermitteln {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        Ok(Begonnen { uebermittlung_id: id, eingabeblatt: b })
+        Ok(Begonnen {
+            uebermittlung_id: id,
+            eingabeblatt: b,
+        })
     }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstVermerkenPayload")]
 pub struct VermerkenPayload {
     pub meldung: String,
     pub transferticket: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstVermerkt")]
 pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
     pub transferticket: String,
@@ -616,7 +699,8 @@ pub struct Vermerken;
 
 impl Command for Vermerken {
     const NAME: &'static str = "est.als_uebermittelt_vermerken";
-    const DESCRIPTION: &'static str = "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.";
+    const DESCRIPTION: &'static str =
+        "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;
     type Output = Vermerkt;
@@ -629,10 +713,20 @@ impl Command for Vermerken {
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
-            return Err(conflict("already filed", "Schon abgegeben.", "A corrected Erklärung is filed in Mein ELSTER.", "Eine berichtigte Erklärung in Mein ELSTER abgeben"));
+            return Err(conflict(
+                "already filed",
+                "Schon abgegeben.",
+                "A corrected Erklärung is filed in Mein ELSTER.",
+                "Eine berichtigte Erklärung in Mein ELSTER abgeben",
+            ));
         }
         let Some((fid, h, _, _)) = f.freigabe else {
-            return Err(conflict("no Freigabe", "Keine Freigabe.", "Release first.", "erst freigeben"));
+            return Err(conflict(
+                "no Freigabe",
+                "Keine Freigabe.",
+                "Release first.",
+                "erst freigeben",
+            ));
         };
         if h != s.hash {
             return Err(conflict(
@@ -642,12 +736,18 @@ impl Command for Vermerken {
                 "erneut freigeben, neues Eingabeblatt verwenden",
             ));
         }
-        let u: Option<Uuid> = sqlx::query_scalar("select id from uebermittlung where freigabe_id = $1 order by begonnen_am desc limit 1")
-            .bind(fid)
-            .fetch_optional(ctx.db())
-            .await?;
+        let u: Option<Uuid> =
+            sqlx::query_scalar("select id from uebermittlung where freigabe_id = $1 order by begonnen_am desc limit 1")
+                .bind(fid)
+                .fetch_optional(ctx.db())
+                .await?;
         let Some(u) = u else {
-            return Err(conflict("no Übermittlung was started", "Keine Übermittlung begonnen.", "Open the input sheet.", "Eingabeblatt öffnen"));
+            return Err(conflict(
+                "no Übermittlung was started",
+                "Keine Übermittlung begonnen.",
+                "Open the input sheet.",
+                "Eingabeblatt öffnen",
+            ));
         };
         let heute = ctx.heute();
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
@@ -683,6 +783,7 @@ impl Command for Vermerken {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstNichtUnterstuetzt")]
 pub struct NichtUnterstuetzt {
     pub anlage: String,
     pub zeilen: String,
@@ -713,7 +814,11 @@ impl Command for FormularEst {
             gueltig_ab: NaiveDate::from_ymd_opt(p.jahr, 1, 1).ok_or_else(|| internal("year"))?,
             nicht_unterstuetzt: formular::NICHT_UNTERSTUETZT
                 .iter()
-                .map(|(a, z, g)| NichtUnterstuetzt { anlage: (*a).into(), zeilen: (*z).into(), grund: (*g).into() })
+                .map(|(a, z, g)| NichtUnterstuetzt {
+                    anlage: (*a).into(),
+                    zeilen: (*z).into(),
+                    grund: (*g).into(),
+                })
                 .collect(),
         })
     }

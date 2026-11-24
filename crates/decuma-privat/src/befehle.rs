@@ -16,6 +16,7 @@ const Z: Decimal = Decimal::ZERO;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstJahr")]
 pub struct Jahr {
     pub jahr: i32,
 }
@@ -29,8 +30,7 @@ pub struct ErklaerungAnlegen;
 
 impl Command for ErklaerungAnlegen {
     const NAME: &'static str = "erklaerung.anlegen";
-    const DESCRIPTION: &'static str =
-        "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.";
+    const DESCRIPTION: &'static str = "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.";
     const IDEMPOTENT: bool = true;
     type Payload = Jahr;
     type Output = JahrOut;
@@ -86,9 +86,15 @@ impl Command for ErklaerungEinstellen {
         let art = p.veranlagungsart.unwrap_or(g.veranlagungsart);
         if art == Some(Veranlagungsart::Zusammenveranlagung) && !v::zusammen_moeglich(&g.haushalt) {
             let (en, de) = if g.haushalt.personen.len() != 2 {
-                ("the Zusammenveranlagung needs two Personen", "Die Zusammenveranlagung setzt zwei Personen voraus.")
+                (
+                    "the Zusammenveranlagung needs two Personen",
+                    "Die Zusammenveranlagung setzt zwei Personen voraus.",
+                )
             } else if g.haushalt.ehe.is_none() {
-                ("the Zusammenveranlagung needs the marriage (Konto > Haushalt)", "Die Zusammenveranlagung setzt eine Ehe voraus; trage das Datum der Heirat ein.")
+                (
+                    "the Zusammenveranlagung needs the marriage (Konto > Haushalt)",
+                    "Die Zusammenveranlagung setzt eine Ehe voraus; trage das Datum der Heirat ein.",
+                )
             } else {
                 (
                     "the spouses lived permanently apart for the whole year (§ 26 Abs. 1 EStG)",
@@ -108,7 +114,13 @@ impl Command for ErklaerungEinstellen {
             return Err(validation(format!("unknown case {k}"), format!("Unbekannter Fall {k}")));
         }
         let haelftig = p.haelftig.unwrap_or(g.haelftig);
-        let art_text = art.map(|a| serde_json::to_value(a).unwrap_or_default().as_str().unwrap_or_default().to_string());
+        let art_text = art.map(|a| {
+            serde_json::to_value(a)
+                .unwrap_or_default()
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        });
         sqlx::query("update est_erklaerung set veranlagungsart = $2, haelftig = $3, ausserhalb = $4 where jahr = $1")
             .bind(p.jahr)
             .bind(art_text)
@@ -151,8 +163,16 @@ impl Command for Abschnitt {
         erklaerung_da(ctx, p.jahr).await?;
         if !v::ABSCHNITTE.contains(&p.abschnitt.as_str()) {
             return Err(validation(
-                format!("unknown section {}; sections: {}", p.abschnitt, v::ABSCHNITTE.join(", ")),
-                format!("Unbekannter Abschnitt {}; Abschnitte: {}", p.abschnitt, v::ABSCHNITTE.join(", ")),
+                format!(
+                    "unknown section {}; sections: {}",
+                    p.abschnitt,
+                    v::ABSCHNITTE.join(", ")
+                ),
+                format!(
+                    "Unbekannter Abschnitt {}; Abschnitte: {}",
+                    p.abschnitt,
+                    v::ABSCHNITTE.join(", ")
+                ),
             ));
         }
         let sql = if p.erledigt {
@@ -160,7 +180,11 @@ impl Command for Abschnitt {
         } else {
             "update est_erklaerung set erledigt = array_remove(erledigt, $2) where jahr = $1"
         };
-        sqlx::query(sql).bind(p.jahr).bind(&p.abschnitt).execute(ctx.db()).await?;
+        sqlx::query(sql)
+            .bind(p.jahr)
+            .bind(&p.abschnitt)
+            .execute(ctx.db())
+            .await?;
         Ok(AbschnittOut {
             abschnitt: p.abschnitt,
             erledigt: p.erledigt,
@@ -185,13 +209,17 @@ pub struct StammPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstIdOut")]
 pub struct IdOut {
     pub id: Uuid,
 }
 
 async fn bezug_pruefen(ctx: &mut Ctx, tabelle: &str, id: Option<Uuid>, was: &str, was_de: &str) -> Result<(), Error> {
     let Some(id) = id else {
-        return Err(validation(format!("bezug: the {was} is missing"), format!("bezug: {was_de} fehlt")));
+        return Err(validation(
+            format!("bezug: the {was} is missing"),
+            format!("bezug: {was_de} fehlt"),
+        ));
     };
     let sql = if tabelle == "person" {
         "select exists(select 1 from person where id = $1)"
@@ -226,14 +254,18 @@ impl Command for StammSetzen {
         }
         // One record per Person and per Betrieb, one marriage.
         let vorhanden: Option<Uuid> = match p.art.as_str() {
-            "person" | "betrieb" => sqlx::query_scalar("select id from est_stamm where art = $1 and bezug = $2")
-                .bind(&p.art)
-                .bind(p.bezug)
-                .fetch_optional(ctx.db())
-                .await?,
-            "ehe" => sqlx::query_scalar("select id from est_stamm where art = 'ehe'")
-                .fetch_optional(ctx.db())
-                .await?,
+            "person" | "betrieb" => {
+                sqlx::query_scalar("select id from est_stamm where art = $1 and bezug = $2")
+                    .bind(&p.art)
+                    .bind(p.bezug)
+                    .fetch_optional(ctx.db())
+                    .await?
+            }
+            "ehe" => {
+                sqlx::query_scalar("select id from est_stamm where art = 'ehe'")
+                    .fetch_optional(ctx.db())
+                    .await?
+            }
             _ => None,
         };
         let id = p.id.or(vorhanden).unwrap_or_else(Uuid::new_v4);
@@ -243,7 +275,10 @@ impl Command for StammSetzen {
                 .fetch_optional(ctx.db())
                 .await?;
             if art.is_some_and(|a| a != p.art) {
-                return Err(validation("id names a record of another kind", "Die id gehört zu einem Satz anderer Art."));
+                return Err(validation(
+                    "id names a record of another kind",
+                    "Die id gehört zu einem Satz anderer Art.",
+                ));
             }
         }
         sqlx::query(
@@ -264,6 +299,7 @@ impl Command for StammSetzen {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstIdPayload")]
 pub struct IdPayload {
     pub id: Uuid,
 }
@@ -272,13 +308,20 @@ pub struct StammEntfernen;
 
 impl Command for StammEntfernen {
     const NAME: &'static str = "privat.stamm_entfernen";
-    const DESCRIPTION: &'static str = "Removes a master record (for example a Kind) and the Angaben of every year that belong to it.";
+    const DESCRIPTION: &'static str =
+        "Removes a master record (for example a Kind) and the Angaben of every year that belong to it.";
     type Payload = IdPayload;
     type Output = IdOut;
     async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<IdOut, Error> {
         natuerlich(ctx).await?;
-        sqlx::query("delete from est_angabe where bezug = $1").bind(p.id).execute(ctx.db()).await?;
-        let n = sqlx::query("delete from est_stamm where id = $1").bind(p.id).execute(ctx.db()).await?;
+        sqlx::query("delete from est_angabe where bezug = $1")
+            .bind(p.id)
+            .execute(ctx.db())
+            .await?;
+        let n = sqlx::query("delete from est_stamm where id = $1")
+            .bind(p.id)
+            .execute(ctx.db())
+            .await?;
         if n.rows_affected() == 0 {
             return Err(Error::new(Code::NotFound, "no such record").de("Diesen Satz gibt es nicht."));
         }
@@ -322,9 +365,15 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
     erklaerung_da(ctx, p.jahr).await?;
     angabe_pruefen(&p.art, p.jahr, &p.werte)?;
     match p.art.as_str() {
-        "lohnsteuerbescheinigung" | "arbeit" | "vorsorge" => bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?,
+        "lohnsteuerbescheinigung" | "arbeit" | "vorsorge" => {
+            bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?
+        }
         "mietobjekt_jahr" | "rente_jahr" => {
-            let art = if p.art == "mietobjekt_jahr" { "mietobjekt" } else { "rente" };
+            let art = if p.art == "mietobjekt_jahr" {
+                "mietobjekt"
+            } else {
+                "rente"
+            };
             let da: bool = sqlx::query_scalar("select exists(select 1 from est_stamm where id = $1 and art = $2)")
                 .bind(p.bezug)
                 .bind(art)
@@ -344,28 +393,38 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
                 .fetch_one(ctx.db())
                 .await?;
             if gebucht {
-                return Err(Error::new(Code::Conflict, "this Betrieb keeps its books in the product; its profit comes from its Gewinnermittlung")
-                    .de("Dieser Betrieb führt seine Bücher hier; der Gewinn kommt aus seiner Gewinnermittlung.")
-                    .next("Change the profit in the Gewinnermittlung of the Betrieb.")
-                    .next_de("Gewinn in der Gewinnermittlung des Betriebs ändern"));
+                return Err(Error::new(
+                    Code::Conflict,
+                    "this Betrieb keeps its books in the product; its profit comes from its Gewinnermittlung",
+                )
+                .de("Dieser Betrieb führt seine Bücher hier; der Gewinn kommt aus seiner Gewinnermittlung.")
+                .next("Change the profit in the Gewinnermittlung of the Betrieb.")
+                .next_de("Gewinn in der Gewinnermittlung des Betriebs ändern"));
             }
         }
         "aufwand" => {
             let a: AufwandAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
             if let Some(k) = a.kind {
-                let da: bool = sqlx::query_scalar("select exists(select 1 from est_stamm where id = $1 and art = 'kind')")
-                    .bind(k)
-                    .fetch_one(ctx.db())
-                    .await?;
+                let da: bool =
+                    sqlx::query_scalar("select exists(select 1 from est_stamm where id = $1 and art = 'kind')")
+                        .bind(k)
+                        .fetch_one(ctx.db())
+                        .await?;
                 if !da {
-                    return Err(validation("kind: no Kind of this Mandant", "kind: kein Kind dieses Mandanten"));
+                    return Err(validation(
+                        "kind: no Kind of this Mandant",
+                        "kind: kein Kind dieses Mandanten",
+                    ));
                 }
             }
         }
         _ => {}
     }
     if !["getippt", "beleg", "hinweis", "api"].contains(&herkunft) {
-        return Err(validation("herkunft is getippt, beleg, hinweis or api", "herkunft ist getippt, beleg, hinweis oder api"));
+        return Err(validation(
+            "herkunft is getippt, beleg, hinweis or api",
+            "herkunft ist getippt, beleg, hinweis oder api",
+        ));
     }
     let id = p.id.unwrap_or_else(Uuid::new_v4);
     sqlx::query(
@@ -419,7 +478,11 @@ async fn warnungen(
     if p.art == "arbeit"
         && let Some(i) = person
         && let Some(r) = rechnung_von(i)
-        && let Some(ek) = r.personen.iter().position(|x| *x == i).and_then(|k| r.einkuenfte.get(k))
+        && let Some(ek) = r
+            .personen
+            .iter()
+            .position(|x| *x == i)
+            .and_then(|k| r.einkuenfte.get(k))
     {
         let pb = par.d("arbeitnehmer", "pauschbetrag").map_err(internal)?;
         let h = &g.haushalt.personen[i];
@@ -449,7 +512,10 @@ async fn warnungen(
     if p.art == "aufwand" {
         let a: AufwandAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
         if !a.ueberweisung
-            && matches!(a.art, AufwandArt::Kinderbetreuung | AufwandArt::Handwerker | AufwandArt::HaushaltsnaheDienstleistung)
+            && matches!(
+                a.art,
+                AufwandArt::Kinderbetreuung | AufwandArt::Handwerker | AufwandArt::HaushaltsnaheDienstleistung
+            )
         {
             ctx.warn(
                 "zahlungsweg_nicht_beguenstigt",
@@ -468,8 +534,14 @@ async fn warnungen(
             if a.art == AufwandArt::Krankheitskosten && r.aussergewoehnliche_belastungen == Z {
                 ctx.warn(
                     "wirkt_sich_nicht_aus",
-                    &format!("Medical costs count only above {} (§ 33 Abs. 3 EStG).", eur(r.zumutbare_belastung, Sprache::En)),
-                    &format!("Krankheitskosten wirken sich erst oberhalb von {} aus (§ 33 Abs. 3 EStG).", eur(r.zumutbare_belastung, Sprache::De)),
+                    &format!(
+                        "Medical costs count only above {} (§ 33 Abs. 3 EStG).",
+                        eur(r.zumutbare_belastung, Sprache::En)
+                    ),
+                    &format!(
+                        "Krankheitskosten wirken sich erst oberhalb von {} aus (§ 33 Abs. 3 EStG).",
+                        eur(r.zumutbare_belastung, Sprache::De)
+                    ),
                 );
             }
         }
@@ -553,7 +625,12 @@ fn eigene_werbungskosten(p: &Parameter, h: &v::Person) -> Result<Decimal, decuma
         Some(w) => ab::entfernungspauschale(p, w.entfernung_km, w.arbeitstage, w.kraftwagen)?,
         None => Z,
     };
-    Ok(wege + ab::tagespauschale(p, h.tage_zu_hause)? + h.arbeitsmittel + h.fortbildung + h.kontofuehrung + h.weitere_werbungskosten)
+    Ok(wege
+        + ab::tagespauschale(p, h.tage_zu_hause)?
+        + h.arbeitsmittel
+        + h.fortbildung
+        + h.kontofuehrung
+        + h.weitere_werbungskosten)
 }
 
 pub struct AngabeEntfernen;
@@ -565,7 +642,10 @@ impl Command for AngabeEntfernen {
     type Output = IdOut;
     async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<IdOut, Error> {
         natuerlich(ctx).await?;
-        let n = sqlx::query("delete from est_angabe where id = $1").bind(p.id).execute(ctx.db()).await?;
+        let n = sqlx::query("delete from est_angabe where id = $1")
+            .bind(p.id)
+            .execute(ctx.db())
+            .await?;
         if n.rows_affected() == 0 {
             return Err(Error::new(Code::NotFound, "no such Angabe").de("Diese Angabe gibt es nicht."));
         }
@@ -577,6 +657,7 @@ impl Command for AngabeEntfernen {
 
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstVorschlag")]
 pub struct Vorschlag {
     pub art: String,
     #[serde(default)]
@@ -620,7 +701,9 @@ async fn wirkung_vorschlag(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<De
         berechnen(ctx, jahr).await
     }
     .await;
-    sqlx::query("rollback to savepoint est_wirkung").execute(ctx.db()).await?;
+    sqlx::query("rollback to savepoint est_wirkung")
+        .execute(ctx.db())
+        .await?;
     let (_, mit, _) = r?;
     Ok(v::ausgang(&mit) - v::ausgang(&ohne))
 }
@@ -637,7 +720,11 @@ impl Command for HinweisErfassen {
         erklaerung_da(ctx, p.jahr).await?;
         let wirkung = wirkung_vorschlag(ctx, p.jahr, &p.vorschlag).await?;
         let id = Uuid::new_v4();
-        let quelle = if matches!(ctx.actor, decuma_commands::Actor::System { .. }) { "port" } else { "api" };
+        let quelle = if matches!(ctx.actor, decuma_commands::Actor::System { .. }) {
+            "port"
+        } else {
+            "api"
+        };
         sqlx::query(
             "insert into est_hinweis (mandant_id, id, jahr, quelle, titel, norm, vorschlag, zustand, erstellt_am)
              values ($1, $2, $3, $4, $5, $6, $7, 'offen', $8)",
@@ -679,7 +766,8 @@ impl Command for HinweisUebernehmen {
             return Err(Error::new(Code::NotFound, "no such Hinweis").de("Diesen Hinweis gibt es nicht."));
         };
         if zustand == "uebernommen" {
-            return Err(Error::new(Code::Conflict, "the Hinweis was already taken over").de("Der Hinweis ist schon übernommen."));
+            return Err(Error::new(Code::Conflict, "the Hinweis was already taken over")
+                .de("Der Hinweis ist schon übernommen."));
         }
         let a = AngabePayload {
             jahr,
@@ -714,6 +802,7 @@ pub struct BeiseitePayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstZustand")]
 pub struct Zustand {
     pub zustand: String,
 }
@@ -737,7 +826,8 @@ impl Command for HinweisBeiseite {
                     .execute(ctx.db())
                     .await?;
                 if n.rows_affected() == 0 {
-                    return Err(Error::new(Code::NotFound, "no open Hinweis with this id").de("Keinen offenen Hinweis mit dieser id."));
+                    return Err(Error::new(Code::NotFound, "no open Hinweis with this id")
+                        .de("Keinen offenen Hinweis mit dieser id."));
                 }
             }
             (None, Some(code)) => {
@@ -750,13 +840,16 @@ impl Command for HinweisBeiseite {
             }
             _ => return Err(validation("name id or code", "id oder code angeben")),
         }
-        Ok(Zustand { zustand: zustand.into() })
+        Ok(Zustand {
+            zustand: zustand.into(),
+        })
     }
 }
 
 // --- Reading ------------------------------------------------------------------------------------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstPunkt")]
 pub struct Punkt {
     pub code: String,
     pub text: String,
@@ -765,6 +858,7 @@ pub struct Punkt {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstHinweis")]
 pub struct Hinweis {
     /// A stored Hinweis has an id, a rule Hinweis a code.
     pub id: Option<Uuid>,
@@ -779,6 +873,7 @@ pub struct Hinweis {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstTeil")]
 pub struct Teil {
     pub label: String,
     pub betrag: Decimal,
@@ -792,6 +887,7 @@ pub struct Zeile4 {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstSchritt")]
 pub struct Schritt {
     pub code: String,
     pub text: String,
@@ -810,6 +906,7 @@ pub struct Einfach {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFrist")]
 pub struct Frist {
     pub datum: chrono::NaiveDate,
     /// pflicht, antrag, nicht_bestimmbar.
@@ -834,6 +931,7 @@ pub struct BelegErwartet {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFrage")]
 pub struct Frage {
     pub key: String,
     pub frage: String,
@@ -903,7 +1001,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
     .fetch_all(ctx.db())
     .await?;
     for (id, quelle, titel, norm, vorschlag, zustand) in gespeichert {
-        let wirkung = if zustand == "offen" { wirkung_vorschlag(ctx, jahr, &vorschlag.0).await.unwrap_or(Z) } else { Z };
+        let wirkung = if zustand == "offen" {
+            wirkung_vorschlag(ctx, jahr, &vorschlag.0).await.unwrap_or(Z)
+        } else {
+            Z
+        };
         hinweise.push(Hinweis {
             id: Some(id),
             code: None,
@@ -921,7 +1023,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         if !g.erledigt.iter().any(|x| x == a) {
             offene.push(Punkt {
                 code: "abschnitt_offen".into(),
-                text: tx(sp, format!("Section {a} is not done yet."), format!("Der Abschnitt {a} ist noch nicht erledigt.")),
+                text: tx(
+                    sp,
+                    format!("Section {a} is not done yet."),
+                    format!("Der Abschnitt {a} ist noch nicht erledigt."),
+                ),
                 sperrt: false,
                 abschnitt: Some((*a).into()),
             });
@@ -931,7 +1037,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
     for b in belege.iter().filter(|b| !b.da) {
         offene.push(Punkt {
             code: "beleg_fehlt".into(),
-            text: tx(sp, format!("A Beleg is missing for {}.", b.art), format!("Ein Beleg fehlt für {}.", b.art)),
+            text: tx(
+                sp,
+                format!("A Beleg is missing for {}.", b.art),
+                format!("Ein Beleg fehlt für {}.", b.art),
+            ),
             sperrt: false,
             abschnitt: None,
         });
@@ -959,12 +1069,22 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         std::cmp::Ordering::Greater => "abgelaufen",
     };
     let frist_text = match lage {
-        "offen" => tx(sp, format!("Due on {}.", datum_text(e.pflicht.frist, sp)), format!("Abgabe bis {}.", datum_text(e.pflicht.frist, sp))),
+        "offen" => tx(
+            sp,
+            format!("Due on {}.", datum_text(e.pflicht.frist, sp)),
+            format!("Abgabe bis {}.", datum_text(e.pflicht.frist, sp)),
+        ),
         "heute" => tx(sp, "Due today.", "Heute ist der letzte Tag der Abgabe."),
         _ => tx(
             sp,
-            format!("The deadline {} has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).", datum_text(e.pflicht.frist, sp)),
-            format!("Die Frist {} ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).", datum_text(e.pflicht.frist, sp)),
+            format!(
+                "The deadline {} has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",
+                datum_text(e.pflicht.frist, sp)
+            ),
+            format!(
+                "Die Frist {} ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).",
+                datum_text(e.pflicht.frist, sp)
+            ),
         ),
     };
     let meldungen = meldungen(&e, jahr, g.personen.len())
@@ -1008,7 +1128,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         offene_punkte: offene,
         belege,
         meldungen,
-        schaetzung: tx(sp, "Estimate by the formula of the statute", "Schätzung nach der Formel des Gesetzes"),
+        schaetzung: tx(
+            sp,
+            "Estimate by the formula of the statute",
+            "Schätzung nach der Formel des Gesetzes",
+        ),
         belege_hinweis: tx(
             sp,
             "Belege are kept and handed in only when the Finanzamt asks for them.",
@@ -1052,7 +1176,9 @@ fn belege_erwartet(g: &Geladen) -> Vec<BelegErwartet> {
                 "aufwand" => match a.werte["art"].as_str()? {
                     "spende" => "Zuwendungsbestätigung",
                     "kinderbetreuung" => "Rechnung der Kinderbetreuung",
-                    "handwerker" | "haushaltsnahe_dienstleistung" => "Rechnung der Handwerker und haushaltsnahen Dienstleistungen",
+                    "handwerker" | "haushaltsnahe_dienstleistung" => {
+                        "Rechnung der Handwerker und haushaltsnahen Dienstleistungen"
+                    }
                     "krankheitskosten" => "Belege der Krankheitskosten",
                     _ => return None,
                 },
@@ -1068,7 +1194,12 @@ fn belege_erwartet(g: &Geladen) -> Vec<BelegErwartet> {
 }
 
 /// The rule Hinweise (computed on read): each with title, norm and its effect in euro.
-fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Result<Vec<Hinweis>, decuma_einkommensteuer::Fehlt> {
+fn regel_hinweise(
+    g: &Geladen,
+    e: &Ergebnis,
+    p: &Parameter,
+    sp: Sprache,
+) -> Result<Vec<Hinweis>, decuma_einkommensteuer::Fehlt> {
     let mut out = vec![];
     let mut push = |code: &str, titel: String, text: String, norm: &str, wirkung: Decimal| {
         out.push(Hinweis {
@@ -1085,13 +1216,25 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
     if let Some(u) = e.unterschied {
         let (en, de) = if u > Z {
             (
-                format!("With joint assessment the Einkommensteuer is {} lower than with separate assessment (§ 26b, § 32a Abs. 5 EStG).", eur(u, Sprache::En)),
-                format!("Bei Zusammenveranlagung ist die Einkommensteuer um {} niedriger als bei Einzelveranlagung (§ 26b, § 32a Abs. 5 EStG).", eur(u, Sprache::De)),
+                format!(
+                    "With joint assessment the Einkommensteuer is {} lower than with separate assessment (§ 26b, § 32a Abs. 5 EStG).",
+                    eur(u, Sprache::En)
+                ),
+                format!(
+                    "Bei Zusammenveranlagung ist die Einkommensteuer um {} niedriger als bei Einzelveranlagung (§ 26b, § 32a Abs. 5 EStG).",
+                    eur(u, Sprache::De)
+                ),
             )
         } else if u < Z {
             (
-                format!("With separate assessment the Einkommensteuer is {} lower than with joint assessment (§ 26a EStG).", eur(-u, Sprache::En)),
-                format!("Bei Einzelveranlagung ist die Einkommensteuer um {} niedriger als bei Zusammenveranlagung (§ 26a EStG).", eur(-u, Sprache::De)),
+                format!(
+                    "With separate assessment the Einkommensteuer is {} lower than with joint assessment (§ 26a EStG).",
+                    eur(-u, Sprache::En)
+                ),
+                format!(
+                    "Bei Einzelveranlagung ist die Einkommensteuer um {} niedriger als bei Zusammenveranlagung (§ 26a EStG).",
+                    eur(-u, Sprache::De)
+                ),
             )
         } else {
             (
@@ -1099,13 +1242,27 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
                 "Zusammen- und Einzelveranlagung ergeben dieselbe Einkommensteuer.".into(),
             )
         };
-        push("vergleich_veranlagungsart", tx(sp, "Comparison of the Veranlagungsarten", "Vergleich der Veranlagungsarten"), tx(sp, en, de), "§§ 26, 26a, 26b EStG", u);
+        push(
+            "vergleich_veranlagungsart",
+            tx(
+                sp,
+                "Comparison of the Veranlagungsarten",
+                "Vergleich der Veranlagungsarten",
+            ),
+            tx(sp, en, de),
+            "§§ 26, 26a, 26b EStG",
+            u,
+        );
     }
     if let Some(r) = e.gewaehlte() {
         if r.sonderausgaben.sonstige_vorsorge > Z && r.sonderausgaben.sonstige_vorsorge_wirkung == Z {
             push(
                 "wirkt_sich_nicht_aus_vorsorge",
-                tx(sp, "Further insurance contributions have no effect", "Weitere Versicherungsbeiträge wirken sich nicht aus"),
+                tx(
+                    sp,
+                    "Further insurance contributions have no effect",
+                    "Weitere Versicherungsbeiträge wirken sich nicht aus",
+                ),
                 tx(
                     sp,
                     "Further insurance contributions have no effect because the basic contributions already exceed the maximum (§ 10 Abs. 4 Satz 4 EStG).",
@@ -1118,25 +1275,53 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
         if r.krankheitskosten > Z && r.aussergewoehnliche_belastungen == Z {
             push(
                 "wirkt_sich_nicht_aus_krankheitskosten",
-                tx(sp, "Medical costs have no effect", "Krankheitskosten wirken sich nicht aus"),
                 tx(
                     sp,
-                    format!("Medical costs count only above {} (§ 33 Abs. 3 EStG).", eur(r.zumutbare_belastung, Sprache::En)),
-                    format!("Krankheitskosten wirken sich erst oberhalb von {} aus (§ 33 Abs. 3 EStG).", eur(r.zumutbare_belastung, Sprache::De)),
+                    "Medical costs have no effect",
+                    "Krankheitskosten wirken sich nicht aus",
+                ),
+                tx(
+                    sp,
+                    format!(
+                        "Medical costs count only above {} (§ 33 Abs. 3 EStG).",
+                        eur(r.zumutbare_belastung, Sprache::En)
+                    ),
+                    format!(
+                        "Krankheitskosten wirken sich erst oberhalb von {} aus (§ 33 Abs. 3 EStG).",
+                        eur(r.zumutbare_belastung, Sprache::De)
+                    ),
                 ),
                 "§ 33 Abs. 3 EStG",
                 Z,
             );
         }
         if let Some(e35) = &r.ermaessigung_35 {
-            let gs: Decimal = e.betriebe.iter().filter_map(|b| b.gewerbesteuer.as_ref().map(|g| g.gewerbesteuer)).sum();
+            let gs: Decimal = e
+                .betriebe
+                .iter()
+                .filter_map(|b| b.gewerbesteuer.as_ref().map(|g| g.gewerbesteuer))
+                .sum();
             push(
                 "gewerbesteuer_belastung",
-                tx(sp, "Gewerbesteuer that remains", "Gewerbesteuer, die als Belastung bleibt"),
                 tx(
                     sp,
-                    format!("The Gewerbesteuer of {} lowers the Einkommensteuer by {}; {} remain as a burden (§ 35 Abs. 1 EStG).", eur(gs, Sprache::En), eur(e35.ermaessigung, Sprache::En), eur(gs - e35.ermaessigung, Sprache::En)),
-                    format!("Die Gewerbesteuer von {} mindert die Einkommensteuer um {}; {} bleiben als Belastung (§ 35 Abs. 1 EStG).", eur(gs, Sprache::De), eur(e35.ermaessigung, Sprache::De), eur(gs - e35.ermaessigung, Sprache::De)),
+                    "Gewerbesteuer that remains",
+                    "Gewerbesteuer, die als Belastung bleibt",
+                ),
+                tx(
+                    sp,
+                    format!(
+                        "The Gewerbesteuer of {} lowers the Einkommensteuer by {}; {} remain as a burden (§ 35 Abs. 1 EStG).",
+                        eur(gs, Sprache::En),
+                        eur(e35.ermaessigung, Sprache::En),
+                        eur(gs - e35.ermaessigung, Sprache::En)
+                    ),
+                    format!(
+                        "Die Gewerbesteuer von {} mindert die Einkommensteuer um {}; {} bleiben als Belastung (§ 35 Abs. 1 EStG).",
+                        eur(gs, Sprache::De),
+                        eur(e35.ermaessigung, Sprache::De),
+                        eur(gs - e35.ermaessigung, Sprache::De)
+                    ),
                 ),
                 "§ 35 Abs. 1 EStG",
                 -(gs - e35.ermaessigung),
@@ -1152,11 +1337,27 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
         if eigene < pb {
             push(
                 &format!("wirkt_sich_nicht_aus_werbungskosten_{}", if i == 0 { "a" } else { "b" }),
-                tx(sp, "Werbungskosten below the Pauschbetrag", "Werbungskosten unter dem Pauschbetrag"),
                 tx(
                     sp,
-                    format!("{}: Werbungskosten of {} lie below the Arbeitnehmer-Pauschbetrag of {}; a further entry counts only above {} more (§ 9a EStG).", g.personen[i].name, eur(eigene, Sprache::En), eur(pb, Sprache::En), eur(pb - eigene, Sprache::En)),
-                    format!("{}: Werbungskosten von {} liegen unter dem Arbeitnehmer-Pauschbetrag von {}; eine weitere Eingabe wirkt sich erst aus, wenn noch {} dazukommen (§ 9a EStG).", g.personen[i].name, eur(eigene, Sprache::De), eur(pb, Sprache::De), eur(pb - eigene, Sprache::De)),
+                    "Werbungskosten below the Pauschbetrag",
+                    "Werbungskosten unter dem Pauschbetrag",
+                ),
+                tx(
+                    sp,
+                    format!(
+                        "{}: Werbungskosten of {} lie below the Arbeitnehmer-Pauschbetrag of {}; a further entry counts only above {} more (§ 9a EStG).",
+                        g.personen[i].name,
+                        eur(eigene, Sprache::En),
+                        eur(pb, Sprache::En),
+                        eur(pb - eigene, Sprache::En)
+                    ),
+                    format!(
+                        "{}: Werbungskosten von {} liegen unter dem Arbeitnehmer-Pauschbetrag von {}; eine weitere Eingabe wirkt sich erst aus, wenn noch {} dazukommen (§ 9a EStG).",
+                        g.personen[i].name,
+                        eur(eigene, Sprache::De),
+                        eur(pb, Sprache::De),
+                        eur(pb - eigene, Sprache::De)
+                    ),
                 ),
                 "§ 9a Satz 1 Nr. 1 Buchst. a EStG",
                 Z,
@@ -1171,8 +1372,18 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
                 tx(sp, "15-Prozent-Regel", "15-Prozent-Regel"),
                 tx(
                     sp,
-                    format!("Repairs since the purchase: {} net. From {} until {} they would count only through the depreciation (§ 6 Abs. 1 Nr. 1a EStG).", eur(a.summe_im_zeitraum, Sprache::En), eur(a.grenze, Sprache::En), datum_text(a.zeitraum_bis, Sprache::En)),
-                    format!("Instandsetzungen seit dem Kauf: {} ohne Umsatzsteuer. Ab {} bis zum {} wären sie nur über die Abschreibung abziehbar (§ 6 Abs. 1 Nr. 1a EStG).", eur(a.summe_im_zeitraum, Sprache::De), eur(a.grenze, Sprache::De), datum_text(a.zeitraum_bis, Sprache::De)),
+                    format!(
+                        "Repairs since the purchase: {} net. From {} until {} they would count only through the depreciation (§ 6 Abs. 1 Nr. 1a EStG).",
+                        eur(a.summe_im_zeitraum, Sprache::En),
+                        eur(a.grenze, Sprache::En),
+                        datum_text(a.zeitraum_bis, Sprache::En)
+                    ),
+                    format!(
+                        "Instandsetzungen seit dem Kauf: {} ohne Umsatzsteuer. Ab {} bis zum {} wären sie nur über die Abschreibung abziehbar (§ 6 Abs. 1 Nr. 1a EStG).",
+                        eur(a.summe_im_zeitraum, Sprache::De),
+                        eur(a.grenze, Sprache::De),
+                        datum_text(a.zeitraum_bis, Sprache::De)
+                    ),
                 ),
                 "§ 6 Abs. 1 Nr. 1a EStG",
                 Z,
@@ -1186,8 +1397,14 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
                 tx(sp, "Rent below the local rent", "Miete unter der ortsüblichen Miete"),
                 tx(
                     sp,
-                    format!("The rent is {} percent of the local rent; the Werbungskosten are reduced (§ 21 Abs. 2 EStG).", vb.quote_prozent),
-                    format!("Die Miete beträgt {} Prozent der ortsüblichen Miete; die Werbungskosten werden gekürzt (§ 21 Abs. 2 EStG).", vb.quote_prozent.to_string().replace('.', ",")),
+                    format!(
+                        "The rent is {} percent of the local rent; the Werbungskosten are reduced (§ 21 Abs. 2 EStG).",
+                        vb.quote_prozent
+                    ),
+                    format!(
+                        "Die Miete beträgt {} Prozent der ortsüblichen Miete; die Werbungskosten werden gekürzt (§ 21 Abs. 2 EStG).",
+                        vb.quote_prozent.to_string().replace('.', ",")
+                    ),
                 ),
                 "§ 21 Abs. 2 EStG",
                 Z,
@@ -1202,11 +1419,21 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
         let w = v::ausgang(&ohne_e) - v::ausgang(e);
         push(
             "weitere_einkuenfte",
-            tx(sp, "What the further Einkünfte cost", "Was die weiteren Einkünfte kosten"),
             tx(
                 sp,
-                format!("The income from letting and from the Betriebe raises the tax by {}.", eur(w, Sprache::En)),
-                format!("Die Einkünfte aus Vermietung und aus den Betrieben erhöhen die Steuer um {}.", eur(w, Sprache::De)),
+                "What the further Einkünfte cost",
+                "Was die weiteren Einkünfte kosten",
+            ),
+            tx(
+                sp,
+                format!(
+                    "The income from letting and from the Betriebe raises the tax by {}.",
+                    eur(w, Sprache::En)
+                ),
+                format!(
+                    "Die Einkünfte aus Vermietung und aus den Betrieben erhöhen die Steuer um {}.",
+                    eur(w, Sprache::De)
+                ),
             ),
             "§ 2 Abs. 1 EStG",
             -w,
@@ -1214,19 +1441,45 @@ fn regel_hinweise(g: &Geladen, e: &Ergebnis, p: &Parameter, sp: Sprache) -> Resu
     }
     let (en, de) = match e.pflicht.art {
         PflichtArt::Pflicht => (
-            format!("An Einkommensteuererklärung is mandatory ({}); it is due on {}.", e.pflicht.fall, datum_text(e.pflicht.frist, Sprache::En)),
-            format!("Eine Einkommensteuererklärung ist abzugeben ({}), bis {}.", e.pflicht.fall, datum_text(e.pflicht.frist, Sprache::De)),
+            format!(
+                "An Einkommensteuererklärung is mandatory ({}); it is due on {}.",
+                e.pflicht.fall,
+                datum_text(e.pflicht.frist, Sprache::En)
+            ),
+            format!(
+                "Eine Einkommensteuererklärung ist abzugeben ({}), bis {}.",
+                e.pflicht.fall,
+                datum_text(e.pflicht.frist, Sprache::De)
+            ),
         ),
         PflichtArt::Antrag => (
-            format!("The Erklärung is an Antrag (§ 46 Abs. 2 Nr. 8 EStG); it must arrive by {}.", datum_text(e.pflicht.frist, Sprache::En)),
-            format!("Die Erklärung ist ein Antrag (§ 46 Abs. 2 Nr. 8 EStG); sie muss bis {} eingehen.", datum_text(e.pflicht.frist, Sprache::De)),
+            format!(
+                "The Erklärung is an Antrag (§ 46 Abs. 2 Nr. 8 EStG); it must arrive by {}.",
+                datum_text(e.pflicht.frist, Sprache::En)
+            ),
+            format!(
+                "Die Erklärung ist ein Antrag (§ 46 Abs. 2 Nr. 8 EStG); sie muss bis {} eingehen.",
+                datum_text(e.pflicht.frist, Sprache::De)
+            ),
         ),
         PflichtArt::NichtBestimmbar => (
-            format!("Whether the Erklärung is mandatory cannot be determined from your entries; the earlier deadline {} is shown.", datum_text(e.pflicht.frist, Sprache::En)),
-            format!("Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben nicht bestimmen; gezeigt ist die frühere Frist {}.", datum_text(e.pflicht.frist, Sprache::De)),
+            format!(
+                "Whether the Erklärung is mandatory cannot be determined from your entries; the earlier deadline {} is shown.",
+                datum_text(e.pflicht.frist, Sprache::En)
+            ),
+            format!(
+                "Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben nicht bestimmen; gezeigt ist die frühere Frist {}.",
+                datum_text(e.pflicht.frist, Sprache::De)
+            ),
         ),
     };
-    push("pflicht_frist", tx(sp, "Pflicht or Antrag", "Pflicht oder Antrag"), tx(sp, en, de), &e.pflicht.fall, Z);
+    push(
+        "pflicht_frist",
+        tx(sp, "Pflicht or Antrag", "Pflicht oder Antrag"),
+        tx(sp, en, de),
+        &e.pflicht.fall,
+        Z,
+    );
     Ok(out)
 }
 
@@ -1234,11 +1487,40 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
     let ihr = g.personen.len() == 2;
     let betrag = v::ausgang(e);
     let (richtung, satz) = if betrag > Z {
-        ("erstattung", tx(sp, format!("You will probably get back {}.", eur(betrag, Sprache::En)), if ihr { format!("Ihr bekommt voraussichtlich {} zurück.", eur(betrag, Sprache::De)) } else { format!("Du bekommst voraussichtlich {} zurück.", eur(betrag, Sprache::De)) }))
+        (
+            "erstattung",
+            tx(
+                sp,
+                format!("You will probably get back {}.", eur(betrag, Sprache::En)),
+                if ihr {
+                    format!("Ihr bekommt voraussichtlich {} zurück.", eur(betrag, Sprache::De))
+                } else {
+                    format!("Du bekommst voraussichtlich {} zurück.", eur(betrag, Sprache::De))
+                },
+            ),
+        )
     } else if betrag < Z {
-        ("nachzahlung", tx(sp, format!("You will probably pay {}.", eur(-betrag, Sprache::En)), if ihr { format!("Ihr zahlt voraussichtlich {} nach.", eur(-betrag, Sprache::De)) } else { format!("Du zahlst voraussichtlich {} nach.", eur(-betrag, Sprache::De)) }))
+        (
+            "nachzahlung",
+            tx(
+                sp,
+                format!("You will probably pay {}.", eur(-betrag, Sprache::En)),
+                if ihr {
+                    format!("Ihr zahlt voraussichtlich {} nach.", eur(-betrag, Sprache::De))
+                } else {
+                    format!("Du zahlst voraussichtlich {} nach.", eur(-betrag, Sprache::De))
+                },
+            ),
+        )
     } else {
-        ("null", tx(sp, "Probably nothing to pay and nothing back.", "Voraussichtlich keine Nachzahlung und keine Erstattung."))
+        (
+            "null",
+            tx(
+                sp,
+                "Probably nothing to pay and nothing back.",
+                "Voraussichtlich keine Nachzahlung und keine Erstattung.",
+            ),
+        )
     };
     let rechnungen: Vec<&v::Rechnung> = match e.gewaehlte() {
         Some(r) => vec![r],
@@ -1250,48 +1532,104 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
             label: tx(sp, "Income", "Einkünfte"),
             betrag: s(|r| r.summe_der_einkuenfte),
             teile: vec![
-                Teil { label: tx(sp, "Wages after Werbungskosten", "Arbeitslohn nach Werbungskosten"), betrag: s(|r| r.einkuenfte.iter().map(|x| x.nichtselbstaendig).sum()) },
-                Teil { label: tx(sp, "Letting", "Vermietung"), betrag: s(|r| r.einkuenfte.iter().map(|x| x.vermietung).sum()) },
-                Teil { label: tx(sp, "Betriebe", "Betriebe"), betrag: s(|r| r.einkuenfte.iter().map(|x| x.selbstaendig + x.gewerbe).sum()) },
-                Teil { label: tx(sp, "Pensions", "Renten"), betrag: s(|r| r.einkuenfte.iter().map(|x| x.sonstige).sum()) },
+                Teil {
+                    label: tx(sp, "Wages after Werbungskosten", "Arbeitslohn nach Werbungskosten"),
+                    betrag: s(|r| r.einkuenfte.iter().map(|x| x.nichtselbstaendig).sum()),
+                },
+                Teil {
+                    label: tx(sp, "Letting", "Vermietung"),
+                    betrag: s(|r| r.einkuenfte.iter().map(|x| x.vermietung).sum()),
+                },
+                Teil {
+                    label: tx(sp, "Betriebe", "Betriebe"),
+                    betrag: s(|r| r.einkuenfte.iter().map(|x| x.selbstaendig + x.gewerbe).sum()),
+                },
+                Teil {
+                    label: tx(sp, "Pensions", "Renten"),
+                    betrag: s(|r| r.einkuenfte.iter().map(|x| x.sonstige).sum()),
+                },
             ],
         },
         Zeile4 {
             label: tx(sp, "Deductions", "Abzüge"),
             betrag: s(|r| r.summe_der_einkuenfte - r.zu_versteuerndes_einkommen),
             teile: vec![
-                Teil { label: tx(sp, "Sonderausgaben", "Sonderausgaben"), betrag: s(|r| r.sonderausgaben.summe) },
-                Teil { label: tx(sp, "Extraordinary costs", "Außergewöhnliche Belastungen"), betrag: s(|r| r.aussergewoehnliche_belastungen) },
+                Teil {
+                    label: tx(sp, "Sonderausgaben", "Sonderausgaben"),
+                    betrag: s(|r| r.sonderausgaben.summe),
+                },
+                Teil {
+                    label: tx(sp, "Extraordinary costs", "Außergewöhnliche Belastungen"),
+                    betrag: s(|r| r.aussergewoehnliche_belastungen),
+                },
             ],
         },
         Zeile4 {
             label: tx(sp, "Tax", "Steuer"),
             betrag: s(v::Rechnung::steuer_gesamt),
             teile: vec![
-                Teil { label: tx(sp, "Einkommensteuer", "Einkommensteuer"), betrag: s(|r| r.festzusetzende_einkommensteuer) },
-                Teil { label: tx(sp, "Solidaritätszuschlag", "Solidaritätszuschlag"), betrag: s(|r| r.solidaritaetszuschlag) },
-                Teil { label: tx(sp, "Kirchensteuer", "Kirchensteuer"), betrag: s(|r| r.kirchensteuer.unwrap_or(Z)) },
+                Teil {
+                    label: tx(sp, "Einkommensteuer", "Einkommensteuer"),
+                    betrag: s(|r| r.festzusetzende_einkommensteuer),
+                },
+                Teil {
+                    label: tx(sp, "Solidaritätszuschlag", "Solidaritätszuschlag"),
+                    betrag: s(|r| r.solidaritaetszuschlag),
+                },
+                Teil {
+                    label: tx(sp, "Kirchensteuer", "Kirchensteuer"),
+                    betrag: s(|r| r.kirchensteuer.unwrap_or(Z)),
+                },
             ],
         },
         Zeile4 {
             label: tx(sp, "Already paid", "Schon gezahlt"),
             betrag: s(|r| r.lohnsteuer + r.solz_einbehalten + r.kirchensteuer_einbehalten),
-            teile: vec![Teil { label: tx(sp, "Lohnsteuer", "Lohnsteuer"), betrag: s(|r| r.lohnsteuer) }],
+            teile: vec![Teil {
+                label: tx(sp, "Lohnsteuer", "Lohnsteuer"),
+                betrag: s(|r| r.lohnsteuer),
+            }],
         },
     ];
     let jahr = g.jahr;
     let naechster_schritt = if let Some(p) = offene.iter().find(|p| p.code == "abschnitt_offen") {
         let a = p.abschnitt.clone().unwrap_or_default();
-        Schritt { code: "abschnitt".into(), text: p.text.clone(), href: format!("#/privat/est/{a}") }
+        Schritt {
+            code: "abschnitt".into(),
+            text: p.text.clone(),
+            href: format!("#/privat/est/{a}"),
+        }
     } else if hinweise.iter().any(|h| h.zustand == "offen" && h.quelle != "regel") {
-        Schritt { code: "hinweise".into(), text: tx(sp, "Look at the open Hinweise.", "Offene Hinweise ansehen."), href: "#/privat/est/ergebnis".into() }
+        Schritt {
+            code: "hinweise".into(),
+            text: tx(sp, "Look at the open Hinweise.", "Offene Hinweise ansehen."),
+            href: "#/privat/est/ergebnis".into(),
+        }
     } else if offene.iter().any(|p| p.code == "beleg_fehlt") {
-        Schritt { code: "belege".into(), text: tx(sp, "Add the missing Belege.", "Fehlende Belege ergänzen."), href: "#/belege".into() }
+        Schritt {
+            code: "belege".into(),
+            text: tx(sp, "Add the missing Belege.", "Fehlende Belege ergänzen."),
+            href: "#/belege".into(),
+        }
     } else {
-        Schritt { code: "freigeben".into(), text: tx(sp, "Check and release", "Prüfen und freigeben"), href: format!("#/steuern/est-{jahr}/freigabe") }
+        Schritt {
+            code: "freigeben".into(),
+            text: tx(sp, "Check and release", "Prüfen und freigeben"),
+            href: format!("#/steuern/est-{jahr}/freigabe"),
+        }
     };
-    let vergleich = hinweise.iter().find(|h| h.code.as_deref() == Some("vergleich_veranlagungsart")).map(|h| h.text.clone());
-    Einfach { satz, betrag, richtung: richtung.into(), zeilen, naechster_schritt, vergleich }
+    let vergleich = hinweise
+        .iter()
+        .find(|h| h.code.as_deref() == Some("vergleich_veranlagungsart"))
+        .map(|h| h.text.clone());
+    Einfach {
+        satz,
+        betrag,
+        richtung: richtung.into(),
+        zeilen,
+        naechster_schritt,
+        vergleich,
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1322,11 +1660,19 @@ impl Command for Wirkung {
         natuerlich(ctx).await?;
         erklaerung_da(ctx, p.jahr).await?;
         if !v::ABSCHNITTE.contains(&p.abschnitt.as_str()) {
-            return Err(validation(format!("unknown section {}", p.abschnitt), format!("Unbekannter Abschnitt {}", p.abschnitt)));
+            return Err(validation(
+                format!("unknown section {}", p.abschnitt),
+                format!("Unbekannter Abschnitt {}", p.abschnitt),
+            ));
         }
         let (g, e, par) = berechnen(ctx, p.jahr).await?;
         let ohne = v::veranlagen(&par, &v::ohne(&g.haushalt, &p.abschnitt)).map_err(internal)?;
         let (mit, ohne) = (v::ausgang(&e), v::ausgang(&ohne));
-        Ok(WirkungOut { abschnitt: p.abschnitt, mit, ohne, wirkung: mit - ohne })
+        Ok(WirkungOut {
+            abschnitt: p.abschnitt,
+            mit,
+            ohne,
+            wirkung: mit - ohne,
+        })
     }
 }

@@ -69,10 +69,13 @@ pub(crate) async fn natuerlich(ctx: &mut Ctx) -> Result<(), Error> {
         .fetch_one(ctx.db())
         .await?;
     if art != "natuerliche_person" {
-        return Err(Error::new(Code::NotAllowed, "an Einkommensteuererklärung exists only for a natürliche Person")
-            .de("Eine Einkommensteuererklärung gibt es nur für eine natürliche Person.")
-            .next("Use a Mandant of the kind natürliche Person for the household.")
-            .next_de("Für den Haushalt einen Mandanten der Art natürliche Person anlegen"));
+        return Err(Error::new(
+            Code::NotAllowed,
+            "an Einkommensteuererklärung exists only for a natürliche Person",
+        )
+        .de("Eine Einkommensteuererklärung gibt es nur für eine natürliche Person.")
+        .next("Use a Mandant of the kind natürliche Person for the household.")
+        .next_de("Für den Haushalt einen Mandanten der Art natürliche Person anlegen"));
     }
     Ok(())
 }
@@ -364,25 +367,38 @@ pub(crate) fn stamm_pruefen(art: &str, w: &Value) -> Result<(), Error> {
         }
         "rente" => parse::<RenteStamm>(art, w).map(|_| ()),
         "betrieb" => parse::<BetriebStamm>(art, w).map(|_| ()),
-        _ => Err(validation(format!("unknown kind {art}"), format!("Unbekannte Art {art}"))),
+        _ => Err(validation(
+            format!("unknown kind {art}"),
+            format!("Unbekannte Art {art}"),
+        )),
     }
 }
 
 /// Checks an Angabe of `art` for `jahr`.
 pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Error> {
-    let tage_im_jahr = if NaiveDate::from_ymd_opt(jahr, 2, 29).is_some() { 366 } else { 365 };
+    let tage_im_jahr = if NaiveDate::from_ymd_opt(jahr, 2, 29).is_some() {
+        366
+    } else {
+        365
+    };
     match art {
         "lohnsteuerbescheinigung" => parse::<v::Lohnsteuerbescheinigung>(art, w).map(|_| ()),
         "arbeit" => {
             let a: Arbeit = parse(art, w)?;
             if a.arbeitstage < 0 || a.tage_zu_hause < 0 || a.entfernung_km < 0 {
-                return Err(feld("arbeitstage", "no negative days or kilometres", "keine negativen Tage oder Kilometer"));
+                return Err(feld(
+                    "arbeitstage",
+                    "no negative days or kilometres",
+                    "keine negativen Tage oder Kilometer",
+                ));
             }
             if a.arbeitstage + a.tage_zu_hause > tage_im_jahr {
                 return Err(feld(
                     "tage_zu_hause",
                     &format!("Arbeitstage and Homeoffice days together exceed the {tage_im_jahr} days of the year"),
-                    &format!("Arbeitstage und Homeoffice-Tage zusammen sind mehr als die {tage_im_jahr} Tage des Jahres."),
+                    &format!(
+                        "Arbeitstage und Homeoffice-Tage zusammen sind mehr als die {tage_im_jahr} Tage des Jahres."
+                    ),
                 ));
             }
             Ok(())
@@ -397,20 +413,31 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
         }
         "mietobjekt_jahr" => {
             let m: MietobjektJahr = parse(art, w)?;
-            if m.erhaltung.iter().any(|e| e.verteilung_jahre.is_some_and(|n| !(2..=5).contains(&n))) {
-                return Err(feld("verteilung_jahre", "between 2 and 5 years (§ 82b EStDV)", "zwei bis fünf Jahre (§ 82b EStDV)"));
+            if m.erhaltung
+                .iter()
+                .any(|e| e.verteilung_jahre.is_some_and(|n| !(2..=5).contains(&n)))
+            {
+                return Err(feld(
+                    "verteilung_jahre",
+                    "between 2 and 5 years (§ 82b EStDV)",
+                    "zwei bis fünf Jahre (§ 82b EStDV)",
+                ));
             }
             Ok(())
         }
         "rente_jahr" => parse::<RenteJahr>(art, w).map(|_| ()),
         "gewinn" => parse::<Gewinn>(art, w).map(|_| ()),
-        _ => Err(validation(format!("unknown kind {art}"), format!("Unbekannte Art {art}"))),
+        _ => Err(validation(
+            format!("unknown kind {art}"),
+            format!("Unbekannte Art {art}"),
+        )),
     }
 }
 
 // --- Loading the household -------------------------------------------------------------------
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstPersonInfo")]
 pub struct PersonInfo {
     pub id: Uuid,
     pub name: String,
@@ -418,6 +445,7 @@ pub struct PersonInfo {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstSatz")]
 pub struct Satz {
     pub id: Uuid,
     pub art: String,
@@ -452,11 +480,12 @@ pub struct Geladen {
 
 pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
     type ErklRow = (Option<String>, bool, Vec<String>, Vec<String>, Vec<String>);
-    let e: Option<ErklRow> =
-        sqlx::query_as("select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite from est_erklaerung where jahr = $1")
-            .bind(jahr)
-            .fetch_optional(ctx.db())
-            .await?;
+    let e: Option<ErklRow> = sqlx::query_as(
+        "select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite from est_erklaerung where jahr = $1",
+    )
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
     let Some((art, haelftig, ausserhalb, erledigt, beiseite)) = e else {
         erklaerung_da(ctx, jahr).await?;
         unreachable!()
@@ -499,12 +528,15 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         .await?;
 
     let stamm_von = |art: &str, bezug: Uuid| stamm.iter().find(|s| s.art == art && s.bezug == Some(bezug));
-    let angaben_von = |art: &'static str, bezug: Option<Uuid>| angaben.iter().filter(move |a| a.art == art && a.bezug == bezug);
+    let angaben_von =
+        |art: &'static str, bezug: Option<Uuid>| angaben.iter().filter(move |a| a.art == art && a.bezug == bezug);
 
     let mut personen = vec![];
     let mut hp = vec![];
     for (id, vorname, nachname) in &personen_db {
-        let ps: PersonStamm = stamm_von("person", *id).and_then(|s| serde_json::from_value(s.werte.clone()).ok()).unwrap_or_default();
+        let ps: PersonStamm = stamm_von("person", *id)
+            .and_then(|s| serde_json::from_value(s.werte.clone()).ok())
+            .unwrap_or_default();
         let mut p = v::Person {
             geburtsdatum: ps.geburtsdatum,
             land: ps.land.clone(),
@@ -546,7 +578,9 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         }
         for s in stamm.iter().filter(|s| s.art == "rente" && s.bezug == Some(*id)) {
             let r: RenteStamm = parse("rente", &s.werte)?;
-            let Some(j) = angaben_von("rente_jahr", Some(s.id)).next() else { continue };
+            let Some(j) = angaben_von("rente_jahr", Some(s.id)).next() else {
+                continue;
+            };
             let j: RenteJahr = parse("rente_jahr", &j.werte)?;
             p.renten.push(match r.art {
                 RentenArt::Basis => v::Rente::Basis(decuma_einkommensteuer::anlagen::Basisrente {
@@ -568,7 +602,9 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
             let einkunftsart = stamm_von("betrieb", *bid)
                 .and_then(|s| serde_json::from_value::<BetriebStamm>(s.werte.clone()).ok())
                 .map(|b| b.einkunftsart);
-            let Some(g) = angaben_von("gewinn", Some(*bid)).next() else { continue };
+            let Some(g) = angaben_von("gewinn", Some(*bid)).next() else {
+                continue;
+            };
             let g: Gewinn = parse("gewinn", &g.werte)?;
             p.betriebe.push(v::Betrieb {
                 bezeichnung: bez.clone(),
@@ -640,7 +676,10 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         .find(|s| s.art == "ehe")
         .map(|s| parse::<v::Ehe>("ehe", &s.werte))
         .transpose()?;
-    let veranlagungsart = art.map(|a| serde_json::from_value(Value::String(a))).transpose().map_err(internal)?;
+    let veranlagungsart = art
+        .map(|a| serde_json::from_value(Value::String(a)))
+        .transpose()
+        .map_err(internal)?;
     let haushalt = Haushalt {
         jahr,
         veranlagungsart,
@@ -689,11 +728,19 @@ pub(crate) fn eur(b: Decimal, sp: Sprache) -> String {
         g.push(c);
     }
     let minus = if b < Decimal::ZERO { "-" } else { "" };
-    tx(sp, format!("{minus}EUR {g}.{cent}"), format!("{minus}{g}{komma}{cent} €"))
+    tx(
+        sp,
+        format!("{minus}EUR {g}.{cent}"),
+        format!("{minus}{g}{komma}{cent} €"),
+    )
 }
 
 pub(crate) fn datum_text(d: NaiveDate, sp: Sprache) -> String {
-    tx(sp, d.format("%Y-%m-%d").to_string(), format!("{:02}.{:02}.{}", d.day(), d.month(), d.year()))
+    tx(
+        sp,
+        d.format("%Y-%m-%d").to_string(),
+        format!("{:02}.{:02}.{}", d.day(), d.month(), d.year()),
+    )
 }
 
 /// The Meldungen the household files: one, or one per Person with Einzelveranlagung of spouses.

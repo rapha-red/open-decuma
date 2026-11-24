@@ -133,7 +133,10 @@ fn basis_haushalt(c: &Value) -> Haushalt {
             a(AufwandArt::Spende, "spenden"),
             a(AufwandArt::Krankheitskosten, "krankheitskosten"),
             a(AufwandArt::Handwerker, "handwerker_arbeitskosten"),
-            a(AufwandArt::HaushaltsnaheDienstleistung, "haushaltsnahe_dienstleistungen_arbeitskosten"),
+            a(
+                AufwandArt::HaushaltsnaheDienstleistung,
+                "haushaltsnahe_dienstleistungen_arbeitskosten",
+            ),
             a(AufwandArt::SonstigeVorsorge, "haftpflicht"),
         ],
         haelftig: true,
@@ -220,13 +223,20 @@ fn rechnung_werte(ist: &mut Ist, r: &Rechnung) {
         .d("anzurechnende_lohnsteuer", r.lohnsteuer)
         .d("erstattung", r.erstattung)
         .d("nachzahlung", -r.erstattung)
-        .d("ermaessigung_35", r.ermaessigung_35.as_ref().map_or(Decimal::ZERO, |x| x.ermaessigung));
+        .d(
+            "ermaessigung_35",
+            r.ermaessigung_35.as_ref().map_or(Decimal::ZERO, |x| x.ermaessigung),
+        );
     if let Some(e) = &r.ermaessigung_35 {
         ist.d("anrechnungsvolumen_35", e.anrechnungsvolumen)
             .d("ermaessigungshoechstbetrag_35", e.hoechstbetrag);
     }
     if let Some(gp) = &r.guenstigerpruefung {
-        let ergebnis = if gp.freibetraege_abgezogen { "Freibeträge" } else { "Kindergeld" };
+        let ergebnis = if gp.freibetraege_abgezogen {
+            "Freibeträge"
+        } else {
+            "Kindergeld"
+        };
         ist.set(
             "guenstigerpruefung",
             json!({"steuer_a": gp.steuer_a.to_string(), "steuer_b": gp.steuer_b.to_string(), "entlastung": gp.entlastung.to_string(), "kindergeldanspruch": gp.kindergeld.to_string(), "ergebnis": ergebnis}),
@@ -290,7 +300,11 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
             kette.push(alle[id].clone());
         }
         let mut h = basis_haushalt(kette.last().unwrap());
-        let zus = kette.iter().map(|k| &k["gegeben"]["zusaetzlich"]).find(|z| !z.is_null()).unwrap_or(&Value::Null);
+        let zus = kette
+            .iter()
+            .map(|k| &k["gegeben"]["zusaetzlich"])
+            .find(|z| !z.is_null())
+            .unwrap_or(&Value::Null);
         if !zus.is_null() {
             let a = &zus["person_a"];
             if let Some(f) = a.get("freiberuflicher_nebenbetrieb") {
@@ -337,11 +351,11 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
         }
     }
     for (i, k) in ["einkuenfte_person_a", "einkuenfte_person_b"].iter().enumerate() {
-        if let Some(r) = erg.zusammen.as_ref().or(erg.einzeln.first()) {
-            if let Some(x) = r.einkuenfte.get(i) {
-                ist.d(k, x.summe);
-                ist.d(&format!("werbungskosten_{}", &k[11..]), x.werbungskosten_n);
-            }
+        if let Some(r) = erg.zusammen.as_ref().or(erg.einzeln.first())
+            && let Some(x) = r.einkuenfte.get(i)
+        {
+            ist.d(k, x.summe);
+            ist.d(&format!("werbungskosten_{}", &k[11..]), x.werbungskosten_n);
         }
     }
     let pf = &erg.pflicht;
@@ -367,7 +381,10 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     "anlage_g",
                     json!({"zeile_6": b.gewinn.trunc().to_string(), "gewerbeertrag": gs.gewerbeertrag.to_string(), "freibetrag": gs.freibetrag.to_string(), "messbetrag": gs.messbetrag.to_string(), "hebesatz": gs.hebesatz.to_string(), "gewerbesteuer": gs.gewerbesteuer.to_string()}),
                 );
-                let e35 = erg.gewaehlte().and_then(|r| r.ermaessigung_35.as_ref()).map_or(Decimal::ZERO, |x| x.ermaessigung);
+                let e35 = erg
+                    .gewaehlte()
+                    .and_then(|r| r.ermaessigung_35.as_ref())
+                    .map_or(Decimal::ZERO, |x| x.ermaessigung);
                 ist.d("verbleibende_gewerbesteuerbelastung", gs.gewerbesteuer - e35);
             }
             None => {
@@ -388,8 +405,11 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
             .d("altersentlastungsbetrag", Decimal::ZERO);
     }
     if let Some(r) = erg.gewaehlte() {
-        ist.d("vorsorgeaufwendungen", r.sonderausgaben.vorsorge + r.sonderausgaben.altersvorsorge)
-            .d("sonderausgaben_pauschbetrag", r.sonderausgaben.pauschbetrag);
+        ist.d(
+            "vorsorgeaufwendungen",
+            r.sonderausgaben.vorsorge + r.sonderausgaben.altersvorsorge,
+        )
+        .d("sonderausgaben_pauschbetrag", r.sonderausgaben.pauschbetrag);
     }
     let fw = decuma_einkommensteuer::formular::werte(&h, &erg);
     for (anlage, key) in [("R", "anlage_r"), ("Vorsorgeaufwand", "anlage_vorsorgeaufwand")] {
@@ -476,7 +496,10 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
     match datei {
         "tarif" => {
             let s = g(c, "tarif").as_str() == Some("Splitting-Verfahren");
-            ist.d("tarifliche_einkommensteuer", e(tarif::tarif(&p, gd(c, "zu_versteuerndes_einkommen"), s))?);
+            ist.d(
+                "tarifliche_einkommensteuer",
+                e(tarif::tarif(&p, gd(c, "zu_versteuerndes_einkommen"), s))?,
+            );
         }
         "solidaritaetszuschlag" => {
             let s = g(c, "verfahren").as_str() == Some("Splitting-Verfahren");
@@ -491,20 +514,35 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
         "anlage-n" => {
             if hat("entfernung_km") {
                 let kraftwagen = g(c, "verkehrsmittel").as_str() == Some("eigener Pkw");
-                let pausch = e(ab::entfernungspauschale(&p, gi(c, "entfernung_km"), gi(c, "arbeitstage_erste_taetigkeitsstaette"), kraftwagen))?;
+                let pausch = e(ab::entfernungspauschale(
+                    &p,
+                    gi(c, "entfernung_km"),
+                    gi(c, "arbeitstage_erste_taetigkeitsstaette"),
+                    kraftwagen,
+                ))?;
                 ist.d("entfernungspauschale", pausch);
                 ist.d("angesetzt", ab::wege_angesetzt(pausch, gd(c, "ticketkosten")));
             }
             if hat("tage_ueberwiegend_zu_hause") {
-                ist.d("tagespauschale", e(ab::tagespauschale(&p, gi(c, "tage_ueberwiegend_zu_hause")))?);
+                ist.d(
+                    "tagespauschale",
+                    e(ab::tagespauschale(&p, gi(c, "tage_ueberwiegend_zu_hause")))?,
+                );
             }
             if hat("bruttoarbeitslohn") {
-                let nach: Decimal = ["entfernungspauschale", "tagespauschale", "arbeitsmittel", "fortbildung", "kontofuehrung"]
-                    .iter()
-                    .map(|k| gd(c, k))
-                    .sum();
+                let nach: Decimal = [
+                    "entfernungspauschale",
+                    "tagespauschale",
+                    "arbeitsmittel",
+                    "fortbildung",
+                    "kontofuehrung",
+                ]
+                .iter()
+                .map(|k| gd(c, k))
+                .sum();
                 let wk = e(ab::werbungskosten_n(&p, gd(c, "bruttoarbeitslohn"), nach))?;
-                ist.d("werbungskosten", wk).d("einkuenfte_nichtselbstaendige_arbeit", gd(c, "bruttoarbeitslohn") - wk);
+                ist.d("werbungskosten", wk)
+                    .d("einkuenfte_nichtselbstaendige_arbeit", gd(c, "bruttoarbeitslohn") - wk);
             }
         }
         "guenstigerpruefung" | "offene-punkte" if hat("kinder") || hat("eltern") || id == "est-offen-001" => {
@@ -537,13 +575,26 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 ist.d("steuer_a", gp.steuer_a)
                     .d("steuer_b", gp.steuer_b)
                     .d("entlastung", gp.entlastung)
-                    .set("ergebnis", if gp.freibetraege_abgezogen { "Freibeträge" } else { "Kindergeld" })
+                    .set(
+                        "ergebnis",
+                        if gp.freibetraege_abgezogen {
+                            "Freibeträge"
+                        } else {
+                            "Kindergeld"
+                        },
+                    )
                     .d("zu_versteuerndes_einkommen", gp.zve(ek))
                     .d("tarifliche_einkommensteuer", gp.tarifliche())
                     .d("hinzurechnung_kindergeld", gp.hinzurechnung())
                     .d("bemessungsgrundlage_solz_vor_ermaessigungen", gp.steuer_b);
                 if hat("betriebe") {
-                    let e35 = e(an::ermaessigung_35(&p, &betriebe_35(c), gp.tarifliche(), gd(c, "summe_positive_gewerbliche_einkuenfte"), gd(c, "summe_aller_positiven_einkuenfte")))?;
+                    let e35 = e(an::ermaessigung_35(
+                        &p,
+                        &betriebe_35(c),
+                        gp.tarifliche(),
+                        gd(c, "summe_positive_gewerbliche_einkuenfte"),
+                        gd(c, "summe_aller_positiven_einkuenfte"),
+                    ))?;
                     ist.offen.extend(pruefe_35_kinder(&e35, true));
                 }
             } else if !z {
@@ -558,87 +609,157 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
         "sonderausgaben-belastungen" => {
             let z = zusammen(c);
             if hat("arbeitnehmeranteile") {
-                let (s, hb, a) = e(ab::altersvorsorge(&p, gd(c, "arbeitnehmeranteile"), gd(c, "arbeitgeberanteile"), gd(c, "basisrente"), z))?;
+                let (s, hb, a) = e(ab::altersvorsorge(
+                    &p,
+                    gd(c, "arbeitnehmeranteile"),
+                    gd(c, "arbeitgeberanteile"),
+                    gd(c, "basisrente"),
+                    z,
+                ))?;
                 ist.d("beitraege_gesamt", s).d("hoechstbetrag", hb).d("abzug", a);
             } else if hat("sonstige_vorsorge") {
                 let basis = if hat("krankenversicherung") {
-                    e(ab::basisbeitraege(&p, gd(c, "krankenversicherung"), g(c, "krankengeldanspruch").as_bool().unwrap_or(false), gd(c, "pflegeversicherung")))?
+                    e(ab::basisbeitraege(
+                        &p,
+                        gd(c, "krankenversicherung"),
+                        g(c, "krankengeldanspruch").as_bool().unwrap_or(false),
+                        gd(c, "pflegeversicherung"),
+                    ))?
                 } else if hat("basisbeitraege") {
                     gd(c, "basisbeitraege")
                 } else {
                     gd(c, "basisbeitraege_person_a") + gd(c, "basisbeitraege_person_b")
                 };
                 let (a, w) = ab::vorsorge(basis, gd(c, "sonstige_vorsorge"), gd(c, "hoechstbetrag"));
-                ist.d("basisbeitraege", basis).d("abzug", a).d("wirkung_sonstige_vorsorge", w);
+                ist.d("basisbeitraege", basis)
+                    .d("abzug", a)
+                    .d("wirkung_sonstige_vorsorge", w);
             } else if hat("spenden") {
                 let (a, v) = e(ab::spenden(&p, gd(c, "gesamtbetrag_der_einkuenfte"), gd(c, "spenden")))?;
                 ist.d("abzug", a).d("vortrag", v);
             } else if hat("vorsorgeaufwendungen") {
                 let pe = e(ab::sonderausgaben_pauschbetrag(&p, false))?;
                 ist.d("pauschbetrag_einzeln", pe)
-                    .d("pauschbetrag_zusammenveranlagung", e(ab::sonderausgaben_pauschbetrag(&p, true))?)
-                    .d("sonderausgaben_einzeln", gd(c, "vorsorgeaufwendungen") + gd(c, "andere_sonderausgaben").max(pe));
+                    .d(
+                        "pauschbetrag_zusammenveranlagung",
+                        e(ab::sonderausgaben_pauschbetrag(&p, true))?,
+                    )
+                    .d(
+                        "sonderausgaben_einzeln",
+                        gd(c, "vorsorgeaufwendungen") + gd(c, "andere_sonderausgaben").max(pe),
+                    );
             } else if hat("gesamtbetrag_der_einkuenfte") {
-                let (st, zb) = e(ab::zumutbare_belastung(&p, gd(c, "gesamtbetrag_der_einkuenfte"), gi(c, "kinder") as usize, z))?;
-                ist.set("stufenbetraege", st.iter().map(|x| Value::String(x.to_string())).collect::<Vec<_>>())
-                    .d("zumutbare_belastung", zb)
-                    .d("abzug", ab::belastung_abzug(gd(c, "aufwendungen"), zb));
+                let (st, zb) = e(ab::zumutbare_belastung(
+                    &p,
+                    gd(c, "gesamtbetrag_der_einkuenfte"),
+                    gi(c, "kinder") as usize,
+                    z,
+                ))?;
+                ist.set(
+                    "stufenbetraege",
+                    st.iter().map(|x| Value::String(x.to_string())).collect::<Vec<_>>(),
+                )
+                .d("zumutbare_belastung", zb)
+                .d("abzug", ab::belastung_abzug(gd(c, "aufwendungen"), zb));
             } else if hat("aufwendungen") {
                 let u = g(c, "rechnung_und_ueberweisung").as_bool().unwrap_or(false);
                 ist.d("abzug", e(ab::kinderbetreuung(&p, gd(c, "aufwendungen"), u))?);
             } else if hat("tarifliche_einkommensteuer") {
-                let (a, v) = ab::ermaessigung_begrenzt(gd(c, "tarifliche_einkommensteuer"), gd(c, "ermaessigung_35a_rechnerisch"));
-                ist.d("ermaessigung", a)
-                    .d("verfallen", v)
-                    .d("festzusetzende_einkommensteuer", festzusetzende(gd(c, "tarifliche_einkommensteuer"), Decimal::ZERO, a, Decimal::ZERO));
+                let (a, v) = ab::ermaessigung_begrenzt(
+                    gd(c, "tarifliche_einkommensteuer"),
+                    gd(c, "ermaessigung_35a_rechnerisch"),
+                );
+                ist.d("ermaessigung", a).d("verfallen", v).d(
+                    "festzusetzende_einkommensteuer",
+                    festzusetzende(gd(c, "tarifliche_einkommensteuer"), Decimal::ZERO, a, Decimal::ZERO),
+                );
             } else if hat("handwerker_arbeitskosten") || hat("aufwendungen_haushaltsnaher_minijob") {
                 let u = g(c, "rechnung_und_ueberweisung").as_bool().unwrap_or(false);
-                let hn = e(ab::haushaltsnahe(&p, gd(c, "aufwendungen_haushaltsnaher_minijob"), gd(c, "haushaltsnahe_dienstleistungen_arbeitskosten"), gd(c, "handwerker_arbeitskosten"), u))?;
+                let hn = e(ab::haushaltsnahe(
+                    &p,
+                    gd(c, "aufwendungen_haushaltsnaher_minijob"),
+                    gd(c, "haushaltsnahe_dienstleistungen_arbeitskosten"),
+                    gd(c, "handwerker_arbeitskosten"),
+                    u,
+                ))?;
                 ist.d("ermaessigung_handwerker", hn.handwerker)
                     .d("ermaessigung_dienstleistungen", hn.dienstleistungen)
                     .d("ermaessigung_minijob", hn.minijob)
                     .d("ermaessigung", hn.summe());
             } else if hat("kinder_im_haushalt") {
-                ist.d("entlastungsbetrag", e(ab::entlastungsbetrag(&p, gi(c, "kinder_im_haushalt") as usize, gi(c, "monate_mit_voraussetzungen")))?);
+                ist.d(
+                    "entlastungsbetrag",
+                    e(ab::entlastungsbetrag(
+                        &p,
+                        gi(c, "kinder_im_haushalt") as usize,
+                        gi(c, "monate_mit_voraussetzungen"),
+                    ))?,
+                );
             } else if hat("person") {
                 let mut h = einfacher_haushalt(j, vec![Person::default()]);
                 h.personen[0].vorsorge.basisrente = gd(c, "basisrente");
-                h.personen[0].vorsorge.ohne_eigene_beitraege = g(c, "person").as_str().is_some_and(|s| s.contains("Pensionszusage"));
+                h.personen[0].vorsorge.ohne_eigene_beitraege =
+                    g(c, "person").as_str().is_some_and(|s| s.contains("Pensionszusage"));
                 ist.offen = e(veranlagen(&p, &h))?.offen;
             }
         }
-        "anlage-r" | "offene-punkte" if hat("rentenbeginn") || hat("jahr_des_rentenbeginns") || hat("vollendetes_lebensjahr_bei_beginn") || hat("steuerpflichtige_teile") || hat("krankenversicherung_eigener_anteil") || (datei == "anlage-r" && (hat("steuerfreier_teil_festgeschrieben") || hat("einkuenfte") || hat("rente"))) => {
+        "anlage-r" | "offene-punkte"
+            if hat("rentenbeginn")
+                || hat("jahr_des_rentenbeginns")
+                || hat("vollendetes_lebensjahr_bei_beginn")
+                || hat("steuerpflichtige_teile")
+                || hat("krankenversicherung_eigener_anteil")
+                || (datei == "anlage-r"
+                    && (hat("steuerfreier_teil_festgeschrieben") || hat("einkuenfte") || hat("rente"))) =>
+        {
             if hat("jahr_des_rentenbeginns") {
-                ist.d("besteuerungsanteil_prozent", e(an::besteuerungsanteil(&p, gi(c, "jahr_des_rentenbeginns") as i32))?);
+                ist.d(
+                    "besteuerungsanteil_prozent",
+                    e(an::besteuerungsanteil(&p, gi(c, "jahr_des_rentenbeginns") as i32))?,
+                );
             } else if hat("vollendetes_lebensjahr_bei_beginn") {
                 let pr = e(an::ertragsanteil(&p, gi(c, "vollendetes_lebensjahr_bei_beginn")))?;
-                ist.d("ertragsanteil_prozent", pr).d("steuerpflichtiger_teil", gd(c, "jahresbetrag") * pr / Decimal::ONE_HUNDRED);
+                ist.d("ertragsanteil_prozent", pr).d(
+                    "steuerpflichtiger_teil",
+                    gd(c, "jahresbetrag") * pr / Decimal::ONE_HUNDRED,
+                );
             } else if hat("geburtsdatum") && hat("rentenbeginn") {
                 let alter = an::lebensjahr(datum(g(c, "geburtsdatum")), datum(g(c, "rentenbeginn")));
                 let pr = e(an::ertragsanteil(&p, alter))?;
                 ist.set("vollendetes_lebensjahr_bei_beginn", alter)
                     .d("ertragsanteil_prozent", pr)
-                    .d("steuerpflichtiger_teil", gd(c, "jahresbetrag") * pr / Decimal::ONE_HUNDRED);
+                    .d(
+                        "steuerpflichtiger_teil",
+                        gd(c, "jahresbetrag") * pr / Decimal::ONE_HUNDRED,
+                    );
             } else if hat("steuerpflichtige_teile") {
                 let s: Decimal = g(c, "steuerpflichtige_teile").as_array().unwrap().iter().map(dz).sum();
                 let pb = e(an::renten_pauschbetrag(&p, s, Decimal::ZERO))?;
-                ist.d("werbungskosten_pauschbetrag", pb).d("sonstige_einkuenfte", s - pb);
+                ist.d("werbungskosten_pauschbetrag", pb)
+                    .d("sonstige_einkuenfte", s - pb);
             } else if hat("krankenversicherung_eigener_anteil") {
-                let basis = e(ab::basisbeitraege(&p, gd(c, "krankenversicherung_eigener_anteil"), false, gd(c, "pflegeversicherung")))?;
+                let basis = e(ab::basisbeitraege(
+                    &p,
+                    gd(c, "krankenversicherung_eigener_anteil"),
+                    false,
+                    gd(c, "pflegeversicherung"),
+                ))?;
                 let (a, w) = ab::vorsorge(basis, gd(c, "haftpflicht"), e(ab::vorsorge_hoechstbetrag(&p, true))?);
                 ist.d("abzug", a).d("wirkung_sonstige_vorsorge", w);
             } else if hat("rentenbeginn") {
                 let r = Basisrente {
                     beginn: datum(g(c, "rentenbeginn")),
                     jahresbetrag: gd(c, "jahresbetrag"),
-                    steuerfreier_teil: hat("steuerfreier_teil_festgeschrieben").then(|| gd(c, "steuerfreier_teil_festgeschrieben")),
+                    steuerfreier_teil: hat("steuerfreier_teil_festgeschrieben")
+                        .then(|| gd(c, "steuerfreier_teil_festgeschrieben")),
                     anpassungsbetrag: hat("rentenanpassungsbetrag").then(|| gd(c, "rentenanpassungsbetrag")),
                     anders_geaendert: hat("ereignis"),
                     ..Default::default()
                 };
                 match e(an::basisrente(&p, j, &r))? {
                     Ok(x) => {
-                        ist.d("besteuerungsanteil_prozent", x.besteuerungsanteil_prozent).d("steuerpflichtiger_teil", x.steuerpflichtig);
+                        ist.d("besteuerungsanteil_prozent", x.besteuerungsanteil_prozent)
+                            .d("steuerpflichtiger_teil", x.steuerpflichtig);
                         if let Some(f) = x.steuerfreier_teil {
                             ist.d("steuerfreier_teil", f);
                         }
@@ -675,10 +796,17 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
             }
         }
         "anlage-r" => {}
-        "anlage-v" | "offene-punkte" if datei == "anlage-v" || hat("fertigstellung") || hat("erhaltungsaufwand") || hat("fahrten") => {
+        "anlage-v" | "offene-punkte"
+            if datei == "anlage-v" || hat("fertigstellung") || hat("erhaltungsaufwand") || hat("fahrten") =>
+        {
             if id == "est-v-001" {
                 let v = e(anlage_v(&p, 2025, 0, &wohnung_v001(0)))?;
-                let zeilen: Vec<Value> = v.zeilen.iter().filter(|(n, _)| **n != 86).map(|(n, b)| json!({"zeile": n, "betrag": b.to_string()})).collect();
+                let zeilen: Vec<Value> = v
+                    .zeilen
+                    .iter()
+                    .filter(|(n, _)| **n != 86)
+                    .map(|(n, b)| json!({"zeile": n, "betrag": b.to_string()}))
+                    .collect();
                 ist.set("zeilen", zeilen)
                     .d("zurechnung_person_a", v.zurechnung[0])
                     .d("zurechnung_person_b", v.zurechnung[1])
@@ -686,18 +814,32 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 ist.offen = v.offen;
             } else if hat("fertigstellung") {
                 let ganz = g(c, "vermietet_ganzes_jahr").as_bool().unwrap_or(false) && !hat("uebergang");
-                ist.d("satz_prozent", e(an::afa_satz(&p, gi(c, "fertigstellung") as i32))? * Decimal::ONE_HUNDRED);
-                match e(an::afa(&p, gd(c, "gebaeudeanteil"), gi(c, "fertigstellung") as i32, ganz, 3))? {
+                ist.d(
+                    "satz_prozent",
+                    e(an::afa_satz(&p, gi(c, "fertigstellung") as i32))? * Decimal::ONE_HUNDRED,
+                );
+                match e(an::afa(
+                    &p,
+                    gd(c, "gebaeudeanteil"),
+                    gi(c, "fertigstellung") as i32,
+                    ganz,
+                    3,
+                ))? {
                     Ok(a) => {
                         ist.d("abschreibung", an::zeile(a));
                     }
                     Err(o) => ist.offen.push(o),
                 }
             } else if hat("gebaeudewert") {
-                let (gb, bo) = an::kaufpreisaufteilung(gd(c, "anschaffungskosten"), gd(c, "gebaeudewert"), gd(c, "bodenwert"));
+                let (gb, bo) =
+                    an::kaufpreisaufteilung(gd(c, "anschaffungskosten"), gd(c, "gebaeudewert"), gd(c, "bodenwert"));
                 ist.d("gebaeudeanteil", gb).d("bodenanteil", bo);
             } else if hat("erhaltungsaufwand") || hat("erhaltungsaufwand_2025") {
-                let a = if hat("erhaltungsaufwand") { gd(c, "erhaltungsaufwand") } else { gd(c, "erhaltungsaufwand_2025") };
+                let a = if hat("erhaltungsaufwand") {
+                    gd(c, "erhaltungsaufwand")
+                } else {
+                    gd(c, "erhaltungsaufwand_2025")
+                };
                 let n = gi(c, "verteilung_jahre");
                 let ende = hat("verkauf_im_jahr").then(|| gi(c, "verkauf_im_jahr") as i32);
                 for y in 2025..2025 + n as i32 {
@@ -713,7 +855,9 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     .map(|m| Massnahme {
                         leistung: datum(&m["leistung"]),
                         netto: dz(&m["netto"]),
-                        nicht_mitzuzaehlen: m.get("art").is_some_and(|a| a.as_str().unwrap_or("").contains("jährlich")),
+                        nicht_mitzuzaehlen: m
+                            .get("art")
+                            .is_some_and(|a| a.as_str().unwrap_or("").contains("jährlich")),
                     })
                     .collect();
                 let gb = gd(c, "anschaffungskosten_gebaeude");
@@ -748,9 +892,17 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 }
                 ist.set("bescheide_der_vorjahre_zu_aendern", x.ueberschritten);
             } else if hat("vereinbarte_miete") {
-                match e(an::verbilligt(&p, gd(c, "vereinbarte_miete"), gd(c, "umlagen"), gd(c, "ortsuebliche_kaltmiete"), gd(c, "umlagefaehige_kosten"), gd(c, "werbungskosten")))? {
+                match e(an::verbilligt(
+                    &p,
+                    gd(c, "vereinbarte_miete"),
+                    gd(c, "umlagen"),
+                    gd(c, "ortsuebliche_kaltmiete"),
+                    gd(c, "umlagefaehige_kosten"),
+                    gd(c, "werbungskosten"),
+                ))? {
                     Ok(x) => {
-                        ist.d("quote_prozent", x.quote_prozent).set("kuerzung", x.kuerzung_prozent.is_some());
+                        ist.d("quote_prozent", x.quote_prozent)
+                            .set("kuerzung", x.kuerzung_prozent.is_some());
                         if let Some(k) = x.kuerzung_prozent {
                             ist.d("zeile_87_kuerzung_prozent", k);
                         }
@@ -774,8 +926,14 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 ist.d("zeile_21", v.zeilen[&21]);
             } else if hat("ueberschuss_anlage_v_person_b") {
                 let mut h = einfacher_haushalt(j, vec![Person::default(), Person::default()]);
-                h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, gd(c, "einkuenfte_person_a_arbeitslohn")));
-                h.personen[1].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, gd(c, "einkuenfte_person_b_arbeitslohn")));
+                h.personen[0].betriebe.push(betrieb(
+                    Einkunftsart::SelbstaendigeArbeit,
+                    gd(c, "einkuenfte_person_a_arbeitslohn"),
+                ));
+                h.personen[1].betriebe.push(betrieb(
+                    Einkunftsart::SelbstaendigeArbeit,
+                    gd(c, "einkuenfte_person_b_arbeitslohn"),
+                ));
                 h.mietobjekte.push(Mietobjekt {
                     fertigstellung: 1995,
                     uebergang: NaiveDate::from_ymd_opt(2015, 1, 1).unwrap(),
@@ -794,9 +952,15 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     ..Default::default()
                 };
                 let v = e(anlage_v(&p, 2025, 0, &m))?;
-                ist.d("zurechnung_person_a", v.zurechnung[0]).d("zurechnung_person_b", v.zurechnung[1]);
+                ist.d("zurechnung_person_a", v.zurechnung[0])
+                    .d("zurechnung_person_b", v.zurechnung[1]);
             } else if hat("fahrten") {
-                match e(an::fahrten_mietobjekt(&p, gi(c, "fahrten"), gi(c, "einfache_strecke_km"), None))? {
+                match e(an::fahrten_mietobjekt(
+                    &p,
+                    gi(c, "fahrten"),
+                    gi(c, "einfache_strecke_km"),
+                    None,
+                ))? {
                     Ok((km, b)) => {
                         ist.set("gefahrene_km", km).d("zeile_82", an::zeile(b));
                     }
@@ -858,22 +1022,41 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
         let b = g(c, "betrieb");
         let gewinn = dz(&b["betriebseinnahmen"]) - dz(&b["betriebsausgaben"]);
         let mut h = einfacher_haushalt(j, vec![Person::default()]);
-        h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, gewinn));
+        h.personen[0]
+            .betriebe
+            .push(betrieb(Einkunftsart::SelbstaendigeArbeit, gewinn));
         let erg = e(veranlagen(p, &h))?;
         let w = decuma_einkommensteuer::formular::werte(&h, &erg);
         ist.d("gewinn_euer_zeile_97", gewinn);
         if let Some(z6) = w.iter().find(|w| w.anlage == "S" && w.zeile == Some(6)) {
             ist.set("anlage_s_zeile_6", z6.wert.clone());
         }
-        ist.d("ermaessigung_35", erg.gewaehlte().unwrap().ermaessigung_35.as_ref().map_or(Decimal::ZERO, |x| x.ermaessigung));
+        ist.d(
+            "ermaessigung_35",
+            erg.gewaehlte()
+                .unwrap()
+                .ermaessigung_35
+                .as_ref()
+                .map_or(Decimal::ZERO, |x| x.ermaessigung),
+        );
     } else if hat("gewerbeertrag_vor_rundung") {
-        let x = e(an::gewerbesteuer(p, gd(c, "gewerbeertrag_vor_rundung"), gd(c, "hebesatz_prozent")))?;
+        let x = e(an::gewerbesteuer(
+            p,
+            gd(c, "gewerbeertrag_vor_rundung"),
+            gd(c, "hebesatz_prozent"),
+        ))?;
         ist.d("gewerbeertrag_abgerundet", x.gewerbeertrag)
             .d("freibetrag", x.freibetrag)
             .d("messbetrag", x.messbetrag)
             .d("gewerbesteuer", x.gewerbesteuer);
     } else if hat("betriebe") {
-        let x = e(an::ermaessigung_35(p, &betriebe_35(c), gd(c, "geminderte_tarifliche_einkommensteuer"), gd(c, "summe_positive_gewerbliche_einkuenfte"), gd(c, "summe_aller_positiven_einkuenfte")))?;
+        let x = e(an::ermaessigung_35(
+            p,
+            &betriebe_35(c),
+            gd(c, "geminderte_tarifliche_einkommensteuer"),
+            gd(c, "summe_positive_gewerbliche_einkuenfte"),
+            gd(c, "summe_aller_positiven_einkuenfte"),
+        ))?;
         ist.d("anrechnungsvolumen", x.anrechnungsvolumen)
             .d("ermaessigung_35", x.ermaessigung)
             .d("ermaessigungshoechstbetrag", x.hoechstbetrag);
@@ -891,22 +1074,38 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
             });
         }
         let erg = e(veranlagen(p, &h))?;
-        ist.d("anrechnungsvolumen", erg.zusammen.unwrap().ermaessigung_35.unwrap().anrechnungsvolumen);
+        ist.d(
+            "anrechnungsvolumen",
+            erg.zusammen.unwrap().ermaessigung_35.unwrap().anrechnungsvolumen,
+        );
     } else if hat("kindergeld_hinzurechnung") {
         ist.d(
             "festzusetzende_einkommensteuer",
-            festzusetzende(gd(c, "tarifliche_einkommensteuer"), gd(c, "ermaessigung_35"), gd(c, "ermaessigung_35a"), gd(c, "kindergeld_hinzurechnung")),
+            festzusetzende(
+                gd(c, "tarifliche_einkommensteuer"),
+                gd(c, "ermaessigung_35"),
+                gd(c, "ermaessigung_35a"),
+                gd(c, "kindergeld_hinzurechnung"),
+            ),
         );
     } else if hat("einkuenfte_ohne_lohnsteuerabzug") || hat("arbeitslohn") {
         let mut h = einfacher_haushalt(j, vec![Person::default()]);
-        let lohnbetrag = if hat("arbeitslohn") { gd(c, "arbeitslohn") } else { Decimal::new(40_000, 0) };
+        let lohnbetrag = if hat("arbeitslohn") {
+            gd(c, "arbeitslohn")
+        } else {
+            Decimal::new(40_000, 0)
+        };
         h.personen[0].lohn = lohn(lohnbetrag);
         if hat("beim_lohnsteuerabzug_beruecksichtigte_vorsorgepauschale") {
-            h.personen[0].lohn[0].vorsorgepauschale = Some(gd(c, "beim_lohnsteuerabzug_beruecksichtigte_vorsorgepauschale"));
+            h.personen[0].lohn[0].vorsorgepauschale =
+                Some(gd(c, "beim_lohnsteuerabzug_beruecksichtigte_vorsorgepauschale"));
             h.personen[0].lohn[0].pv = gd(c, "abziehbare_vorsorgeaufwendungen");
         }
         if hat("einkuenfte_ohne_lohnsteuerabzug") {
-            h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, gd(c, "einkuenfte_ohne_lohnsteuerabzug")));
+            h.personen[0].betriebe.push(betrieb(
+                Einkunftsart::SelbstaendigeArbeit,
+                gd(c, "einkuenfte_ohne_lohnsteuerabzug"),
+            ));
         }
         let erg = e(veranlagen(p, &h))?;
         ist.set("pflichtveranlagung", erg.pflicht.art == PflichtArt::Pflicht)
@@ -925,7 +1124,9 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
                     "nichtselbständige Arbeit" => {
                         h.personen[0].lohn = lohn(b + Decimal::new(1230, 0));
                     }
-                    "selbständige Arbeit" => h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, b)),
+                    "selbständige Arbeit" => h.personen[0]
+                        .betriebe
+                        .push(betrieb(Einkunftsart::SelbstaendigeArbeit, b)),
                     "Vermietung und Verpachtung" => h.mietobjekte.push(Mietobjekt {
                         fertigstellung: 1995,
                         uebergang: NaiveDate::from_ymd_opt(2015, 1, 1).unwrap(),
@@ -966,11 +1167,16 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
         let mut h = einfacher_haushalt(j, vec![Person::default(), Person::default()]);
         h.personen[0].kirchensteuerpflichtig = g(c, "person_a_kirchensteuerpflichtig").as_bool().unwrap_or(false);
         h.personen[1].kirchensteuerpflichtig = g(c, "person_b_kirchensteuerpflichtig").as_bool().unwrap_or(false);
-        h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, gd(c, "zu_versteuerndes_einkommen")));
+        h.personen[0].betriebe.push(betrieb(
+            Einkunftsart::SelbstaendigeArbeit,
+            gd(c, "zu_versteuerndes_einkommen"),
+        ));
         ist.offen = e(veranlagen(p, &h))?.offen;
     } else if hat("anrechnungsbetraege") {
         // Vorauszahlungen: the engine offers no figure for them (est-offen-013).
-        let h = rentnerin_einfach(&json!({"gegeben": {"jahr": 2025, "jahresbetrag": "24000", "steuerfreier_teil_festgeschrieben": "0"}}));
+        let h = rentnerin_einfach(
+            &json!({"gegeben": {"jahr": 2025, "jahresbetrag": "24000", "steuerfreier_teil_festgeschrieben": "0"}}),
+        );
         let erg = serde_json::to_string(&e(veranlagen(p, &h))?).unwrap();
         if !erg.contains("vorauszahlung") {
             ist.offen.push(decuma_einkommensteuer::Offen {
@@ -1053,35 +1259,49 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
-    let ist = if datei == "beispiele" { beispiel(c, alle)? } else { fall(datei, c, alle)? };
+    let ist = if datei == "beispiele" {
+        beispiel(c, alle)?
+    } else {
+        fall(datei, c, alle)?
+    };
     let id = c["id"].as_str().unwrap();
     if let Some((_, code)) = ERWARTET_OFFEN.iter().find(|(i, _)| *i == id)
         && !ist.offen.iter().any(|o| o.code == *code)
     {
-        return Err(format!("expected the open point {code}, engine raised {:?}", ist.offen.iter().map(|o| o.code).collect::<Vec<_>>()));
+        return Err(format!(
+            "expected the open point {code}, engine raised {:?}",
+            ist.offen.iter().map(|o| o.code).collect::<Vec<_>>()
+        ));
     }
     if c.get("erwartet_status").is_some() {
-        return if ist.offen.is_empty() { Err("expected an open point, the engine decided".into()) } else { Ok(()) };
+        return if ist.offen.is_empty() {
+            Err("expected an open point, the engine decided".into())
+        } else {
+            Ok(())
+        };
     }
     if c.get("erwartet_ablehnung").is_some() {
         return if ist.offen.iter().any(|o| o.sperrt) {
             Ok(())
         } else {
-            Err(format!("expected a refusal or Rückfrage, engine raised {:?}", ist.offen.iter().map(|o| o.code).collect::<Vec<_>>()))
+            Err(format!(
+                "expected a refusal or Rückfrage, engine raised {:?}",
+                ist.offen.iter().map(|o| o.code).collect::<Vec<_>>()
+            ))
         };
     }
     let mut diff = vec![];
     let soll = c["erwartet"].as_object().cloned().unwrap_or_default();
     vergleiche("", &soll, &ist.werte, !ist.offen.is_empty(), &mut diff);
     // A decided case must not carry a blocking open point.
-    if diff.is_empty() && !soll.values().any(|v| v.get("status").is_some()) {
-        if let Some(o) = ist.offen.iter().find(|o| o.sperrt) {
-            diff.push(format!("engine blocks with {} where the case decides", o.code));
-        }
+    if diff.is_empty()
+        && !soll.values().any(|v| v.get("status").is_some())
+        && let Some(o) = ist.offen.iter().find(|o| o.sperrt)
+    {
+        diff.push(format!("engine blocks with {} where the case decides", o.code));
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
-
 
 /// Second implementation of the Grundtarif 2025 in integer fractions, written from the formula of
 /// kb ueberblick-und-veranlagung.md ("Tarif, § 32a EStG"), independent of the engine and the rule data.
@@ -1089,15 +1309,18 @@ fn grundtarif_2025_bruch(x: i128) -> i128 {
     let fl = |n: i128, d: i128| n.div_euclid(d);
     match x {
         ..=12_096 => 0,
-        ..=17_443 => {
+        12_097..=17_443 => {
             let d = x - 12_096;
             fl((93_230 * d + 1_400 * 1_000_000) * d, 10_000_000_000)
         }
-        ..=68_480 => {
+        17_444..=68_480 => {
             let d = x - 17_443;
-            fl((17_664 * d + 2_397 * 1_000_000) * d + 101_513 * 100_000_000, 10_000_000_000)
+            fl(
+                (17_664 * d + 2_397 * 1_000_000) * d + 101_513 * 100_000_000,
+                10_000_000_000,
+            )
         }
-        ..=277_825 => fl(42 * x - 1_091_192, 100),
+        68_481..=277_825 => fl(42 * x - 1_091_192, 100),
         _ => fl(45 * x - 1_924_667, 100),
     }
 }
@@ -1113,7 +1336,10 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
     for x in 0..=320_000i64 {
         let t = tarif::grundtarif(&p, Decimal::from(x)).unwrap();
         if t != Decimal::from(grundtarif_2025_bruch(x as i128)) {
-            fehler.push(format!("tariff 2025 at {x}: engine {t}, fractions {}", grundtarif_2025_bruch(x as i128)));
+            fehler.push(format!(
+                "tariff 2025 at {x}: engine {t}, fractions {}",
+                grundtarif_2025_bruch(x as i128)
+            ));
             break;
         }
         if t < vorher {
@@ -1123,7 +1349,10 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
         vorher = t;
     }
     n += 2;
-    let mut zufall: u64 = std::env::var("DECUMA_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(88_172_645_463_325_252);
+    let mut zufall: u64 = std::env::var("DECUMA_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(88_172_645_463_325_252);
     for _ in 0..2_000 {
         zufall ^= zufall << 13;
         zufall ^= zufall >> 7;
@@ -1147,7 +1376,10 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
         let mut h = basis_haushalt(kette.last().unwrap());
         let zus = &c["gegeben"]["zusaetzlich"];
         if let Some(f) = zus["person_a"].get("freiberuflicher_nebenbetrieb") {
-            h.personen[0].betriebe.push(betrieb(Einkunftsart::SelbstaendigeArbeit, dz(&f["betriebseinnahmen"]) - dz(&f["betriebsausgaben"])));
+            h.personen[0].betriebe.push(betrieb(
+                Einkunftsart::SelbstaendigeArbeit,
+                dz(&f["betriebseinnahmen"]) - dz(&f["betriebsausgaben"]),
+            ));
         }
         if zus["person_b"].get("vermietete_wohnung").is_some() {
             h.mietobjekte.push(wohnung_v001(0));
@@ -1155,13 +1387,26 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
         let erg = veranlagen(&p, &h).unwrap();
         let z = erg.zusammen.as_ref().unwrap();
         let summe: Decimal = z.einkuenfte.iter().map(|e| e.summe).sum();
-        let arten: Decimal = z.einkuenfte.iter().map(|e| e.nichtselbstaendig + e.selbstaendig + e.gewerbe + e.vermietung + e.sonstige).sum();
+        let arten: Decimal = z
+            .einkuenfte
+            .iter()
+            .map(|e| e.nichtselbstaendig + e.selbstaendig + e.gewerbe + e.vermietung + e.sonstige)
+            .sum();
         let einzeln: Decimal = erg.einzeln.iter().map(|r| r.einkommen).sum();
         let erstattung = z.lohnsteuer - z.festzusetzende_einkommensteuer - z.solidaritaetszuschlag;
         for (ok, was) in [
-            (summe == z.summe_der_einkuenfte && arten == summe, "Einkünfte per Person and per Einkunftsart add up to the sum"),
-            (einzeln == z.einkommen, "the Einkommen of the two Einzelveranlagungen add up to the joint Einkommen"),
-            (erstattung == z.erstattung, "Erstattung equals credited taxes minus assessed tax"),
+            (
+                summe == z.summe_der_einkuenfte && arten == summe,
+                "Einkünfte per Person and per Einkunftsart add up to the sum",
+            ),
+            (
+                einzeln == z.einkommen,
+                "the Einkommen of the two Einzelveranlagungen add up to the joint Einkommen",
+            ),
+            (
+                erstattung == z.erstattung,
+                "Erstattung equals credited taxes minus assessed tax",
+            ),
         ] {
             n += 1;
             if !ok {
@@ -1174,31 +1419,49 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
 
 fn main() {
     let faelle = faelle_cases();
-    let alle: BTreeMap<String, Value> = faelle.iter().map(|(_, c)| (c["id"].as_str().unwrap().to_string(), c.clone())).collect();
-    let abw: toml::Table = std::fs::read_to_string(wurzel().join("tests/cases/katalog/einkommensteuer-abweichungen.toml"))
-        .unwrap_or_default()
-        .parse()
-        .unwrap();
+    let alle: BTreeMap<String, Value> = faelle
+        .iter()
+        .map(|(_, c)| (c["id"].as_str().unwrap().to_string(), c.clone()))
+        .collect();
+    let abw: toml::Table =
+        std::fs::read_to_string(wurzel().join("tests/cases/katalog/einkommensteuer-abweichungen.toml"))
+            .unwrap_or_default()
+            .parse()
+            .unwrap();
     let bekannt: BTreeMap<String, String> = abw
         .get("abweichung")
         .and_then(|a| a.as_array())
         .into_iter()
         .flatten()
-        .map(|a| (a["id"].as_str().unwrap().to_string(), a["herleitung"].as_str().unwrap_or("").to_string()))
+        .map(|a| {
+            (
+                a["id"].as_str().unwrap().to_string(),
+                a["herleitung"].as_str().unwrap_or("").to_string(),
+            )
+        })
         .collect();
     let (mut ok, mut abweichend, mut fehler) = (0, vec![], vec![]);
     for (datei, c) in &faelle {
         let id = c["id"].as_str().unwrap();
         let r = std::panic::catch_unwind(|| pruefen(datei, c, &alle)).unwrap_or_else(|_| Err("panicked".into()));
         if std::env::var("DECUMA_ZEIGEN").is_ok() && c.get("erwartet").is_none() {
-            let ist = if datei == "beispiele" { beispiel(c, &alle) } else { fall(datei, c, &alle) };
+            let ist = if datei == "beispiele" {
+                beispiel(c, &alle)
+            } else {
+                fall(datei, c, &alle)
+            };
             if let Ok(i) = ist {
-                println!("{id}: {:?}", i.offen.iter().map(|o| (o.code, o.sperrt)).collect::<Vec<_>>());
+                println!(
+                    "{id}: {:?}",
+                    i.offen.iter().map(|o| (o.code, o.sperrt)).collect::<Vec<_>>()
+                );
             }
         }
         match (r, bekannt.contains_key(id)) {
             (Ok(()), false) => ok += 1,
-            (Ok(()), true) => fehler.push(format!("{id}: passes now; remove it from einkommensteuer-abweichungen.toml")),
+            (Ok(()), true) => fehler.push(format!(
+                "{id}: passes now; remove it from einkommensteuer-abweichungen.toml"
+            )),
             (Err(_), true) => abweichend.push(id.to_string()),
             (Err(d), false) => fehler.push(format!("FAILED {id} [{}]: {d}", c["quelle_kb"].as_str().unwrap_or(""))),
         }

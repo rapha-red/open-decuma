@@ -71,7 +71,14 @@ pub fn basisbeitraege(p: &Parameter, kv: Decimal, krankengeld: bool, pv: Decimal
 /// Höchstbetrag of § 10 Abs. 4 Satz 1 and 2 EStG for one person: 1.900 Euro with tax-free employer
 /// or pension-fund payments towards the health insurance, else 2.800 Euro.
 pub fn vorsorge_hoechstbetrag(p: &Parameter, mit_zuschuss: bool) -> Result<Decimal, Fehlt> {
-    p.d("vorsorge", if mit_zuschuss { "hoechstbetrag_mit_zuschuss" } else { "hoechstbetrag" })
+    p.d(
+        "vorsorge",
+        if mit_zuschuss {
+            "hoechstbetrag_mit_zuschuss"
+        } else {
+            "hoechstbetrag"
+        },
+    )
 }
 
 /// Kranken-, Pflege- and sonstige Vorsorge: the Basisbeiträge always in full; sonstige Vorsorge only
@@ -125,7 +132,10 @@ pub fn zumutbare_belastung(
         _ => "kinder_3",
     };
     let s = p.liste("zumutbare_belastung", zeile)?;
-    let grenzen = [p.d("zumutbare_belastung", "stufe1_bis")?, p.d("zumutbare_belastung", "stufe2_bis")?];
+    let grenzen = [
+        p.d("zumutbare_belastung", "stufe1_bis")?,
+        p.d("zumutbare_belastung", "stufe2_bis")?,
+    ];
     let g = gde.max(Z);
     let teile = [
         g.min(grenzen[0]),
@@ -244,7 +254,11 @@ impl Guenstigerpruefung {
         }
     }
     pub fn hinzurechnung(&self) -> Decimal {
-        if self.freibetraege_abgezogen { self.kindergeld } else { Z }
+        if self.freibetraege_abgezogen {
+            self.kindergeld
+        } else {
+            Z
+        }
     }
 }
 

@@ -192,10 +192,7 @@ pub struct Vorsorge {
 #[serde(tag = "art", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Rente {
     Basis(an::Basisrente),
-    Privat {
-        beginn: NaiveDate,
-        jahresbetrag: Decimal,
-    },
+    Privat { beginn: NaiveDate, jahresbetrag: Decimal },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, schemars::JsonSchema)]
@@ -359,15 +356,33 @@ pub struct Vergleichsmiete {
 
 pub const AUSSERHALB: &[(&str, &str)] = &[
     ("kapitalertraege", "Kapitalerträge, die in die Anlage KAP gehören"),
-    ("lohnersatzleistungen", "Lohnersatzleistungen wie Elterngeld, Krankengeld oder Arbeitslosengeld"),
+    (
+        "lohnersatzleistungen",
+        "Lohnersatzleistungen wie Elterngeld, Krankengeld oder Arbeitslosengeld",
+    ),
     ("versorgungsbezuege", "Pensionen und andere Versorgungsbezüge"),
-    ("betriebsrente_riester", "Betriebsrenten, Riester-Renten und Renten aus dem Ausland"),
-    ("behinderung_unterhalt", "Pauschbeträge für Menschen mit Behinderung oder Pflege und Unterhalt an Angehörige"),
+    (
+        "betriebsrente_riester",
+        "Betriebsrenten, Riester-Renten und Renten aus dem Ausland",
+    ),
+    (
+        "behinderung_unterhalt",
+        "Pauschbeträge für Menschen mit Behinderung oder Pflege und Unterhalt an Angehörige",
+    ),
     ("verlustabzug", "Verluste aus anderen Jahren"),
     ("ausland", "Einkünfte oder Wohnsitz im Ausland"),
-    ("veraeusserung", "Verkauf von Grundstücken, Wertpapieren oder eines Betriebs"),
-    ("beteiligung", "Beteiligungen an Personengesellschaften, Land- und Forstwirtschaft"),
-    ("ferienwohnung", "Ferienwohnungen, Untervermietung und Grundstücksgemeinschaften"),
+    (
+        "veraeusserung",
+        "Verkauf von Grundstücken, Wertpapieren oder eines Betriebs",
+    ),
+    (
+        "beteiligung",
+        "Beteiligungen an Personengesellschaften, Land- und Forstwirtschaft",
+    ),
+    (
+        "ferienwohnung",
+        "Ferienwohnungen, Untervermietung und Grundstücksgemeinschaften",
+    ),
     ("energetisch", "Energetische Maßnahmen am selbst genutzten Haus"),
 ];
 
@@ -471,7 +486,13 @@ pub struct Einkuenfte {
 
 impl Einkuenfte {
     fn arten(&self) -> [Decimal; 5] {
-        [self.nichtselbstaendig, self.selbstaendig, self.gewerbe, self.vermietung, self.sonstige]
+        [
+            self.nichtselbstaendig,
+            self.selbstaendig,
+            self.gewerbe,
+            self.vermietung,
+            self.sonstige,
+        ]
     }
 }
 
@@ -776,7 +797,11 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             let wege = match &person.wege {
                 Some(w) => {
                     let pausch = ab::entfernungspauschale(p, w.entfernung_km, w.arbeitstage, w.kraftwagen)?;
-                    let angesetzt = if w.kraftwagen { pausch } else { ab::wege_angesetzt(pausch, w.ticketkosten) };
+                    let angesetzt = if w.kraftwagen {
+                        pausch
+                    } else {
+                        ab::wege_angesetzt(pausch, w.ticketkosten)
+                    };
                     let ag: Decimal = person.lohn.iter().map(|l| l.arbeitgeber_fahrten).sum();
                     (angesetzt - ag).max(Z)
                 }
@@ -827,11 +852,15 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         .as_ref()
         .filter(|_| einzeln.len() == 2)
         .map(|z| einzeln.iter().map(Rechnung::steuer_gesamt).sum::<Decimal>() - z.steuer_gesamt());
-    for r in zusammen.iter().filter(|_| gewaehlt == Veranlagungsart::Zusammenveranlagung).chain(
-        einzeln
-            .iter()
-            .filter(|_| gewaehlt != Veranlagungsart::Zusammenveranlagung),
-    ) {
+    for r in zusammen
+        .iter()
+        .filter(|_| gewaehlt == Veranlagungsart::Zusammenveranlagung)
+        .chain(
+            einzeln
+                .iter()
+                .filter(|_| gewaehlt != Veranlagungsart::Zusammenveranlagung),
+        )
+    {
         for o in &r.offen {
             push(&mut offen_alle, o.clone());
         }
@@ -923,14 +952,21 @@ fn rechnung(
     };
     let sonstige = lohn(|l| l.av) + aufw(AufwandArt::SonstigeVorsorge);
     let (vorsorge, wirkung) = ab::vorsorge(basis, sonstige, hb);
-    let kist_sa: Decimal = ps.iter().map(|x| x.kirchensteuer_gezahlt - x.kirchensteuer_erstattet).sum::<Decimal>()
+    let kist_sa: Decimal = ps
+        .iter()
+        .map(|x| x.kirchensteuer_gezahlt - x.kirchensteuer_erstattet)
+        .sum::<Decimal>()
         + lohn(|l| l.kirchensteuer);
     // Kinderbetreuung: the capped amount per child, then the share of the Personen.
     let mut kb = Z;
     for (ki, _) in h.kinder.iter().enumerate() {
         let mut summe = Z;
         let mut anteil_summe = Z;
-        for a in h.aufwendungen.iter().filter(|a| a.art == AufwandArt::Kinderbetreuung && a.kind.unwrap_or(0) == ki) {
+        for a in h
+            .aufwendungen
+            .iter()
+            .filter(|a| a.art == AufwandArt::Kinderbetreuung && a.kind.unwrap_or(0) == ki)
+        {
             let abz = ab::kinderbetreuung(p, a.betrag, a.ueberweisung)?;
             summe += abz;
             anteil_summe += abz * anteil(a.getragen, personen, zwei);
@@ -1007,7 +1043,14 @@ fn rechnung(
         let pos_gew: Decimal = personen.iter().map(|i| werte[*i].einkuenfte.gewerbe.max(Z)).sum();
         let pos_alle: Decimal = personen
             .iter()
-            .map(|i| werte[*i].einkuenfte.arten().iter().map(|x| (*x).max(Z)).sum::<Decimal>())
+            .map(|i| {
+                werte[*i]
+                    .einkuenfte
+                    .arten()
+                    .iter()
+                    .map(|x| (*x).max(Z))
+                    .sum::<Decimal>()
+            })
             .sum();
         let e = an::ermaessigung_35(p, &gewerbe, r.tarifliche_einkommensteuer, pos_gew, pos_alle)?;
         if let Some(o) = pruefe_35_kinder(&e, !kinder.is_empty()) {
@@ -1024,7 +1067,10 @@ fn rechnung(
             .iter()
             .filter(|a| a.art == art)
             .map(|a| (a.betrag * anteil(a.getragen, personen, zwei), a.ueberweisung))
-            .fold((Z, Z), |(mit, ohne), (b, u)| if u { (mit + b, ohne) } else { (mit, ohne + b) })
+            .fold(
+                (Z, Z),
+                |(mit, ohne), (b, u)| if u { (mit + b, ohne) } else { (mit, ohne + b) },
+            )
     };
     let (handwerker, _) = gemeinsam_35a(AufwandArt::Handwerker);
     let (dienst, _) = gemeinsam_35a(AufwandArt::HaushaltsnaheDienstleistung);
@@ -1032,10 +1078,14 @@ fn rechnung(
     let hn = ab::haushaltsnahe(p, mini_u + mini_b, dienst, handwerker, true)?;
     let (e35a, _) = ab::ermaessigung_begrenzt(r.tarifliche_einkommensteuer - erm35, hn.summe());
     r.ermaessigung_35a = e35a;
-    r.festzusetzende_einkommensteuer = festzusetzende(r.tarifliche_einkommensteuer, erm35, e35a, r.hinzurechnung_kindergeld);
+    r.festzusetzende_einkommensteuer =
+        festzusetzende(r.tarifliche_einkommensteuer, erm35, e35a, r.hinzurechnung_kindergeld);
 
     // Zuschlagsteuern: with the Freibeträge in every case (§ 3 Abs. 2 SolZG, § 51a Abs. 2 EStG).
-    let mit_fb = r.guenstigerpruefung.as_ref().map_or(r.tarifliche_einkommensteuer, |g| g.steuer_b);
+    let mit_fb = r
+        .guenstigerpruefung
+        .as_ref()
+        .map_or(r.tarifliche_einkommensteuer, |g| g.steuer_b);
     r.bemessungsgrundlage_solz = (mit_fb - erm35 - e35a).max(Z);
     r.solidaritaetszuschlag = tarif::solz(p, r.bemessungsgrundlage_solz, splitting)?;
     let mitglieder = ps.iter().filter(|x| x.kirchensteuerpflichtig).count();
@@ -1139,7 +1189,11 @@ fn pflicht(
         }
     } else {
         let grenze = p.d("tarif", "grundfreibetrag")?
-            * if gewaehlt == Veranlagungsart::Zusammenveranlagung { dec(2) } else { dec(1) };
+            * if gewaehlt == Veranlagungsart::Zusammenveranlagung {
+                dec(2)
+            } else {
+                dec(1)
+            };
         if gde > grenze {
             fall = Some("§ 56 Satz 1 EStDV");
         }
@@ -1161,7 +1215,11 @@ fn pflicht(
                 "§ 46 Abs. 2 Nr. 8 EStG"
             })
             .to_string(),
-        frist: datum(if art == PflichtArt::Antrag { "frist_antrag" } else { "frist_pflicht" })?,
+        frist: datum(if art == PflichtArt::Antrag {
+            "frist_antrag"
+        } else {
+            "frist_pflicht"
+        })?,
         elektronisch_pflicht: gewinn && !(arbeitnehmer && neben <= v("nebeneinkuenfte_grenze")?),
         nebeneinkuenfte: neben,
     })
@@ -1177,7 +1235,9 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
     let massnahmen: Vec<Massnahme> = m.erhaltung.iter().map(|e| e.massnahme.clone()).collect();
     v.anschaffungsnah = an::anschaffungsnah(p, m.gebaeudeanteil, m.uebergang, &massnahmen)?;
     let im_zeitraum = |e: &Erhaltung| {
-        !e.massnahme.nicht_mitzuzaehlen && e.massnahme.leistung >= m.uebergang && e.massnahme.leistung <= v.anschaffungsnah.zeitraum_bis
+        !e.massnahme.nicht_mitzuzaehlen
+            && e.massnahme.leistung >= m.uebergang
+            && e.massnahme.leistung <= v.anschaffungsnah.zeitraum_bis
     };
     v.abschreibung_basis = m.gebaeudeanteil
         + if v.anschaffungsnah.ueberschritten {
@@ -1185,8 +1245,8 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
         } else {
             Z
         };
-    let ganzes_jahr =
-        m.uebergang <= NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap_or(m.uebergang) && m.vermietung_ende.is_none_or(|e| e.year() > jahr);
+    let ganzes_jahr = m.uebergang <= NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap_or(m.uebergang)
+        && m.vermietung_ende.is_none_or(|e| e.year() > jahr);
     let jahre_bisher = (jahr - m.uebergang.year()) as i64;
     let afa = match an::afa(p, v.abschreibung_basis, m.fertigstellung, ganzes_jahr, jahre_bisher)? {
         Ok(a) => a,
@@ -1208,10 +1268,11 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
             None => {}
             Some(n) => {
                 let (a, vermerk) = an::verteilter_anteil(e.massnahme.netto, n, e.bezahlt, jahr, ende);
-                if let Some(o) = vermerk {
-                    if a != Z && !v.offen.contains(&o) {
-                        v.offen.push(o);
-                    }
+                if let Some(o) = vermerk
+                    && a != Z
+                    && !v.offen.contains(&o)
+                {
+                    v.offen.push(o);
                 }
                 if e.bezahlt == jahr {
                     verteilt_neu.0 += e.massnahme.netto;
@@ -1262,7 +1323,14 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
     zeilen.insert(32, einnahmen);
     zeilen.insert(83, wk);
     if let Some(vm) = &m.vergleichsmiete {
-        match an::verbilligt(p, vm.miete, vm.umlagen, vm.ortsuebliche_kaltmiete, vm.umlagefaehige_kosten, wk)? {
+        match an::verbilligt(
+            p,
+            vm.miete,
+            vm.umlagen,
+            vm.ortsuebliche_kaltmiete,
+            vm.umlagefaehige_kosten,
+            wk,
+        )? {
             Ok(x) => {
                 if let Some(k) = x.kuerzung_prozent {
                     zeilen.insert(87, k);
@@ -1289,8 +1357,19 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
 
 /// Sections of the interview and the Angaben each holds, for the effect of a section.
 pub const ABSCHNITTE: &[&str] = &[
-    "personen", "arbeit", "wege", "arbeitsmittel", "vorsorge", "kinder", "spenden", "haushalt", "agb", "vermietung",
-    "renten", "betriebe", "pruefung",
+    "personen",
+    "arbeit",
+    "wege",
+    "arbeitsmittel",
+    "vorsorge",
+    "kinder",
+    "spenden",
+    "haushalt",
+    "agb",
+    "vermietung",
+    "renten",
+    "betriebe",
+    "pruefung",
 ];
 
 /// The household without the Angaben of one section (the effect of a section is the result with
@@ -1318,7 +1397,14 @@ pub fn ohne(h: &Haushalt, abschnitt: &str) -> Haushalt {
             weg(&mut h, &[AufwandArt::Kinderbetreuung]);
         }
         "spenden" => weg(&mut h, &[AufwandArt::Spende]),
-        "haushalt" => weg(&mut h, &[AufwandArt::Handwerker, AufwandArt::HaushaltsnaheDienstleistung, AufwandArt::Minijob]),
+        "haushalt" => weg(
+            &mut h,
+            &[
+                AufwandArt::Handwerker,
+                AufwandArt::HaushaltsnaheDienstleistung,
+                AufwandArt::Minijob,
+            ],
+        ),
         "agb" => weg(&mut h, &[AufwandArt::Krankheitskosten]),
         "vermietung" => h.mietobjekte.clear(),
         "renten" => h.personen.iter_mut().for_each(|p| p.renten.clear()),

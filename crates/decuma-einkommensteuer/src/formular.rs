@@ -42,18 +42,54 @@ const SG: &str = "einkommensteuer/anlage-s-g-aus-euer.md";
 /// Lines of the forms 2025 the kb does not document, so the Formulardefinition leaves them out
 /// (the generated list of unsupported cases): (form, lines, reason).
 pub const NICHT_UNTERSTUETZT: &[(&str, &str, &str)] = &[
-    ("Hauptvordruck", "8 bis 17, 21 bis 29, 30 bis 33", "Personal data and bank account: entered in Mein ELSTER from the master data"),
-    ("N", "4 bis 17 außer 5", "Further numbers of the Lohnsteuerbescheinigung: line per number not documented; transmitted by the employer"),
-    ("N", "27 bis 83", "Werbungskosten: only the sections are documented, not every single line"),
-    ("Vorsorgeaufwand", "4 bis 15, 19 bis 55", "Lines of the employee's contributions not documented one by one; transmitted electronically"),
-    ("Kind", "alle", "Lines of the Anlage Kind not documented (two different ranges for Kinderbetreuungskosten)"),
+    (
+        "Hauptvordruck",
+        "8 bis 17, 21 bis 29, 30 bis 33",
+        "Personal data and bank account: entered in Mein ELSTER from the master data",
+    ),
+    (
+        "N",
+        "4 bis 17 außer 5",
+        "Further numbers of the Lohnsteuerbescheinigung: line per number not documented; transmitted by the employer",
+    ),
+    (
+        "N",
+        "27 bis 83",
+        "Werbungskosten: only the sections are documented, not every single line",
+    ),
+    (
+        "Vorsorgeaufwand",
+        "4 bis 15, 19 bis 55",
+        "Lines of the employee's contributions not documented one by one; transmitted electronically",
+    ),
+    (
+        "Kind",
+        "alle",
+        "Lines of the Anlage Kind not documented (two different ranges for Kinderbetreuungskosten)",
+    ),
     ("Sonderausgaben", "5 bis 12", "Spenden: only the range is documented"),
     ("Haushaltsnahe Aufwendungen", "alle", "Lines not documented"),
-    ("Außergewöhnliche Belastungen", "23 bis 41", "Only the range is documented"),
+    (
+        "Außergewöhnliche Belastungen",
+        "23 bis 41",
+        "Only the range is documented",
+    ),
     ("S", "7 bis 9", "Further freiberufliche Tätigkeit: lines not documented"),
-    ("G", "17 bis 41, 53, 54", "Further Mitunternehmer and a second Betrieb for § 35 EStG: lines not documented"),
-    ("V", "36 bis 45, 49 bis 54, 79, 84, 88, 89", "Special depreciation, Geldbeschaffungskosten, Renten, Umsatzsteuer, partial reduction: outside the scope"),
-    ("KAP, SO, AUS, L, AV, Unterhalt, V-FeWo, V-Sonstige, R-AV/bAV, R-AUS", "alle", "Outside the scope of this Erklärung"),
+    (
+        "G",
+        "17 bis 41, 53, 54",
+        "Further Mitunternehmer and a second Betrieb for § 35 EStG: lines not documented",
+    ),
+    (
+        "V",
+        "36 bis 45, 49 bis 54, 79, 84, 88, 89",
+        "Special depreciation, Geldbeschaffungskosten, Renten, Umsatzsteuer, partial reduction: outside the scope",
+    ),
+    (
+        "KAP, SO, AUS, L, AV, Unterhalt, V-FeWo, V-Sonstige, R-AV/bAV, R-AUS",
+        "alle",
+        "Outside the scope of this Erklärung",
+    ),
 ];
 
 fn betrag(x: Decimal) -> String {
@@ -82,7 +118,14 @@ pub fn werte(h: &Haushalt, e: &Ergebnis) -> Vec<Formularwert> {
 pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formularwert> {
     let mein = |p: usize| fuer.is_none_or(|f| f == p);
     let mut out = vec![];
-    let mut add = |anlage, person: Option<usize>, objekt: Option<usize>, zeile: Option<u32>, name: &str, bezeichnung, wert: String, quelle| {
+    let mut add = |anlage,
+                   person: Option<usize>,
+                   objekt: Option<usize>,
+                   zeile: Option<u32>,
+                   name: &str,
+                   bezeichnung,
+                   wert: String,
+                   quelle| {
         let mut k = anlage_key(anlage).to_string();
         if let Some(p) = person {
             k.push('.');
@@ -92,7 +135,16 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             k.push_str(&format!(".{}", o + 1));
         }
         k.push('.');
-        k.push_str(&zeile.map_or(name.to_string(), |z| format!("z{z}{}", if name.is_empty() { String::new() } else { format!(".{name}") })));
+        k.push_str(&zeile.map_or(name.to_string(), |z| {
+            format!(
+                "z{z}{}",
+                if name.is_empty() {
+                    String::new()
+                } else {
+                    format!(".{name}")
+                }
+            )
+        }));
         out.push(Formularwert {
             schluessel: k,
             anlage,
@@ -124,11 +176,38 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         if !p.lohn.is_empty() {
             add("N", pp, None, Some(5), "", "Bruttoarbeitslohn", betrag(lohn), N);
             if let Some(w) = &p.wege {
-                add("N", pp, None, None, "wege.tage", "Wege zwischen Wohnung und erster Tätigkeitsstätte: Arbeitstage", w.arbeitstage.to_string(), N);
-                add("N", pp, None, None, "wege.km", "Wege zwischen Wohnung und erster Tätigkeitsstätte: einfache Entfernung in km", w.entfernung_km.to_string(), N);
+                add(
+                    "N",
+                    pp,
+                    None,
+                    None,
+                    "wege.tage",
+                    "Wege zwischen Wohnung und erster Tätigkeitsstätte: Arbeitstage",
+                    w.arbeitstage.to_string(),
+                    N,
+                );
+                add(
+                    "N",
+                    pp,
+                    None,
+                    None,
+                    "wege.km",
+                    "Wege zwischen Wohnung und erster Tätigkeitsstätte: einfache Entfernung in km",
+                    w.entfernung_km.to_string(),
+                    N,
+                );
             }
             if p.tage_zu_hause > 0 {
-                add("N", pp, None, Some(58), "", "Tagespauschale: Anzahl der Tage", p.tage_zu_hause.to_string(), N);
+                add(
+                    "N",
+                    pp,
+                    None,
+                    Some(58),
+                    "",
+                    "Tagespauschale: Anzahl der Tage",
+                    p.tage_zu_hause.to_string(),
+                    N,
+                );
             }
             for (name, b, bez) in [
                 ("arbeitsmittel", p.arbeitsmittel, "Arbeitsmittel"),
@@ -140,18 +219,54 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 }
             }
             if p.fortbildung != Decimal::ZERO {
-                add("N", pp, None, Some(60), "", "Fortbildungskosten", betrag(p.fortbildung), N);
+                add(
+                    "N",
+                    pp,
+                    None,
+                    Some(60),
+                    "",
+                    "Fortbildungskosten",
+                    betrag(p.fortbildung),
+                    N,
+                );
             }
         }
         if p.vorsorge.kv != Decimal::ZERO {
-            add("Vorsorgeaufwand", pp, None, Some(16), "", "Beiträge zur Krankenversicherung", betrag(p.vorsorge.kv), R);
+            add(
+                "Vorsorgeaufwand",
+                pp,
+                None,
+                Some(16),
+                "",
+                "Beiträge zur Krankenversicherung",
+                betrag(p.vorsorge.kv),
+                R,
+            );
         }
         if p.vorsorge.pv != Decimal::ZERO {
-            add("Vorsorgeaufwand", pp, None, Some(18), "", "Beiträge zur Pflegeversicherung", betrag(p.vorsorge.pv), R);
+            add(
+                "Vorsorgeaufwand",
+                pp,
+                None,
+                Some(18),
+                "",
+                "Beiträge zur Pflegeversicherung",
+                betrag(p.vorsorge.pv),
+                R,
+            );
         }
         let kist = p.kirchensteuer_gezahlt - p.kirchensteuer_erstattet;
         if kist != Decimal::ZERO {
-            add("Sonderausgaben", pp, None, Some(4), "", "Gezahlte Kirchensteuer", betrag(kist), UEBERBLICK);
+            add(
+                "Sonderausgaben",
+                pp,
+                None,
+                Some(4),
+                "",
+                "Gezahlte Kirchensteuer",
+                betrag(kist),
+                UEBERBLICK,
+            );
         }
         for (ri, r) in p.renten.iter().enumerate() {
             let o = Some(ri);
@@ -178,23 +293,83 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             };
             if erster[i] {
                 erster[i] = false;
-                add(anlage, pp, None, Some(4), "", "Genaue Bezeichnung der Tätigkeit", b.bezeichnung.clone(), SG);
+                add(
+                    anlage,
+                    pp,
+                    None,
+                    Some(4),
+                    "",
+                    "Genaue Bezeichnung der Tätigkeit",
+                    b.bezeichnung.clone(),
+                    SG,
+                );
                 add(anlage, pp, None, Some(6), "", "Gewinn", betrag(b.gewinn.trunc()), SG);
             } else if anlage == "G" {
-                add(anlage, pp, None, Some(10), "", "Weitere Betriebe: Gewinn", betrag(b.gewinn.trunc()), SG);
+                add(
+                    anlage,
+                    pp,
+                    None,
+                    Some(10),
+                    "",
+                    "Weitere Betriebe: Gewinn",
+                    betrag(b.gewinn.trunc()),
+                    SG,
+                );
             }
             if let Some(g) = &b.gewerbesteuer {
-                add("G", pp, None, Some(51), "gewerbeertrag", "Gewerbeertrag", betrag(g.gewerbeertrag), SG);
-                add("G", pp, None, Some(51), "freibetrag", "Freibetrag", betrag(g.freibetrag), SG);
-                add("G", pp, None, Some(51), "messbetrag", "Gewerbesteuer-Messbetrag", betrag(g.messbetrag), SG);
+                add(
+                    "G",
+                    pp,
+                    None,
+                    Some(51),
+                    "gewerbeertrag",
+                    "Gewerbeertrag",
+                    betrag(g.gewerbeertrag),
+                    SG,
+                );
+                add(
+                    "G",
+                    pp,
+                    None,
+                    Some(51),
+                    "freibetrag",
+                    "Freibetrag",
+                    betrag(g.freibetrag),
+                    SG,
+                );
+                add(
+                    "G",
+                    pp,
+                    None,
+                    Some(51),
+                    "messbetrag",
+                    "Gewerbesteuer-Messbetrag",
+                    betrag(g.messbetrag),
+                    SG,
+                );
                 add("G", pp, None, Some(52), "hebesatz", "Hebesatz", betrag(g.hebesatz), SG);
-                add("G", pp, None, Some(52), "gewerbesteuer", "Tatsächlich zu zahlende Gewerbesteuer", betrag(g.gewerbesteuer), SG);
+                add(
+                    "G",
+                    pp,
+                    None,
+                    Some(52),
+                    "gewerbesteuer",
+                    "Tatsächlich zu zahlende Gewerbesteuer",
+                    betrag(g.gewerbesteuer),
+                    SG,
+                );
             }
         }
     }
     for v in &e.anlagen_v {
         let anteil_a = h.mietobjekte[v.objekt].anteil_a_prozent;
-        let eigentuemer = if anteil_a == Decimal::ONE_HUNDRED { Some(0) } else if anteil_a == Decimal::ZERO { Some(1) } else { None };
+        let eigentuemer = if anteil_a == Decimal::ONE_HUNDRED {
+            Some(0)
+        } else if anteil_a == Decimal::ZERO {
+            Some(1)
+        } else {
+            None
+        };
         if let Some(f) = fuer
             && eigentuemer != Some(f)
         {
@@ -208,7 +383,16 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         }
         for (pi, b) in v.zurechnung.iter().enumerate().take(h.personen.len()) {
             if *b != Decimal::ZERO && mein(pi) {
-                add("V", Some(pi), Some(v.objekt), Some(86), "", "Zurechnung des Betrags aus Zeile 85", betrag(*b), V);
+                add(
+                    "V",
+                    Some(pi),
+                    Some(v.objekt),
+                    Some(86),
+                    "",
+                    "Zurechnung des Betrags aus Zeile 85",
+                    betrag(*b),
+                    V,
+                );
             }
         }
     }
@@ -221,24 +405,82 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         }
     };
     let summe = |art: AufwandArt| -> Decimal {
-        h.aufwendungen.iter().filter(|a| a.art == art).map(|a| a.betrag * anteil(a.getragen)).sum()
+        h.aufwendungen
+            .iter()
+            .filter(|a| a.art == art)
+            .map(|a| a.betrag * anteil(a.getragen))
+            .sum()
     };
     for (art, anlage, name, bez, q) in [
-        (AufwandArt::Kinderbetreuung, "Kind", "kinderbetreuung", "Kinderbetreuungskosten", SA),
-        (AufwandArt::Spende, "Sonderausgaben", "spenden", "Zuwendungen (Spenden und Mitgliedsbeiträge)", SA),
-        (AufwandArt::Krankheitskosten, "Außergewöhnliche Belastungen", "krankheitskosten", "Andere außergewöhnliche Belastungen: Krankheitskosten", SA),
-        (AufwandArt::Handwerker, "Haushaltsnahe Aufwendungen", "handwerker", "Handwerkerleistungen: Arbeitskosten", SA),
-        (AufwandArt::HaushaltsnaheDienstleistung, "Haushaltsnahe Aufwendungen", "dienstleistungen", "Haushaltsnahe Dienstleistungen: Arbeitskosten", SA),
-        (AufwandArt::Minijob, "Haushaltsnahe Aufwendungen", "minijob", "Haushaltsnahe geringfügige Beschäftigung", SA),
-        (AufwandArt::SonstigeVorsorge, "Vorsorgeaufwand", "sonstige", "Weitere sonstige Vorsorgeaufwendungen", SA),
+        (
+            AufwandArt::Kinderbetreuung,
+            "Kind",
+            "kinderbetreuung",
+            "Kinderbetreuungskosten",
+            SA,
+        ),
+        (
+            AufwandArt::Spende,
+            "Sonderausgaben",
+            "spenden",
+            "Zuwendungen (Spenden und Mitgliedsbeiträge)",
+            SA,
+        ),
+        (
+            AufwandArt::Krankheitskosten,
+            "Außergewöhnliche Belastungen",
+            "krankheitskosten",
+            "Andere außergewöhnliche Belastungen: Krankheitskosten",
+            SA,
+        ),
+        (
+            AufwandArt::Handwerker,
+            "Haushaltsnahe Aufwendungen",
+            "handwerker",
+            "Handwerkerleistungen: Arbeitskosten",
+            SA,
+        ),
+        (
+            AufwandArt::HaushaltsnaheDienstleistung,
+            "Haushaltsnahe Aufwendungen",
+            "dienstleistungen",
+            "Haushaltsnahe Dienstleistungen: Arbeitskosten",
+            SA,
+        ),
+        (
+            AufwandArt::Minijob,
+            "Haushaltsnahe Aufwendungen",
+            "minijob",
+            "Haushaltsnahe geringfügige Beschäftigung",
+            SA,
+        ),
+        (
+            AufwandArt::SonstigeVorsorge,
+            "Vorsorgeaufwand",
+            "sonstige",
+            "Weitere sonstige Vorsorgeaufwendungen",
+            SA,
+        ),
     ] {
         let b = summe(art);
         if b != Decimal::ZERO {
             add(anlage, None, None, None, name, bez, betrag(b), q);
         }
     }
-    if h.haelftig && e.gewaehlt == Veranlagungsart::EinzelveranlagungEhegatten && h.aufwendungen.iter().any(|a| a.getragen == Traeger::Gemeinsam) {
-        add("Sonstiges", None, None, Some(21), "", "Antrag auf hälftige Aufteilung", "1".into(), "einkommensteuer/zusammenveranlagung.md");
+    if h.haelftig
+        && e.gewaehlt == Veranlagungsart::EinzelveranlagungEhegatten
+        && h.aufwendungen.iter().any(|a| a.getragen == Traeger::Gemeinsam)
+    {
+        add(
+            "Sonstiges",
+            None,
+            None,
+            Some(21),
+            "",
+            "Antrag auf hälftige Aufteilung",
+            "1".into(),
+            "einkommensteuer/zusammenveranlagung.md",
+        );
     }
     out
 }

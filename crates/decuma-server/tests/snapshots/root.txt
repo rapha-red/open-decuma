@@ -47,6 +47,10 @@ Commands:
           Switch the second factor on with a code from the authenticator app.
   account.zweiter_faktor.einrichten
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
+  angabe.entfernen
+          Removes an Angabe; the Command-Log keeps its old value.
+  angabe.setzen
+          Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
@@ -127,8 +131,30 @@ Commands:
           The Eingang: the Vorgänge with state, one line, amount and the next step.
   eingang.zaehler
           The count of the Eingang: open Vorgänge and those with an open Rückfrage.
+  erklaerung.abschnitt
+          Marks a section of the interview as done, or reopens it.
+  erklaerung.anlegen
+          Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.
+  erklaerung.einstellen
+          Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.
+  erklaerung.lesen
+          The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
+  erklaerung.wirkung
+          The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
+  est.als_uebermittelt_vermerken
+          Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
+  est.eingabeblatt
+          The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.
+  est.freigeben
+          Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen.
+  est.meldung_lesen
+          The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
+  est.uebermitteln
+          Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
+  formulardefinition.est
+          The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.
   formulardefinition.lesen
           The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
   freigaberichtlinie.lesen
@@ -137,6 +163,12 @@ Commands:
           Replace the Freigaberichtlinie of the Mandant (Inhaber only).
   fristen.liste
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
+  hinweis.beiseite
+          Sets a Hinweis aside ("Nicht relevant"), or takes that back.
+  hinweis.erfassen
+          Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).
+  hinweis.uebernehmen
+          Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
@@ -187,6 +219,10 @@ Commands:
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
+  privat.stamm_entfernen
+          Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
+  privat.stamm_setzen
+          Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.
   regelwerk.gueltig
           The version of a rule set valid on a date, with its content and source.
   regelwerk.versionen

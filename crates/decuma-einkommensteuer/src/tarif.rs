@@ -45,7 +45,14 @@ pub fn tarif(p: &Parameter, zve: Decimal, splitting_verfahren: bool) -> Result<D
 /// Solidaritätszuschlag on its Bemessungsgrundlage: nothing up to the Freigrenze, else the smaller
 /// of 5,5 Prozent and 11,9 Prozent of the excess, fractions of a cent dropped (§ 3 Abs. 3, § 4 SolZG).
 pub fn solz(p: &Parameter, bemessungsgrundlage: Decimal, splitting_verfahren: bool) -> Result<Decimal, Fehlt> {
-    let grenze = p.d("solz", if splitting_verfahren { "freigrenze_splitting" } else { "freigrenze" })?;
+    let grenze = p.d(
+        "solz",
+        if splitting_verfahren {
+            "freigrenze_splitting"
+        } else {
+            "freigrenze"
+        },
+    )?;
     if bemessungsgrundlage <= grenze {
         return Ok(Decimal::ZERO);
     }
