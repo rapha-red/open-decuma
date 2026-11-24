@@ -990,10 +990,15 @@ impl Command for ZahlungErfassen {
                 extra = crate::skonto::pruefen_und_zeilen(ctx, &o2, *b, p.datum).await?;
                 *b = o.rest;
             }
+            (Some(crate::abgleich::Differenz::Kleindifferenz), [(o, b)]) => {
+                let o2 = o.clone();
+                extra = crate::skonto::kleindifferenz(ctx, &o2, *b, p.datum).await?;
+                *b = o.rest;
+            }
             (Some(_), _) => {
                 return Err(validation(
-                    "a payment by hand takes differenz skonto on one Posten only",
-                    "Eine Zahlung von Hand nimmt differenz skonto nur für einen Posten.",
+                    "a payment by hand takes differenz skonto or kleindifferenz on one Posten only",
+                    "Eine Zahlung von Hand nimmt differenz skonto oder kleindifferenz nur für einen Posten.",
                 ));
             }
         }

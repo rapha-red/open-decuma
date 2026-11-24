@@ -121,6 +121,19 @@ pub fn bewirtung(netto: Betrag, anteil: Betrag) -> (Betrag, Betrag) {
     (netto - nicht, nicht)
 }
 
+/// The limit of a Kleindifferenz per Posten: a product parameter, no statute or administrative
+/// instruction gives one (verdict 5b of the requirements session; kb
+/// buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Folgen für die Software" (Kleindifferenzen)).
+pub const KLEINDIFFERENZ_GRENZE: Betrag = Betrag::from_parts(200, 0, 0, false, 2);
+
+/// The rest of a Posten a final waiver clears as a change of the base (§ 17 Abs. 1 UStG): the
+/// whole rest when it is positive, at most `grenze`, and the waiver is confirmed (own Forderung: the
+/// person's answer; Verbindlichkeit: the supplier's waiver the person confirms). Otherwise None and
+/// the rest stays open; above the limit never.
+pub fn kleindifferenz(rest: Betrag, grenze: Betrag, verzicht_bestaetigt: bool) -> Option<Betrag> {
+    (verzicht_bestaetigt && rest > Betrag::ZERO && rest <= grenze).then_some(rest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

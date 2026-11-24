@@ -410,6 +410,66 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             Err(format!("{abzug} {en} {st}, expected {x:?}"))
         });
     }
+    // Kleindifferenz (verdict 5b): a rest up to the limit is cleared only with a confirmed waiver,
+    // as a change of the base split into Entgelt and tax in the month of the payment.
+    if let Some(zahlung) = g
+        .get("ereignisse")
+        .and_then(Value::as_array)
+        .and_then(|x| x.iter().find(|x| x.get("regel_fuer_kleindifferenzen").is_some()))
+    {
+        let p = erste_rechnung(g)?;
+        let forderung = s(&p, "art") == Some("Forderung");
+        let regel = zahlung.get("regel_fuer_kleindifferenzen")?;
+        let rest = b(&p, "offen")? - b(zahlung, "betrag")?;
+        let monat_der_zahlung = s(zahlung, "datum")?.get(..7)?.to_string();
+        let mut diff = vec![];
+        for n in e?.get("nach_ereignis")?.as_array()? {
+            let nr = n.get("ereignis")?.as_integer()?;
+            // Own Forderung: the released rule is the person's waiver; Verbindlichkeit: only the
+            // person's later answer that the supplier waived the rest.
+            let verzicht = if forderung {
+                regel.get("freigegeben").and_then(Value::as_bool) == Some(true)
+            } else {
+                g.get("ereignisse")?.as_array()?.iter().any(|x| {
+                    x.get("nr").and_then(Value::as_integer) == Some(nr)
+                        && s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
+                })
+            };
+            let weg = a::kleindifferenz(rest, b(regel, "grenze_je_posten")?, verzicht);
+            let offen = b(n.get("posten")?.as_array()?.first()?, "offen")?;
+            let ust = n.get("umsatzsteuer")?.as_array()?;
+            match weg {
+                None if offen == rest && ust.is_empty() => {}
+                Some(x) if offen.is_zero() => {
+                    let (en, st) = split(x, b(&p, "netto")?, b(&p, "steuer")?);
+                    let soll: Vec<Value> = ust
+                        .iter()
+                        .map(|u| {
+                            let mut u = u.clone();
+                            u.as_table_mut()?.remove("zeitraum");
+                            Some(u)
+                        })
+                        .collect::<Option<_>>()?;
+                    let ist = if forderung {
+                        format!(
+                            r#"[{{ kennzahl = "81", bemessungsgrundlage = "{}", steuer = "{}" }}]"#,
+                            -en, -st
+                        )
+                    } else {
+                        format!(r#"[{{ kennzahl = "66", vorsteuer = "{}" }}]"#, -st)
+                    };
+                    let ist: Value = toml::from_str::<toml::Table>(&format!("x = {ist}")).ok()?["x"].clone();
+                    if Value::Array(soll) != ist || ust.iter().any(|u| s(u, "zeitraum") != Some(&monat_der_zahlung)) {
+                        diff.push(format!(
+                            "event {nr}: engine {ist} in {monat_der_zahlung}, expected {ust:?}"
+                        ));
+                    }
+                }
+                w => diff.push(format!("event {nr}: engine {w:?}, expected open {offen}")),
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
     if matches!(id, "op-ausfall-001" | "op-ausfall-002") {
         let p = erste_rechnung(g)?;
         let (netto, steuer) = (b(&p, "netto")?, b(&p, "steuer")?);

@@ -600,6 +600,10 @@ pub enum Differenz {
     Kursdifferenz,
     /// The difference is the Skonto the Beleg's terms allow, paid within their period.
     Skonto,
+    /// The rest is waived for good: up to the product's limit, a change of the base in the month
+    /// of the payment (own Forderung: Erlösschmälerungen; Verbindlichkeit: the supplier's waiver,
+    /// Nachlässe). Without this answer the rest stays open.
+    Kleindifferenz,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -788,7 +792,12 @@ async fn an_posten(
             let x = if i + 1 == n {
                 if matches!(
                     differenz,
-                    Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz | Differenz::Skonto)
+                    Some(
+                        Differenz::Bankgebuehr
+                            | Differenz::Kursdifferenz
+                            | Differenz::Skonto
+                            | Differenz::Kleindifferenz
+                    )
                 ) {
                     p.rest
                 } else {
@@ -810,6 +819,15 @@ async fn an_posten(
                     ));
                 };
                 extra = crate::skonto::pruefen_und_zeilen(ctx, p, betrag, u.buchungstag).await?;
+            }
+            Some(Differenz::Kleindifferenz) => {
+                let [p] = posten.as_slice() else {
+                    return Err(validation(
+                        "a Kleindifferenz applies to one Posten",
+                        "Eine Kleindifferenz gilt für einen Posten.",
+                    ));
+                };
+                extra = crate::skonto::kleindifferenz(ctx, p, betrag, u.buchungstag).await?;
             }
             _ if !diff.is_zero()
                 && posten.len() == 1
@@ -888,12 +906,20 @@ async fn an_posten(
             }
             _ if !diff.is_zero() => {
                 let (en, de) = if diff > Betrag::ZERO {
+                    let (klein_en, klein_de) = if diff <= crate::ausgaben::KLEINDIFFERENZ_GRENZE && posten.len() == 1 {
+                        (
+                            ", or kleindifferenz when the rest is waived for good",
+                            ", oder Kleindifferenz, wenn auf den Rest endgültig verzichtet wird",
+                        )
+                    } else {
+                        ("", "")
+                    };
                     (
                         format!(
-                            "The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee."
+                            "The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee{klein_en}."
                         ),
                         format!(
-                            "Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt."
+                            "Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt{klein_de}."
                         ),
                     )
                 } else {

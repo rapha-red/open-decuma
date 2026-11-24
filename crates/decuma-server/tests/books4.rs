@@ -871,3 +871,67 @@ async fn anzahlung_under_soll() {
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-06", "81").await), b("0"));
     i.ende().await;
 }
+
+/// Kleindifferenz (verdict 5b; catalog op-ausgleich-018 to -020, moved to 2026): a rest up to the
+/// product's limit is cleared only with the answer `kleindifferenz`, split into Entgelt and tax in
+/// the month of the payment (Kz 81 minus 1.00 for the own Forderung, Kz 66 minus 0.19 for the
+/// supplier's waiver); above the limit the answer is refused and the rest stays open.
+#[tokio::test(flavor = "multi_thread")]
+async fn kleindifferenz() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("kleindifferenz@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [
+        ("RE-7", "erloes_inland_19"),
+        ("RE-8", "erloes_inland_19"),
+        ("ER-31", "buerobedarf"),
+    ] {
+        let (s, r) = i
+            .erfassen(&t, &m, nr, "2026-10-01", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        assert_eq!(s, 200, "{r}");
+        ids.push(r["buchung_id"].clone());
+    }
+    let zahle = |id: &Value, betrag: &str, differenz: Option<&str>| {
+        let mut p = json!({ "posten": [{ "posten_id": id, "betrag": betrag }], "datum": "2026-11-02", "weg": "bank" });
+        if let Some(d) = differenz {
+            p["differenz"] = json!(d);
+        }
+        p
+    };
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            zahle(&ids[0], "1188.81", Some("kleindifferenz")),
+        )
+        .await;
+    assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            zahle(&ids[1], "1184.05", Some("kleindifferenz")),
+        )
+        .await;
+    assert_eq!(s, 422, "above the limit: {e}");
+    let r = i.ok(&t, &m, "zahlung.erfassen", zahle(&ids[1], "1184.05", None)).await;
+    assert_eq!(r["posten"][0]["rest"], "5.95", "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            zahle(&ids[2], "1188.81", Some("kleindifferenz")),
+        )
+        .await;
+    assert_eq!(r["posten"][0]["rest"], "0.00", "the supplier's waiver confirmed: {r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("-1.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "66").await["exakt"]), b("-0.19"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "81").await["exakt"]), b("2000.00"));
+    i.ende().await;
+}
