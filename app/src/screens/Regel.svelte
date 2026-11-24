@@ -204,7 +204,7 @@
     {#if entwurf.fehler}<p class="refusal" role="alert">{entwurf.fehler}</p>{/if}
     <details>
       <summary>{t('regel.als_json')}</summary>
-      <pre class="json" data-testid="regel-json">{json}</pre>
+      <textarea class="json mono" data-testid="regel-json" readonly rows="10" aria-label={t('regel.als_json')} value={json}></textarea>
     </details>
   </form>
 
