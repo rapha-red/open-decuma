@@ -294,31 +294,35 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             bal("OPBD", b(a, "anfangssaldo")?),
             bal("CLBD", b(a, "endsaldo")?)
         );
-        let r = decuma_buchhaltung::bankformat::lesen(xml.as_bytes(), None);
+        let r = decuma_buchhaltung::bankformat::lesen(xml.as_bytes(), None, None);
         if f.get("erwartet_ablehnung").is_some() {
             return Some(match r {
                 Err(x) if x.message.contains(ccy) => Ok(()),
                 x => Err(format!(
                     "expected a refusal naming {ccy}: {:?}",
-                    x.map(|a| a.zeilen.len())
+                    x.map(|a| a.iter().map(|s| s.zeilen.len()).sum::<usize>())
                 )),
             });
         }
         let auszug = match r {
-            Ok(x) => x,
+            Ok(mut x) if x.len() == 1 => x.remove(0),
+            Ok(x) => return Some(Err(format!("read {} statements, expected one", x.len()))),
             Err(x) => return Some(Err(format!("refused: {}", x.message))),
         };
         let summe: decuma_core::Betrag = auszug.zeilen.iter().map(|z| z.betrag).sum();
         let betrag = auszug.zeilen.first().map(|z| z.betrag.abs());
+        let Some(salden) = auszug.salden else {
+            return Some(Err("read no balances".into()));
+        };
         return Some(
-            if auszug.anfang.betrag + summe == auszug.ende.betrag
+            if salden.anfang.betrag + summe == salden.ende.betrag
                 && betrag == e.and_then(|e| b(e, "betrag_des_bankumsatzes_eur"))
             {
                 Ok(())
             } else {
                 Err(format!(
                     "read {betrag:?}, balance {} + {summe} vs {}",
-                    auszug.anfang.betrag, auszug.ende.betrag
+                    salden.anfang.betrag, salden.ende.betrag
                 ))
             },
         );
