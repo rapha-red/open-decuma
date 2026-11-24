@@ -197,7 +197,7 @@ pub fn verzeichnisse(b: Behandlung) -> (bool, bool) {
 }
 
 /// One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Spiegelzeile {
     pub position: String,
     pub anschaffungskosten_beginn: Betrag,

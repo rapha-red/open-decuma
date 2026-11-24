@@ -1,0 +1,2575 @@
+//! The Commands and queries of Year-end 1. Names: `anlage.*`, `abschluss.*`, `abschlussbuchung.*`,
+//! `jahresabschluss.*`, `jahr.*` (D-281: reserved for Pro and Agent in the hosted product). The
+//! computations are the pure modules of this crate; here they meet the Journal and the records.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use decuma_auswertung::{Basis, Berichtsabfrage, Form, Knoten};
+use decuma_buchhaltung::anlage::{Behandlung, Grenzen, Rundung, Wahl};
+use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Plan, Seite, Zeile};
+use decuma_buchhaltung::sperre::{self, Lage};
+use decuma_commands::liste::Format;
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::afa::{self, Herkunft, Linear};
+use crate::buchungen::{self, Art, Markierung, Zeile as BZeile};
+use crate::groesse::{self, Klasse, Merkmale};
+use crate::regeln::Regeln;
+use crate::steuern::{self, Eingaben, Vorauszahlungen};
+use crate::verzeichnis::{self, Anlage, Frage, Spiegelzeile};
+use crate::{euro, fristen, vortrag};
+
+fn err(code: Code, en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(code, en).de(de)
+}
+
+fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+fn actor(ctx: &Ctx) -> Value {
+    serde_json::to_value(&ctx.actor).unwrap_or(Value::Null)
+}
+
+fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
+    match ctx.sprache {
+        decuma_commands::Sprache::De => de.into(),
+        decuma_commands::Sprache::En => en.into(),
+    }
+}
+
+/// A Wirtschaftsjahr with what its closing reads.
+pub struct Jahr {
+    pub jahr: i32,
+    pub betrieb: Uuid,
+    pub wj_monat: u32,
+    pub beginn: NaiveDate,
+    pub stichtag: NaiveDate,
+    pub r: Regeln,
+    pub plan: Plan,
+    pub grenzen: Grenzen,
+}
+
+impl Jahr {
+    /// The Konto of this Kontenplan for an SKR04 Konto of the rule data.
+    fn k(&self, skr04: &str) -> Result<String, Error> {
+        self.plan.konto_der_regel(skr04)
+    }
+}
+
+/// Loads a Wirtschaftsjahr; refused without rule data. `abschluss`: only a Kapitalgesellschaft
+/// that keeps a balance sheet (the Jahresabschluss of sole traders and partnerships has no kb
+/// document yet).
+pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jahr, Error> {
+    if !(2000..=2100).contains(&jahr) {
+        return Err(err(Code::Validation, "jahr is a year", "jahr ist ein Jahr."));
+    }
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let probe = NaiveDate::from_ymd_opt(jahr, 6, 30).expect("date");
+    let wj_monat = sperre::wj_monat(ctx, probe).await?;
+    let stichtag = afa::stichtag(jahr, wj_monat);
+    let beginn = afa::beginn(jahr, wj_monat);
+    if abschluss {
+        decuma_auswertung::mit_bilanz(ctx, stichtag).await?;
+        let art: String = sqlx::query_scalar("select mandantenart from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        if art != "juristische_person" {
+            return Err(err(
+                Code::NotAllowed,
+                "the Jahresabschluss is built for a Kapitalgesellschaft; for a sole trader or a partnership the layout of the equity differs",
+                "Den Jahresabschluss baut Decuma für eine Kapitalgesellschaft; bei Einzelunternehmen und Personengesellschaft ist das Eigenkapital anders gegliedert.",
+            )
+            .next("Use the Bilanz and GuV of the Auswertungen, and prepare the Jahresabschluss outside Decuma.")
+            .next_de("Nutze Bilanz und GuV der Auswertungen und erstelle den Jahresabschluss außerhalb von Decuma."));
+        }
+    }
+    let r = Regeln::laden(ctx, jahr, beginn, stichtag).await?;
+    let plan = journal::plan(ctx, betrieb, stichtag, true).await?;
+    let g = decuma_buchhaltung::regeln::version(ctx, "grenze", "gwg", stichtag)
+        .await
+        .map_err(|_| crate::regeln::ohne_regeln(jahr, "gwg"))?;
+    let wert = |s: &str, f: &str| {
+        g.inhalt
+            .iter()
+            .find(|e| e["schluessel"] == s)
+            .and_then(|e| e[f].as_str())
+            .map(str::to_string)
+    };
+    let zahl = |s: &str| wert(s, "betrag").and_then(|x| x.parse().ok()).unwrap_or_default();
+    let grenzen = Grenzen {
+        aufwand: zahl("aufwand"),
+        gwg: zahl("gwg"),
+        sammelposten: zahl("sammelposten"),
+        rundung: wert("rundung_fuenftel", "wert")
+            .and_then(|x| Rundung::aus(&x))
+            .unwrap_or(Rundung::Kaufmaennisch),
+    };
+    Ok(Jahr {
+        jahr,
+        betrieb,
+        wj_monat,
+        beginn,
+        stichtag,
+        r,
+        plan,
+        grenzen,
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JahrPayload {
+    pub jahr: i32,
+}
+
+// ---------- Anlagenverzeichnis ----------
+
+/// An Anlage with its record id and current state.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct AnlageZeile {
+    pub anlage_id: Uuid,
+    pub buchung_id: Uuid,
+    #[serde(flatten)]
+    pub anlage: Anlage,
+    pub kategorie: Option<String>,
+    pub herkunft: Option<Herkunft>,
+    pub begruendung: Option<String>,
+    pub erloes: Option<Betrag>,
+    /// The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant).
+    pub plan: Vec<PlanZeile>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct PlanZeile {
+    pub jahr: i32,
+    pub afa: Betrag,
+    pub buchwert: Betrag,
+    pub zustand: String,
+}
+
+type AnlageRow = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    String,
+    Betrag,
+    NaiveDate,
+    Option<String>,
+    Option<i32>,
+    Option<String>,
+    Option<String>,
+    bool,
+);
+
+async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error> {
+    let rows: Vec<AnlageRow> = sqlx::query_as(
+        "select id, buchung_id, konto, bezeichnung, behandlung, anschaffungskosten, lieferung, kategorie, jahre,
+                herkunft, begruendung, voll_im_ersten_jahr from anlage where betrieb_id = $1 order by lieferung, angelegt_am",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for (id, buchung, konto, bez, beh, ak, lief, kat, jahre, herkunft, grund, voll) in rows {
+        let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>)> =
+            sqlx::query_as(
+                "select art, jahre, herkunft, begruendung, abgang, erloes from anlage_aenderung where anlage_id = $1 order by erfasst_am",
+            )
+            .bind(id)
+            .fetch_all(ctx.db())
+            .await?;
+        let mut a = AnlageZeile {
+            anlage_id: id,
+            buchung_id: buchung,
+            anlage: Anlage {
+                bezeichnung: bez,
+                konto,
+                behandlung: beh,
+                anschaffungskosten: ak,
+                lieferung: lief,
+                jahre: jahre.map(|j| j as u32),
+                voll_im_ersten_jahr: voll,
+                abgang: None,
+            },
+            kategorie: kat,
+            herkunft: herkunft.and_then(|h| serde_json::from_value(Value::String(h)).ok()),
+            begruendung: grund,
+            erloes: None,
+            plan: vec![],
+        };
+        for (art, j, h, g, ab, erl) in aend {
+            if art == "nutzungsdauer" {
+                a.anlage.jahre = j.map(|j| j as u32);
+                a.herkunft = h.and_then(|h| serde_json::from_value(Value::String(h)).ok());
+                a.begruendung = g;
+            } else {
+                a.anlage.abgang = ab;
+                a.erloes = erl;
+            }
+        }
+        out.push(a);
+    }
+    Ok(out)
+}
+
+/// The years whose Abschreibung of the Anlagenverzeichnis is posted (not reversed).
+async fn afa_gebucht(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<i32>, Error> {
+    Ok(sqlx::query_scalar(
+        "select distinct a.jahr from abschlussbuchung a where a.betrieb_id = $1 and a.schluessel in ('abschreibung', 'gwg', 'sammelposten')
+           and not exists (select 1 from abschlussbuchung x where x.ersetzt = a.id)",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?)
+}
+
+fn plan_von(a: &Anlage, j: &Jahr, gebucht: &[i32]) -> Vec<PlanZeile> {
+    let erstes = afa::wj_jahr(a.lieferung, j.wj_monat);
+    let mut out = vec![];
+    let mut bw = a.anschaffungskosten;
+    for y in erstes..erstes + 60 {
+        let x = a.afa(y, &j.r, j.wj_monat, j.grenzen.rundung);
+        if x.is_zero() && y > erstes {
+            break;
+        }
+        bw -= x;
+        out.push(PlanZeile {
+            jahr: y,
+            afa: x,
+            buchwert: bw,
+            zustand: if gebucht.contains(&y) {
+                "gebucht"
+            } else if y == j.jahr {
+                "vorgeschlagen"
+            } else {
+                "geplant"
+            }
+            .into(),
+        });
+        if bw.is_zero() || a.abgang.is_some_and(|t| afa::wj_jahr(t, j.wj_monat) == y) {
+            break;
+        }
+    }
+    out
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct OffenerKauf {
+    pub buchung_id: Uuid,
+    pub nummer: i64,
+    pub datum: NaiveDate,
+    pub text: String,
+    pub konto: String,
+    pub betrag: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Verzeichnis {
+    pub jahr: i32,
+    pub anlagen: Vec<AnlageZeile>,
+    /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
+    pub offene_kaeufe: Vec<OffenerKauf>,
+    pub anlagenspiegel: Vec<Spiegelzeile>,
+    /// Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).
+    pub fragen: Vec<String>,
+    pub wahl_des_jahres: Option<String>,
+    pub grenzen: Value,
+}
+
+pub struct AnlageListe;
+
+impl Command for AnlageListe {
+    const NAME: &'static str = "anlage.liste";
+    const DESCRIPTION: &'static str = "The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).";
+    const KIND: Kind = Kind::Query;
+    type Payload = JahrPayload;
+    type Output = Verzeichnis;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Verzeichnis, Error> {
+        let j = jahr_laden(ctx, p.jahr, false).await?;
+        verzeichnis_lesen(ctx, &j).await
+    }
+}
+
+async fn wahl(ctx: &mut Ctx, j: &Jahr) -> Result<Option<Wahl>, Error> {
+    let w: Option<String> = sqlx::query_scalar("select wahl from gwg_wahl where betrieb_id = $1 and jahr = $2")
+        .bind(j.betrieb)
+        .bind(j.jahr)
+        .fetch_optional(ctx.db())
+        .await?;
+    Ok(w.and_then(|w| match w.as_str() {
+        "sofortabzug" => Some(Wahl::Sofortabzug),
+        "sammelposten" => Some(Wahl::Sammelposten),
+        _ => None,
+    }))
+}
+
+async fn angabe(ctx: &mut Ctx, j: &Jahr, schluessel: &str) -> Result<Option<Value>, Error> {
+    Ok(sqlx::query_scalar(
+        "select wert from abschluss_angabe where betrieb_id = $1 and jahr = $2 and schluessel = $3 order by erfasst_am desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .bind(schluessel)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error> {
+    let gebucht = afa_gebucht(ctx, j.betrieb).await?;
+    let mut alle = anlagen(ctx, j.betrieb).await?;
+    for a in &mut alle {
+        a.plan = plan_von(&a.anlage, j, &gebucht);
+    }
+    let anlagekonten: Vec<String> = j
+        .plan
+        .konten
+        .values()
+        .filter(|k| k.position.as_deref().is_some_and(|p| p.starts_with("aktiva.A.")))
+        .map(|k| k.nummer.clone())
+        .collect();
+    let offene: Vec<(Uuid, i64, NaiveDate, String, String, Betrag)> = sqlx::query_as(
+        "select b.id, b.nummer, b.datum, b.text, l.konto, l.betrag from buchung b join buchungszeile l on l.buchung_id = b.id
+         where b.betrieb_id = $1 and l.konto = any($2) and l.seite = 'soll' and b.storno_von is null and b.datum <= $3
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and not exists (select 1 from anlage a where a.buchung_id = b.id)
+         order by b.datum, b.nummer",
+    )
+    .bind(j.betrieb)
+    .bind(&anlagekonten)
+    .bind(j.stichtag)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut positionen: BTreeMap<String, Vec<Anlage>> = BTreeMap::new();
+    for a in &alle {
+        let pos = j
+            .plan
+            .konten
+            .get(&a.anlage.konto)
+            .and_then(|k| k.position.clone())
+            .unwrap_or_default();
+        positionen.entry(pos).or_default().push(a.anlage.clone());
+    }
+    let antwort = angabe(ctx, j, "gwg_als_abgang").await?.and_then(|v| v["ja"].as_bool());
+    let spiegel: Vec<Spiegelzeile> = positionen
+        .iter()
+        .map(|(p, a)| verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, antwort))
+        .collect();
+    let mut fragen = vec![];
+    if spiegel.iter().any(|z| z.frage_gwg_als_abgang) {
+        fragen.push(tx(
+            ctx,
+            "Shall the geringwertige Wirtschaftsgüter of the year also show as Abgang in the Anlagenspiegel? The book value is the same either way (abschluss.angabe gwg_als_abgang).",
+            "Sollen die geringwertigen Wirtschaftsgüter des Jahres im Anlagenspiegel zugleich als Abgang erscheinen? Der Buchwert ist in beiden Fällen gleich.",
+        ));
+    }
+    let w = wahl(ctx, j).await?;
+    Ok(Verzeichnis {
+        jahr: j.jahr,
+        anlagen: alle,
+        offene_kaeufe: offene
+            .into_iter()
+            .map(|(buchung_id, nummer, datum, text, konto, betrag)| OffenerKauf {
+                buchung_id,
+                nummer,
+                datum,
+                text,
+                konto,
+                betrag,
+            })
+            .collect(),
+        anlagenspiegel: spiegel,
+        fragen,
+        wahl_des_jahres: w.map(|w| format!("{w:?}").to_lowercase()),
+        grenzen: json!({ "aufwand": j.grenzen.aufwand, "gwg": j.grenzen.gwg, "sammelposten": j.grenzen.sammelposten }),
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnlageNeu {
+    /// The Buchung of the purchase: cost, Konto and Beleg come from it.
+    pub buchung_id: Uuid,
+    pub bezeichnung: String,
+    /// The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
+    pub lieferung: NaiveDate,
+    /// computerhardware, software, pkw, ... (the proposals of the rule data), or none.
+    #[serde(default)]
+    pub kategorie: Option<String>,
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG): the person's answer, asked up to the pool limit.
+    #[serde(default)]
+    pub selbstaendig_nutzbar: Option<bool>,
+    /// Sofortabzug or Sammelposten for the year: given once, it holds for every asset of the year.
+    #[serde(default)]
+    pub wahl_des_jahres: Option<String>,
+    /// The useful life when it deviates from the proposal or none exists (with herkunft and reason).
+    #[serde(default)]
+    pub jahre: Option<u32>,
+    #[serde(default)]
+    pub herkunft: Option<Herkunft>,
+    #[serde(default)]
+    pub begruendung: Option<String>,
+    /// Computerhardware and Software with one year: the whole amount in the first year.
+    #[serde(default)]
+    pub voll_im_ersten_jahr: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AnlageAngelegt {
+    pub anlage_id: Uuid,
+    pub behandlung: String,
+    pub anschaffungskosten: Betrag,
+    pub jahre: Option<u32>,
+    pub herkunft: Option<Herkunft>,
+}
+
+fn frage_fehler(ctx: &Ctx, f: Frage, j: &Jahr) -> Error {
+    let _ = ctx;
+    match f {
+        Frage::WahlDesJahres => err(
+            Code::Validation,
+            format!("for {} it is not chosen yet whether assets above {} up to {} euro are written off at once or go into a Sammelposten; the choice holds for every asset of the year", j.jahr, j.grenzen.aufwand, j.grenzen.sammelposten),
+            format!("Für {} ist noch nicht gewählt, ob Wirtschaftsgüter über {} bis {} Euro sofort abgeschrieben oder in einen Sammelposten eingestellt werden; die Wahl gilt für alle Wirtschaftsgüter des Jahres.", j.jahr, euro(j.grenzen.aufwand), euro(j.grenzen.sammelposten)),
+        )
+        .next("Give wahl_des_jahres: sofortabzug or sammelposten.")
+        .next_de("Wahl des Jahres angeben: Sofortabzug oder Sammelposten"),
+        Frage::SelbstaendigNutzbar => err(
+            Code::Validation,
+            "say whether the asset can be used on its own; if not, it is written off together with the asset it belongs to",
+            "Sag, ob das Wirtschaftsgut selbständig nutzbar ist; wenn nicht, wird es zusammen mit der Anlage abgeschrieben, zu der es gehört.",
+        )
+        .next("Give selbstaendig_nutzbar: true or false.")
+        .next_de("Angeben, ob es selbständig nutzbar ist"),
+        Frage::WahlFestgelegt { wahl } => err(
+            Code::Conflict,
+            format!("the year {} already has the choice {wahl}; it holds for every asset of the year", j.jahr),
+            format!("Für {} ist schon {wahl} gewählt; die Wahl gilt für alle Wirtschaftsgüter des Jahres.", j.jahr),
+        )
+        .next("Create the entry with the choice of the year.")
+        .next_de("Eintrag mit der Wahl des Jahres anlegen"),
+        Frage::Nutzungsdauer => err(
+            Code::Validation,
+            "give the useful life in years with its origin and a reason (eigene Schätzung)",
+            "Gib die Nutzungsdauer in Jahren mit Herkunft und Begründung an (eigene Schätzung).",
+        )
+        .next("Give jahre, herkunft eigene_schaetzung and begruendung.")
+        .next_de("Jahre, Herkunft und Begründung angeben"),
+    }
+}
+
+pub struct AnlageAnlegen;
+
+impl Command for AnlageAnlegen {
+    const NAME: &'static str = "anlage.anlegen";
+    const DESCRIPTION: &'static str = "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AnlageNeu;
+    type Output = AnlageAngelegt;
+    async fn handle(p: AnlageNeu, ctx: &mut Ctx) -> Result<AnlageAngelegt, Error> {
+        let zeile: Option<bool> = sqlx::query_scalar(
+            "select b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id) from buchung b where b.id = $1",
+        )
+        .bind(p.buchung_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some(gueltig) = zeile else {
+            return Err(err(Code::NotFound, "no such Buchung", "Diese Buchung gibt es nicht.")
+                .next("Create the entry from the Buchung of the purchase (anlage.liste, offene_kaeufe).")
+                .next_de("Eintrag aus der Buchung des Kaufs anlegen"));
+        };
+        let jahr = sperre::wj_jahr(p.lieferung, sperre::wj_monat(ctx, p.lieferung).await?);
+        let j = jahr_laden(ctx, jahr, false).await?;
+        let linie: Option<(String, Betrag)> = sqlx::query_as(
+            "select l.konto, l.betrag from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' and l.konto = any($2) order by l.pos limit 1",
+        )
+        .bind(p.buchung_id)
+        .bind(
+            j.plan
+                .konten
+                .values()
+                .filter(|k| k.position.as_deref().is_some_and(|x| x.starts_with("aktiva.A.")))
+                .map(|k| k.nummer.clone())
+                .collect::<Vec<_>>(),
+        )
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some((konto, ak)) = linie.filter(|_| gueltig) else {
+            return Err(err(
+                Code::Validation,
+                "this Buchung has no line on a Konto of the Anlagevermögen; an Anlage is created only from the Buchung of its purchase",
+                "Diese Buchung hat keine Zeile auf einem Konto des Anlagevermögens; eine Anlage entsteht nur aus der Buchung ihres Kaufs.",
+            )
+            .next("Choose a purchase from offene_kaeufe of anlage.liste.")
+            .next_de("Wähle einen Kauf aus der Liste der Käufe ohne Eintrag"));
+        };
+        let da: bool = sqlx::query_scalar("select exists(select 1 from anlage where buchung_id = $1)")
+            .bind(p.buchung_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if da {
+            return Err(err(Code::Conflict, "this purchase already has an entry", "Für diesen Kauf gibt es schon einen Eintrag.")
+                .next("Open the entry in the Anlagenverzeichnis.")
+                .next_de("Eintrag im Anlagenverzeichnis öffnen"));
+        }
+        if p.bezeichnung.trim().is_empty() {
+            return Err(err(Code::Validation, "give the Anlage a description", "Gib der Anlage eine Bezeichnung."));
+        }
+        let mut w = wahl(ctx, &j).await?;
+        let gewuenscht = p.wahl_des_jahres.as_deref().map(|x| match x {
+            "sammelposten" => Wahl::Sammelposten,
+            _ => Wahl::Sofortabzug,
+        });
+        let beh = verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen)
+            .map_err(|f| frage_fehler(ctx, f, &j))?;
+        if matches!(beh, Behandlung::Gwg | Behandlung::Sammelposten) && w.is_none() {
+            w = gewuenscht;
+            sqlx::query("insert into gwg_wahl (mandant_id, betrieb_id, jahr, wahl, erfasst_am) values ($1, $2, $3, $4, $5)")
+                .bind(ctx.target.id())
+                .bind(j.betrieb)
+                .bind(j.jahr)
+                .bind(format!("{:?}", w.expect("chosen")).to_lowercase())
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+        }
+        let behandlung = match beh {
+            Behandlung::Gwg => "gwg",
+            Behandlung::Sammelposten => "sammelposten",
+            Behandlung::Aufwand => {
+                return Err(err(
+                    Code::Validation,
+                    format!("up to {} euro an asset is an expense of its kind and needs no entry", j.grenzen.aufwand),
+                    format!("Bis {} Euro ist ein Wirtschaftsgut sofort Aufwand und braucht keinen Eintrag.", euro(j.grenzen.aufwand)),
+                ));
+            }
+            Behandlung::Anlage => "anlage",
+        };
+        let (jahre, herkunft) = if beh == Behandlung::Anlage {
+            let v = p.kategorie.as_deref().and_then(|k| j.r.vorschlag(k));
+            let eingabe = p
+                .jahre
+                .map(|n| (n, p.herkunft.unwrap_or(Herkunft::EigeneSchaetzung), p.begruendung.as_deref().unwrap_or("")));
+            let (n, h, weicht) = verzeichnis::nutzungsdauer(v, eingabe).map_err(|f| frage_fehler(ctx, f, &j))?;
+            if weicht {
+                ctx.warn(
+                    "nutzungsdauer_weicht_ab",
+                    &format!("The useful life of {n} years differs from the proposal; the reason is kept."),
+                    &format!("Die Nutzungsdauer von {n} Jahren weicht vom Vorschlag ab; die Begründung wird aufbewahrt."),
+                );
+            }
+            if p.voll_im_ersten_jahr && !(n == 1 && v.is_some_and(|v| v.voll_im_ersten_jahr_zulaessig)) {
+                return Err(err(
+                    Code::Validation,
+                    "the whole amount in the first year is only for Computerhardware and Software with a useful life of one year",
+                    "Die volle Abschreibung im ersten Jahr gibt es nur für Computerhardware und Software mit einem Jahr Nutzungsdauer.",
+                ));
+            }
+            (Some(n), Some(h))
+        } else {
+            (None, None)
+        };
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into anlage (mandant_id, id, betrieb_id, buchung_id, konto, bezeichnung, behandlung, anschaffungskosten, lieferung,
+               kategorie, jahre, herkunft, begruendung, voll_im_ersten_jahr, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(j.betrieb)
+        .bind(p.buchung_id)
+        .bind(&konto)
+        .bind(p.bezeichnung.trim())
+        .bind(behandlung)
+        .bind(ak)
+        .bind(p.lieferung)
+        .bind(&p.kategorie)
+        .bind(jahre.map(|n| n as i32))
+        .bind(herkunft.map(|h| serde_json::to_value(h).unwrap().as_str().unwrap().to_string()))
+        .bind(&p.begruendung)
+        .bind(p.voll_im_ersten_jahr)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(AnlageAngelegt {
+            anlage_id: id,
+            behandlung: behandlung.into(),
+            anschaffungskosten: ak,
+            jahre,
+            herkunft,
+        })
+    }
+}
+
+async fn eine_anlage(ctx: &mut Ctx, id: Uuid) -> Result<(AnlageZeile, Jahr), Error> {
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let a = anlagen(ctx, betrieb)
+        .await?
+        .into_iter()
+        .find(|a| a.anlage_id == id)
+        .ok_or_else(|| err(Code::NotFound, "no such Anlage", "Diese Anlage gibt es nicht."))?;
+    let heute = ctx.heute();
+    let m = sperre::wj_monat(ctx, heute).await?;
+    let j = jahr_laden(ctx, afa::wj_jahr(heute, m), false).await?;
+    Ok((a, j))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NutzungsdauerAendern {
+    pub anlage_id: Uuid,
+    pub jahre: u32,
+    pub herkunft: Herkunft,
+    pub begruendung: String,
+}
+
+pub struct AnlageNutzungsdauerAendern;
+
+impl Command for AnlageNutzungsdauerAendern {
+    const NAME: &'static str = "anlage.nutzungsdauer_aendern";
+    const DESCRIPTION: &'static str = "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = NutzungsdauerAendern;
+    type Output = AnlageZeile;
+    async fn handle(p: NutzungsdauerAendern, ctx: &mut Ctx) -> Result<AnlageZeile, Error> {
+        let (a, j) = eine_anlage(ctx, p.anlage_id).await?;
+        if a.anlage.behandlung != "anlage" {
+            return Err(err(Code::Validation, "a GWG or a Sammelposten has no useful life", "Ein GWG oder Sammelposten hat keine Nutzungsdauer."));
+        }
+        if p.jahre == 0 || p.begruendung.trim().is_empty() {
+            return Err(err(Code::Validation, "give the years and a reason", "Gib die Jahre und eine Begründung an."));
+        }
+        let erstes = afa::wj_jahr(a.anlage.lieferung, j.wj_monat);
+        if afa_gebucht(ctx, j.betrieb).await?.iter().any(|y| *y >= erstes) {
+            return Err(err(
+                Code::Conflict,
+                "an Abschreibung of this asset is posted; its useful life is not changed afterwards",
+                "Eine Abschreibung dieser Anlage ist gebucht; die Nutzungsdauer wird danach nicht mehr geändert.",
+            )
+            .next("Keep the useful life; a different view on it is a question for your Steuerberater, recorded as a note.")
+            .next_de("Nutzungsdauer beibehalten; eine andere Einschätzung mit deinem Steuerberater klären"));
+        }
+        sqlx::query(
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, jahre, herkunft, begruendung, erfasst_am)
+             values ($1, $2, $3, 'nutzungsdauer', $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(p.anlage_id)
+        .bind(p.jahre as i32)
+        .bind(serde_json::to_value(p.herkunft).unwrap().as_str().unwrap().to_string())
+        .bind(p.begruendung.trim())
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        let (mut a, j) = eine_anlage(ctx, p.anlage_id).await?;
+        a.plan = plan_von(&a.anlage, &j, &afa_gebucht(ctx, j.betrieb).await?);
+        Ok(a)
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AbgangPayload {
+    pub anlage_id: Uuid,
+    pub datum: NaiveDate,
+    /// Proceeds without Umsatzsteuer.
+    pub erloes: Betrag,
+    /// The Abschreibung of the year up to the day, as the person confirms it (the Rückfrage shows it).
+    #[serde(default)]
+    pub afa_bestaetigt: Option<Betrag>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AbgangErgebnis {
+    #[serde(flatten)]
+    pub abgang: verzeichnis::Abgang,
+    pub erfasst: bool,
+}
+
+pub struct AnlageAbgangErfassen;
+
+impl Command for AnlageAbgangErfassen {
+    const NAME: &'static str = "anlage.abgang_erfassen";
+    const DESCRIPTION: &'static str = "Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AbgangPayload;
+    type Output = AbgangErgebnis;
+    async fn handle(p: AbgangPayload, ctx: &mut Ctx) -> Result<AbgangErgebnis, Error> {
+        let (a, j) = eine_anlage(ctx, p.anlage_id).await?;
+        if a.anlage.abgang.is_some() {
+            return Err(err(Code::Conflict, "the Abgang of this asset is recorded", "Der Abgang dieser Anlage ist erfasst."));
+        }
+        if p.datum < a.anlage.lieferung || p.erloes < Betrag::ZERO {
+            return Err(err(Code::Validation, "the Abgang lies before the delivery or the proceeds are negative", "Der Abgang liegt vor der Lieferung oder der Erlös ist negativ."));
+        }
+        let x = match a.anlage.linear() {
+            Some(l) if a.anlage.behandlung == "anlage" => verzeichnis::abgang(&l, j.wj_monat, &j.r, p.datum, p.erloes),
+            _ => verzeichnis::Abgang {
+                afa: Betrag::ZERO,
+                restbuchwert: Betrag::ZERO,
+                ertrag: p.erloes,
+                bestaetigen: false,
+            },
+        };
+        if x.bestaetigen && p.afa_bestaetigt != Some(x.afa) {
+            return Err(err(
+                Code::Validation,
+                format!("confirm the Abschreibung of the year up to the Abgang: {} (remaining book value {})", x.afa, x.restbuchwert),
+                format!("Bestätige die Abschreibung des Jahres bis zum Abgang: {} Euro (Restbuchwert {} Euro).", euro(x.afa), euro(x.restbuchwert)),
+            )
+            .next(format!("Send afa_bestaetigt: {}.", x.afa))
+            .next_de(format!("Abschreibung {} Euro bestätigen", euro(x.afa))));
+        }
+        sqlx::query(
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, abgang, erloes, afa_bestaetigt, erfasst_am)
+             values ($1, $2, $3, 'abgang', $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(p.anlage_id)
+        .bind(p.datum)
+        .bind(p.erloes)
+        .bind(p.afa_bestaetigt)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        ctx.warn(
+            "abgang_von_hand_buchen",
+            "Book the Abgang itself by hand (proceeds, remaining book value, Umsatzsteuer); the workbook shows it until then.",
+            "Buche den Abgang selbst von Hand (Erlös, Restbuchwert, Umsatzsteuer); die Arbeitsmappe zeigt ihn bis dahin.",
+        );
+        Ok(AbgangErgebnis { abgang: x, erfasst: true })
+    }
+}
+
+// ---------- the person's input and the loans ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AngabePayload {
+    pub jahr: i32,
+    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.
+    pub schluessel: String,
+    pub wert: Value,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Erfasst {
+    pub id: Uuid,
+}
+
+pub struct AbschlussAngabe;
+
+impl Command for AbschlussAngabe {
+    const NAME: &'static str = "abschluss.angabe";
+    const DESCRIPTION: &'static str = "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AngabePayload;
+    type Output = Erfasst;
+    async fn handle(p: AngabePayload, ctx: &mut Ctx) -> Result<Erfasst, Error> {
+        if matches!(ctx.actor, Actor::Regel { .. } | Actor::Agent { .. }) {
+            return Err(err(
+                Code::NeedsHuman,
+                "an amount or decision of the closing comes from a person of the Mandant",
+                "Ein Betrag oder eine Entscheidung des Abschlusses kommt von einem Menschen des Mandanten.",
+            )
+            .next(format!("A person answers in the workbook: #/steuern/jahresabschluss/{}/buchungen", p.jahr))
+            .next_de(format!("Ein Mensch antwortet in der Arbeitsmappe: #/steuern/jahresabschluss/{}/buchungen", p.jahr)));
+        }
+        let j = jahr_laden(ctx, p.jahr, false).await?;
+        if sperre::lage(ctx, j.betrieb, j.jahr).await? == Lage::Gesperrt {
+            return Err(sperre::gesperrt(j.jahr));
+        }
+        if p.schluessel == "hebesatz"
+            && let Some(h) = p.wert["prozent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
+            && let Err(min) = steuern::hebesatz_pruefen(h, &j.r.saetze)
+        {
+            return Err(err(
+                Code::Validation,
+                format!("a Hebesatz below {min} percent does not exist for {}: check the value of the Gemeinde", j.jahr),
+                format!("Einen Hebesatz unter {min} Prozent gibt es für {} nicht: Prüfe den Wert der Gemeinde.", j.jahr),
+            )
+            .next("Give the Hebesatz of the Gemeinde for the year.")
+            .next_de("Hebesatz der Gemeinde für das Jahr angeben"));
+        }
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into abschluss_angabe (mandant_id, id, betrieb_id, jahr, schluessel, wert, actor, erfasst_am) values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(j.betrieb)
+        .bind(p.jahr)
+        .bind(&p.schluessel)
+        .bind(&p.wert)
+        .bind(actor(ctx))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Erfasst { id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DarlehenNeu {
+    pub konto: String,
+    pub bezeichnung: String,
+    pub betrag: Betrag,
+    pub zins_prozent: Betrag,
+    pub beginn: NaiveDate,
+    pub ende: NaiveDate,
+    /// The lender is a Gesellschafter (§ 42 Abs. 3 GmbHG).
+    pub gesellschafter: bool,
+}
+
+pub struct DarlehenAnlegen;
+
+impl Command for DarlehenAnlegen {
+    const NAME: &'static str = "darlehen.anlegen";
+    const DESCRIPTION: &'static str = "Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = DarlehenNeu;
+    type Output = Erfasst;
+    async fn handle(p: DarlehenNeu, ctx: &mut Ctx) -> Result<Erfasst, Error> {
+        let b = decuma_buchhaltung::betrieb(ctx, None).await?;
+        if p.betrag <= Betrag::ZERO || p.zins_prozent < Betrag::ZERO || p.ende < p.beginn {
+            return Err(err(Code::Validation, "amount, rate or term are not valid", "Betrag, Zins oder Laufzeit sind nicht gültig."));
+        }
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into darlehen (mandant_id, id, betrieb_id, konto, bezeichnung, betrag, zins_prozent, beginn, ende, gesellschafter, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(b)
+        .bind(&p.konto)
+        .bind(&p.bezeichnung)
+        .bind(p.betrag)
+        .bind(p.zins_prozent)
+        .bind(p.beginn)
+        .bind(p.ende)
+        .bind(p.gesellschafter)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Erfasst { id })
+    }
+}
+
+// ---------- checks, proposals and the workbook ----------
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Pruefung {
+    pub schluessel: String,
+    /// geprueft, hinweis or offen.
+    pub stand: String,
+    pub text: String,
+    pub betrag: Option<Betrag>,
+    /// Where it is fixed (a route of the app).
+    pub ort: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub markierung: Option<Markierung>,
+}
+
+/// The Basis of the Wirtschaftsjahr (comparison: the previous Stichtag).
+async fn basis(ctx: &mut Ctx, j: &Jahr) -> Result<Basis, Error> {
+    decuma_auswertung::basis(
+        ctx,
+        &Berichtsabfrage {
+            von: Some(j.beginn),
+            bis: Some(j.stichtag),
+            ..Default::default()
+        },
+        true,
+    )
+    .await
+}
+
+async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>, Error> {
+    let mut out = vec![];
+    let jahr = j.jahr;
+    let mut add = |schluessel: &str, offen: bool, hinweis: bool, en: String, de: String, betrag: Option<Betrag>, ort: &str, m: Option<Markierung>, ctx: &Ctx| {
+        out.push(Pruefung {
+            schluessel: schluessel.into(),
+            stand: if offen { "offen" } else if hinweis { "hinweis" } else { "geprueft" }.into(),
+            text: tx(ctx, en, de),
+            betrag,
+            ort: ort.into(),
+            markierung: m,
+        });
+    };
+    let vorgaenge: i64 = sqlx::query_scalar(
+        "select count(*) from vorgang where zustand not in ('gebucht', 'erledigt_ohne_buchung') and (erstellt_am at time zone 'UTC')::date <= $1",
+    )
+    .bind(j.stichtag)
+    .fetch_one(ctx.db())
+    .await?;
+    add("vorgaenge", vorgaenge > 0, false, format!("{vorgaenge} Vorgänge up to the Stichtag are not booked."), format!("{vorgaenge} Vorgänge bis zum Stichtag sind nicht gebucht."), None, "#/eingang", None, ctx);
+    let ohne: i64 = sqlx::query_scalar(
+        "select count(*) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1 and u.buchungstag between $2 and $3
+           and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)
+           and not exists (select 1 from umsatz_ausnahme x where x.umsatz_id = u.id)",
+    )
+    .bind(j.betrieb)
+    .bind(j.beginn)
+    .bind(j.stichtag)
+    .fetch_one(ctx.db())
+    .await
+    .unwrap_or(0);
+    add("bankumsaetze", ohne > 0, false, format!("{ohne} Bankumsätze of the year have no Abgleich."), format!("{ohne} Bankumsätze des Jahres sind nicht abgeglichen."), None, "#/bank", None, ctx);
+    let salden = b.salden_bis(j.stichtag);
+    let bank: Vec<(String, String, Betrag, Betrag)> = sqlx::query_as(
+        "select k.name, k.konto, k.anfangssaldo, coalesce((select sum(u.betrag) from bankumsatz u where u.bankkonto_id = k.id and u.buchungstag <= $2), 0)
+         from bankkonto k where k.betrieb_id = $1",
+    )
+    .bind(j.betrieb)
+    .bind(j.stichtag)
+    .fetch_all(ctx.db())
+    .await?;
+    for (name, konto, anfang, summe) in bank {
+        let buch = salden.get(&konto).copied().unwrap_or_default();
+        let d = buch - (anfang + summe);
+        add("bank", !d.is_zero(), false, format!("Bankkonto {name}: book balance {buch}, statements {}; difference {d}. A difference is clarified, never booked away.", anfang + summe), format!("Bankkonto {name}: Buchsaldo {} Euro, Auszüge {} Euro, Differenz {} Euro. Eine Differenz wird geklärt, nie ausgebucht.", euro(buch), euro(anfang + summe), euro(d)), Some(d), "#/bank", None, ctx);
+    }
+    if let Ok(op) = decuma_auswertung::forderungen(ctx, j.stichtag).await {
+        for (rolle, summe, en, de) in [
+            ("forderungen", op.summe_forderungen, "Forderungen", "Forderungen"),
+            ("verbindlichkeiten", -op.summe_verbindlichkeiten.abs(), "Verbindlichkeiten", "Verbindlichkeiten"),
+        ] {
+            if let Ok(k) = j.plan.konto_der_rolle(rolle) {
+                let s = salden.get(&k).copied().unwrap_or_default();
+                let d = s - summe;
+                add(&format!("offene_posten_{rolle}"), !d.is_zero(), false, format!("Offene Posten of the {en} against Konto {k}: difference {d}."), format!("Offene Posten der {de} gegen Konto {k}: Differenz {} Euro.", euro(d)), Some(d), "#/offene-posten", None, ctx);
+            }
+        }
+    }
+    for skr04 in ["1460", "3790"] {
+        if let Ok(k) = j.k(skr04)
+            && let Some(s) = salden.get(&k).filter(|s| !s.is_zero())
+        {
+            add("verrechnungskonten", true, false, format!("The clearing Konto {k} has a balance of {s}."), format!("Das Verrechnungskonto {k} hat einen Saldo von {} Euro.", euro(*s)), Some(*s), "#/buchungen", None, ctx);
+        }
+    }
+    if let Ok(k) = j.plan.konto_der_rolle("gesellschafter")
+        && let Some(s) = salden.get(&k).filter(|s| **s > Betrag::ZERO)
+    {
+        add("soll_saldo_gesellschafter", false, true, format!("Konto {k} of the Gesellschafter has a debit balance of {s}: whether this is a loan or a hidden distribution is a question for your Steuerberater; nothing is booked."), format!("Das Konto {k} des Gesellschafters hat einen Soll-Saldo von {} Euro: Ob das ein Darlehen oder eine verdeckte Gewinnausschüttung ist, klärst du mit deinem Steuerberater; gebucht wird nichts.", euro(*s)), Some(*s), "#/buchungen", Some(Markierung::SollSaldoGesellschafter), ctx);
+    }
+    // Umsatzsteuer-Verprobung per Steuerschlüssel: the tax of the year against its base.
+    let ver: Vec<(String, Betrag, Betrag, i64)> = sqlx::query_as(
+        "select l.steuerschluessel,
+                coalesce(sum(case when l.rolle = 'basis' then case when l.seite = 'haben' then l.betrag else -l.betrag end end), 0),
+                coalesce(sum(case when l.rolle = 'steuer' then case when l.seite = 'haben' then l.betrag else -l.betrag end end), 0),
+                count(distinct l.buchung_id)
+         from buchungszeile l join buchung b on b.id = l.buchung_id
+         where b.betrieb_id = $1 and b.datum between $2 and $3 and l.steuerschluessel is not null group by 1",
+    )
+    .bind(j.betrieb)
+    .bind(j.beginn)
+    .bind(j.stichtag)
+    .fetch_all(ctx.db())
+    .await?;
+    for (key, basis, steuer, n) in ver {
+        let Ok(r) = j.plan.regel(&key) else { continue };
+        let Some(satz) = r.satz else { continue };
+        if steuer.is_zero() && satz.is_zero() {
+            continue;
+        }
+        let soll = (basis * satz / Betrag::ONE_HUNDRED).round_dp(2);
+        let d = steuer - soll;
+        // Rounding per Buchung moves at most half a cent each.
+        let rundung = Betrag::new(5, 3) * Betrag::from(n);
+        add("verprobung", d.abs() > rundung, !d.is_zero(), format!("Umsatzsteuer {key}: base {basis} at {satz} percent gives {soll}, the Konten show {steuer}; difference {d}."), format!("Umsatzsteuer {key}: Bemessungsgrundlage {} Euro zu {satz} Prozent ergibt {} Euro, die Konten zeigen {} Euro; Differenz {} Euro.", euro(basis), euro(soll), euro(steuer), euro(d)), Some(d), "#/steuern", None, ctx);
+    }
+    let _ = jahr;
+    Ok(out)
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Vorschlag {
+    pub schluessel: String,
+    pub nr: u32,
+    pub art: Art,
+    pub titel: String,
+    pub rechnung: Vec<String>,
+    pub zeilen: Vec<BZeile>,
+    pub norm: String,
+    /// What the person still has to give (none when the entry can be posted).
+    pub eingabe: Option<String>,
+    pub markierungen: Vec<Markierung>,
+    pub vorlaeufig: bool,
+    /// vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.
+    pub zustand: String,
+    pub buchung_id: Option<Uuid>,
+    pub differenz: Option<Betrag>,
+}
+
+struct Gebucht {
+    id: Uuid,
+    buchung: Uuid,
+    zeilen: Vec<BZeile>,
+}
+
+async fn gebuchte(ctx: &mut Ctx, j: &Jahr) -> Result<BTreeMap<String, Gebucht>, Error> {
+    let rows: Vec<(Uuid, String, Uuid, Value)> = sqlx::query_as(
+        "select id, schluessel, buchung_id, zeilen from abschlussbuchung a where betrieb_id = $1 and jahr = $2
+           and not exists (select 1 from abschlussbuchung x where x.ersetzt = a.id)",
+    )
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, s, buchung, z)| {
+            (
+                s,
+                Gebucht {
+                    id,
+                    buchung,
+                    zeilen: serde_json::from_value(z).unwrap_or_default(),
+                },
+            )
+        })
+        .collect())
+}
+
+fn summe(z: &[BZeile]) -> Betrag {
+    z.iter().filter(|l| l.seite == "soll").map(|l| l.betrag).sum()
+}
+
+fn anwenden(salden: &mut BTreeMap<String, Betrag>, z: &[BZeile], vorzeichen: Betrag) {
+    for l in z {
+        let v = if l.seite == "soll" { l.betrag } else { -l.betrag };
+        *salden.entry(l.konto.clone()).or_insert(Betrag::ZERO) += v * vorzeichen;
+    }
+}
+
+fn bezahlt_vor(z: &[BZeile]) -> bool {
+    !z.is_empty()
+}
+
+/// Every entry of the year in the order of the kb, computed on every read; nothing is stored until
+/// posted. `salden_danach` gets the balances with every postable entry applied (the preview).
+pub async fn vorschlaege(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<(Vec<Vorschlag>, BTreeMap<String, Betrag>), Error> {
+    let gebucht = gebuchte(ctx, j).await?;
+    let mut posted_salden = b.salden_bis(j.stichtag);
+    let mut v: Vec<Vorschlag> = vec![];
+    let neu = |schluessel: &str, nr: u32, art: Art, titel: String, norm: &str| Vorschlag {
+        schluessel: schluessel.into(),
+        nr,
+        art,
+        titel,
+        rechnung: vec![],
+        zeilen: vec![],
+        norm: norm.into(),
+        eingabe: None,
+        markierungen: vec![],
+        vorlaeufig: false,
+        zustand: "vorgeschlagen".into(),
+        buchung_id: None,
+        differenz: None,
+    };
+    // 2. Abschreibungen, GWG, Sammelposten from the Anlagenverzeichnis.
+    let alle = anlagen(ctx, j.betrieb).await?;
+    let mut afa_z = vec![];
+    let mut gwg_z = vec![];
+    let mut pool_z = vec![];
+    let mut afa_r = vec![];
+    for a in &alle {
+        let x = a.anlage.afa(j.jahr, &j.r, j.wj_monat, j.grenzen.rundung);
+        if x.is_zero() {
+            continue;
+        }
+        match a.anlage.behandlung() {
+            Behandlung::Gwg => gwg_z.extend(buchungen::aufwand_an(&j.k("6260")?, &a.anlage.konto, x)),
+            Behandlung::Sammelposten => pool_z.extend(buchungen::aufwand_an(&j.k("6264")?, &a.anlage.konto, x)),
+            _ => {
+                afa_z.extend(buchungen::aufwand_an(&j.k(&j.r.konten.abschreibung_sachanlagen)?, &a.anlage.konto, x));
+                let zw = if afa::wj_jahr(a.anlage.lieferung, j.wj_monat) == j.jahr {
+                    12 - (a.anlage.lieferung.format("%m").to_string().parse::<u32>().unwrap() + 12 - j.wj_monat) % 12
+                } else {
+                    12
+                };
+                afa_r.push(buchungen::afa_rechnung(&a.anlage.bezeichnung, a.anlage.anschaffungskosten, a.anlage.jahre.unwrap_or(1), zw, x));
+            }
+        }
+    }
+    let zusammen = |z: Vec<BZeile>| -> Vec<BZeile> {
+        let mut m: BTreeMap<(String, String), Betrag> = BTreeMap::new();
+        for l in z {
+            *m.entry((l.seite.clone(), l.konto.clone())).or_default() += l.betrag;
+        }
+        let mut out: Vec<BZeile> = m.into_iter().map(|((seite, konto), betrag)| BZeile { konto, seite, betrag }).collect();
+        out.sort_by_key(|l| l.seite != "soll");
+        out
+    };
+    for (s, z, en, de, norm) in [
+        ("abschreibung", afa_z, "Abschreibung of the Anlagen", "Abschreibung der Anlagen", "§ 253 Abs. 3 HGB; § 7 Abs. 1 EStG"),
+        ("gwg", gwg_z, "Sofortabzug of the geringwertige Wirtschaftsgüter", "Sofortabzug der geringwertigen Wirtschaftsgüter", "§ 6 Abs. 2 EStG"),
+        ("sammelposten", pool_z, "Yearly fifth of the Sammelposten", "Jährliches Fünftel der Sammelposten", "§ 6 Abs. 2a EStG"),
+    ] {
+        if z.is_empty() && !gebucht.contains_key(s) {
+            continue;
+        }
+        let mut x = neu(s, v.len() as u32 + 1, Art::Berechnet, tx(ctx, en, de), norm);
+        x.zeilen = zusammen(z);
+        if s == "abschreibung" {
+            x.rechnung = afa_r.clone();
+        }
+        v.push(x);
+    }
+    // 3. Rechnungsabgrenzung: the person gives the Beleg's amount and Leistungszeitraum.
+    let raps: Vec<(String, Value)> = sqlx::query_as(
+        "select distinct on (schluessel) schluessel, wert from abschluss_angabe where betrieb_id = $1 and jahr = $2 and schluessel like 'rechnungsabgrenzung_%'
+         order by schluessel, erfasst_am desc",
+    )
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .fetch_all(ctx.db())
+    .await?;
+    let klein: Betrag = j
+        .r
+        .eintraege
+        .iter()
+        .find(|e| e["schluessel"] == "rechnungsabgrenzung_kleinbetrag")
+        .and_then(|e| e["betrag"].as_str())
+        .and_then(|x| x.parse().ok())
+        .unwrap_or_default();
+    for (s, w) in raps {
+        let mut x = neu(&s, v.len() as u32 + 1, Art::Berechnet, tx(ctx, "Aktive Rechnungsabgrenzung", "Aktive Rechnungsabgrenzung"), "§ 250 Abs. 1 HGB; § 5 Abs. 5 EStG");
+        let d = |k: &str| w[k].as_str().and_then(|t| t.parse::<NaiveDate>().ok());
+        let netto = w["netto"].as_str().and_then(|t| t.parse::<Betrag>().ok());
+        match (netto, d("von"), d("bis"), w["konto"].as_str()) {
+            (Some(n), Some(von), Some(bis), Some(konto)) => {
+                if let Some((nach, ges, betrag)) = buchungen::rechnungsabgrenzung(n, von, bis, j.stichtag) {
+                    x.zeilen = vec![buchungen::soll(&j.k(&j.r.konten.rechnungsabgrenzung_aktiv)?, betrag), buchungen::haben(konto, betrag)];
+                    x.rechnung = vec![format!("{} x {nach}/{ges} = {}", euro(n), euro(betrag))];
+                    if n <= klein {
+                        x.markierungen.push(Markierung::VerzichtKleinbetrag);
+                    }
+                }
+            }
+            _ => {
+                x.art = Art::Gefragt;
+                x.eingabe = Some(tx(ctx, "the Leistungszeitraum of the Beleg (von, bis), its net amount and Konto", "der Leistungszeitraum des Belegs (von, bis), sein Nettobetrag und Konto"));
+            }
+        }
+        v.push(x);
+    }
+    // 4. Rückstellungen: one question per kind the Kontenrahmen provides; never a suggested amount.
+    for art in j.r.rueckstellungen.clone() {
+        let mut x = neu(&art.schluessel, v.len() as u32 + 1, Art::Gefragt, art.bezeichnung.clone(), "§ 249 Abs. 1 Satz 1, § 253 Abs. 1 Satz 2 HGB");
+        let vorjahr = salden_vorjahr(b, &j.k(&art.rueckstellung).unwrap_or_default());
+        x.rechnung = vec![tx(ctx, format!("previous year {vorjahr}"), format!("Vorjahr {} Euro", euro(vorjahr)))];
+        match angabe(ctx, j, &art.schluessel).await?.and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok())) {
+            Some(n) if n > Betrag::ZERO => x.zeilen = buchungen::aufwand_an(&j.k(&art.aufwand)?, &j.k(&art.rueckstellung)?, n),
+            _ => x.eingabe = Some(tx(ctx, "the amount (your estimate)", "der Betrag (deine Schätzung)")),
+        }
+        v.push(x);
+    }
+    // 5. Forderungsbewertung and 6. Bestände: questions of judgement, never an amount.
+    let mut f = neu("forderungsbewertung", v.len() as u32 + 1, Art::Markiert, tx(ctx, "Valuation of the receivables", "Bewertung der Forderungen"), "§ 252 Abs. 1 Nr. 3 und 4, § 253 Abs. 4 HGB");
+    if let Ok(op) = decuma_auswertung::forderungen(ctx, j.stichtag).await {
+        f.rechnung = op
+            .liste
+            .zeilen
+            .iter()
+            .filter(|p| p.alter_tage > 90 && p.zustand == "offen")
+            .map(|p| format!("{} {} ({} Tage)", p.text, euro(p.rest), p.alter_tage))
+            .collect();
+    }
+    f.markierungen.push(Markierung::Forderungsbewertung);
+    v.push(f);
+    let mut bst = neu("bestaende", v.len() as u32 + 1, Art::Markiert, tx(ctx, "Inventories and unfinished services", "Bestände und unfertige Leistungen"), "§ 240 Abs. 2 HGB");
+    bst.markierungen.push(Markierung::Bestaende);
+    v.push(bst);
+    // 7. Interest of the loans from their terms.
+    let dl: Vec<(Uuid, String, String, Betrag, Betrag, NaiveDate, NaiveDate, bool)> = sqlx::query_as(
+        "select id, konto, bezeichnung, betrag, zins_prozent, beginn, ende, gesellschafter from darlehen where betrieb_id = $1 order by angelegt_am",
+    )
+    .bind(j.betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    for (id, konto, bez, betrag, zins, beginn, ende, ges) in dl {
+        if ende < j.beginn || beginn > j.stichtag || zins.is_zero() {
+            continue;
+        }
+        let s = format!("zinsen_{}", id.simple());
+        let mut x = neu(&s, v.len() as u32 + 1, Art::Berechnet, tx(ctx, format!("Interest {bez}"), format!("Zinsen {bez}")), "§ 252 Abs. 1 Nr. 5 HGB");
+        if ges {
+            x.markierungen.push(Markierung::Fremdueblichkeit);
+        }
+        if beginn <= j.beginn && ende >= j.stichtag {
+            let z = buchungen::zinsen(betrag, zins);
+            x.zeilen = buchungen::aufwand_an(&j.k(&j.r.konten.zinsaufwand_darlehen)?, &konto, z);
+            x.rechnung = vec![format!("{} x {zins} % = {}", euro(betrag), euro(z))];
+        } else {
+            x.art = Art::Gefragt;
+            x.eingabe = Some(tx(ctx, "the interest of the part of the year (the loan began or ended in it)", "die Zinsen des Teiljahres (das Darlehen begann oder endete im Jahr)"));
+            if let Some(n) = angabe(ctx, j, &s).await?.and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok())) {
+                x.zeilen = buchungen::aufwand_an(&j.k(&j.r.konten.zinsaufwand_darlehen)?, &konto, n);
+                x.eingabe = None;
+            }
+        }
+        v.push(x);
+    }
+    // Every entry before the taxes applied to the balances (posted ones are in them already).
+    for x in v.iter_mut() {
+        if let Some(g) = gebucht.get(&x.schluessel) {
+            x.buchung_id = Some(g.buchung);
+            if g.zeilen != x.zeilen {
+                x.zustand = "ueberholt".into();
+                x.differenz = Some(summe(&x.zeilen) - summe(&g.zeilen));
+            } else {
+                x.zustand = "gebucht".into();
+            }
+        } else if angabe(ctx, j, &format!("verzicht_{}", x.schluessel)).await?.is_some() {
+            x.zustand = "abgelehnt".into();
+        } else if x.eingabe.is_some() && x.art != Art::Markiert {
+            x.zustand = "frage".into();
+        }
+    }
+    let mut salden = posted_salden.clone();
+    for x in v.iter().filter(|x| x.zustand == "vorgeschlagen" && bezahlt_vor(&x.zeilen)) {
+        anwenden(&mut salden, &x.zeilen, Betrag::ONE);
+    }
+    // 8. Closing of the Umsatzsteuer Konten onto the Konto of the year.
+    let ziel = j.k(&j.r.konten.umsatzsteuer_jahr)?;
+    let ust: Vec<(String, Betrag)> = j
+        .plan
+        .konten
+        .values()
+        .filter(|k| k.art == "steuer" && k.seitenwechsel.as_deref() == Some("saldiert_finanzamt") && k.nummer != ziel)
+        .filter_map(|k| salden.get(&k.nummer).map(|s| (k.nummer.clone(), *s)))
+        .collect();
+    let (z, rest) = buchungen::umsatzsteuer_abschluss(&ust, &ziel);
+    let mut u = neu("umsatzsteuer", v.len() as u32 + 1, Art::Berechnet, tx(ctx, "Closing of the Umsatzsteuer Konten", "Abschluss der Umsatzsteuerkonten"), "§ 16 Abs. 1 und 2, § 18 Abs. 3 UStG");
+    u.zeilen = z;
+    u.rechnung = vec![tx(ctx, format!("remaining debt {rest}"), format!("Restschuld {} Euro", euro(rest)))];
+    if let Some(g) = gebucht.get("umsatzsteuer") {
+        // Posted: the balances already hold it; recomputed against what was posted.
+        let mut ohne = salden.clone();
+        anwenden(&mut ohne, &g.zeilen, -Betrag::ONE);
+        let ust: Vec<(String, Betrag)> = ust.iter().map(|(k, _)| (k.clone(), ohne.get(k).copied().unwrap_or_default())).collect();
+        u.zeilen = buchungen::umsatzsteuer_abschluss(&ust, &ziel).0;
+        u.buchung_id = Some(g.buchung);
+        u.zustand = if u.zeilen == g.zeilen { "gebucht" } else { "ueberholt" }.into();
+    } else if !u.zeilen.is_empty() {
+        anwenden(&mut salden, &u.zeilen, Betrag::ONE);
+    }
+    if !u.zeilen.is_empty() || u.zustand != "vorgeschlagen" {
+        v.push(u);
+    }
+    // 9. Steuerrückstellungen last, provisional until every other entry is posted or declined.
+    let steuern_k = [
+        (&j.r.konten.gewerbesteuer, &j.r.konten.gewerbesteuer_rueckstellung, "gewerbesteuer", "Gewerbesteuerrückstellung"),
+        (&j.r.konten.koerperschaftsteuer, &j.r.konten.koerperschaftsteuer_rueckstellung, "koerperschaftsteuer", "Körperschaftsteuerrückstellung"),
+        (&j.r.konten.solidaritaetszuschlag, &j.r.konten.solidaritaetszuschlag_rueckstellung, "solidaritaetszuschlag", "Rückstellung Solidaritätszuschlag"),
+    ];
+    let mut ohne_steuer = salden.clone();
+    for (_, _, s, _) in &steuern_k {
+        if let Some(g) = gebucht.get(*s) {
+            anwenden(&mut ohne_steuer, &g.zeilen, -Betrag::ONE);
+        }
+    }
+    let mut e = Betrag::ZERO;
+    for (k, s) in &ohne_steuer {
+        let p = j.plan.konten.get(k).and_then(|k| k.position.clone()).unwrap_or_default();
+        if p.starts_with("guv.") && p != "guv.14" {
+            e -= *s;
+        }
+    }
+    let vz = |skr04: &str| -> Betrag { j.k(skr04).ok().and_then(|k| ohne_steuer.get(&k).copied()).unwrap_or_default() };
+    let hebesatz = angabe(ctx, j, "hebesatz").await?.and_then(|w| w["prozent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+    let erg = steuern::berechnen(
+        &Eingaben {
+            ergebnis_vor_ertragsteuern: e,
+            hebesatz,
+            vorauszahlungen: Vorauszahlungen {
+                koerperschaftsteuer: vz(&j.r.konten.koerperschaftsteuer),
+                solidaritaetszuschlag: vz(&j.r.konten.solidaritaetszuschlag),
+                gewerbesteuer: vz(&j.r.konten.gewerbesteuer),
+            },
+            ..Default::default()
+        },
+        &j.r.saetze,
+    );
+    let vorlaeufig = v.iter().any(|x| x.art != Art::Markiert && !matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"));
+    for (aufwand, rueck, s, de) in steuern_k {
+        let mut x = neu(s, v.len() as u32 + 1, Art::Gefragt, tx(ctx, de, de), "§ 249 Abs. 1 Satz 1 HGB; § 23 KStG; SolzG; §§ 11, 16 GewStG");
+        x.vorlaeufig = vorlaeufig;
+        let betrag = match s {
+            "gewerbesteuer" => erg.rueckstellung_gewerbesteuer,
+            "koerperschaftsteuer" => Some(erg.rueckstellung_koerperschaftsteuer),
+            _ => Some(erg.rueckstellung_solidaritaetszuschlag),
+        };
+        match betrag {
+            None => {
+                x.eingabe = Some(tx(ctx, "the Hebesatz of the Gemeinde for the year (abschluss.angabe hebesatz)", "der Hebesatz der Gemeinde für das Jahr"));
+                x.rechnung = vec![format!("Steuermessbetrag {}", euro(erg.gewerbesteuer.steuermessbetrag))];
+            }
+            // A claim instead of a provision: shown, its Konto is to be confirmed (not posted here).
+            Some(n) if n < Betrag::ZERO => {
+                x.eingabe = Some(tx(ctx, format!("a claim of {} against the Finanzamt: book it by hand on the Konto you use for it", -n), format!("ein Erstattungsanspruch von {} Euro: Buche ihn von Hand auf das Konto, das du dafür nutzt", euro(-n))));
+            }
+            Some(n) => {
+                x.zeilen = buchungen::aufwand_an(&j.k(aufwand)?, &j.k(rueck)?, n);
+                x.rechnung = vec![format!("{} - {} = {}", euro(n + vz(aufwand)), euro(vz(aufwand)), euro(n))];
+            }
+        }
+        if let Some(g) = gebucht.get(s) {
+            x.buchung_id = Some(g.buchung);
+            x.zustand = if g.zeilen == x.zeilen { "gebucht" } else { "ueberholt" }.into();
+            x.differenz = (g.zeilen != x.zeilen).then(|| summe(&x.zeilen) - summe(&g.zeilen));
+        } else if x.eingabe.is_some() {
+            x.zustand = "frage".into();
+        } else {
+            anwenden(&mut salden, &x.zeilen, Betrag::ONE);
+        }
+        v.push(x);
+    }
+    posted_salden.clear();
+    Ok((v, salden))
+}
+
+fn salden_vorjahr(b: &Basis, konto: &str) -> Betrag {
+    b.v.map(|v| -b.salden_bis(v.bis).get(konto).copied().unwrap_or_default())
+        .unwrap_or_default()
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorschlaege {
+    pub jahr: i32,
+    pub vorschlaege: Vec<Vorschlag>,
+    pub pruefungen: Vec<Pruefung>,
+}
+
+pub struct AbschlussVorschlaege;
+
+impl Command for AbschlussVorschlaege {
+    const NAME: &'static str = "abschluss.vorschlaege";
+    const DESCRIPTION: &'static str = "The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.";
+    const KIND: Kind = Kind::Query;
+    type Payload = JahrPayload;
+    type Output = Vorschlaege;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Vorschlaege, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let b = basis(ctx, &j).await?;
+        let (vorschlaege, _) = vorschlaege(ctx, &j, &b).await?;
+        let pruefungen = pruefungen(ctx, &j, &b).await?;
+        Ok(Vorschlaege {
+            jahr: p.jahr,
+            vorschlaege,
+            pruefungen,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UebernehmenPayload {
+    pub jahr: i32,
+    /// One entry, or none for every computed one in order ("Alle übernehmen").
+    #[serde(default)]
+    pub schluessel: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Uebernommen {
+    pub gebucht: Vec<(String, Uuid)>,
+}
+
+fn offen_fehler(offen: &[&Pruefung], jahr: i32) -> Error {
+    let liste = offen.iter().map(|p| p.text.clone()).collect::<Vec<_>>().join(" ");
+    err(
+        Code::Conflict,
+        format!("checks of the year {jahr} are open: {liste}"),
+        format!("Prüfungen des Jahres {jahr} sind offen: {liste}"),
+    )
+    .next(format!(
+        "Fix them where they are named ({}), then post the entries.",
+        offen.iter().map(|p| p.ort.as_str()).collect::<Vec<_>>().join(", ")
+    ))
+    .next_de(format!(
+        "Kläre sie an der genannten Stelle ({}) und buche dann",
+        offen.iter().map(|p| p.ort.as_str()).collect::<Vec<_>>().join(", ")
+    ))
+}
+
+async fn posten(ctx: &mut Ctx, j: &Jahr, x: &Vorschlag, ersetzt: Option<Uuid>) -> Result<Uuid, Error> {
+    let betrag = summe(&x.zeilen);
+    let beleg = journal::eigenbeleg_anlegen(
+        ctx,
+        &EigenbelegEingabe {
+            begruendung: tx(ctx, format!("Abschlussbuchung {}: calculation sheet", j.jahr), format!("Abschlussbuchung {}: Berechnungsblatt", j.jahr)),
+            empfaenger: "-".into(),
+            zweck: format!("{}: {}", x.titel, x.rechnung.join("; ")),
+        },
+        j.stichtag,
+        betrag,
+        None,
+    )
+    .await?;
+    let zeilen = x
+        .zeilen
+        .iter()
+        .map(|l| Zeile {
+            konto: l.konto.clone(),
+            seite: if l.seite == "soll" { Seite::Soll } else { Seite::Haben },
+            betrag: l.betrag,
+            steuerschluessel: None,
+            steuerschluessel_ab: None,
+            rolle: None,
+            meldedatum: None,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+            kostenstelle_id: None,
+        })
+        .collect();
+    let (id, _) = journal::buchen(
+        ctx,
+        &j.plan,
+        Neu {
+            betrieb: j.betrieb,
+            datum: j.stichtag,
+            text: x.titel.clone(),
+            zeilen,
+            belege: vec![beleg],
+            vorgang: None,
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: Some(json!({ "abschlussbuchung": x.schluessel, "jahr": j.jahr })),
+        },
+    )
+    .await?;
+    sqlx::query(
+        "insert into abschlussbuchung (mandant_id, id, betrieb_id, jahr, schluessel, buchung_id, zeilen, ersetzt, erstellt_am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .bind(&x.schluessel)
+    .bind(id)
+    .bind(serde_json::to_value(&x.zeilen).map_err(internal)?)
+    .bind(ersetzt)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+const STEUERN: [&str; 3] = ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"];
+
+pub struct AbschlussbuchungUebernehmen;
+
+impl Command for AbschlussbuchungUebernehmen {
+    const NAME: &'static str = "abschlussbuchung.uebernehmen";
+    const DESCRIPTION: &'static str = "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = UebernehmenPayload;
+    type Output = Uebernommen;
+    async fn handle(p: UebernehmenPayload, ctx: &mut Ctx) -> Result<Uebernommen, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let b = basis(ctx, &j).await?;
+        let pr = pruefungen(ctx, &j, &b).await?;
+        let offen: Vec<&Pruefung> = pr.iter().filter(|x| x.stand == "offen").collect();
+        if !offen.is_empty() {
+            return Err(offen_fehler(&offen, j.jahr));
+        }
+        let mut gebucht = vec![];
+        loop {
+            let b = basis(ctx, &j).await?;
+            let (v, _) = vorschlaege(ctx, &j, &b).await?;
+            let naechste = match &p.schluessel {
+                Some(s) => v.iter().find(|x| &x.schluessel == s && x.zustand != "gebucht"),
+                None => v.iter().find(|x| x.art == Art::Berechnet && x.zustand == "vorgeschlagen" && !x.zeilen.is_empty()),
+            };
+            let Some(x) = naechste.cloned() else {
+                if p.schluessel.is_some() && gebucht.is_empty() {
+                    return Err(err(Code::Conflict, "this entry is posted or does not exist", "Diese Abschlussbuchung ist gebucht oder gibt es nicht."));
+                }
+                break;
+            };
+            if x.zeilen.is_empty() || x.zustand == "frage" {
+                return Err(err(Code::Validation, format!("this entry needs your input first: {}", x.eingabe.clone().unwrap_or_default()), format!("Diese Abschlussbuchung braucht zuerst deine Angabe: {}", x.eingabe.clone().unwrap_or_default()))
+                    .next("Give it with abschluss.angabe.")
+                    .next_de("Angabe in der Arbeitsmappe machen"));
+            }
+            if x.zustand == "ueberholt" {
+                return Err(err(Code::Conflict, "this entry is posted with another amount; adjust it", "Diese Abschlussbuchung ist mit einem anderen Betrag gebucht; passe sie an.")
+                    .next("abschlussbuchung.anpassen posts Storno and replacement.")
+                    .next_de("Abschlussbuchung anpassen"));
+            }
+            if STEUERN.contains(&x.schluessel.as_str())
+                && v.iter().any(|y| !STEUERN.contains(&y.schluessel.as_str()) && y.art != Art::Markiert && !matches!(y.zustand.as_str(), "gebucht" | "abgelehnt"))
+            {
+                return Err(err(
+                    Code::Conflict,
+                    "the Steuerrückstellungen come last: post or decline every other entry first",
+                    "Die Steuerrückstellungen kommen zuletzt: Buche oder verwirf zuerst alle anderen Abschlussbuchungen.",
+                )
+                .next("Post the other entries (abschlussbuchung.uebernehmen) or decline them (abschluss.angabe verzicht_<schluessel>).")
+                .next_de("Andere Abschlussbuchungen zuerst buchen oder verwerfen"));
+            }
+            let id = posten(ctx, &j, &x, None).await?;
+            gebucht.push((x.schluessel.clone(), id));
+            if p.schluessel.is_some() {
+                break;
+            }
+        }
+        Ok(Uebernommen { gebucht })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnpassenPayload {
+    pub jahr: i32,
+    pub schluessel: String,
+}
+
+pub struct AbschlussbuchungAnpassen;
+
+impl Command for AbschlussbuchungAnpassen {
+    const NAME: &'static str = "abschlussbuchung.anpassen";
+    const DESCRIPTION: &'static str = "A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AnpassenPayload;
+    type Output = Uebernommen;
+    async fn handle(p: AnpassenPayload, ctx: &mut Ctx) -> Result<Uebernommen, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let b = basis(ctx, &j).await?;
+        let (v, _) = vorschlaege(ctx, &j, &b).await?;
+        let Some(x) = v.iter().find(|x| x.schluessel == p.schluessel && x.zustand == "ueberholt").cloned() else {
+            return Err(err(Code::Conflict, "this entry is not out of date", "Diese Abschlussbuchung ist nicht überholt."));
+        };
+        let alt = gebuchte(ctx, &j).await?.remove(&p.schluessel).ok_or_else(|| internal("posted entry"))?;
+        journal::stornieren(ctx, alt.buchung).await?;
+        let id = if x.zeilen.is_empty() { alt.buchung } else { posten(ctx, &j, &x, Some(alt.id)).await? };
+        if x.zeilen.is_empty() {
+            sqlx::query(
+                "insert into abschlussbuchung (mandant_id, id, betrieb_id, jahr, schluessel, buchung_id, zeilen, ersetzt, erstellt_am)
+                 values ($1, $2, $3, $4, $5, $6, '[]', $7, $8)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .bind(&p.schluessel)
+            .bind(alt.buchung)
+            .bind(alt.id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
+        if STEUERN.contains(&p.schluessel.as_str()) {
+            ctx.warn("rueckstellung_weicht_ab", "The posted Steuerrückstellung differed from its recomputed value; it is replaced.", "Die gebuchte Steuerrückstellung wich vom neu gerechneten Wert ab; sie ist ersetzt.");
+        }
+        Ok(Uebernommen {
+            gebucht: vec![(p.schluessel, id)],
+        })
+    }
+}
+
+// ---------- Jahresabschluss ----------
+
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Groessenklasse {
+    pub klasse: Option<Klasse>,
+    pub merkmale: Merkmale,
+    pub vorjahr: Option<Merkmale>,
+    pub ueberschritten: Option<Klasse>,
+    /// Rückfragen that decide the class (employees, the previous year, a holding).
+    pub fragen: Vec<String>,
+}
+
+async fn groessenklasse(ctx: &mut Ctx, j: &Jahr, aktiva: Betrag, umsatz: Betrag) -> Result<Groessenklasse, Error> {
+    let mut fragen = vec![];
+    let an = angabe(ctx, j, "arbeitnehmer").await?.and_then(|w| w["anzahl"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+    if an.is_none() {
+        fragen.push(tx(ctx, "How many employees on average in the year (a quarter of those on 31.3., 30.6., 30.9. and 31.12., without apprentices)?", "Wie viele Arbeitnehmer im Jahresdurchschnitt (ein Viertel der am 31.3., 30.6., 30.9. und 31.12. Beschäftigten, ohne Auszubildende)?"));
+    }
+    let m = Merkmale {
+        bilanzsumme: aktiva,
+        umsatzerloese: umsatz,
+        arbeitnehmer: an.unwrap_or_default(),
+    };
+    let frueher: Option<(Value, Value)> = sqlx::query_as(
+        "select werte->'groessenklasse'->'merkmale', werte->'groessenklasse'->'klasse' from jahresabschluss where betrieb_id = $1 and jahr = $2 order by version desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(j.jahr - 1)
+    .fetch_optional(ctx.db())
+    .await?;
+    let vj = angabe(ctx, j, "vorjahr").await?;
+    let neugruendung = vj.as_ref().and_then(|v| v["neugruendung"].as_bool()) == Some(true);
+    let (vorjahr, bisher): (Option<Merkmale>, Option<Klasse>) = match (&frueher, &vj) {
+        (Some((mm, k)), _) => (serde_json::from_value(mm.clone()).ok(), serde_json::from_value(k.clone()).ok()),
+        (None, Some(v)) if !neugruendung => (serde_json::from_value(v["merkmale"].clone()).ok(), serde_json::from_value(v["klasse"].clone()).ok()),
+        _ => (None, None),
+    };
+    if vorjahr.is_none() && !neugruendung {
+        fragen.push(tx(ctx, "The size class needs the marks of the previous Stichtag and the class of the previous year, or the answer that the company was founded in this year.", "Für die Größenklasse braucht Decuma die Merkmale des vorigen Stichtags und die Größenklasse des Vorjahres, oder die Angabe, dass die Gesellschaft in diesem Jahr gegründet wurde."));
+    }
+    let mut klasse = None;
+    let mut ueberschritten = None;
+    if an.is_some() && (vorjahr.is_some() || neugruendung) {
+        match groesse::bestimmen(vorjahr.as_ref(), &m, bisher, &j.r.schwellen) {
+            Ok(x) => {
+                klasse = Some(x.klasse);
+                ueberschritten = x.ueberschritten;
+            }
+            Err(_) => fragen.push(tx(ctx, "Which size class did the previous year have?", "Welche Größenklasse hatte das Vorjahr?")),
+        }
+    }
+    if klasse == Some(Klasse::Kleinst) {
+        match angabe(ctx, j, "holding").await?.map(|w| (w["nur_beteiligungen"].as_bool(), w["klasse"].as_str().map(str::to_string))) {
+            None | Some((None, _)) => fragen.push(tx(ctx, "Is the only purpose of the company to hold participations without managing them? Then it may not be a Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB); this is your Steuerberater's judgement.", "Ist der einzige Zweck der Gesellschaft, Beteiligungen zu halten, ohne in deren Verwaltung einzugreifen? Dann ist sie womöglich keine Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB); das beurteilst du mit deinem Steuerberater.")),
+            Some((Some(true), Some(k))) if k == "klein" => klasse = Some(Klasse::Klein),
+            Some((Some(true), Some(_))) | Some((Some(false), _)) => {}
+            Some((Some(true), None)) => fragen.push(tx(ctx, "Decide with your Steuerberater whether the holding exclusion applies: give klasse klein or kleinst.", "Entscheide mit deinem Steuerberater, ob der Ausschluss für Holdings greift: Größenklasse klein oder kleinst angeben.")),
+        }
+    }
+    Ok(Groessenklasse {
+        klasse: if fragen.is_empty() { klasse } else { None },
+        merkmale: m,
+        vorjahr,
+        ueberschritten,
+        fragen,
+    })
+}
+
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Werte {
+    pub jahr: i32,
+    pub stichtag: NaiveDate,
+    pub form: String,
+    pub firma: String,
+    pub aktiva: Value,
+    pub passiva: Value,
+    pub guv: Value,
+    pub bilanzsumme: Betrag,
+    pub bilanzsumme_vorjahr: Betrag,
+    pub jahresergebnis: Betrag,
+    pub vermerke: Value,
+    pub groessenklasse: Groessenklasse,
+    pub anlagenspiegel: Vec<Spiegelzeile>,
+    pub summenproben: Value,
+    pub vorschau: bool,
+}
+
+/// The canonical hash of the values: SHA-256 over the JSON Canonicalization Scheme (RFC 8785)
+/// serialisation, hex; the same format as the Meldungsstand.
+pub fn hash(werte: &Werte) -> Result<String, Error> {
+    use sha2::Digest;
+    let t = serde_jcs::to_string(werte).map_err(internal)?;
+    Ok(hex::encode(sha2::Sha256::digest(t.as_bytes())))
+}
+
+fn summe_knoten(k: &[Knoten], f: fn(&Knoten) -> Betrag) -> Betrag {
+    k.iter().map(f).sum()
+}
+
+/// The Jahresabschluss of the books as posted, or with the closing entries not yet posted (the
+/// preview, never the basis of an Aufstellung).
+pub async fn werte(ctx: &mut Ctx, j: &Jahr, vorschau: bool, form: Option<Form>) -> Result<(Werte, Vec<Vorschlag>, Vec<Pruefung>), Error> {
+    let mut b = basis(ctx, j).await?;
+    let (v, _) = vorschlaege(ctx, j, &b).await?;
+    let pr = pruefungen(ctx, j, &b).await?;
+    if vorschau {
+        for x in v.iter().filter(|x| matches!(x.zustand.as_str(), "vorgeschlagen")) {
+            for l in &x.zeilen {
+                b.zeilen.push(decuma_auswertung::Zeile {
+                    datum: j.stichtag,
+                    konto: l.konto.clone(),
+                    soll: if l.seite == "soll" { l.betrag } else { Betrag::ZERO },
+                    haben: if l.seite == "haben" { l.betrag } else { Betrag::ZERO },
+                    kostenstelle: None,
+                    eb: false,
+                    posten: None,
+                });
+            }
+        }
+    }
+    let probe = decuma_auswertung::bilanz(&b, Form::Kleinst);
+    decuma_auswertung::ohne_position_pruefen(&b, &probe.ohne)?;
+    let aktiva_summe = summe_knoten(&probe.aktiva, |n| n.wert);
+    let (guv_kurz, _, _, _) = decuma_auswertung::guv_baum(&b, Form::Klein);
+    let umsatz = {
+        let mut u = Betrag::ZERO;
+        fn such(k: &[Knoten], u: &mut Betrag) {
+            for n in k {
+                if n.position == "guv.1" {
+                    *u += n.wert;
+                }
+                such(&n.kinder, u);
+            }
+        }
+        such(&guv_kurz, &mut u);
+        if u.is_zero() {
+            u = b.erfolg_werte(b.z).iter().filter(|(k, _)| b.position(k).is_some_and(|p| p == "guv.1")).map(|(_, w)| *w).sum();
+        }
+        u
+    };
+    let gk = groessenklasse(ctx, j, aktiva_summe, umsatz).await?;
+    let form = form.unwrap_or(match gk.klasse {
+        Some(Klasse::Kleinst) => Form::Kleinst,
+        _ => Form::Klein,
+    });
+    let t = decuma_auswertung::bilanz(&b, form);
+    let (guv, ergebnis, _, _) = decuma_auswertung::guv_baum(&b, form);
+    let salden = b.salden_bis(j.stichtag);
+    // Vermerke: liabilities by remaining term from the loan records, towards Gesellschafter.
+    let dl: Vec<(String, Betrag, NaiveDate, bool)> = sqlx::query_as("select konto, betrag, ende, gesellschafter from darlehen where betrieb_id = $1")
+        .bind(j.betrieb)
+        .fetch_all(ctx.db())
+        .await?;
+    let verb: Betrag = t.passiva.iter().filter(|n| n.position == "passiva.C").map(|n| n.wert).sum();
+    let ueber: Betrag = dl.iter().filter(|d| d.2 > j.stichtag + chrono::Duration::days(365)).map(|d| d.1).sum();
+    let ges_konten: Vec<String> = dl.iter().filter(|d| d.3).map(|d| d.0.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let gegenueber: Betrag = ges_konten.iter().map(|k| -salden.get(k).copied().unwrap_or_default()).sum::<Betrag>()
+        + j.plan.konto_der_rolle("gesellschafter").ok().filter(|k| !ges_konten.contains(k)).map(|k| -salden.get(&k).copied().unwrap_or_default()).unwrap_or_default();
+    let haft = angabe(ctx, j, "haftungsverhaeltnisse").await?;
+    let vorschuss = angabe(ctx, j, "vorschuesse_geschaeftsfuehrer").await?;
+    let firma: String = sqlx::query_scalar("select anzeigename from mandant").fetch_one(ctx.db()).await?;
+    let mut sp = vec![];
+    let alle = anlagen(ctx, j.betrieb).await?;
+    let mut pos: BTreeMap<String, Vec<Anlage>> = BTreeMap::new();
+    for a in alle {
+        let p = j.plan.konten.get(&a.anlage.konto).and_then(|k| k.position.clone()).unwrap_or_default();
+        pos.entry(p).or_default().push(a.anlage);
+    }
+    let antwort = angabe(ctx, j, "gwg_als_abgang").await?.and_then(|v| v["ja"].as_bool());
+    for (p, a) in &pos {
+        sp.push(verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, antwort));
+    }
+    let passiva_summe = summe_knoten(&t.passiva, |n| n.wert);
+    let w = Werte {
+        jahr: j.jahr,
+        stichtag: j.stichtag,
+        form: format!("{form:?}").to_lowercase(),
+        firma,
+        aktiva: serde_json::to_value(&t.aktiva).map_err(internal)?,
+        passiva: serde_json::to_value(&t.passiva).map_err(internal)?,
+        guv: serde_json::to_value(&guv).map_err(internal)?,
+        bilanzsumme: summe_knoten(&t.aktiva, |n| n.wert),
+        bilanzsumme_vorjahr: summe_knoten(&t.aktiva, |n| n.vergleich),
+        jahresergebnis: ergebnis,
+        vermerke: json!({
+            "verbindlichkeiten_restlaufzeit_bis_ein_jahr": verb - ueber,
+            "verbindlichkeiten_restlaufzeit_ueber_ein_jahr": ueber,
+            "gegenueber_gesellschaftern": gegenueber,
+            "haftungsverhaeltnisse": haft,
+            "vorschuesse_geschaeftsfuehrer": vorschuss,
+        }),
+        groessenklasse: gk,
+        anlagenspiegel: sp,
+        summenproben: json!({
+            "aktiva_gleich_passiva": aktiva_summe == passiva_summe || summe_knoten(&t.aktiva, |n| n.wert) == passiva_summe,
+            "guv_gleich_eigenkapitalveraenderung": t.ergebnis == ergebnis,
+        }),
+        vorschau,
+    };
+    Ok((w, v, pr))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LesenPayload {
+    pub jahr: i32,
+    /// With the closing entries not yet posted (labelled as such; never aufgestellt).
+    #[serde(default)]
+    pub vorschau: bool,
+    /// The fuller form (klein) for a Kleinstkapitalgesellschaft.
+    #[serde(default)]
+    pub form: Option<Form>,
+    #[serde(default)]
+    pub format: Format,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Gespeichert {
+    pub jahresabschluss_id: Uuid,
+    pub version: i32,
+    pub hash: String,
+    pub letzte_nummer: i64,
+    pub aufgestellt_am: chrono::DateTime<chrono::Utc>,
+    /// A later Buchung dated in the year made it out of date.
+    pub ueberholt: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct JahresabschlussAusgabe {
+    pub werte: Werte,
+    pub gespeichert: Option<Gespeichert>,
+    pub csv: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datei: Option<decuma_commands::export::Datei>,
+}
+
+async fn gespeichert(ctx: &mut Ctx, j: &Jahr) -> Result<Option<(Gespeichert, Value)>, Error> {
+    let r: Option<(Uuid, i32, String, i64, chrono::DateTime<chrono::Utc>, Value)> = sqlx::query_as(
+        "select id, version, hash, letzte_nummer, aufgestellt_am, werte from jahresabschluss where betrieb_id = $1 and jahr = $2 order by version desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some((id, version, hash, nr, am, werte)) = r else { return Ok(None) };
+    let spaeter: bool = sqlx::query_scalar("select exists(select 1 from buchung where betrieb_id = $1 and nummer > $2 and datum between $3 and $4)")
+        .bind(j.betrieb)
+        .bind(nr)
+        .bind(j.beginn)
+        .bind(j.stichtag)
+        .fetch_one(ctx.db())
+        .await?;
+    Ok(Some((
+        Gespeichert {
+            jahresabschluss_id: id,
+            version,
+            hash,
+            letzte_nummer: nr,
+            aufgestellt_am: am,
+            ueberholt: spaeter,
+        },
+        werte,
+    )))
+}
+
+fn zeilen_csv(k: &Value, seite: &str, out: &mut Vec<Vec<String>>) {
+    for n in k.as_array().into_iter().flatten() {
+        out.push(vec![
+            seite.into(),
+            n["position"].as_str().unwrap_or_default().into(),
+            n["bezeichnung"].as_str().unwrap_or_default().into(),
+            n["wert"].as_str().unwrap_or_default().into(),
+            n["vergleich"].as_str().unwrap_or_default().into(),
+        ]);
+        zeilen_csv(&n["kinder"], seite, out);
+    }
+}
+
+pub struct JahresabschlussLesen;
+
+impl Command for JahresabschlussLesen {
+    const NAME: &'static str = "jahresabschluss.lesen";
+    const DESCRIPTION: &'static str = "Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.";
+    const KIND: Kind = Kind::Query;
+    type Payload = LesenPayload;
+    type Output = JahresabschlussAusgabe;
+    async fn handle(p: LesenPayload, ctx: &mut Ctx) -> Result<JahresabschlussAusgabe, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let g = gespeichert(ctx, &j).await?;
+        let werte = match (&g, p.vorschau) {
+            (Some((_, w)), false) if !matches!(p.form, Some(_)) => serde_json::from_value(w.clone()).map_err(internal)?,
+            _ => werte(ctx, &j, p.vorschau, p.form).await?.0,
+        };
+        let csv = (p.format != Format::Json).then(|| {
+            let mut rows = vec![];
+            zeilen_csv(&werte.aktiva, "Aktiva", &mut rows);
+            zeilen_csv(&werte.passiva, "Passiva", &mut rows);
+            zeilen_csv(&werte.guv, "GuV", &mut rows);
+            if let Some((s, _)) = &g {
+                rows.push(vec!["Hash".into(), String::new(), s.hash.clone(), String::new(), String::new()]);
+            }
+            decuma_commands::liste::csv_text(&["Seite", "Posten", "Bezeichnung", "Betrag", "Vorjahr"], &rows)
+        });
+        Ok(JahresabschlussAusgabe {
+            werte,
+            gespeichert: g.map(|x| x.0),
+            csv,
+            datei: None,
+        })
+    }
+}
+
+pub struct JahresabschlussAufstellen;
+
+impl Command for JahresabschlussAufstellen {
+    const NAME: &'static str = "jahresabschluss.aufstellen";
+    const DESCRIPTION: &'static str = "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = JahrPayload;
+    type Output = Gespeichert;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Gespeichert, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        if sperre::lage(ctx, j.betrieb, j.jahr).await? == Lage::Gesperrt {
+            return Err(sperre::gesperrt(j.jahr));
+        }
+        let (w, v, pr) = werte(ctx, &j, false, None).await?;
+        let offen: Vec<&Pruefung> = pr.iter().filter(|x| x.stand == "offen").collect();
+        if !offen.is_empty() {
+            return Err(offen_fehler(&offen, j.jahr));
+        }
+        let auf: Vec<String> = v
+            .iter()
+            .filter(|x| x.art != Art::Markiert && !matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"))
+            .map(|x| x.titel.clone())
+            .collect();
+        if !auf.is_empty() {
+            return Err(err(
+                Code::Conflict,
+                format!("closing entries are neither posted nor declined: {}", auf.join(", ")),
+                format!("Abschlussbuchungen sind weder gebucht noch verworfen: {}", auf.join(", ")),
+            )
+            .next(format!("Post or decline them: #/steuern/jahresabschluss/{}/buchungen", j.jahr))
+            .next_de(format!("Buchen oder verwerfen: #/steuern/jahresabschluss/{}/buchungen", j.jahr)));
+        }
+        match w.groessenklasse.klasse {
+            None => {
+                return Err(err(Code::Conflict, format!("the size class is open: {}", w.groessenklasse.fragen.join(" ")), format!("Die Größenklasse ist offen: {}", w.groessenklasse.fragen.join(" ")))
+                    .next(format!("Answer in the workbook: #/steuern/jahresabschluss/{}/vorbereiten", j.jahr))
+                    .next_de(format!("In der Arbeitsmappe beantworten: #/steuern/jahresabschluss/{}/vorbereiten", j.jahr)));
+            }
+            Some(k) if k > Klasse::Klein => {
+                return Err(err(
+                    Code::Conflict,
+                    "a company above the small size class needs an Anhang, a Lagebericht and possibly an audit, which Decuma does not produce",
+                    "Eine Gesellschaft über der kleinen Größenklasse braucht Anhang, Lagebericht und gegebenenfalls eine Prüfung; das erstellt Decuma nicht.",
+                )
+                .next("Prepare the Jahresabschluss with your Steuerberater; the Bilanz and GuV of the Auswertungen help.")
+                .next_de("Erstelle den Jahresabschluss mit deinem Steuerberater; Bilanz und GuV der Auswertungen helfen."));
+            }
+            _ => {}
+        }
+        if let Some(d) = w.vermerke.get("gegenueber_gesellschaftern").and_then(|x| x.as_str()).and_then(|x| x.parse::<Betrag>().ok())
+            && d < Betrag::ZERO
+        {
+            ctx.warn("soll_saldo_gesellschafter", "A Gesellschafter owes the company: shown as a receivable; whether it is a hidden distribution is a question for your Steuerberater.", "Ein Gesellschafter schuldet der Gesellschaft: als Forderung gezeigt; ob es eine verdeckte Gewinnausschüttung ist, klärst du mit deinem Steuerberater.");
+        }
+        let h = hash(&w)?;
+        let nr: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) from buchung where betrieb_id = $1")
+            .bind(j.betrieb)
+            .fetch_one(ctx.db())
+            .await?;
+        let version: i32 = sqlx::query_scalar("select coalesce(max(version), 0) + 1 from jahresabschluss where betrieb_id = $1 and jahr = $2")
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .fetch_one(ctx.db())
+            .await?;
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into jahresabschluss (mandant_id, id, betrieb_id, jahr, version, werte, hash, letzte_nummer, regelwerk, actor, aufgestellt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(j.betrieb)
+        .bind(j.jahr)
+        .bind(version)
+        .bind(serde_json::to_value(&w).map_err(internal)?)
+        .bind(&h)
+        .bind(nr)
+        .bind(serde_json::to_value(&j.r.versionen).map_err(internal)?)
+        .bind(actor(ctx))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        frist_warnen(ctx, &j, w.groessenklasse.klasse, "aufstellung").await;
+        Ok(Gespeichert {
+            jahresabschluss_id: id,
+            version,
+            hash: h,
+            letzte_nummer: nr,
+            aufgestellt_am: ctx.now,
+            ueberholt: false,
+        })
+    }
+}
+
+async fn frist_warnen(ctx: &mut Ctx, j: &Jahr, klasse: Option<Klasse>, schritt: &str) {
+    let Some(t) = fristen::termine(&j.r, j.stichtag, klasse.unwrap_or(Klasse::Klein), false) else { return };
+    let frist = match schritt {
+        "aufstellung" => t.aufstellung_spaetestens.unwrap_or(t.aufstellung),
+        "feststellung" => t.feststellung,
+        _ => t.offenlegung,
+    };
+    if ctx.heute() > frist {
+        ctx.warn(
+            "frist_abgelaufen",
+            &format!("Recorded after its date {frist}."),
+            &format!("Erfasst nach der Frist vom {}.", frist.format("%d.%m.%Y")),
+        );
+    }
+}
+
+async fn letzter(ctx: &mut Ctx, j: &Jahr) -> Result<(Gespeichert, Werte), Error> {
+    let (g, w) = gespeichert(ctx, j).await?.ok_or_else(|| {
+        err(Code::Conflict, format!("the Jahresabschluss {} is not aufgestellt", j.jahr), format!("Der Jahresabschluss {} ist nicht aufgestellt.", j.jahr))
+            .next(format!("Prepare it first: #/steuern/jahresabschluss/{}/bilanz", j.jahr))
+            .next_de(format!("Zuerst aufstellen: #/steuern/jahresabschluss/{}/bilanz", j.jahr))
+    })?;
+    Ok((g, serde_json::from_value(w).map_err(internal)?))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeststellungPayload {
+    pub jahr: i32,
+    /// The hash of the stored Jahresabschluss the resolution refers to.
+    pub hash: String,
+    pub beschluss_am: NaiveDate,
+    #[serde(default)]
+    pub ausschuettung: Betrag,
+    #[serde(default)]
+    pub einstellung_gewinnruecklagen: Betrag,
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Festgestellt {
+    pub id: Uuid,
+    #[serde(flatten)]
+    pub verwendung: buchungen::Verwendung,
+}
+
+pub struct FeststellungVermerken;
+
+impl Command for FeststellungVermerken {
+    const NAME: &'static str = "jahresabschluss.feststellung_vermerken";
+    const DESCRIPTION: &'static str = "Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = FeststellungPayload;
+    type Output = Festgestellt;
+    async fn handle(p: FeststellungPayload, ctx: &mut Ctx) -> Result<Festgestellt, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let (g, w) = letzter(ctx, &j).await?;
+        if g.hash != p.hash || g.ueberholt {
+            return Err(err(Code::Conflict, "the resolution must refer to the current stored Jahresabschluss", "Der Beschluss muss sich auf den aktuellen aufgestellten Jahresabschluss beziehen.")
+                .next("Prepare it again if it is out of date, and give its hash.")
+                .next_de("Bei Bedarf neu aufstellen und dessen Hash angeben"));
+        }
+        let vortrag_vorjahre: Betrag = {
+            let b = basis(ctx, &j).await?;
+            let k = j.k("2970").ok();
+            let v = j.k("2978").ok();
+            let s = b.salden_bis(j.stichtag);
+            -(k.and_then(|k| s.get(&k).copied()).unwrap_or_default() + v.and_then(|k| s.get(&k).copied()).unwrap_or_default())
+        };
+        let x = buchungen::verwendung(w.jahresergebnis, vortrag_vorjahre, p.ausschuettung, p.einstellung_gewinnruecklagen).map_err(|v| {
+            err(Code::Validation, format!("distribution and reserves exceed what may be used ({v})"), format!("Ausschüttung und Rücklagen übersteigen, was verwendet werden kann ({} Euro).", euro(v)))
+        })?;
+        if x.ausschuettung > Betrag::ZERO {
+            ctx.warn("ausschuettung_pruefen", "A distribution: capital maintenance (§ 30 GmbHG) and the withholding tax are questions for your Steuerberater; the distribution is booked in the administration of the company.", "Eine Ausschüttung: Kapitalerhaltung (§ 30 GmbHG) und Kapitalertragsteuer klärst du mit deinem Steuerberater; gebucht wird sie in der Verwaltung der Gesellschaft.");
+        }
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into feststellung (mandant_id, id, jahresabschluss_id, beschluss_am, ausschuettung, einstellung_gewinnruecklagen, vortrag, beleg_id, actor, erfasst_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(g.jahresabschluss_id)
+        .bind(p.beschluss_am)
+        .bind(x.ausschuettung)
+        .bind(x.einstellung_gewinnruecklagen)
+        .bind(x.vortrag)
+        .bind(p.beleg_id)
+        .bind(actor(ctx))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        frist_warnen(ctx, &j, w.groessenklasse.klasse, "feststellung").await;
+        Ok(Festgestellt { id, verwendung: x })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OffenlegungPayload {
+    pub jahr: i32,
+    /// hinterlegung (Kleinstkapitalgesellschaft only) or veroeffentlichung.
+    pub weg: String,
+    pub am: NaiveDate,
+    /// The register's confirmation as a stored Beleg.
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
+}
+
+pub struct OffenlegungVermerken;
+
+impl Command for OffenlegungVermerken {
+    const NAME: &'static str = "jahresabschluss.offenlegung_vermerken";
+    const DESCRIPTION: &'static str = "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = OffenlegungPayload;
+    type Output = Erfasst;
+    async fn handle(p: OffenlegungPayload, ctx: &mut Ctx) -> Result<Erfasst, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let (g, w) = letzter(ctx, &j).await?;
+        let fest: bool = sqlx::query_scalar("select exists(select 1 from feststellung where jahresabschluss_id = $1)")
+            .bind(g.jahresabschluss_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if !fest {
+            return Err(err(Code::Conflict, "the Offenlegung follows the Feststellung; record that first", "Die Offenlegung folgt der Feststellung; vermerke zuerst die Feststellung.")
+                .next(format!("#/steuern/jahresabschluss/{}/feststellen", j.jahr))
+                .next_de(format!("Feststellung vermerken: #/steuern/jahresabschluss/{}/feststellen", j.jahr)));
+        }
+        match p.weg.as_str() {
+            "veroeffentlichung" => {}
+            "hinterlegung" if w.groessenklasse.klasse == Some(Klasse::Kleinst) => {}
+            "hinterlegung" => {
+                return Err(err(Code::Validation, "Hinterlegung is open to a Kleinstkapitalgesellschaft only (§ 326 Abs. 2 HGB)", "Hinterlegen kann nur eine Kleinstkapitalgesellschaft (§ 326 Abs. 2 HGB)."));
+            }
+            _ => return Err(err(Code::Validation, "weg is hinterlegung or veroeffentlichung", "Weg ist hinterlegung oder veroeffentlichung.")),
+        }
+        let id = Uuid::new_v4();
+        sqlx::query("insert into offenlegung (mandant_id, id, jahresabschluss_id, weg, am, beleg_id, actor, erfasst_am) values ($1, $2, $3, $4, $5, $6, $7, $8)")
+            .bind(ctx.target.id())
+            .bind(id)
+            .bind(g.jahresabschluss_id)
+            .bind(&p.weg)
+            .bind(p.am)
+            .bind(p.beleg_id)
+            .bind(actor(ctx))
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        frist_warnen(ctx, &j, w.groessenklasse.klasse, "offenlegung").await;
+        Ok(Erfasst { id })
+    }
+}
+
+// ---------- Saldenvortrag, lock, Berichtigung, Aufbewahrung ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct VortragAusgabe {
+    pub jahr: i32,
+    /// The opening day of the next Wirtschaftsjahr.
+    pub eroeffnung: NaiveDate,
+    #[serde(flatten)]
+    pub vortrag: vortrag::Saldenvortrag,
+    /// Computed on every read while the year is not locked; posted with the lock.
+    pub vorlaeufig: bool,
+    pub buchung_id: Option<Uuid>,
+}
+
+async fn vortrag_rechnen(ctx: &mut Ctx, j: &Jahr) -> Result<vortrag::Saldenvortrag, Error> {
+    let b = basis(ctx, j).await?;
+    let mut salden = b.salden_bis(j.stichtag);
+    // Lines of the Saldenvortrag of the next year are not part of the closing balances.
+    salden.retain(|k, _| b.plan.konten.get(k).is_none_or(|k| k.art != "vortrag"));
+    let erfolg = |k: &str| b.erfolg(k);
+    let (g, v) = (j.k("2970")?, j.k("2978")?);
+    Ok(vortrag::ableiten(&salden, erfolg, |k| b.plan.konten.get(k).is_some_and(|k| k.art == "vortrag"), (&g, &v)))
+}
+
+pub struct JahrSaldenvortrag;
+
+impl Command for JahrSaldenvortrag {
+    const NAME: &'static str = "jahr.saldenvortrag";
+    const DESCRIPTION: &'static str = "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.";
+    const KIND: Kind = Kind::Query;
+    type Payload = JahrPayload;
+    type Output = VortragAusgabe;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<VortragAusgabe, Error> {
+        let j = jahr_laden(ctx, p.jahr, false).await?;
+        let gesperrt = sperre::lage(ctx, j.betrieb, j.jahr).await? == Lage::Gesperrt;
+        let buchung: Option<Uuid> = sqlx::query_scalar("select saldenvortrag_buchung from jahressperre where betrieb_id = $1 and jahr = $2 order by gesperrt_am desc limit 1")
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .fetch_optional(ctx.db())
+            .await?
+            .flatten();
+        Ok(VortragAusgabe {
+            jahr: j.jahr,
+            eroeffnung: j.stichtag + chrono::Duration::days(1),
+            vortrag: vortrag_rechnen(ctx, &j).await?,
+            vorlaeufig: !gesperrt,
+            buchung_id: buchung.filter(|_| gesperrt),
+        })
+    }
+}
+
+/// Posts the Saldenvortrag as one marked Buchung on the first day of the next year against the
+/// Saldenvortrag Konto, citing the stored Jahresabschluss.
+async fn vortrag_buchen(ctx: &mut Ctx, j: &Jahr, hash: &str) -> Result<Uuid, Error> {
+    let v = vortrag_rechnen(ctx, j).await?;
+    let tag = j.stichtag + chrono::Duration::days(1);
+    let plan = journal::plan(ctx, j.betrieb, tag, true).await?;
+    let gegen = plan.konto_der_regel(&j.r.konten.saldenvortrag)?;
+    let mut zeilen = vec![];
+    for z in &v.zeilen {
+        let (seite, gseite) = if z.saldo > Betrag::ZERO { (Seite::Soll, Seite::Haben) } else { (Seite::Haben, Seite::Soll) };
+        for (konto, s) in [(z.konto.clone(), seite), (gegen.clone(), gseite)] {
+            zeilen.push(Zeile {
+                konto,
+                seite: s,
+                betrag: z.saldo.abs(),
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            });
+        }
+    }
+    if zeilen.is_empty() {
+        return Ok(Uuid::nil());
+    }
+    let beleg = journal::eigenbeleg_anlegen(
+        ctx,
+        &EigenbelegEingabe {
+            begruendung: tx(ctx, format!("Saldenvortrag from the Jahresabschluss {} ({hash})", j.jahr), format!("Saldenvortrag aus dem Jahresabschluss {} ({hash})", j.jahr)),
+            empfaenger: "-".into(),
+            zweck: tx(ctx, "Opening values of the Wirtschaftsjahr", "Eröffnungswerte des Wirtschaftsjahres"),
+        },
+        tag,
+        v.summe_soll,
+        None,
+    )
+    .await?;
+    let (id, _) = journal::buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb: j.betrieb,
+            datum: tag,
+            text: tx(ctx, format!("Saldenvortrag {}", j.jahr), format!("Saldenvortrag {}", j.jahr)),
+            zeilen,
+            belege: vec![beleg],
+            vorgang: None,
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: Some(json!({ "saldenvortrag": j.jahr, "jahresabschluss": hash })),
+        },
+    )
+    .await?;
+    Ok(id)
+}
+
+fn nur_mensch(ctx: &Ctx, name: &str, jahr: i32) -> Result<(), Error> {
+    if matches!(ctx.actor, Actor::Human { .. }) {
+        return Ok(());
+    }
+    Err(err(
+        Code::NeedsHuman,
+        format!("{name} needs a person of the Mandant; an API-Schlüssel, a Regel or the Agent cannot do it"),
+        format!("Das braucht einen Menschen des Mandanten; ein API-Schlüssel, eine Regel oder der Agent kann es nicht ({name})."),
+    )
+    .next(format!("A person does it on the screen #/steuern/jahresabschluss/{jahr}/jahreswechsel"))
+    .next_de(format!("Ein Mensch erledigt das im Bildschirm #/steuern/jahresabschluss/{jahr}/jahreswechsel")))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Gesperrt {
+    pub jahr: i32,
+    pub letzte_nummer: i64,
+    pub jahresabschluss_hash: String,
+    pub saldenvortrag_buchung: Option<Uuid>,
+    pub meldungen: Vec<String>,
+    /// After a Berichtigung: the Meldungen that rest on the year, each needing a Berichtigung.
+    pub berichtigung_noetig: Vec<String>,
+}
+
+async fn meldungen(ctx: &mut Ctx, j: &Jahr) -> Result<Vec<String>, Error> {
+    Ok(sqlx::query_scalar("select distinct meldung from uebermittlung where von >= $1 and bis <= $2 order by 1")
+        .bind(j.beginn)
+        .bind(j.stichtag)
+        .fetch_all(ctx.db())
+        .await?)
+}
+
+/// The lock of a year (also the close of a Berichtigung): preconditions, the stored state, the
+/// Saldenvortrag posted (replacing an earlier one by Storno).
+async fn sperren(ctx: &mut Ctx, j: &Jahr, berichtigung: Option<Uuid>) -> Result<Gesperrt, Error> {
+    let (g, _) = letzter(ctx, j).await?;
+    if g.ueberholt {
+        return Err(err(Code::Conflict, "the stored Jahresabschluss is out of date: a later Buchung changed the year", "Der aufgestellte Jahresabschluss ist überholt: Eine spätere Buchung hat das Jahr verändert.")
+            .next(format!("Prepare it again: #/steuern/jahresabschluss/{}/bilanz", j.jahr))
+            .next_de(format!("Neu aufstellen: #/steuern/jahresabschluss/{}/bilanz", j.jahr)));
+    }
+    let b = basis(ctx, j).await?;
+    let (v, _) = vorschlaege(ctx, j, &b).await?;
+    let pr = pruefungen(ctx, j, &b).await?;
+    let offen: Vec<&Pruefung> = pr.iter().filter(|x| x.stand == "offen").collect();
+    if !offen.is_empty() {
+        return Err(offen_fehler(&offen, j.jahr));
+    }
+    if v.iter().any(|x| x.art != Art::Markiert && !matches!(x.zustand.as_str(), "gebucht" | "abgelehnt")) {
+        return Err(err(Code::Conflict, "a closing entry is neither posted nor declined", "Eine Abschlussbuchung ist weder gebucht noch verworfen."));
+    }
+    let vt = vortrag_rechnen(ctx, j).await?;
+    if vt.summe_soll != vt.summe_haben {
+        return Err(internal("the Saldenvortrag does not balance"));
+    }
+    // A Berichtigung replaces the posted Saldenvortrag by Storno and a new Buchung.
+    let alt: Option<Uuid> = sqlx::query_scalar("select saldenvortrag_buchung from jahressperre where betrieb_id = $1 and jahr = $2 order by gesperrt_am desc limit 1")
+        .bind(j.betrieb)
+        .bind(j.jahr)
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+    if let Some(a) = alt.filter(|a| !a.is_nil()) {
+        journal::stornieren(ctx, a).await?;
+    }
+    let neu = vortrag_buchen(ctx, j, &g.hash).await?;
+    let ms = meldungen(ctx, j).await?;
+    sqlx::query(
+        "insert into jahressperre (mandant_id, id, betrieb_id, jahr, letzte_nummer, jahresabschluss_id, jahresabschluss_hash, meldungen,
+           saldenvortrag_buchung, berichtigung_id, actor, gesperrt_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(j.betrieb)
+    .bind(j.jahr)
+    .bind(g.letzte_nummer)
+    .bind(g.jahresabschluss_id)
+    .bind(&g.hash)
+    .bind(json!(ms))
+    .bind((!neu.is_nil()).then_some(neu))
+    .bind(berichtigung)
+    .bind(actor(ctx))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    let fest: bool = sqlx::query_scalar("select exists(select 1 from feststellung where jahresabschluss_id = $1)")
+        .bind(g.jahresabschluss_id)
+        .fetch_one(ctx.db())
+        .await?;
+    if !fest {
+        ctx.warn("feststellung_offen", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made.", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
+    }
+    Ok(Gesperrt {
+        jahr: j.jahr,
+        letzte_nummer: g.letzte_nummer,
+        jahresabschluss_hash: g.hash,
+        saldenvortrag_buchung: (!neu.is_nil()).then_some(neu),
+        berichtigung_noetig: if berichtigung.is_some() { ms.clone() } else { vec![] },
+        meldungen: ms,
+    })
+}
+
+pub struct JahrFestschreiben;
+
+impl Command for JahrFestschreiben {
+    const NAME: &'static str = "jahr.festschreiben";
+    const DESCRIPTION: &'static str = "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = JahrPayload;
+    type Output = Gesperrt;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Gesperrt, Error> {
+        nur_mensch(ctx, Self::NAME, p.jahr)?;
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        match sperre::lage(ctx, j.betrieb, j.jahr).await? {
+            Lage::Gesperrt => return Err(err(Code::Conflict, format!("the year {} is locked", j.jahr), format!("Das Jahr {} ist festgeschrieben.", j.jahr))),
+            Lage::Berichtigung(_) => {
+                return Err(err(Code::Conflict, "the year is under Berichtigung: close it with jahr.berichtigung_abschliessen", "Das Jahr wird berichtigt: Schließe die Berichtigung ab."));
+            }
+            Lage::Offen => {}
+        }
+        sperren(ctx, &j, None).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BerichtigungPayload {
+    pub jahr: i32,
+    pub grund: String,
+}
+
+pub struct JahrBerichtigungBeginnen;
+
+impl Command for JahrBerichtigungBeginnen {
+    const NAME: &'static str = "jahr.berichtigung_beginnen";
+    const DESCRIPTION: &'static str = "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = BerichtigungPayload;
+    type Output = Erfasst;
+    async fn handle(p: BerichtigungPayload, ctx: &mut Ctx) -> Result<Erfasst, Error> {
+        nur_mensch(ctx, Self::NAME, p.jahr)?;
+        if p.grund.trim().is_empty() {
+            return Err(err(Code::Validation, "a Berichtigung needs its reason", "Eine Berichtigung braucht ihren Grund."));
+        }
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        if sperre::lage(ctx, j.betrieb, j.jahr).await? != Lage::Gesperrt {
+            return Err(err(Code::Conflict, format!("the year {} is not locked", j.jahr), format!("Das Jahr {} ist nicht festgeschrieben.", j.jahr)));
+        }
+        if sperre::lage(ctx, j.betrieb, j.jahr + 1).await? == Lage::Gesperrt {
+            return Err(err(
+                Code::Conflict,
+                format!("the year {} is locked too: a mistake found later is either corrected in the year of origin or caught up in the first open year; that is your Steuerberater's judgement", j.jahr + 1),
+                format!("Das Jahr {} ist ebenfalls festgeschrieben: Ein später entdeckter Fehler wird entweder im Ursprungsjahr berichtigt oder im ersten offenen Jahr nachgeholt; das entscheidest du mit deinem Steuerberater.", j.jahr + 1),
+            )
+            .next(format!("Either begin the Berichtigung of {} first, or book the correction in the first open year.", j.jahr + 1))
+            .next_de(format!("Entweder zuerst {} berichtigen oder die Korrektur im ersten offenen Jahr buchen", j.jahr + 1)));
+        }
+        let id = Uuid::new_v4();
+        sqlx::query("insert into berichtigung (mandant_id, id, betrieb_id, jahr, grund, actor, begonnen_am) values ($1, $2, $3, $4, $5, $6, $7)")
+            .bind(ctx.target.id())
+            .bind(id)
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .bind(p.grund.trim())
+            .bind(actor(ctx))
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let festgestellt: bool = sqlx::query_scalar("select exists(select 1 from feststellung f join jahresabschluss a on a.id = f.jahresabschluss_id where a.betrieb_id = $1 and a.jahr = $2)")
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .fetch_one(ctx.db())
+            .await?;
+        if festgestellt {
+            ctx.warn("feststellung_aendern", "The Jahresabschluss of this year is festgestellt: a changed one needs a new resolution of the Gesellschafter, and the change is offengelegt too (§ 325 Abs. 1b HGB). Clarify the procedure with your Steuerberater.", "Der Jahresabschluss dieses Jahres ist festgestellt: Ein geänderter braucht einen neuen Beschluss der Gesellschafter, und auch die Änderung wird offengelegt (§ 325 Abs. 1b HGB). Kläre das Vorgehen mit deinem Steuerberater.");
+        }
+        Ok(Erfasst { id })
+    }
+}
+
+pub struct JahrBerichtigungAbschliessen;
+
+impl Command for JahrBerichtigungAbschliessen {
+    const NAME: &'static str = "jahr.berichtigung_abschliessen";
+    const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = JahrPayload;
+    type Output = Gesperrt;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Gesperrt, Error> {
+        nur_mensch(ctx, Self::NAME, p.jahr)?;
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let Lage::Berichtigung(id) = sperre::lage(ctx, j.betrieb, j.jahr).await? else {
+            return Err(err(Code::Conflict, "no Berichtigung of this year is open", "Für dieses Jahr ist keine Berichtigung offen."));
+        };
+        let mut g = sperren(ctx, &j, Some(id)).await?;
+        if !g.berichtigung_noetig.is_empty() {
+            ctx.warn("berichtigung_noetig", "The Meldungen of the year rest on changed books: an incorrect return must be corrected without delay (§ 153 Abs. 1 AO).", "Die Meldungen des Jahres beruhen auf geänderten Büchern: Eine unrichtige Erklärung ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO).");
+        }
+        g.berichtigung_noetig.sort();
+        Ok(g)
+    }
+}
+
+// ---------- the workbook ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Schritt {
+    /// vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel.
+    pub schritt: String,
+    /// erledigt, offen, blockiert.
+    pub zustand: String,
+    pub text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Arbeitsmappe {
+    pub jahr: i32,
+    pub beginn: NaiveDate,
+    pub stichtag: NaiveDate,
+    pub schritte: Vec<Schritt>,
+    pub naechster_schritt: Option<String>,
+    pub pruefungen: Vec<Pruefung>,
+    pub vorschlaege: Vec<Vorschlag>,
+    pub groessenklasse: Groessenklasse,
+    pub termine: Option<fristen::Termine>,
+    /// The dates of HGB and GmbHG are the unshifted calendar days.
+    pub termine_ohne_verschiebung: bool,
+    pub jahresabschluss: Option<Gespeichert>,
+    pub feststellung: Option<NaiveDate>,
+    pub offenlegung: Option<NaiveDate>,
+    /// offen, gesperrt or berichtigung.
+    pub sperre: String,
+    pub aufbewahrung: Vec<fristen::Aufbewahrung>,
+}
+
+pub struct AbschlussArbeitsmappe;
+
+impl Command for AbschlussArbeitsmappe {
+    const NAME: &'static str = "abschluss.arbeitsmappe";
+    const DESCRIPTION: &'static str = "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.";
+    const KIND: Kind = Kind::Query;
+    type Payload = JahrPayload;
+    type Output = Arbeitsmappe;
+    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Arbeitsmappe, Error> {
+        let j = jahr_laden(ctx, p.jahr, true).await?;
+        let (w, v, pr) = werte(ctx, &j, true, None).await?;
+        let g = gespeichert(ctx, &j).await?.map(|x| x.0);
+        let fest: Option<NaiveDate> = sqlx::query_scalar("select f.beschluss_am from feststellung f join jahresabschluss a on a.id = f.jahresabschluss_id where a.betrieb_id = $1 and a.jahr = $2 order by f.erfasst_am desc limit 1")
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .fetch_optional(ctx.db())
+            .await?;
+        let off: Option<NaiveDate> = sqlx::query_scalar("select o.am from offenlegung o join jahresabschluss a on a.id = o.jahresabschluss_id where a.betrieb_id = $1 and a.jahr = $2 order by o.erfasst_am desc limit 1")
+            .bind(j.betrieb)
+            .bind(j.jahr)
+            .fetch_optional(ctx.db())
+            .await?;
+        let lage = sperre::lage(ctx, j.betrieb, j.jahr).await?;
+        let offen = pr.iter().any(|x| x.stand == "offen") || !w.groessenklasse.fragen.is_empty();
+        let buchungen_fertig = v.iter().all(|x| x.art == Art::Markiert || matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"));
+        let aufgestellt = g.as_ref().is_some_and(|g| !g.ueberholt);
+        let gesperrt = lage == Lage::Gesperrt;
+        let s = |schritt: &str, fertig: bool, en: &str, de: &str, ctx: &Ctx| Schritt {
+            schritt: schritt.into(),
+            zustand: if fertig { "erledigt" } else { "offen" }.into(),
+            text: tx(ctx, en, de),
+        };
+        let schritte = vec![
+            s("vorbereiten", !offen, "Checks of the books and the size class", "Prüfungen der Bücher und Größenklasse", ctx),
+            s("buchungen", buchungen_fertig, "Abschlussbuchungen posted or declined", "Abschlussbuchungen gebucht oder verworfen", ctx),
+            s("bilanz", aufgestellt, "Jahresabschluss aufgestellt", "Jahresabschluss aufgestellt", ctx),
+            s("feststellen", fest.is_some(), "Feststellung and Ergebnisverwendung recorded", "Feststellung und Ergebnisverwendung vermerkt", ctx),
+            s("uebermitteln", off.is_some(), "Offenlegung recorded", "Offenlegung vermerkt", ctx),
+            s("jahreswechsel", gesperrt, "Year locked, Saldenvortrag posted", "Jahr festgeschrieben, Saldenvortrag gebucht", ctx),
+        ];
+        let naechster = schritte.iter().find(|x| x.zustand != "erledigt").map(|x| x.schritt.clone());
+        let mut aufb = vec![];
+        let letzte: Option<NaiveDate> = sqlx::query_scalar("select max(erstellt_am)::date from buchung where betrieb_id = $1 and datum between $2 and $3")
+            .bind(j.betrieb)
+            .bind(j.beginn)
+            .bind(j.stichtag)
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some(t) = letzte.or(Some(j.stichtag)) {
+            aufb.extend(fristen::aufbewahrung(&j.r, "buecher", t, None));
+            aufb.extend(fristen::aufbewahrung(&j.r, "belege", j.stichtag, None));
+        }
+        if let Some(gg) = &g {
+            aufb.extend(fristen::aufbewahrung(&j.r, "jahresabschluss", gg.aufgestellt_am.date_naive(), fest));
+        }
+        Ok(Arbeitsmappe {
+            jahr: j.jahr,
+            beginn: j.beginn,
+            stichtag: j.stichtag,
+            schritte,
+            naechster_schritt: naechster,
+            pruefungen: pr,
+            vorschlaege: v,
+            termine: fristen::termine(&j.r, j.stichtag, w.groessenklasse.klasse.unwrap_or(Klasse::Klein), false),
+            termine_ohne_verschiebung: true,
+            groessenklasse: w.groessenklasse,
+            jahresabschluss: g,
+            feststellung: fest,
+            offenlegung: off,
+            sperre: match lage {
+                Lage::Offen => "offen",
+                Lage::Gesperrt => "gesperrt",
+                Lage::Berichtigung(_) => "berichtigung",
+            }
+            .into(),
+            aufbewahrung: aufb,
+        })
+    }
+}
+
+/// The `Linear` of a recorded asset, for callers outside (the screens' AfA-Plan).
+pub fn linear(a: &Anlage) -> Option<Linear> {
+    a.linear()
+}

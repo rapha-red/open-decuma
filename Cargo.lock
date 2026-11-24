@@ -935,6 +935,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
+ "decuma-abschluss",
  "decuma-api",
  "decuma-arbeit",
  "decuma-auswertung",

@@ -5,6 +5,7 @@
 //! Journal and record the states. Contract: `docs/app-contract.md`, section "Year-end 1".
 
 pub mod afa;
+pub mod befehle;
 pub mod buchungen;
 pub mod fristen;
 pub mod groesse;
@@ -33,5 +34,26 @@ pub fn euro(b: Betrag) -> String {
 }
 
 pub fn commands() -> Vec<Entry> {
-    vec![]
+    use befehle::*;
+    use decuma_commands::entry;
+    vec![
+        entry::<AnlageListe>(),
+        entry::<AnlageAnlegen>(),
+        entry::<AnlageNutzungsdauerAendern>(),
+        entry::<AnlageAbgangErfassen>(),
+        entry::<DarlehenAnlegen>(),
+        entry::<AbschlussAngabe>(),
+        entry::<AbschlussVorschlaege>(),
+        entry::<AbschlussArbeitsmappe>(),
+        entry::<AbschlussbuchungUebernehmen>(),
+        entry::<AbschlussbuchungAnpassen>(),
+        entry::<JahresabschlussLesen>(),
+        entry::<JahresabschlussAufstellen>(),
+        entry::<FeststellungVermerken>(),
+        entry::<OffenlegungVermerken>(),
+        entry::<JahrSaldenvortrag>(),
+        entry::<JahrFestschreiben>(),
+        entry::<JahrBerichtigungBeginnen>(),
+        entry::<JahrBerichtigungAbschliessen>(),
+    ]
 }

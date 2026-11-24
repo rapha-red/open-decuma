@@ -16,6 +16,7 @@ decuma-arbeit = { version = "0.1.0", path = "../decuma-arbeit" }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
+decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
 decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
