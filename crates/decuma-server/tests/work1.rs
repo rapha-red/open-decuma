@@ -1625,3 +1625,39 @@ async fn a_confirmed_command_keeps_its_secret_out_of_the_log() {
     i.ende().await;
 }
 
+/// A row of the Freigaberichtlinie with a condition on the amount asks for a Command without an
+/// amount, also when the condition is negated; the same row without condition allows.
+#[tokio::test]
+async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
+    let i = start().await;
+    let (t, m) = i.gmbh("bedingung@example.com").await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Buchen", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let zeile = |bedingung: Value| {
+        json!({ "regeln": [{ "actor_kind": "api_schluessel", "freigabeklasse": "ledger_write",
+            "entscheidung": "allow", "bedingung": bedingung }] })
+    };
+    let ablegen =
+        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("B")) });
+    i.ok(
+        &t,
+        &m,
+        "freigaberichtlinie.setzen",
+        zeile(json!({ "nicht": { "feld": "betrag", "op": "groesser", "wert": "1000" } })),
+    )
+    .await;
+    let (s, r) = i.cmd(&key, &m, "datei.ablegen", ablegen.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ok(&t, &m, "freigaberichtlinie.setzen", zeile(Value::Null)).await;
+    assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen).await.0, 200);
+    i.ende().await;
+}

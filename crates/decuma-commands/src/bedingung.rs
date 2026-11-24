@@ -109,6 +109,15 @@ impl Bedingung {
         }
     }
 
+    /// Whether the condition compares the field anywhere.
+    pub fn nennt(&self, feld: &str) -> bool {
+        match self {
+            Bedingung::Alle { alle: v } | Bedingung::Eines { eines: v } => v.iter().any(|b| b.nennt(feld)),
+            Bedingung::Nicht { nicht } => nicht.nennt(feld),
+            Bedingung::Vergleich { feld: f, .. } => f == feld,
+        }
+    }
+
     /// Whether the condition holds for the values (the fields of `felder`, as JSON).
     pub fn gilt(&self, werte: &Map<String, Value>, felder: &[(&str, Feldtyp)]) -> bool {
         match self {

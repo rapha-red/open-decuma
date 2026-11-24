@@ -172,12 +172,19 @@ async fn zeile(
         let gilt = match bedingung.map(serde_json::from_value::<Bedingung>) {
             None => true,
             Some(Ok(b)) => {
-                let mut w = serde_json::Map::new();
-                if let Some(betrag) = (entry.betrag)(payload) {
-                    w.insert("betrag".into(), betrag.to_string().into());
+                let betrag = (entry.betrag)(payload);
+                // A condition on the amount never holds for a Command without one, also not
+                // under `nicht` or `eines` (where a missing value would make it true): it asks.
+                if betrag.is_none() && b.nennt("betrag") {
+                    false
+                } else {
+                    let mut w = serde_json::Map::new();
+                    if let Some(betrag) = betrag {
+                        w.insert("betrag".into(), betrag.to_string().into());
+                    }
+                    w.insert("command".into(), entry.name.into());
+                    b.gilt(&w, POLICY_FELDER)
                 }
-                w.insert("command".into(), entry.name.into());
-                b.gilt(&w, POLICY_FELDER)
             }
             Some(Err(_)) => false,
         };
