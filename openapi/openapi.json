@@ -1491,6 +1491,7 @@
         "additionalProperties": false,
         "properties": {
           "anfangssaldo": {
+            "description": "The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of\nthe day before).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -1506,6 +1507,7 @@
             ]
           },
           "eroeffnet_am": {
+            "description": "The first day Decuma holds the statements of this account for: Bankumsätze start on it and\nnone before it can be imported. Not the day the bank opened the account; when the books start\nmid-year, the day of the first statement line kept here.",
             "format": "date",
             "type": "string"
           },
@@ -2975,6 +2977,7 @@
             "type": "string"
           },
           "inhalt": {
+            "contentEncoding": "base64",
             "description": "The file, base64. Not written to the Command-Log.",
             "type": "string"
           },
@@ -2998,6 +3001,7 @@
         "additionalProperties": false,
         "properties": {
           "inhalt": {
+            "contentEncoding": "base64",
             "description": "The content, base64. Not written to the Command-Log.",
             "type": "string"
           },
@@ -3080,7 +3084,14 @@
         "enum": [
           "TT.MM.JJJJ",
           "JJJJ-MM-TT",
-          "TT.MM.JJ"
+          "TT.MM.JJ",
+          "TT-MM-JJJJ",
+          "TT-MM-JJ",
+          "TT/MM/JJJJ",
+          "TT/MM/JJ",
+          "JJJJ/MM/TT",
+          "JJJJ.MM.TT",
+          "MM/TT/JJJJ"
         ],
         "type": "string"
       },
@@ -5717,6 +5728,7 @@
         "additionalProperties": false,
         "properties": {
           "inhalt": {
+            "contentEncoding": "base64",
             "description": "The CSV file, base64 (not written to the Command-Log).",
             "type": "string"
           },
@@ -16942,7 +16954,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.",
+        "summary": "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.",
         "tags": [
           "bankkonto"
         ],
@@ -21735,7 +21747,7 @@
             "cookie": []
           }
         ],
-        "summary": "Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.",
+        "summary": "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.",
         "tags": [
           "meldung"
         ],
@@ -25712,6 +25724,85 @@
         }
       }
     },
+    "/v1/dateien": {
+      "post": {
+        "operationId": "dateien.hochladen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "groesse": {
+                      "type": "integer"
+                    },
+                    "hash": {
+                      "description": "SHA-256 of the content, hex: the page reference of beleg.einliefern.",
+                      "type": "string"
+                    },
+                    "medientyp": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "hash",
+                    "groesse",
+                    "medientyp"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Stored"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Store one file unchanged in the Belegablage, the raw bytes as the body and its media type as Content-Type (runs and logs datei.ablegen). Returns its SHA-256 for beleg.einliefern. CLI: decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf",
+        "tags": [
+          "dateien"
+        ]
+      }
+    },
     "/v1/dateien/{ref}": {
       "get": {
         "operationId": "dateien.laden",
@@ -25766,7 +25857,7 @@
             "cookie": []
           }
         ],
-        "summary": "Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it.",
+        "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path>",
         "tags": [
           "dateien"
         ]

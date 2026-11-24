@@ -404,7 +404,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date. */
+        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto. */
         post: operations["bankkonto.anlegen"];
         delete?: never;
         options?: never;
@@ -1407,7 +1407,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket. */
+        /** Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket. */
         post: operations["meldung.uebermitteln"];
         delete?: never;
         options?: never;
@@ -2265,6 +2265,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dateien": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store one file unchanged in the Belegablage, the raw bytes as the body and its media type as Content-Type (runs and logs datei.ablegen). Returns its SHA-256 for beleg.einliefern. CLI: decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf */
+        post: operations["dateien.hochladen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dateien/{ref}": {
         parameters: {
             query?: never;
@@ -2272,7 +2289,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it. */
+        /** Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path> */
         get: operations["dateien.laden"];
         put?: never;
         post?: never;
@@ -4189,13 +4206,22 @@ export interface components {
             profil_id?: string | null;
         };
         BankkontoNeu: {
+            /**
+             * @description The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
+             *     the day before).
+             */
             anfangssaldo: string | number;
             /**
              * Format: uuid
              * @default null
              */
             betrieb_id?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The first day Decuma holds the statements of this account for: Bankumsätze start on it and
+             *     none before it can be imported. Not the day the bank opened the account; when the books start
+             *     mid-year, the day of the first statement line kept here.
+             */
             eroeffnet_am: string;
             iban: string;
             /**
@@ -4681,7 +4707,7 @@ export interface components {
             datum: string;
         };
         /** @enum {string} */
-        Datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ";
+        Datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ" | "TT-MM-JJJJ" | "TT-MM-JJ" | "TT/MM/JJJJ" | "TT/MM/JJ" | "JJJJ/MM/TT" | "JJJJ.MM.TT" | "MM/TT/JJJJ";
         DeadLetter: {
             /** Format: date-time */
             at: string;
@@ -13807,6 +13833,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Zugriff"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dateien.hochladen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groesse: number;
+                        /** @description SHA-256 of the content, hex: the page reference of beleg.einliefern. */
+                        hash: string;
+                        medientyp: string;
+                    };
                 };
             };
             /** @description Problem */
