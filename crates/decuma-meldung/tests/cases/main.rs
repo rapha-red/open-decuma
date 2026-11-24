@@ -10,6 +10,7 @@ mod abdeckung;
 mod fristen;
 mod grenze;
 mod invarianten;
+mod katalog;
 mod regeln;
 mod ustva;
 
@@ -209,7 +210,6 @@ fn main() {
                         }
                     }
                     (Err(diff), Some(grund)) => {
-                        bestanden += 1;
                         abweichend.push(format!("{} ({grund}; engine: {diff})", f.id));
                     }
                     (Ok(_), Some(_)) => {
@@ -225,11 +225,20 @@ fn main() {
         }
         je_domaene.push(format!("{domaene}: {n}"));
     }
+    let kat = katalog::alle(&r);
+    bestanden += kat.bestanden;
+    durchgefallen += kat.fehler.len();
+    fehler.extend(kat.fehler.iter().cloned());
+    je_domaene.push(format!("katalog: {}", kat.n));
+    for (i, f) in kat.gedeckt {
+        gedeckt.entry(i).or_default().extend(f);
+    }
     for e in &fehler {
         println!("FAILED {e}");
     }
     println!(
-        "domain cases: {bestanden} passed, {durchgefallen} failed ({})",
+        "domain cases: {bestanden} passed, {durchgefallen} failed, {} known deviations ({})",
+        abweichend.len() + kat.abweichend.len(),
         je_domaene.join(", ")
     );
     if !abweichend.is_empty() {
@@ -243,6 +252,13 @@ fn main() {
         } else {
             format!(": {}", formate.join(", "))
         }
+    );
+    println!(
+        "oracle cases: {} ported, {} pass, {} disagree ({})",
+        kat.n,
+        kat.bestanden,
+        kat.abweichend.len(),
+        kat.abweichend.join(", ")
     );
     let (inv_ok, inv_fehler) = invarianten::alle(&r);
     for e in &inv_fehler {

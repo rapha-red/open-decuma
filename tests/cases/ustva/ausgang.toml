@@ -217,3 +217,21 @@ herleitung = "A Voranmeldung is due for every period (§ 18 Abs. 1); without tur
 zeitraum = "2026-04"
 [fall.erwartet]
 werte = { "83" = "0.00" }
+
+[[fall]]
+id = "ustva.nicht_unterstuetzt.unbekannter_schluessel"
+titel = "Ein Umsatz einer Zeile ohne Regel (z. B. 0 % nach § 12 Abs. 3) hat keinen Steuerschlüssel: abgelehnt, nicht weggelassen"
+klasse = "lines of the form without a rule are refused"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (UST_0: selten; nur anlegen, wenn gebraucht)"
+norm = "§ 12 Abs. 3 UStG; Vordruck USt 1 A 2026 Zeile 15"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "The rule data have no key for Kz 87 (and the other lines in docs/ustva-2026-nicht-unterstuetzt.md); a capture naming one is refused with the valid keys."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_0"
+netto = "100.00"
+tag = "2026-03-02"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "UST_0"

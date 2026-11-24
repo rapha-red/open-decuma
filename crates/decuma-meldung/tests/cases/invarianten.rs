@@ -179,7 +179,10 @@ fn hash_deterministisch(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
     let text = String::from_utf8(serde_jcs::to_vec(&stand).unwrap()).unwrap();
     crate::golden(
         "meldungsstand-ustva-2026-03.txt",
-        &format!("{text}\nsha256 {} (leakguard: allow, a hash)\n", hex::encode(decuma_meldung::hash(&stand))),
+        &format!(
+            "{text}\nsha256 {} (leakguard: allow, a hash)\n",
+            hex::encode(decuma_meldung::hash(&stand))
+        ),
     )
 }
 

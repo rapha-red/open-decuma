@@ -567,7 +567,7 @@ impl Stand {
 }
 
 /// Values of the fields with a Kennzahl, except Kennzahl 10: what a Berichtigung compares.
-pub(crate) fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+pub fn kennzahlwerte(d: &Definition, w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     d.felder
         .iter()
         .filter(|f| f.kennzahl.is_some() && f.schluessel != "10")

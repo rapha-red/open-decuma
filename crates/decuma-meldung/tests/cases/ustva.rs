@@ -178,7 +178,10 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             let (betrag, ist_brutto) = match (b.netto, b.brutto) {
                 (Some(n), _) => (n, false),
                 (None, Some(x)) => (x, !empfaenger),
-                _ => panic!("netto or brutto"),
+                _ => {
+                    return Err(Error::new(decuma_commands::Code::Validation, "give netto or brutto")
+                        .de("Gib netto oder brutto an."));
+                }
             };
             let a = journal::ableiten(
                 &plan,
@@ -332,19 +335,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     let st = Stammdaten(&g);
     let ku = st.kleinunternehmer(z.von) && st.kleinunternehmer(z.bis);
     let status = f.erwartet_status.as_deref().unwrap_or("berechnet");
-    let mut gedeckt = Gedeckt::new();
-    for (_, b) in &buchungen {
-        for l in b {
-            let Some(k) = &l.steuerschluessel else { continue };
-            gedeckt.insert(format!("steuerschluessel.{k}"));
-            if l.bei_zahlung {
-                gedeckt.insert(format!("steuerschluessel.{k}@ist"));
-            }
-            if l.rolle == Some(Rolle::NichtAbziehbar) {
-                gedeckt.insert(format!("steuerschluessel.{k}@ohne_vorsteuerabzug"));
-            }
-        }
-    }
+    let mut gedeckt = gebucht(&buchungen);
     if !decuma_meldung::meldet(ku, &z, &zeilen, &r.schluessel) {
         return if status == "keine_meldung" {
             Ok(gedeckt)
@@ -390,7 +381,32 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     if !diff.is_empty() {
         return Err(diff.join("\n"));
     }
-    for (k, v) in &werte {
+    gedeckt.extend(gemeldet(r, &ergebnis, &werte));
+    Ok(gedeckt)
+}
+
+/// Coverage of the keys and treatments the Buchungen touched.
+pub fn gebucht(buchungen: &[(NaiveDate, Vec<JZeile>)]) -> Gedeckt {
+    let mut gedeckt = Gedeckt::new();
+    for (_, b) in buchungen {
+        for l in b {
+            let Some(k) = &l.steuerschluessel else { continue };
+            gedeckt.insert(format!("steuerschluessel.{k}"));
+            if l.bei_zahlung {
+                gedeckt.insert(format!("steuerschluessel.{k}@ist"));
+            }
+            if l.rolle == Some(Rolle::NichtAbziehbar) {
+                gedeckt.insert(format!("steuerschluessel.{k}@ohne_vorsteuerabzug"));
+            }
+        }
+    }
+    gedeckt
+}
+
+/// Coverage of the fields and checks a Meldung reported.
+pub fn gemeldet(r: &Regeln, ergebnis: &Ergebnis, werte: &BTreeMap<String, String>) -> Gedeckt {
+    let mut gedeckt = Gedeckt::new();
+    for (k, v) in werte {
         if v != "0" && v != "0.00" || k == "83" {
             gedeckt.insert(format!("feld.{k}"));
         }
@@ -413,5 +429,5 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     if werte.get("83").is_some_and(|v| v == "0.00") {
         gedeckt.insert("pruefung.83.pflicht".into());
     }
-    Ok(gedeckt)
+    gedeckt
 }
