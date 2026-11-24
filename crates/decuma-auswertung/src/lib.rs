@@ -655,6 +655,18 @@ fn baum_csv(knoten: &[Knoten], tiefe: usize, seite: &str, out: &mut Vec<Vec<Stri
     }
 }
 
+/// The total row under a tree, as on the screen.
+fn summe_csv(seite: &str, label: String, wert: Betrag, vergleich: Betrag) -> Vec<String> {
+    vec![
+        seite.into(),
+        String::new(),
+        label,
+        String::new(),
+        zwei(wert),
+        zwei(vergleich),
+    ]
+}
+
 const BAUM_CSV: &[&str] = &["seite", "position", "bezeichnung", "konto", "wert", "vergleich"];
 
 // ---------- SuSa ----------
@@ -770,6 +782,21 @@ impl Command for Susa {
             zwei(summe.haben),
             zwei(summe.saldo),
         ]);
+        if !vortrag.is_zero() {
+            rows.push(vec![
+                String::new(),
+                tx(
+                    ctx,
+                    "Result of earlier years, not carried forward yet",
+                    "Ergebnis früherer Jahre, noch nicht vorgetragen",
+                ),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                zwei(vortrag),
+            ]);
+        }
         let csv = csv_text(
             &[
                 "konto",
@@ -906,6 +933,27 @@ impl Command for Guv {
         let (knoten, ergebnis, ergebnis_vergleich, ohne) = guv_baum(&b, q.form);
         let mut rows = vec![];
         baum_csv(&knoten, 0, "guv", &mut rows);
+        if !ohne.is_empty() {
+            let label = tx(ctx, "Without a position", "Ohne Position");
+            rows.push(vec![
+                "guv".into(),
+                String::new(),
+                label,
+                String::new(),
+                String::new(),
+                String::new(),
+            ]);
+        }
+        for k in &ohne {
+            rows.push(vec![
+                "guv".into(),
+                String::new(),
+                format!("  {}", k.bezeichnung),
+                k.konto.clone().unwrap_or_default(),
+                zwei(k.wert),
+                zwei(k.vergleich),
+            ]);
+        }
         let csv = csv_text(BAUM_CSV, &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
         kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
@@ -1138,7 +1186,9 @@ impl Command for Bilanz {
         let ((sa, sav), (sp, spv)) = (s(&aktiva), s(&passiva));
         let mut rows = vec![];
         baum_csv(&aktiva, 0, "aktiva", &mut rows);
+        rows.push(summe_csv("aktiva", tx(ctx, "Total Aktiva", "Summe Aktiva"), sa, sav));
         baum_csv(&passiva, 0, "passiva", &mut rows);
+        rows.push(summe_csv("passiva", tx(ctx, "Total Passiva", "Summe Passiva"), sp, spv));
         let csv = csv_text(BAUM_CSV, &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
         kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
@@ -1457,7 +1507,7 @@ impl Command for Kostenstellen {
                 konten,
             });
         }
-        let rows: Vec<Vec<String>> = out
+        let mut rows: Vec<Vec<String>> = out
             .iter()
             .map(|k| {
                 vec![
@@ -1470,6 +1520,15 @@ impl Command for Kostenstellen {
                 ]
             })
             .collect();
+        let summe = |f: fn(&KostenstellenZeile) -> Betrag| zwei(out.iter().map(f).sum());
+        rows.push(vec![
+            String::new(),
+            tx(ctx, "Result", "Ergebnis"),
+            summe(|k| k.ertrag),
+            summe(|k| k.aufwand),
+            summe(|k| k.ergebnis),
+            summe(|k| k.ergebnis_vergleich),
+        ]);
         let csv = csv_text(
             &["nummer", "bezeichnung", "ertrag", "aufwand", "ergebnis", "vergleich"],
             &rows,
@@ -1599,15 +1658,31 @@ impl Command for Liquiditaet {
         .fetch_one(ctx.db())
         .await?;
         let mut posten = vec![];
-        let alle_op = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
-            serde_json::from_value(
-                serde_json::json!({"bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500}),
+        // Every open Posten of this Betrieb, page by page (the list holds those of the Mandant).
+        let eigene: std::collections::HashSet<Uuid> =
+            sqlx::query_scalar::<_, Uuid>("select id from buchung where betrieb_id = $1")
+                .bind(b.betrieb)
+                .fetch_all(ctx.db())
+                .await?
+                .into_iter()
+                .collect();
+        let mut offen = vec![];
+        for seite in 1.. {
+            let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+                serde_json::from_value(serde_json::json!({
+                    "bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500, "seite": seite
+                }))
+                .map_err(internal)?,
+                ctx,
             )
-            .map_err(internal)?,
-            ctx,
-        )
-        .await?;
-        for p in alle_op.liste.zeilen {
+            .await?;
+            let n = l.liste.zeilen.len();
+            offen.extend(l.liste.zeilen);
+            if n < 500 {
+                break;
+            }
+        }
+        for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
             let art = v["art"].as_str().unwrap_or_default().to_string();
             let rest: Betrag = serde_json::from_value(v["rest"].clone()).map_err(internal)?;

@@ -357,6 +357,13 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
             b("28550.32")
         )
     );
+    // The export holds the rows of the screen, the totals under each side included.
+    let mut q = bil("kleinst");
+    q["format"] = json!("csv");
+    let rows = decuma_commands::export::csv_lesen(i.q(&t, &m, "bericht.bilanz", q).await["csv"].as_str().unwrap());
+    for (label, wert) in [("Summe Aktiva", "116950.32"), ("Summe Passiva", "116950.32")] {
+        assert!(rows.iter().any(|r| r[2] == label && r[4] == wert), "{label} in the CSV");
+    }
     let k = i.q(&t, &m, "bericht.bilanz", bil("klein")).await;
     let (a, p) = (baum(&k["aktiva"]), baum(&k["passiva"]));
     assert_eq!(
@@ -740,6 +747,33 @@ async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
     assert_eq!(i.q(&t, &m, "mandant.lesen", json!({})).await["bilanz"], false);
     let (s, _) = i.qs(&t, &m, "bericht.susa", json!({})).await;
     assert_eq!(s, 200, "the SuSa remains");
+    // Liquidität reads the Offene Posten of its own Betrieb only.
+    let info = i.q(&t, &m, "mandant.lesen", json!({})).await;
+    let b1 = info["betriebe"][0]["id"].clone();
+    let b2 = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.anlegen",
+            json!({ "bezeichnung": "Werkstatt", "person_id": info["personen"][0]["id"] }),
+        )
+        .await["id"]
+        .clone();
+    i.ok(
+        &t,
+        &m,
+        "buchung.buchen",
+        json!({ "betrieb_id": b1, "datum": "2026-06-01", "text": "Rechnung", "zeilen": [
+            { "konto": "1200", "seite": "soll", "betrag": "100.00" }, { "konto": "9000", "seite": "haben", "betrag": "100.00" }],
+            "eigenbeleg": { "begruendung": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+    )
+    .await;
+    let mut n = vec![];
+    for b in [&b1, &b2] {
+        let l = i.q(&t, &m, "bericht.liquiditaet", json!({ "betrieb_id": b })).await;
+        n.push(l["posten"].as_array().unwrap().len());
+    }
+    assert_eq!(n, [1, 0]);
     let (t2, m2) = i.neu("gmbh@example.com", "juristische_person").await;
     let (s, r) = i
         .cmd(
@@ -778,6 +812,8 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
 
     let kp = i.q(&t, &m, "kontenplan.lesen", json!({})).await;
     assert_eq!(kp["kontenrahmen"]["kennung"], "skr04", "recorded with the Betrieb");
+    // Whether a number was checked is internal verification state (ADR 0039).
+    assert!(!kp.to_string().contains("geprueft"));
     let (s, r) = i
         .post(
             "/v1/commands/mandant.anlegen",
