@@ -170,7 +170,8 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
         let wechsel = g.regelbesteuerung_ab.filter(|_| g.wechsel.as_deref() == Some("grenze"));
         let erhalten = wechsel.and_then(|w| erste.zahlung.iter().map(|z| z.datum).filter(|d| *d >= w).min());
         let status = st.status(belegdatum);
-        let status_einnahme = kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten);
+        let status_einnahme =
+            kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten, g.zeitraum.contains('Q'));
         let mut teile = vec![];
         let mut einnahme = false;
         for b in &zeilen_des_belegs {

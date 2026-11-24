@@ -1004,7 +1004,9 @@ async fn kleinunternehmer_threshold() {
     assert_eq!(kz70["datum"], "2026-05-11");
     // A later Meldung of the year is computed and released like any other; Kennzahl 70 is not
     // repeated by the setting of the rule data (kz70_folgemeldungen), never a block.
-    let juni = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" })).await;
+    let juni = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+        .await;
     assert!(
         juni["pruefungen"].as_array().unwrap().iter().all(|p| p["ok"] == true),
         "{juni}"
