@@ -15,6 +15,9 @@ export const EINNAHMEN = {
   'aus.tab.lieferanten': { de: 'Lieferanten', en: 'Lieferanten' },
 
   // Geschäftspartner
+  'erfassen.partner': { de: 'Geschäftspartner (optional)', en: 'Geschäftspartner (optional)' },
+  'erfassen.partner.keiner': { de: 'keiner', en: 'none' },
+  'erfassen.partner.neu': { de: '{name} als Lieferant anlegen', en: 'Create {name} as Lieferant' },
   'gp.name': { de: 'Name', en: 'Name' },
   'gp.nummer': { de: 'Nummer', en: 'Number' },
   'gp.strasse': { de: 'Straße', en: 'Street' },
@@ -339,6 +342,7 @@ export const EINNAHMEN = {
   'ma.frage.an': { de: 'Die Mahnung geht per E-Mail an {kunde}.', en: 'The Mahnung goes by e-mail to {kunde}.' },
   'ma.frage.alt': { de: 'Bankdaten älter als die Fälligkeit', en: 'Bank data older than the due date' },
   'ma.frage.alt.text': { de: 'Die letzten Bankdaten sind vom {datum}, die Rechnung war am {faellig} fällig. Eine Zahlung danach ist noch nicht zu sehen.', en: 'The latest bank data is from {datum}; the Rechnung was due on {faellig}. A payment after that cannot be seen yet.' },
+  'ma.frage.alt.keine': { de: 'Es liegen noch keine Bankdaten vor; die Rechnung war am {faellig} fällig. Eine Zahlung ist noch nicht zu sehen.', en: 'There is no bank data yet; the Rechnung was due on {faellig}. A payment cannot be seen yet.' },
   'ma.trotzdem': { de: 'Trotzdem senden', en: 'Send anyway' },
   'ma.markiert': { de: 'Als gesendet markiert.', en: 'Marked as sent.' },
   'ma.gesendet': { de: 'Mahnung gesendet.', en: 'Mahnung sent.' },

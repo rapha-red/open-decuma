@@ -220,7 +220,7 @@
     <p>{t('ma.frage.an', { kunde: m?.rechnung.kunde ?? '' })}</p>
   </Confirm>
   <Confirm bind:open={zweite} title={t('ma.frage.alt')} action={t('ma.trotzdem')} onconfirm={() => sendenJetzt(true)}>
-    <p data-testid="bankdaten-alt">{t('ma.frage.alt.text', { datum: m?.bankdaten.stand ? datum(m.bankdaten.stand) : t('ma.bankdaten.keine'), faellig: datum(m?.rechnung.faellig_am) })}</p>
+    <p data-testid="bankdaten-alt">{m?.bankdaten.stand ? t('ma.frage.alt.text', { datum: datum(m.bankdaten.stand), faellig: datum(m.rechnung.faellig_am) }) : t('ma.frage.alt.keine', { faellig: datum(m?.rechnung.faellig_am) })}</p>
   </Confirm>
   <Confirm bind:open={markieren} title={t('ma.markieren')} action={t('ma.markieren')} onconfirm={markierenJetzt}>
     <label class="field"><span>{t('re.markieren.datum')}</span><input type="date" bind:value={mk.datum} max={heute()} required /></label>
