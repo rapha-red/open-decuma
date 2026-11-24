@@ -214,6 +214,7 @@ impl Lage {
         let mut out = Vec::new();
         let betrag = u.betrag.abs();
         let vwz = norm(&u.verwendungszweck);
+        let e2e = u.ende_zu_ende_referenz.as_deref().map(norm).filter(|r| !r.is_empty());
         let name = u.name.as_deref().map(norm).filter(|n| !n.is_empty());
         let (konto, eigene_iban) = self.konto(u.bankkonto_id);
         let gruende = |p: &OffenerPosten, soll: Betrag| {
@@ -224,7 +225,19 @@ impl Lage {
                     text: format!("Betrag {betrag} wie offen"),
                 });
             }
-            if let Some(rn) = p.rechnungsnummer.as_deref().map(norm).filter(|r| !r.is_empty())
+            // The end-to-end reference the payer gave comes before the reference text.
+            let rn = p.rechnungsnummer.as_deref().map(norm).filter(|r| !r.is_empty());
+            if let (Some(rn), Some(e)) = (&rn, &e2e)
+                && e == rn
+            {
+                g.push(Grund {
+                    code: "ende_zu_ende".into(),
+                    text: format!(
+                        "Ende-zu-Ende-Referenz {} ist die Rechnungsnummer",
+                        u.ende_zu_ende_referenz.clone().unwrap_or_default()
+                    ),
+                });
+            } else if let Some(rn) = rn
                 && vwz.contains(&rn)
             {
                 g.push(Grund {

@@ -56,7 +56,7 @@ id = "bank-csv-008"
 quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „CSV-Profile (keine Primärquelle, Regeln des Produkts)“ (Saldo)"
 norm = "keine Norm; Regel des Produkts (kb). § 239 Abs. 2 HGB, § 146 Abs. 1 AO (vollständige Aufzeichnung) als Maßstab"
 gegeben = { format = "CSV", profil = { trennzeichen = ";", zeilen_vor_den_ueberschriften = 0, ueberschriften = ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"], dezimalzeichen = ",", tausenderzeichen = ".", datumsformat = "TT.MM.JJJJ", richtung = "Vorzeichen im Betrag", kodierung = "UTF-8" }, bankbestand_vor_der_datei = "5000.00", datei = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n03.03.2026;03.03.2026;Rechnung RE-2026-0007;Beispiel AG;1.190,00\n04.03.2026;02.03.2026;Miete Halle 2;Muster Vermietung GmbH;-1.000,00\n", angaben = [{ nr = 1, schlusssaldo = "5190.00" }, { nr = 2, schlusssaldo = "5200.00" }] }
-erwartet = { summe_der_datei = "190.00", ergebnisse = [{ nr = 1, import = "angenommen", saldenprobe = true, warnung = false }, { nr = 2, import = "angehalten", saldenprobe = false, differenz = "10.00", gebucht = 0 }] }
+erwartet = { summe_der_datei = "190.00", ergebnisse = [{ nr = 1, import = "angenommen", saldenprobe = true, warnung = false }, { nr = 2, import = "angehalten", saldenprobe = false, errechneter_schlusssaldo = "5190.00", angegebener_schlusssaldo = "5200.00", differenz = "10.00", gebucht = 0, ablehnung = "Saldenprobe verletzt: Bankbestand vor der Datei 5.000,00 zuzüglich der Umsätze der Datei 190,00 ergibt 5.190,00; angegeben ist der Schlusssaldo 5.200,00; Differenz 10,00. Nichts wird gebucht." }] }
 
 [[fall]]
 id = "bank-csv-009"

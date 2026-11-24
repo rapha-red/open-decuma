@@ -115,6 +115,10 @@ fn umsatz(ist: &Zeile, e: &Value, i: usize, alle: &[Zeile]) -> Result<(), String
             ),
             // The wording of the Rückfrage the held line gets (its booking day stays open).
             "rueckfrage" => soll(k, ist.buchungstag_offen, true),
+            // A held line counts in the bank balance at once (bank::einordnen counts it; the import
+            // keeps it in the balance while its Rückfrage is open).
+            "im_bankbestand" => soll(k, ist.buchungstag_offen, true),
+            "buchungstag_ohne_jahr" => soll(k, ist.buchungstag_ohne_jahr.map(|(m, d)| format!("{m:02}-{d:02}")), v),
             "verwendungszweck" => soll(k, Some(ist.verwendungszweck.clone()), v),
             "freitext" => soll(k, m.is_none().then(|| ist.verwendungszweck.clone()), v),
             "name_gegenpartei" | "gegenpartei" => soll(k, ist.name.clone(), v),
@@ -230,16 +234,61 @@ fn angaben(g: &Value, e: &Value, format: &str) -> Result<(), String> {
             if r.is_ok() { "angenommen" } else { "angehalten" },
             s(soll_, "import").unwrap_or_default(),
         )?;
-        if let Some(d) = s(soll_, "differenz") {
-            // The refusal names the opening the stated balance implies (5,200.00 less the lines) and the held one.
-            let msg = r.err().map(|e| e.message).unwrap_or_default();
-            let gefolgert = vor + betrag(d);
-            if !msg.contains(&gefolgert.to_string()) || !msg.contains(&vor.to_string()) {
-                return Err(format!("the refusal does not show the difference {d}: {msg}"));
+        // The refusal names the computed closing balance, the given one and the difference.
+        let msg = r.err().map(|e| e.message).unwrap_or_default();
+        for k in ["errechneter_schlusssaldo", "angegebener_schlusssaldo", "differenz"] {
+            if let Some(w) = s(soll_, k)
+                && !msg.contains(&betrag(w).to_string())
+            {
+                return Err(format!("the refusal does not name {k} {w}: {msg}"));
             }
         }
     }
     Ok(())
+}
+
+/// An MT940 statement whose opening balance has no date: read with every line held and counted, one
+/// Rückfrage for the date; after the answer the lines with month and day are dated, the others
+/// follow the rule for lines without booking day.
+fn anfangsdatum(g: &Value, e: &Value, format: &str) -> Result<(), String> {
+    let mut a = importieren(g, format, s(g, "datei").unwrap_or_default(), None)?.remove(0);
+    soll("import", "angenommen", s(e, "import").unwrap_or("angenommen"))?;
+    soll(
+        "saldenprobe",
+        bankformat::saldenprobe(&a).is_ok(),
+        e.get("saldenprobe").and_then(Value::as_bool).unwrap_or(true),
+    )?;
+    // The one Rückfrage of the import asks for the date (bank::einspielen).
+    soll(
+        "Rückfragen",
+        i64::from(a.anfangsdatum_fehlt),
+        e.get("rueckfragen").and_then(Value::as_integer).unwrap_or(0),
+    )?;
+    let k = e.get("auszug").ok_or("auszug")?;
+    auszug_kopf(&a, k)?;
+    let sa = a.salden.ok_or("no balances")?;
+    soll(
+        "closing day",
+        Some(sa.ende.datum.to_string()).as_deref(),
+        s(k, "datum_schlusssaldo"),
+    )?;
+    umsaetze(&a.zeilen, liste(e, "umsaetze"))?;
+    let ein =
+        bank::einordnen(sa.anfang.betrag, sa.ende.datum, &[], &a).map_err(|e| format!("refused: {}", e.message))?;
+    soll("new lines", ein.neu.len(), 0)?;
+    let bestand: Betrag = ein.datum_offen.iter().map(|&i| a.zeilen[i].betrag).sum();
+    soll(
+        "bank balance",
+        bestand,
+        betrag(s(e, "bankbestand_veraendert_um").unwrap_or("0")),
+    )?;
+    let tag: chrono::NaiveDate = s(g.get("antwort").ok_or("antwort")?, "datum_anfangssaldo")
+        .and_then(|x| x.parse().ok())
+        .ok_or("datum_anfangssaldo")?;
+    for z in &mut a.zeilen {
+        bankformat::datieren(z, tag, sa.ende.datum);
+    }
+    umsaetze(&a.zeilen, liste(e, "nach_der_antwort"))
 }
 
 /// A batch entry stored as one Bankumsatz per item: the entry counts once with its total, every
@@ -522,7 +571,13 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
     if e.get("auszugsposten").is_some() {
         return sammler(g, e, format);
     }
+    if g.get("antwort").is_some() {
+        return anfangsdatum(g, e, format);
+    }
     if let Some(erg) = e.get("ergebnisse").and_then(Value::as_array) {
+        // Per file the Bankkonto after it: its opening balance and day, and the lines it holds
+        // (a held line on its statement's closing day, as the import counts it).
+        let mut nach: Vec<(Betrag, chrono::NaiveDate, Vec<bank::Gehalten>)> = vec![];
         for (x, soll_) in liste(g, "dateien").iter().zip(erg) {
             let v = importieren(g, format, s(x, "datei").unwrap_or_default(), None)?;
             let a = v.first().ok_or("no statement")?;
@@ -532,10 +587,21 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                 soll_.get("saldenprobe").and_then(Value::as_bool).unwrap_or(true),
             )?;
             umsaetze(&a.zeilen, liste(soll_, "umsaetze"))?;
-            // A line waiting for its booking day is not booked: not among the new lines of the import.
-            let anfang = a.salden.ok_or("no balances")?.anfang;
-            let ein =
-                bank::einordnen(anfang.betrag, anfang.datum, &[], a).map_err(|e| format!("refused: {}", e.message))?;
+            let sa = a.salden.ok_or("no balances")?;
+            let (anfang, ab, mut gehalten) = match x.get("folgt_auf").and_then(Value::as_integer) {
+                Some(n) => nach.get(n as usize - 1).cloned().ok_or("folgt_auf")?,
+                None => (sa.anfang.betrag, sa.anfang.datum, vec![]),
+            };
+            let r = bank::einordnen(anfang, ab, &gehalten, a);
+            soll(
+                "anschluss",
+                r.is_ok(),
+                soll_.get("anschluss").and_then(Value::as_bool).unwrap_or(true),
+            )?;
+            if let Some(i) = s(soll_, "import") {
+                soll("import", if r.is_ok() { "angenommen" } else { "angehalten" }, i)?;
+            }
+            let ein = r.map_err(|e| format!("refused: {}", e.message))?;
             let offen: Vec<bool> = a.zeilen.iter().map(|z| z.buchungstag_offen).collect();
             soll(
                 "held lines",
@@ -543,6 +609,35 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                 offen.iter().filter(|x| **x).count(),
             )?;
             soll("held lines not new", ein.neu.iter().any(|&i| offen[i]), false)?;
+            let summe = |ix: &[usize]| ix.iter().map(|&i| a.zeilen[i].betrag).sum::<Betrag>();
+            for (k, ist) in [
+                ("anfangssaldo", sa.anfang.betrag),
+                ("schlusssaldo", sa.ende.betrag),
+                ("bankbestand_veraendert_um", summe(&ein.neu) + summe(&ein.datum_offen)),
+                ("davon_gehalten", summe(&ein.datum_offen)),
+            ] {
+                if let Some(w) = s(soll_, k) {
+                    soll(k, ist, betrag(w))?;
+                }
+            }
+            let kn = bank::kennungen(&a.zeilen);
+            for &i in &ein.neu {
+                gehalten.push(bank::Gehalten {
+                    buchungstag: a.zeilen[i].buchungstag,
+                    betrag: a.zeilen[i].betrag,
+                    kennung: kn[i].clone(),
+                    bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                });
+            }
+            for &i in &ein.datum_offen {
+                gehalten.push(bank::Gehalten {
+                    buchungstag: sa.ende.datum,
+                    betrag: a.zeilen[i].betrag,
+                    kennung: vec![],
+                    bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                });
+            }
+            nach.push((anfang, ab, gehalten));
         }
         return Ok(());
     }

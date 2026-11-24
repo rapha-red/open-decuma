@@ -34,8 +34,13 @@ pub struct Zeile {
     pub bankreferenz: Option<String>,
     /// A reversal (camt `RvslInd`): the sign stays that of the credit or debit mark.
     pub storno: bool,
-    /// camt `Refs/EndToEndId` of the transaction (not `NOTPROVIDED`); read, not stored.
+    /// The end-to-end reference: camt `Refs/EndToEndId` (not `NOTPROVIDED`), MT940 `EREF+`.
     pub ende_zu_ende_referenz: Option<String>,
+    /// For an item of a batch entry (several `TxDtls`): the entry's total; its bank reference is
+    /// `bankreferenz`.
+    pub eintrag_betrag: Option<Betrag>,
+    /// MT940: the booking date as the file gives it, month and day without a year.
+    pub buchungstag_ohne_jahr: Option<(u32, u32)>,
     /// MT940 without booking date: the date of the closing balance of a one-day statement.
     pub buchungstag_abgeleitet: bool,
     /// MT940 without booking date over several days: `buchungstag` is unknown (it holds the value
@@ -65,6 +70,8 @@ pub struct Auszug {
     pub nummer: Option<u32>,
     /// The opening and closing balance; none for a CSV file without a balance column.
     pub salden: Option<Salden>,
+    /// MT940 whose opening balance has no date (`000000`): every line waits for it.
+    pub anfangsdatum_fehlt: bool,
     pub zeilen: Vec<Zeile>,
 }
 
@@ -387,6 +394,7 @@ pub fn ein_auszug(v: Vec<Auszug>) -> Result<Auszug, Error> {
             anfang: aa.anfang,
             ende: na.ende,
         });
+        a.anfangsdatum_fehlt |= n.anfangsdatum_fehlt;
         a.zeilen.extend(n.zeilen);
     }
     Ok(a)
@@ -851,6 +859,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                     .and_then(|t| t.text(&["Refs", "EndToEndId"]))
                     .filter(|r| *r != "NOTPROVIDED")
                     .map(String::from),
+                eintrag_betrag: (txs.len() > 1).then_some(summe),
                 ..Default::default()
             }
         };
@@ -888,6 +897,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
             .or_else(|| stmt.text(&["Acct", "Id", "Othr", "Id"]))
             .map(String::from),
         nummer: stmt.text(&["ElctrncSeqNb"]).and_then(|n| n.parse().ok()),
+        anfangsdatum_fehlt: false,
         salden: Some(Salden { anfang, ende }),
         zeilen,
     })
@@ -902,7 +912,9 @@ fn jjmmtt(s: &str) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(if jj > 79 { 1900 + jj } else { 2000 + jj }, n / 100 % 100, n % 100)
 }
 
-fn mt_saldo(v: &str, tag: &str) -> Result<Saldo, Error> {
+/// A balance field; the date of an opening balance may be missing (`000000` in a first statement):
+/// then `None` with the amount.
+fn mt_saldo(v: &str, tag: &str) -> Result<(Betrag, Option<NaiveDate>), Error> {
     let f = || {
         kaputt(
             format!("field {tag} {v:?} is not C/D, YYMMDD, currency, amount"),
@@ -914,16 +926,17 @@ fn mt_saldo(v: &str, tag: &str) -> Result<Saldo, Error> {
         Some("D") => true,
         _ => return Err(f()),
     };
-    let datum = jjmmtt(v.get(1..7).ok_or_else(f)?).ok_or_else(f)?;
+    let datum = jjmmtt(v.get(1..7).ok_or_else(f)?);
+    if datum.is_none() && !(tag.starts_with("60") && v.get(1..7).is_some_and(|d| d.bytes().all(|c| c.is_ascii_digit())))
+    {
+        return Err(f());
+    }
     let ccy = v.get(7..10).ok_or_else(f)?;
     if ccy != "EUR" {
         return Err(fremdwaehrung(ccy));
     }
     let b = mt940_betrag(v.get(10..).ok_or_else(f)?).ok_or_else(f)?;
-    Ok(Saldo {
-        betrag: if soll { -b } else { b },
-        datum,
-    })
+    Ok((if soll { -b } else { b }, datum))
 }
 
 /// Field `:61:`: value date YYMMDD, booking date MMDD (optional), C or D, the optional third
@@ -984,6 +997,35 @@ fn mt_umsatz(v: &str) -> Result<(Zeile, Option<(u32, u32)>), Error> {
         },
         mmtt,
     ))
+}
+
+/// Dates a line of an MT940 statement from `von` (the opening balance's day) to `bis` (the
+/// closing balance's): a booking date MMDD by the one year that puts it in the span (false: none
+/// or two, not guessed); without MMDD the closing day for a statement of one booking day, else the
+/// line waits (`buchungstag_offen`). Never the value date.
+pub fn datieren(z: &mut Zeile, von: NaiveDate, bis: NaiveDate) -> bool {
+    z.buchungstag_offen = false;
+    match z.buchungstag_ohne_jahr {
+        Some((m, d)) => match buchungstag(m, d, von, bis) {
+            Some(t) => {
+                z.buchungstag = t;
+                true
+            }
+            None => {
+                z.buchungstag_offen = true;
+                false
+            }
+        },
+        None => {
+            if von <= bis && (bis - von).num_days() <= 1 {
+                z.buchungstag = bis;
+                z.buchungstag_abgeleitet = true;
+            } else {
+                z.buchungstag_offen = true;
+            }
+            true
+        }
+    }
 }
 
 /// The year of a booking date MMDD: the one that puts it between the dates of the opening and the
@@ -1058,6 +1100,11 @@ fn mt_info(z: &mut Zeile, zeilen: &[&str]) {
         }),
         bic: eins("30"),
     });
+    z.ende_zu_ende_referenz = z
+        .mt86
+        .as_ref()
+        .and_then(|m| m.ende_zu_ende_referenz.clone())
+        .filter(|r| !r.is_empty() && r != "NOTPROVIDED");
     let name = wert(&["32", "33"]).concat();
     z.name = Some(name.trim().to_string()).filter(|n| !n.is_empty());
     z.iban = wert(&["31"])
@@ -1089,8 +1136,8 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
         iban: Option<String>,
         konto: Option<String>,
         nummer: Option<u32>,
-        anfang: Option<Saldo>,
-        ende: Option<Saldo>,
+        anfang: Option<(Betrag, Option<NaiveDate>)>,
+        ende: Option<(Betrag, Option<NaiveDate>)>,
         zeilen: Vec<(Zeile, Option<(u32, u32)>)>,
     }
     let mut teile: Vec<Teil> = vec![];
@@ -1121,41 +1168,44 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
     }
     let mut out = vec![];
     for (i, t) in teile.into_iter().enumerate() {
-        let (Some(anfang), Some(ende)) = (t.anfang, t.ende) else {
+        let (Some(anfang), Some((ende_b, Some(ende_d)))) = (t.anfang, t.ende) else {
             return Err(kaputt(
                 format!("message {} has no :60F: or no :62F:", i + 1),
                 format!("Nachricht {} hat kein :60F: oder kein :62F:.", i + 1),
             ));
         };
+        let ende = Saldo {
+            betrag: ende_b,
+            datum: ende_d,
+        };
+        // Without the date of the opening balance every line waits for it (one Rückfrage); the
+        // balance check runs on the amounts. The opening balance carries the closing date then.
+        let anfangsdatum_fehlt = anfang.1.is_none();
+        let anfang = Saldo {
+            betrag: anfang.0,
+            datum: anfang.1.unwrap_or(ende.datum),
+        };
         let mut zeilen = vec![];
         for (mut z, mmtt) in t.zeilen {
-            // Without booking date the value date is not taken for it: a statement of one booking
-            // day gives the date of its closing balance, else the line waits for the person.
-            if mmtt.is_none() {
-                if (ende.datum - anfang.datum).num_days() <= 1 && anfang.datum <= ende.datum {
-                    z.buchungstag = ende.datum;
-                    z.buchungstag_abgeleitet = true;
-                } else {
-                    z.buchungstag_offen = true;
-                }
-            }
-            if let Some((m, d)) = mmtt {
-                z.buchungstag = buchungstag(m, d, anfang.datum, ende.datum).ok_or_else(|| {
-                    kaputt(
-                        format!(
-                            "message {}: the booking date {d:02}.{m:02} lies in no single year between the balances of {} and {}",
-                            i + 1,
-                            anfang.datum,
-                            ende.datum
-                        ),
-                        format!(
-                            "Nachricht {}: Das Buchungsdatum {d:02}.{m:02} liegt in keinem eindeutigen Jahr zwischen den Salden vom {} und {}.",
-                            i + 1,
-                            anfang.datum,
-                            ende.datum
-                        ),
-                    )
-                })?;
+            z.buchungstag_ohne_jahr = mmtt;
+            if anfangsdatum_fehlt {
+                z.buchungstag_offen = true;
+            } else if !datieren(&mut z, anfang.datum, ende.datum) {
+                let (m, d) = mmtt.unwrap_or_default();
+                return Err(kaputt(
+                    format!(
+                        "message {}: the booking date {d:02}.{m:02} lies in no single year between the balances of {} and {}",
+                        i + 1,
+                        anfang.datum,
+                        ende.datum
+                    ),
+                    format!(
+                        "Nachricht {}: Das Buchungsdatum {d:02}.{m:02} liegt in keinem eindeutigen Jahr zwischen den Salden vom {} und {}.",
+                        i + 1,
+                        anfang.datum,
+                        ende.datum
+                    ),
+                ));
             }
             zeilen.push(z);
         }
@@ -1165,6 +1215,7 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
             konto: t.konto,
             nummer: t.nummer,
             salden: Some(Salden { anfang, ende }),
+            anfangsdatum_fehlt,
             zeilen,
         });
     }
@@ -1351,6 +1402,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             iban: None,
             konto: None,
             nummer: None,
+            anfangsdatum_fehlt: false,
             salden: None,
             zeilen,
         });
@@ -1380,6 +1432,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         iban: None,
         konto: None,
         nummer: None,
+        anfangsdatum_fehlt: false,
         salden: Some(Salden {
             anfang: Saldo {
                 betrag: salden[0] - erste.betrag,

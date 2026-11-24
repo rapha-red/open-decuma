@@ -1845,12 +1845,12 @@ impl Command for RueckfrageBeantworten {
                     )),
             );
         }
-        if art == "buchungstag_fehlt" || art == "bankumsaetze_vorgelegt" {
-            let c = if art == "buchungstag_fehlt" {
-                "bankumsaetze.buchungstag_festlegen with a booking day per line"
-            } else {
-                "bankumsaetze.vorgelegt_entscheiden with an answer per line"
-            };
+        if let Some(c) = match art.as_str() {
+            "buchungstag_fehlt" => Some("bankumsaetze.buchungstag_festlegen with a booking day per line"),
+            "anfangsdatum_fehlt" => Some("bankimport.anfangsdatum_festlegen with the day of the opening balance"),
+            "bankumsaetze_vorgelegt" => Some("bankumsaetze.vorgelegt_entscheiden with an answer per line"),
+            _ => None,
+        } {
             return Err(validation(
                 format!("this Rückfrage is answered with {c}"),
                 format!("Diese Rückfrage beantwortest du mit {c}."),
@@ -1985,7 +1985,14 @@ impl Command for RueckfrageZurueckziehen {
     type Payload = RueckfrageId;
     type Output = Zurueckgezogen;
     async fn handle(p: RueckfrageId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
-        let (vorgang, _, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        let (vorgang, art, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        // Its lines count in the balance already: they are dated, not withdrawn.
+        if art == "buchungstag_fehlt" || art == "anfangsdatum_fehlt" {
+            return Err(validation(
+                "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bankumsaetze.buchungstag_festlegen)",
+                "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an (bankumsaetze.buchungstag_festlegen).",
+            ));
+        }
         sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
             .bind(p.rueckfrage_id)
             .bind(ctx.now)
