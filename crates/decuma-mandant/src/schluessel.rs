@@ -36,8 +36,8 @@ pub struct Neu {
     pub token: String,
 }
 
-/// A human issues keys: the Inhaber, or a team member within the capabilities; a key cannot
-/// issue another.
+/// A human issues keys: the Inhaber, or a team member with Verwalten within the capabilities; a
+/// key cannot issue another.
 pub struct Anlegen;
 
 fn nur_menschen(ctx: &Ctx) -> Result<Uuid, Error> {
@@ -77,6 +77,16 @@ impl Command for Anlegen {
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Neu, Error> {
         let account = nur_menschen(ctx)?;
         if let Some(r) = mitglied_rechte(ctx, account).await? {
+            // Keys are administration: a team member needs Verwalten (existing keys stay).
+            if !r.hat("verwalten") {
+                return Err(Error::new(
+                    Code::NotAllowed,
+                    "creating an API-Schlüssel needs the capability verwalten",
+                )
+                .de("Einen API-Schlüssel anzulegen braucht das Recht „Verwalten“.")
+                .next("Ask the Inhaber for the capability Verwalten.")
+                .next_de("Bitte den Inhaber um das Recht „Verwalten“."));
+            }
             for k in &p.freigabeklassen {
                 let ok = match k {
                     Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),

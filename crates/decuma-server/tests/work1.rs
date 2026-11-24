@@ -383,15 +383,23 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
         r["detail"].as_str().unwrap().contains("verwalten") && r["next_step"] == "den Inhaber um das Recht bitten",
         "{r}"
     );
-    let key = i
-        .ok(
-            &tm,
-            &m,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
-        )
-        .await;
+    // A key needs Verwalten to create; losing Verwalten keeps the key with the remaining rights.
+    let skript = json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] });
+    let (s, r) = i.cmd(&tm, &m, "api_schluessel.anlegen", skript.clone()).await;
+    assert_eq!(
+        (s, r["code"].as_str(), r["next_step"].as_str()),
+        (
+            403,
+            Some("not_allowed"),
+            Some("Bitte den Inhaber um das Recht „Verwalten“.")
+        ),
+        "{r}"
+    );
+    let verwalten = |an: bool| json!({ "zugriff_id": z, "rechte": { "verwalten": an } });
+    i.ok(&t, &m, "zugriff.rechte_setzen", verwalten(true)).await;
+    let key = i.ok(&tm, &m, "api_schluessel.anlegen", skript).await;
     let key = key["token"].as_str().unwrap().to_string();
+    i.ok(&t, &m, "zugriff.rechte_setzen", verwalten(false)).await;
     // Nur lesen: the next request (also of the member's key) is refused; undo restores.
     i.ok(
         &t,
@@ -414,6 +422,11 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
         .await;
     assert_eq!(zr["nur_lesen"], false);
     assert_eq!(i.cmd(&tm, &m, "datei.ablegen", ablegen.clone()).await.0, 200);
+    assert_eq!(
+        i.cmd(&key, &m, "datei.ablegen", ablegen.clone()).await.0,
+        200,
+        "the key outlives Verwalten"
+    );
     // Revoked: the next request answers like a Mandant that does not exist; the key is dead.
     let r = i.ok(&t, &m, "zugriff.entziehen", json!({ "zugriff_id": z })).await;
     assert_eq!(r["schluessel_widerrufen"], 1);
@@ -3810,10 +3823,25 @@ async fn ownership_transfer_needs_the_second_factor() {
 async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
     let i = start().await;
     let (t, m) = i.gmbh("chef@example.com").await;
+    // The second factor comes first, with Verwalten (a) and without it (d).
+    let (td, _) = i.mitglied(&t, &m, "d@example.com", json!({ "verwalten": false })).await;
     let mut keys = vec![];
     for n in ["a", "b", "c"] {
         let email = format!("{n}@example.com");
         let (tok, zugriff) = i.mitglied(&t, &m, &email, Value::Null).await;
+        if n == "a" {
+            for tk in [&tok, &td] {
+                let (s, r) = i
+                    .cmd(
+                        tk,
+                        &m,
+                        "api_schluessel.anlegen",
+                        json!({ "bezeichnung": "x", "freigabeklassen": [] }),
+                    )
+                    .await;
+                assert_eq!(r["code"], "second_factor_required", "{s} {r}");
+            }
+        }
         i.faktor(&email, &tok).await;
         let k = i
             .ok(
