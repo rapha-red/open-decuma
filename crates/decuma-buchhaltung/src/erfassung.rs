@@ -420,18 +420,7 @@ pub(crate) async fn erfassen(
         );
     }
     if status.ist && sofort && !ausgabe {
-        for z in &mut zeilen {
-            let schuldet = z
-                .steuerschluessel
-                .as_deref()
-                .and_then(|k| plan.regel(k).ok())
-                .is_some_and(|r| r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender"));
-            if schuldet {
-                z.bei_zahlung = true;
-                z.leistung_meldedatum = z.meldedatum;
-                z.meldedatum = Some(belegdatum);
-            }
-        }
+        bei_zahlung(&plan, &mut zeilen, belegdatum);
     }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
@@ -753,5 +742,22 @@ impl Command for BelegdatenKorrigieren {
             storno_id: Some(s.storno_id),
             buchung_id: neu.buchung_id,
         })
+    }
+}
+
+/// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due
+/// on the day of payment (Abschnitt 13.6 Abs. 1 UStAE) and remember their Soll deciding day.
+pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
+    for z in zeilen {
+        let schuldet = z
+            .steuerschluessel
+            .as_deref()
+            .and_then(|k| plan.regel(k).ok())
+            .is_some_and(|r| r.eigene_steuer());
+        if schuldet {
+            z.bei_zahlung = true;
+            z.leistung_meldedatum = z.meldedatum;
+            z.meldedatum = Some(tag);
+        }
     }
 }

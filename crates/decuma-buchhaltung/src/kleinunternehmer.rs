@@ -13,12 +13,18 @@ use serde_json::{Value, json};
 use crate::eingang::Rueckfrage;
 use crate::{betrieb, internal, regeln, validation};
 
-/// The limits valid in a year.
+/// The limits valid in a year, with the version they come from.
 pub struct Grenzen {
+    pub werte: Grenzwerte,
+    pub version: regeln::Version,
+}
+
+/// The amounts of the limits (rule data of art `grenze`, kennung `kleinunternehmer`).
+#[derive(Clone, Copy, Debug)]
+pub struct Grenzwerte {
     pub vorjahr: Betrag,
     pub laufendes_jahr: Betrag,
     pub gruendungsjahr: Betrag,
-    pub version: regeln::Version,
 }
 
 #[derive(Deserialize)]
@@ -27,21 +33,59 @@ struct Eintrag {
     betrag: Betrag,
 }
 
+impl Grenzwerte {
+    pub fn aus(inhalt: &[Value]) -> Result<Self, String> {
+        let e: Vec<Eintrag> = inhalt
+            .iter()
+            .map(|v| serde_json::from_value(v.clone()).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?;
+        let get = |k: &str| {
+            e.iter()
+                .find(|x| x.schluessel == k)
+                .map(|x| x.betrag)
+                .ok_or_else(|| format!("grenze kleinunternehmer has no {k}"))
+        };
+        Ok(Self {
+            vorjahr: get("vorjahr")?,
+            laufendes_jahr: get("laufendes_jahr")?,
+            gruendungsjahr: get("gruendungsjahr")?,
+        })
+    }
+
+    /// The limit of the running year and its entry: the lower one in the year of foundation
+    /// (Abschnitt 19.1 Abs. 3 UStAE).
+    pub fn des_jahres(&self, gruendung: bool) -> (Betrag, &'static str) {
+        if gruendung {
+            (self.gruendungsjahr, "gruendungsjahr")
+        } else {
+            (self.laufendes_jahr, "laufendes_jahr")
+        }
+    }
+}
+
+/// Where a Gesamtumsatz stands against a limit: above it, or at least `warnung` percent of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lage {
+    Nah,
+    Ueberschritten,
+}
+
+pub fn lage(summe: Betrag, grenze: Betrag, warnung: Option<Betrag>) -> Option<Lage> {
+    if summe > grenze {
+        Some(Lage::Ueberschritten)
+    } else if warnung.is_some_and(|p| summe * Betrag::ONE_HUNDRED >= grenze * p) {
+        Some(Lage::Nah)
+    } else {
+        None
+    }
+}
+
 pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
-    let v = regeln::version(ctx, "grenze", "kleinunternehmer", tag).await?;
-    let e: Vec<Eintrag> = v.eintraege()?;
-    let get = |k: &str| {
-        e.iter()
-            .find(|x| x.schluessel == k)
-            .map(|x| x.betrag)
-            .ok_or_else(|| internal(format!("grenze kleinunternehmer has no {k}")))
-    };
+    let version = regeln::version(ctx, "grenze", "kleinunternehmer", tag).await?;
     Ok(Grenzen {
-        vorjahr: get("vorjahr")?,
-        laufendes_jahr: get("laufendes_jahr")?,
-        gruendungsjahr: get("gruendungsjahr")?,
-        version: v,
+        werte: Grenzwerte::aus(&version.inhalt).map_err(internal)?,
+        version,
     })
 }
 
@@ -84,11 +128,8 @@ async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
 async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
     let g = grenzen(ctx, jahr).await?;
     let gruendung = taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
-    Ok(if gruendung {
-        (g.gruendungsjahr, "gruendungsjahr", g)
-    } else {
-        (g.laufendes_jahr, "laufendes_jahr", g)
-    })
+    let (betrag, art) = g.werte.des_jahres(gruendung);
+    Ok((betrag, art, g))
 }
 
 fn warnung_prozent(ctx: &Ctx) -> Betrag {
@@ -132,7 +173,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     }
     let Ok(g) = grenzen(ctx, jahr).await else { return Ok(()) };
     let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
-    if vorjahr <= g.vorjahr {
+    if lage(vorjahr, g.werte.vorjahr, None).is_none() {
         return Ok(());
     }
     rueckfrage(
@@ -142,17 +183,17 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
         json!({
             "jahr": jahr,
             "betrag": vorjahr.to_string(),
-            "grenze": g.vorjahr.to_string(),
-            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.vorjahr),
-            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
-            "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
+            "grenze": g.werte.vorjahr.to_string(),
+            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.werte.vorjahr),
+            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
+            "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
         }),
     )
     .await?;
     ctx.warn(
         "kleinunternehmer_vorjahr",
-        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.vorjahr),
-        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.vorjahr),
+        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
+        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.werte.vorjahr),
     );
     Ok(())
 }
@@ -168,7 +209,8 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         return Ok(());
     };
     let summe = gesamtumsatz(ctx, jahr).await?;
-    if summe > grenze {
+    let l = lage(summe, grenze, Some(warnung_prozent(ctx)));
+    if l == Some(Lage::Ueberschritten) {
         if offene(ctx).await?.is_none() {
             rueckfrage(
                 ctx,
@@ -192,7 +234,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
             &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe}, über der Grenze von {grenze}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
         );
-    } else if summe * Betrag::ONE_HUNDRED >= grenze * warnung_prozent(ctx) {
+    } else if l == Some(Lage::Nah) {
         ctx.warn(
             "kleinunternehmer_grenze_nah",
             &format!("Gesamtumsatz {jahr}: {summe} of the limit of {grenze} (§ 19 Abs. 1 UStG)."),
@@ -477,7 +519,7 @@ impl Command for Status {
             vorjahr: Vorjahr {
                 jahr: jahr - 1,
                 betrag: vorjahr,
-                grenze: g.vorjahr,
+                grenze: g.werte.vorjahr,
             },
             grenzen: GrenzenQuelle {
                 gueltig_ab: g.version.gueltig_ab,

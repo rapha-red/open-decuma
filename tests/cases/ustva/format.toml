@@ -1,0 +1,191 @@
+# Format cases of the Voranmeldung record (level 1): field formats and element order of the data
+# type UStVA 2026 as the kb documents them (umsatzsteuer/rundung-und-berechnung-voranmeldung.md,
+# "Elektronischer Datensatz und Prüfungen der Schnittstelle"). One accepted record and one mutation
+# per rule. The same check runs on the Meldungsstand of every computed case.
+
+[[fall]]
+id = "ustva.format.gueltig"
+titel = "Gültiger Datensatz: ganze Euro, Cent mit Punkt, Datum, Ankreuzfeld, Kennzahl 83, feste Reihenfolge"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Format der Felder, Reihenfolge)"
+norm = "§ 18 Abs. 1 Satz 1 UStG; Steuerdaten-Übermittlungsverordnung"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["10", "1"], ["21", "2000"], ["46", "740"], ["47", "140.60"], ["66", "72.00"], ["67", "140.60"], ["70", "14.09.2026"], ["81", "18700"], ["83", "3481.00"]]
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.ueberschuss_und_null"
+titel = "Negativer Betrag mit Minuszeichen und Kennzahl 83 mit 0.00 sind zulässig"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 83: -250.00, 0.00 zulässig)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["81", "-100"], ["83", "0.00"]]
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.cent_im_euro_feld"
+titel = "Cent in einem Feld für ganze Euro: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (GeldBetragOhneCent)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["81", "18700.00"], ["83", "3553.00"]]
+[fall.erwartet]
+regel = "ganze_euro:81"
+
+[[fall]]
+id = "ustva.format.komma"
+titel = "Komma statt Dezimalpunkt: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 83: 1400,00 weist das Schema ab)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["83", "1400,00"]]
+[fall.erwartet]
+regel = "zwei_nachkommastellen:83"
+
+[[fall]]
+id = "ustva.format.kz83_ohne_cent"
+titel = "Kennzahl 83 ohne Nachkommastellen: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 83: 1400 weist das Schema ab)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["83", "1400"]]
+[fall.erwartet]
+regel = "zwei_nachkommastellen:83"
+
+[[fall]]
+id = "ustva.format.fuehrende_null"
+titel = "Führende Null: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (ohne führende Nullen)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["21", "02000"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "fuehrende_null:21"
+
+[[fall]]
+id = "ustva.format.pluszeichen"
+titel = "Pluszeichen: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (ohne Pluszeichen)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["46", "740"], ["47", "+140.60"], ["67", "140.60"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "pluszeichen:47"
+
+[[fall]]
+id = "ustva.format.vorzeichen_unzulaessig"
+titel = "Minuszeichen in Kennzahl 39: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 37 und 39 ohne Vorzeichen)"
+norm = "§ 48 Abs. 4 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__48.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["39", "-100.00"], ["83", "100.00"]]
+[fall.erwartet]
+regel = "vorzeichen:39"
+
+[[fall]]
+id = "ustva.format.reihenfolge"
+titel = "Kennzahl 83 vor Kennzahl 81: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Reihenfolge)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["83", "190.00"], ["81", "1000"]]
+[fall.erwartet]
+regel = "reihenfolge:81"
+
+[[fall]]
+id = "ustva.format.unbekannte_kennzahl"
+titel = "Unbekannte Kennzahl: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (eine unbekannte Kennzahl weist das Schema ab)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["82", "100"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "unbekannte_kennzahl:82"
+
+[[fall]]
+id = "ustva.format.kz83_fehlt"
+titel = "Kennzahl 83 fehlt: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 83 Pflichtfeld)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["81", "1000"]]
+[fall.erwartet]
+regel = "kz83_pflicht"
+
+[[fall]]
+id = "ustva.format.datum"
+titel = "Kennzahl 70 nicht als TT.MM.JJJJ: abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz (Kennzahl 70 als Datum TT.MM.JJJJ)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-werte"
+werte = [["70", "2026-09-14"], ["83", "0.00"]]
+[fall.erwartet]
+regel = "datum:70"
+
+# E-Rechnung (XRechnung, UBL): the official open validator run locally by
+# scripts/orakel/e-rechnung-pruefen.sh (DECUMA_ORAKEL=1). No writer exists yet; the fixtures are the
+# worked example of the kb with new synthetic identifiers, and one mutation.
+
+[[fall]]
+id = "ustva.format.xrechnung.beispiel"
+titel = "XRechnung (UBL) des kb-Beispiels: vom KoSIT-Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7 Beispiel Muster GmbH (7.3 UBL-Datei der Standardrechnung)"
+norm = "§ 14 Abs. 1 Satz 3 bis 6 UStG; EN 16931; XRechnung 3.0"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "tests/fixtures/e-rechnung/rechnung-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.xrechnung.steuerbetrag_falsch"
+titel = "Steuerbetrag 210,50 statt 209,00: abgewiesen mit BR-CO-17"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.3 (Gegenprobe: mit 210,50 statt 209,00 BR-CO-17 und BR-S-09)"
+norm = "EN 16931 BR-CO-17"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "BR-CO-17: the VAT category tax amount equals its taxable amount times the rate (1,099.99 x 19 % = 209.00); totals moved along so that only this rule family breaks."
+[fall.gegeben]
+format = "xrechnung"
+datei = "tests/fixtures/e-rechnung/rechnung-ubl-steuer-falsch.xml"
+[fall.erwartet]
+regel = "BR-CO-17"

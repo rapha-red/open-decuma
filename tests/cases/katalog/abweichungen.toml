@@ -1,0 +1,163 @@
+# Cases of the ported catalog the engine disagrees with. The expectation stays as the catalog
+# states it; `herleitung` is our derivation of what the engine does and why, for the requirements
+# session (ADR 0038). An entry whose case passes fails the run: remove it then.
+
+# Engine findings: the source settles the value, the engine does otherwise.
+
+[[abweichung]]
+id = "ustva-ber-003"
+herleitung = "Berichtigung: the Meldungsstand leaves out every Kennzahl without value (formular::werte), so a value reported before that falls to zero is not sent as 0. The catalog requires the zero in a corrected return."
+
+[[abweichung]]
+id = "ustva-ist-007"
+herleitung = "Under Ist, journal::zulassen refuses every tax-free or non-taxable own key, also NSTB_EU_B2B (Kz 21), although § 18b Satz 3 UStG fixes its period without regard to Soll or Ist (kb soll-und-istversteuerung.md, Ergebnis)."
+
+[[abweichung]]
+id = "ustva-ist-008"
+herleitung = "As ustva-ist-007 for FREI_IGL (Kz 41): refused under Ist although § 18b Satz 2 UStG fixes the period of the invoice for every Unternehmer."
+
+[[abweichung]]
+id = "ustva-ku-005"
+herleitung = "The crossing turnover was performed on 01.09. while still a Kleinunternehmer and received on 14.09.; the capture takes the status on the Belegdatum (01.09.), so UST_19 is refused and the taxable crossing turnover (Abschnitt 19.1 Abs. 2 Satz 4 UStAE) cannot be booked with tax. Kz 70 is open in the catalog."
+
+[[abweichung]]
+id = "ustva-rc-anzahlung-001"
+herleitung = "§ 13b Abs. 4 Satz 2 UStG (payment before the service) is not built: the line carries the Leistung as deciding day, so 46/47/67 land in February instead of January (ADR 0025: Anzahlungen only warn)."
+
+[[abweichung]]
+id = "ustva-soll-anzahlung-001"
+herleitung = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG (Anzahlung under Soll) is not built: a payment before the Leistung only warns (zahlung_vor_leistung), the whole Entgelt lands in May."
+
+[[abweichung]]
+id = "ustva-vst-012"
+herleitung = "Einfuhrumsatzsteuer: the rule data have no key EUST (Kz 62 is a line without rule, docs/ustva-2026-nicht-unterstuetzt.md); the capture refuses it."
+
+# Rule-data decisions: the catalog takes the kb's inference, the rule data do not guess.
+
+[[abweichung]]
+id = "ustva-soll-drittland-001"
+herleitung = "NSTB_AUSLAND has meldezeitraum offen (the kb calls the Leistung for Kz 45 a Folgerung); the engine blocks the period with zeitraum_offen instead of reporting Kz 45. Decide whether the Folgerung is enough to set meldezeitraum = leistung."
+
+[[abweichung]]
+id = "ustva-soll-eu-b2c-002"
+herleitung = "As ustva-soll-drittland-001 (Kz 45, NSTB_AUSLAND offen)."
+
+[[abweichung]]
+id = "ustva-soll-13b-ausgang-001"
+herleitung = "UST_13B_AUSGANG has meldezeitraum offen (Kz 60, Folgerung in the kb); the engine blocks the period instead of reporting Kz 60."
+
+# Open in the source, the engine computes without blocking or asking.
+
+[[abweichung]]
+id = "ustva-ist-011"
+herleitung = "The case gives no payment; the product has no notion of a payment provider's timing, records the credit to its own Bankkonto as the receipt and computes 0 for March without a question."
+
+[[abweichung]]
+id = "ustva-ku-008"
+herleitung = "Kz 70 is set only in the period containing the change (ADR 0028, open point 3); a later return of the year leaves it empty without blocking or asking."
+
+[[abweichung]]
+id = "ustva-ku-010"
+herleitung = "The events carry no treatment (the question of the case); without a key they enter no Kennzahl and the engine computes the quarters without a question. Our threshold watch dates the change on the crossing receipt (15.07.)."
+
+[[abweichung]]
+id = "ustva-rc-falscher-ausweis-001"
+herleitung = "RC_EU_19 with typed tax 190.00 equal to the computed tax is accepted (journal::steuer_pruefen); the engine takes the net amount as base and computes without asking."
+
+[[abweichung]]
+id = "ustva-rc-auslandssteuer-001"
+herleitung = "The product has no input for a foreign VAT on the invoice; RC_EU_19 on the net amount is computed without a question."
+
+[[abweichung]]
+id = "ustva-rc-zahlungsgebuehr-001"
+herleitung = "The fee carries no treatment in the case, so it enters no Kennzahl; the engine leaves 46/47/67 empty without blocking (the Kategorie bankgebuehren with VST_KEINE would do the same)."
+
+[[abweichung]]
+id = "ustva-svz-006"
+herleitung = "sondervorauszahlung.erfassen records the declared amount without a payment state; it is deducted in December whether paid or not."
+
+[[abweichung]]
+id = "ustva-kor-ueberzahlung-001"
+herleitung = "Under Soll an overpayment changes no line (zahlung.rs books a credit and a recorded Rückfrage); the engine reports January as invoiced and February empty without blocking."
+
+[[abweichung]]
+id = "ustva-vst-011"
+herleitung = "VST_19 on fuel is deducted like any invoice; the product has no input for whose vehicle it is and does not ask."
+
+[[abweichung]]
+id = "ustva-kor-uneinbringlich-002"
+herleitung = "The case expects the refusal of an automatic reduction; the product never reduces a Forderung automatically, so the given sale is simply booked. Not applicable rather than wrong: decide whether this counts as passed."
+
+[[abweichung]]
+id = "ustva-soll-schlussrechnung-001"
+herleitung = "The product writes no invoices; the event (issuing a final invoice) has no input, so there is nothing to refuse and the sale is booked."
+
+# Not expressible: the product has no input for the event.
+
+[[abweichung]]
+id = "ustva-ber-001"
+herleitung = "Arithmetic-only case: the other Buchungen of September are not in the given events; and the late invoice without its day of receipt (rechnung_erhalten) is refused because invoice date (28.09.) and Eingang (20.10.) lie in different months."
+
+[[abweichung]]
+id = "ustva-ist-003"
+herleitung = "Not expressible: a repayment as a change of the base (§ 17 UStG) is no event of the product; the double payment alone is refused under Ist (zahlung.rs, known deviation ustva.ist.doppelzahlung)."
+
+[[abweichung]]
+id = "ustva-rund-006"
+herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-kor-skonto-001"
+herleitung = "Not expressible: a change of the base (§ 17 UStG, Skonto) is no event of the product."
+
+[[abweichung]]
+id = "ustva-kor-rueckzahlung-001"
+herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-kor-uneinbringlich-001"
+herleitung = "Not expressible: uncollectibility (§ 17 Abs. 2 Nr. 1 UStG) is no event of the product; Kz 50 is a line without rule."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-eu-001"
+herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-kor-rueckzahlung-frei-001"
+herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-vst-008"
+herleitung = "Not expressible: a Skonto received as change of the base (§ 17 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-kor-14c-001"
+herleitung = "Not expressible: tax shown without right (§ 14c Abs. 2 UStG) is no event of the product; Kz 69 is a line without rule."
+
+[[abweichung]]
+id = "ustva-kor-14c-002"
+herleitung = "As ustva-kor-14c-001."
+
+[[abweichung]]
+id = "ustva-kor-14c-003"
+herleitung = "As ustva-kor-14c-001; there is no Kz 69 to change."
+
+[[abweichung]]
+id = "ustva-kor-14c-004"
+herleitung = "Catalog: the given facts equal those of ustva-kor-14c-003 (only the expectation differs), so the runner rejects it as a duplicate; and § 14c is not expressible."
+
+[[abweichung]]
+id = "ustva-vst-007"
+herleitung = "Not expressible: a prepayment invoice (Vorsteuer at payment, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG) is no event of the product."
+
+[[abweichung]]
+id = "ustva-rc-anteilig-001"
+herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer (only full or none)."
+
+[[abweichung]]
+id = "ustva-vst-009"
+herleitung = "Not expressible: the product has no input for a share of business use."
+
+[[abweichung]]
+id = "ustva-vst-010"
+herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer."
