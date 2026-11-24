@@ -322,7 +322,7 @@ type OpZeile = (
 async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
     let rows: Vec<OpZeile> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
-         where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer') and not bei_zahlung
+         where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer', 'vorsteuer') and not bei_zahlung
          order by pos",
     )
     .bind(p.buchung_id)
@@ -337,12 +337,9 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 vor_leistung_pruefen(r, Some(md), datum, betrag)?;
             }
-            if regeln_ab.iter().any(|r| r.schluessel == key && r.eigene_steuer()) {
-                zaehlt = if regeln::status(ctx, md).await?.ist {
-                    Zaehlt::Ist
-                } else {
-                    Zaehlt::Mehrbetrag
-                };
+            if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
+                let ist = regeln::status(ctx, md).await?.ist;
+                zaehlt = self::zaehlt(r, Some(md), datum, ist, betrag);
             }
         }
         let zeile = Zeile {
@@ -351,7 +348,11 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             betrag: b,
             steuerschluessel: Some(key),
             steuerschluessel_ab: ab,
-            rolle: Some(if rolle == "basis" { Rolle::Basis } else { Rolle::Steuer }),
+            rolle: Some(match rolle.as_str() {
+                "basis" => Rolle::Basis,
+                "vorsteuer" => Rolle::Vorsteuer,
+                _ => Rolle::Steuer,
+            }),
             meldedatum: md,
             bei_zahlung: false,
             leistung_meldedatum: None,
@@ -426,6 +427,33 @@ pub enum Zaehlt {
     /// (Abschnitt 10.1 Abs. 3 Satz 6, 17.1 Abs. 2 Satz 3 and 4 UStAE; kb
     /// soll-und-istversteuerung.md, Überzahlung und Rückzahlung).
     Mehrbetrag,
+    /// Paid before the performance (Anzahlung, Books 4): the paid share of the line is due in the
+    /// period of the payment and taken off again on the line's own deciding day (§ 13 Abs. 1 Nr. 1
+    /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2 UStG; kb buchfuehrung/skonto-anzahlung-forderungsausfall.md,
+    /// Beispiel 3). Not under Ist, where the payment decides anyway.
+    Anzahlung,
+}
+
+/// How a keyed line of a Rechnung counts for a payment on `datum`: [`Zaehlt::Anzahlung`] when the
+/// key moves the tax to an earlier payment (`anzahlung_bei_zahlung`, own tax under Soll or tax the
+/// recipient owes) and the payment comes before the line's deciding day; else the Ist/Soll rule.
+pub fn zaehlt(
+    regel: &regeln::SchluesselRegel,
+    meldedatum: Option<NaiveDate>,
+    datum: NaiveDate,
+    ist_am_tag: bool,
+    betrag: Betrag,
+) -> Zaehlt {
+    let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+    let vorher = meldedatum.is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
+    if regel.anzahlung_bei_zahlung && vorher && (empfaenger || (regel.eigene_steuer() && !ist_am_tag)) {
+        return Zaehlt::Anzahlung;
+    }
+    match (regel.eigene_steuer(), ist_am_tag) {
+        (true, true) => Zaehlt::Ist,
+        (true, false) => Zaehlt::Mehrbetrag,
+        _ => Zaehlt::Nein,
+    }
 }
 
 /// The pure part of [`ist_anteile`]: `zeilen` are the base and tax lines of the Rechnung in order,
@@ -447,6 +475,32 @@ pub fn ist_anteile_aus(
     };
     for (i, (z, zaehlt)) in zeilen.iter().enumerate() {
         if *zaehlt == Zaehlt::Nein {
+            continue;
+        }
+        if *zaehlt == Zaehlt::Anzahlung {
+            let anteil = match steuer_danach(i) {
+                Some(t) => {
+                    faellig_basis(z.betrag, t, vorher + betrag, brutto) - faellig_basis(z.betrag, t, vorher, brutto)
+                }
+                None => faellig(z.betrag, vorher + betrag, brutto) - faellig(z.betrag, vorher, brutto),
+            };
+            if !anteil.is_zero() {
+                // Due with the payment, taken off on the line's own day: a pair on the same Konto.
+                out.push(Zeile {
+                    betrag: anteil,
+                    meldedatum: Some(datum),
+                    bei_zahlung: false,
+                    leistung_meldedatum: None,
+                    ..z.clone()
+                });
+                out.push(Zeile {
+                    seite: z.seite.gegen(),
+                    betrag: anteil,
+                    bei_zahlung: false,
+                    leistung_meldedatum: None,
+                    ..z.clone()
+                });
+            }
             continue;
         }
         let bezahlt = |x: Betrag| match zaehlt {
@@ -535,6 +589,9 @@ pub(crate) async fn buchen(
                 alle_belege.push(*b);
             }
         }
+        if p.art == Art::Verbindlichkeit {
+            ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
+        }
         if p.art == Art::Forderung {
             ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
             // After the limit was exceeded, an Entgelt received later for a turnover performed
@@ -558,8 +615,8 @@ pub(crate) async fn buchen(
             if t.betrag > Betrag::ZERO && p.leistungsdatum.is_some_and(|l| datum < l) {
                 ctx.warn(
                     "zahlung_vor_leistung",
-                    "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, clear this one with your Steuerberater.",
-                    "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, kläre diese mit deinem Steuerberater.",
+                    "Received before the performance: the tax of the share received arises with the receipt (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) and is booked in the period of this payment as an Anzahlung.",
+                    "Vor der Leistung vereinnahmt: die Steuer auf den vereinnahmten Teil entsteht mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) und wird als Anzahlung im Zeitraum dieser Zahlung gebucht.",
                 );
             }
         }

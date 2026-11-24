@@ -814,3 +814,42 @@ async fn wie_bezahlt_privat_ausgelegt() {
     }
     i.ende().await;
 }
+
+/// Anzahlung under Sollversteuerung (catalog ustva-soll-anzahlung-001): 2,380.00 received in March
+/// before the performance in May counts in March (Kz 81 2,000.00) and is taken off in May, which
+/// keeps the rest (4,000.00); the payment after the performance adds nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn anzahlung_under_soll() {
+    let i = start("2026-06-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("anzahlung@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "RE-2026-0020").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster GmbH", "belegdatum": "2026-05-29", "leistungsdatum": "2026-05-22",
+            "rechnungsnummer": "RE-2026-0020", "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "6000.00" }] } }))
+        .await;
+    let posten = r["buchung_id"].clone();
+    let z = i
+        .ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": posten, "betrag": "2380.00" }], "datum": "2026-03-23", "weg": "bank" }),
+        )
+        .await;
+    assert!(codes(&z).contains(&"zahlung_vor_leistung".to_string()), "{z}");
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": posten }], "datum": "2026-06-15", "weg": "bank" }),
+    )
+    .await;
+    let kz = |x: Value| dec(&x["exakt"]);
+    assert_eq!(kz(i.kz(&t, &m, "ustva-2026-03", "81").await), b("2000.00"));
+    assert_eq!(kz(i.kz(&t, &m, "ustva-2026-05", "81").await), b("4000.00"));
+    assert_eq!(kz(i.kz(&t, &m, "ustva-2026-06", "81").await), b("0"));
+    i.ende().await;
+}
