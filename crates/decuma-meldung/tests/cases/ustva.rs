@@ -344,6 +344,37 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
     if let Some((l, w)) = kreuzend {
         e.pruefungen.push(formular::kz70_datum_offen(Sprache::De, l, w));
     }
+    // An overpayment of a Forderung under Soll in the period: the Abgleich raises the Rückfrage
+    // `ueberzahlung`, which blocks the period while it is open.
+    let st = Stammdaten(g);
+    for b in g.buchung.iter().filter(|b| !b.zahlung.is_empty()) {
+        let Some(regel) = r.regel(&b.schluessel).filter(|x| x.richtung == "ausgang") else {
+            continue;
+        };
+        let leistung = b.leistung.or(b.tag).or(b.rechnung);
+        if leistung.is_some_and(|d| st.ist(d)) {
+            continue;
+        }
+        // ponytail: one line per Beleg; a Beleg of several lines is not summed here.
+        let brutto = b.brutto.or(b.netto.map(|n| {
+            n + b
+                .steuer
+                .unwrap_or_else(|| decuma_buchhaltung::regeln::steuer_aus_netto(n, regel.satz.unwrap_or_default()))
+        }));
+        let Some(brutto) = brutto else { continue };
+        let mut summe = Betrag::ZERO;
+        for zz in &b.zahlung {
+            let vorher = summe;
+            summe += zz.betrag.unwrap_or(brutto - vorher);
+            if summe > brutto && zz.datum >= z.von && zz.datum <= z.bis {
+                e.pruefungen.push(formular::ueberzahlung_offen(
+                    Sprache::De,
+                    zz.datum,
+                    summe - brutto.max(vorher),
+                ));
+            }
+        }
+    }
     e
 }
 

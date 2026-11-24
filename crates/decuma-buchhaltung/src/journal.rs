@@ -384,7 +384,20 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
 /// lower amount stated on the invoice is taken as stated (the capture warns).
 fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: Betrag) -> Result<(), Error> {
     let soll = regeln::steuer_aus_netto(netto, satz);
-    let selbst = regel.richtung == "ausgang" || regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if empfaenger && !typed.is_zero() {
+        // An invoice under § 13b or for an Erwerb that shows tax: whether the base is the net
+        // amount or the amount paid no source settles (kb reverse-charge-eingangsleistungen.md,
+        // open points); it changes the tax due, so it is gated (ADR 0039).
+        let key = &regel.schluessel;
+        return Err(validation(
+            format!("{key}: this invoice shows {typed} tax although you owe the tax as the recipient; with tax shown on the invoice Decuma does not determine the base"),
+            format!("{key}: Diese Rechnung weist {typed} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
+        )
+        .next("If the invoice shows no tax, leave the tax out; it is computed. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+        .next_de("Weist die Rechnung keine Steuer aus, lass den Steuerbetrag weg; er wird berechnet. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    let selbst = regel.richtung == "ausgang" || empfaenger;
     if typed == soll || (!selbst && typed < soll) {
         return Ok(());
     }

@@ -364,6 +364,20 @@ pub(crate) async fn berechnen(
         },
     );
     let mut ergebnis = ergebnis;
+    let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
+        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art = 'ueberzahlung' and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    for (d, mehr) in ueber {
+        let mehr: Betrag = mehr.parse().unwrap_or_default();
+        ergebnis
+            .pruefungen
+            .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
+    }
     if let Some(w) = datum_wechsel {
         let leistung: Option<Value> = sqlx::query_scalar(
             "select wert from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel_leistung' and gueltig_ab = $1",

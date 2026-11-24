@@ -516,6 +516,26 @@ pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -
     }
 }
 
+/// An overpayment of a Forderung under Soll received in the period: whether and when the excess is
+/// taxed the sources leave open (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md); until the
+/// person decides, the period is blocked (ADR 0039).
+pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
+    let d = datum.format("%d.%m.%Y");
+    Pruefung {
+        code: "ueberzahlung".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Am {d} ging {mehr} mehr ein als offen war. Entscheide in der Rückfrage im Eingang, ob der Mehrbetrag erstattet oder verrechnet wird; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "On {d}, {mehr} more than open was received. Decide in the Rückfrage in the Eingang whether the excess is paid back or set off; until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
 pub fn text(w: &Wert) -> String {
     match w.feld.einheit.as_str() {

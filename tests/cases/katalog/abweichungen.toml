@@ -33,9 +33,6 @@ herleitung = "Not expressible: the product records the credit to its own Bankkon
 
 
 
-[[abweichung]]
-id = "ustva-rc-falscher-ausweis-001"
-herleitung = "RC_EU_19 with typed tax 190.00 equal to the computed tax is accepted (journal::steuer_pruefen); the engine takes the net amount as base and computes without asking."
 
 [[abweichung]]
 id = "ustva-rc-auslandssteuer-001"
@@ -49,9 +46,6 @@ herleitung = "The fee carries no treatment in the case, so it enters no Kennzahl
 id = "ustva-svz-006"
 herleitung = "sondervorauszahlung.erfassen records the declared amount without a payment state; it is deducted in December whether paid or not."
 
-[[abweichung]]
-id = "ustva-kor-ueberzahlung-001"
-herleitung = "Under Soll an overpayment changes no line (zahlung.rs books a credit and a recorded Rückfrage); the engine reports January as invoiced and February empty without blocking."
 
 [[abweichung]]
 id = "ustva-vst-011"
