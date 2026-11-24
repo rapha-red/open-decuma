@@ -412,7 +412,17 @@ pub struct Entry {
 }
 
 fn validation(e: serde_json::Error) -> Error {
-    Error::new(Code::Validation, e.to_string())
+    let text = e.to_string();
+    // serde names the allowed values of an enum: "unknown variant `x`, expected one of `a`, `b`".
+    if let Some((_, werte)) = text.split_once("expected one of ") {
+        let werte = werte.split(" at line ").next().unwrap_or(werte);
+        return Error::new(Code::Validation, text.clone())
+            .next(format!("Use one of {werte}."))
+            .next_de(format!("Nimm einen dieser Werte: {werte}."));
+    }
+    Error::new(Code::Validation, text)
+        .next("Correct the field named above: its allowed values and fields are in decuma <command> --help and the OpenAPI document (/v1/openapi.json).")
+        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
 }
 
 pub fn entry<C: Command>() -> Entry {

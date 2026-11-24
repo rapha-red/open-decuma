@@ -17,6 +17,8 @@
 
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
   const PFLICHT = ['buchungstag', 'betrag', 'saldo']
+  // The order of DATUMSFORMATE in crates/decuma-buchhaltung/src/bankformat.rs; the type is generated from it.
+  const DATUMSFORMATE: Profil['datumsformat'][] = ['TT.MM.JJJJ', 'JJJJ-MM-TT', 'TT.MM.JJ', 'TT-MM-JJJJ', 'TT-MM-JJ', 'TT/MM/JJJJ', 'TT/MM/JJ', 'JJJJ/MM/TT', 'JJJJ.MM.TT', 'MM/TT/JJJJ']
   /** The profile being edited: `id` empty for a new one (a copy). */
   let form = $state<{ id: string; name: string; p: Profil; spalten: Record<string, string>; vz: { art: string; spalte: string; soll: string; haben: string } } | null>(null)
   let busy = $state(false)
@@ -82,7 +84,7 @@
         <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.kodierung}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option></select></label>
         <label class="field"><span>{t('profil.kopfzeilen')}</span><input type="number" min="0" bind:value={form.p.kopfzeilen} required /></label>
         <label class="field"><span>{t('profil.fusszeilen')}</span><input type="number" min="0" bind:value={form.p.fusszeilen} /></label>
-        <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}><option>TT.MM.JJJJ</option><option>JJJJ-MM-TT</option><option>TT.MM.JJ</option></select></label>
+        <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}>{#each DATUMSFORMATE as f}<option>{f}</option>{/each}</select></label>
         <label class="field"><span>{t('profil.dezimaltrenner')}</span><select bind:value={form.p.dezimaltrenner}><option>,</option><option>.</option></select></label>
         <label class="field"><span>{t('profil.tausendertrenner')}</span><input bind:value={form.p.tausendertrenner} maxlength="1" /></label>
       </div>
