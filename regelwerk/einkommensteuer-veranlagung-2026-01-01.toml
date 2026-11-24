@@ -21,6 +21,9 @@ golden_tests = true
 schluessel = "tarif"
 norm = "§ 32a Abs. 1 EStG (Steuerfortentwicklungsgesetz Art. 2)"
 wert = { grundfreibetrag = "12348", zone2_bis = "17799", zone2_a = "914.51", zone2_b = "1400", zone3_bis = "69878", zone3_a = "173.10", zone3_b = "2397", zone3_c = "1034.87", zone4_bis = "277825", zone4_satz = "0.42", zone4_abzug = "11135.63", zone5_satz = "0.45", zone5_abzug = "19470.38" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32a.html"
+abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "solz"
