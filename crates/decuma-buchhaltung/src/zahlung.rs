@@ -314,6 +314,19 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 vor_leistung_pruefen(r, Some(md), datum, betrag)?;
+                if rolle == "basis" {
+                    let vorher = p
+                        .zahlungen
+                        .iter()
+                        .filter(|z| !z.storniert)
+                        .map(|z| z.betrag)
+                        .sum::<Betrag>();
+                    let (ist_r, ist_z) = (
+                        regeln::status(ctx, md).await?.ist,
+                        regeln::status(ctx, datum).await?.ist,
+                    );
+                    zahlung_pruefen(r, ist_r, ist_z, vorher, betrag, p.betrag)?;
+                }
             }
             if regeln_ab.iter().any(|r| r.schluessel == key && r.eigene_steuer()) {
                 zaehlt = if regeln::status(ctx, md).await?.ist {
@@ -362,6 +375,49 @@ pub fn vor_leistung_pruefen(
         )
         .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere; the Bankumsatz stays open.")
         .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben; der Bankumsatz bleibt offen."));
+    }
+    Ok(())
+}
+
+/// Payments the sources leave without a period (ADR 0039 gate, audit 2026-11-24), per keyed base
+/// line of the Rechnung: under Ist a returned payment on a line counted by § 18b UStG
+/// (`zeitraum_auch_bei_ist`: FREI_IGL, NSTB_EU_B2B) would be a change of the base reported in the
+/// period it happens (§ 18b Satz 4 with § 17 UStG), which has no event here; an overpayment received
+/// under Ist of own turnover whose deciding day lies under Soll is settled for neither (kb
+/// soll-und-istversteuerung.md). `ist_rechnung`, `ist_zahlung`: Istversteuerung on the line's
+/// deciding day and on the payment day.
+pub fn zahlung_pruefen(
+    regel: &regeln::SchluesselRegel,
+    ist_rechnung: bool,
+    ist_zahlung: bool,
+    vorher: Betrag,
+    betrag: Betrag,
+    brutto: Betrag,
+) -> Result<(), Error> {
+    let von_hand = |e: Error| {
+        e.next("File the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere; the payment is not booked.")
+            .next_de("Gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben; die Zahlung wird nicht gebucht.")
+    };
+    let k = &regel.schluessel;
+    if ist_zahlung && regel.zeitraum_auch_bei_ist && betrag < Betrag::ZERO {
+        return Err(von_hand(validation(
+            format!(
+                "a returned payment on a turnover with {k} changes its base in the period of the return (§ 18b Satz 4 with § 17 UStG); Decuma does not book this change under Istversteuerung"
+            ),
+            format!(
+                "Eine zurückgezahlte Zahlung auf einen Umsatz mit {k} ändert dessen Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 18b Satz 4 mit § 17 UStG); diese Änderung bucht Decuma bei Istversteuerung nicht."
+            ),
+        )));
+    }
+    if ist_zahlung && !ist_rechnung && regel.eigene_steuer() && vorher + betrag > brutto {
+        return Err(von_hand(validation(
+            format!(
+                "this payment exceeds the Rechnung, which was taxed under Sollversteuerung; it is received under Istversteuerung, and in which period and how the excess is declared after that change Decuma does not determine"
+            ),
+            format!(
+                "Diese Zahlung übersteigt die Rechnung, die nach vereinbarten Entgelten versteuert wurde; sie geht unter Istversteuerung ein, und wann und wie der Mehrbetrag nach diesem Wechsel anzumelden ist, bestimmt Decuma nicht."
+            ),
+        )));
     }
     Ok(())
 }

@@ -252,6 +252,8 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             for l in zeilen.iter().filter(|l| l.rolle == Some(Rolle::Basis)) {
                 if let Some(regel) = l.steuerschluessel.as_deref().and_then(|k| r.regel(k)) {
                     zahlung::vor_leistung_pruefen(regel, l.meldedatum, z.datum, betrag)?;
+                    let ist_r = l.meldedatum.is_some_and(|d| st.ist(d));
+                    zahlung::zahlung_pruefen(regel, ist_r, st.ist(z.datum), vorher, betrag, brutto)?;
                 }
             }
             let rechnung: Vec<(JZeile, zahlung::Zaehlt)> = zeilen

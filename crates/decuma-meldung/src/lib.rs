@@ -751,7 +751,11 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
         "select v.id, v.zustand, v.erstellt_am,
                 (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
                   where b.vorgang_id = v.id order by d.erfasst_am desc limit 1)
-         from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung') order by v.erstellt_am",
+         from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+           -- a Bankumsatz without Beleg counts by its Buchungstag (offene_bankumsaetze)
+           and not exists (select 1 from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+                            and r.art = 'bankumsatz_ohne_beleg' where bv.vorgang_id = v.id)
+         order by v.erstellt_am",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -783,6 +787,59 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
         });
     }
     Ok(out)
+}
+
+/// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
+/// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
+/// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
+/// under Istversteuerung every incoming one not linked in full.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct OffenerBankumsatz {
+    pub umsatz_id: Uuid,
+    pub buchungstag: NaiveDate,
+    pub betrag: Betrag,
+    pub zeile: String,
+    /// Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
+    /// the person with a reason (`ohne_bankumsaetze`).
+    pub bestaetigen: bool,
+}
+
+pub(crate) async fn offene_bankumsaetze(
+    ctx: &mut Ctx,
+    z: &Zeitraum,
+    ist: bool,
+) -> Result<Vec<OffenerBankumsatz>, Error> {
+    let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(
+        "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
+                exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
+                         join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg'
+                        where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')),
+                u.betrag <> coalesce((select sum(o.betrag) from zuordnung o where o.umsatz_id = u.id
+                  and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id)), 0)
+         from bankumsatz u where u.buchungstag between $1 and $2 order by u.buchungstag, u.position, u.id",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let sp = ctx.sprache;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, tag, betrag, wer, rueckfrage, offen)| {
+            let bestaetigen = ist && offen && betrag > Betrag::ZERO;
+            (rueckfrage || bestaetigen).then(|| OffenerBankumsatz {
+                umsatz_id: id,
+                buchungstag: tag,
+                betrag,
+                zeile: tx(
+                    sp,
+                    format!("{wer}, {} of {}", eur(betrag, sp), tag.format("%Y-%m-%d")),
+                    format!("{wer}, {} vom {}", eur(betrag, sp), tag.format("%d.%m.%Y")),
+                ),
+                bestaetigen,
+            })
+        })
+        .collect())
 }
 
 async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirkung>, Error> {

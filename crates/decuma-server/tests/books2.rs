@@ -1444,3 +1444,137 @@ async fn the_first_status_applies_from_the_taetigkeitsbeginn() {
     }
     i.ende().await;
 }
+
+/// #141: unresolved Bankumsätze of a period. Under Soll the Meldung and the Freigabe warn with
+/// their count and the next step is never plain "ready"; under Ist the Freigabe needs every
+/// incoming payment without a link set aside with a reason.
+#[tokio::test(flavor = "multi_thread")]
+async fn unresolved_bankumsaetze_warn_under_soll_and_need_a_reason_under_ist() {
+    let i = start("2026-04-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let freigeben = |t: String, m: String, ohne: Value| {
+        let i = &i;
+        async move {
+            let l = i
+                .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+                .await;
+            i.cmd(
+                &t,
+                &m,
+                "meldung.freigeben",
+                json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"],
+                "werte": l["stand"]["werte"], "geprueft": true, "ohne_bankumsaetze": ohne }),
+            )
+            .await
+        }
+    };
+    let (t, m) = i
+        .mandant("soll141@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    i.liefern(
+        &t,
+        &m,
+        &k,
+        &[("2026-03-12", "-119.00", "Muster Software Ltd", "Abo März")],
+    )
+    .await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(l["offene_bankumsaetze"].as_array().unwrap().len(), 1, "{l}");
+    assert_eq!(l["naechster_schritt"]["code"], "bankumsaetze_klaeren", "{l}");
+    assert!(
+        l["hinweise"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "bankumsaetze_offen")
+    );
+    assert!(
+        l["offene_vorgaenge"].as_array().unwrap().is_empty(),
+        "counted once, by its Buchungstag"
+    );
+    let (s, r) = freigeben(t.clone(), m.clone(), json!([])).await;
+    assert_eq!(s, 200, "{r}");
+    assert!(codes(&r).contains(&"bankumsaetze_offen".to_string()), "{r}");
+
+    let (t, m) = i
+        .mandant("ist141@example.com", "juristische_person", "ist", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-03-12", "500.00", "Muster Kunde", "Zahlung")])
+        .await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(l["offene_bankumsaetze"][0]["bestaetigen"], true, "{l}");
+    assert_eq!(l["freigabe_fehlt"]["code"], "bankumsaetze_bestaetigen", "{l}");
+    let (s, r) = freigeben(t.clone(), m.clone(), json!([{ "umsatz_id": u[0], "grund": " " }])).await;
+    assert_eq!(s, 409, "a reason is required: {r}");
+    let (s, r) = freigeben(
+        t.clone(),
+        m.clone(),
+        json!([{ "umsatz_id": u[0], "grund": "Darlehen der Gesellschafterin" }]),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    i.ende().await;
+}
+
+/// Audit 2026-11-24: the excess of an overpayment on a line without own tax and with a Kennzahl
+/// (here Kz 41) has no settled period; an answer to its Rückfrage is refused with a next step.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_overpayment_answer_on_kz41_is_refused() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ueber41@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let (s, re) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-41",
+            "2026-01-12",
+            "erloes_igl",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    assert_eq!(s, 200, "{re}");
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-02-10", "1010.00", "Muster SARL", "RE-41")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u[0], "posten": [re["buchung_id"]] }),
+    )
+    .await;
+    let e = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let zeile = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["zustand"] == "rueckfrage")
+        .unwrap()
+        .clone();
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": zeile["vorgang_id"] }))
+        .await;
+    let rf = v["rueckfragen"][0]["rueckfrage_id"].clone();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": rf, "antwort": "wird_erstattet" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("bankumsatz.loesen"), "{r}");
+    i.ende().await;
+}
