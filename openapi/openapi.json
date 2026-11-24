@@ -123,6 +123,87 @@
         ],
         "type": "object"
       },
+      "AbgangErgebnis": {
+        "description": "The Abgang of an Anlage: the Abschreibung of its year up to the day and the book value left,\nwhich are expense, and the proceeds without Umsatzsteuer, which are income. When a share of a\nyear is due, its unit is a parameter: the amount is offered to the person to confirm.",
+        "properties": {
+          "afa": {
+            "description": "None while the way of counting is not answered.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "erfasst": {
+            "type": "boolean"
+          },
+          "ertrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "frage": {
+            "description": "A Rückfrage without a preselected answer: how the share of the year is counted.",
+            "type": "boolean"
+          },
+          "restbuchwert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ertrag",
+          "frage",
+          "erfasst"
+        ],
+        "type": "object"
+      },
+      "AbgangPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anlage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "erloes": {
+            "description": "Proceeds without Umsatzsteuer.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeitanteil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitanteil"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the share of the year is counted: the person's own setting (monate_mit_abgangsmonat,\nmonate_ohne_abgangsmonat, tage); asked without a preselected answer."
+          }
+        },
+        "required": [
+          "anlage_id",
+          "datum",
+          "erloes"
+        ],
+        "type": "object"
+      },
       "Abgelegt": {
         "properties": {
           "groesse": {
@@ -1032,6 +1113,26 @@
       "AngabePayload": {
         "additionalProperties": false,
         "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schluessel": {
+            "description": "hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.",
+            "type": "string"
+          },
+          "wert": true
+        },
+        "required": [
+          "jahr",
+          "schluessel",
+          "wert"
+        ],
+        "type": "object"
+      },
+      "AngabePayload2": {
+        "additionalProperties": false,
+        "properties": {
           "art": {
             "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.",
             "type": "string"
@@ -1394,6 +1495,129 @@
         ],
         "type": "object"
       },
+      "AnlageAngelegt": {
+        "properties": {
+          "anlage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "anschaffungskosten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "behandlung": {
+            "type": "string"
+          },
+          "herkunft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Herkunft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jahre": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "anlage_id",
+          "behandlung",
+          "anschaffungskosten"
+        ],
+        "type": "object"
+      },
+      "AnlageNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "begruendung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "buchung_id": {
+            "description": "The Buchung of the purchase: cost, Konto and Beleg come from it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "herkunft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Herkunft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jahre": {
+            "default": null,
+            "description": "The useful life when it deviates from the proposal or none exists (with herkunft and reason).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kategorie": {
+            "default": null,
+            "description": "computerhardware, software, pkw, ... (the proposals of the rule data), or none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lieferung": {
+            "description": "The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.",
+            "format": "date",
+            "type": "string"
+          },
+          "selbstaendig_nutzbar": {
+            "default": null,
+            "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG): the person's answer, asked up to the pool limit.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "voll_im_ersten_jahr": {
+            "default": false,
+            "description": "Computerhardware and Software with one year: the whole amount in the first year.",
+            "type": "boolean"
+          },
+          "wahl_des_jahres": {
+            "default": null,
+            "description": "Sofortabzug or Sammelposten for the year: given once, it holds for every asset of the year.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "buchung_id",
+          "bezeichnung",
+          "lieferung"
+        ],
+        "type": "object"
+      },
       "AnlageV": {
         "properties": {
           "abschreibung_basis": {
@@ -1483,6 +1707,120 @@
           "nicht_abgezogen",
           "hinweise",
           "offen"
+        ],
+        "type": "object"
+      },
+      "AnlageZeile": {
+        "description": "An Anlage with its record id and current state.",
+        "properties": {
+          "abgang": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "anlage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "anschaffungskosten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "begruendung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "behandlung": {
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "erloes": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "herkunft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Herkunft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jahre": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kategorie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "lieferung": {
+            "format": "date",
+            "type": "string"
+          },
+          "plan": {
+            "description": "The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant).",
+            "items": {
+              "$ref": "#/components/schemas/PlanZeile"
+            },
+            "type": "array"
+          },
+          "voll_im_ersten_jahr": {
+            "default": false,
+            "type": "boolean"
+          },
+          "zeitanteil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zeitanteil"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the share of the year of the Abgang is counted: the person's answer, no default."
+          }
+        },
+        "required": [
+          "anlage_id",
+          "buchung_id",
+          "bezeichnung",
+          "konto",
+          "behandlung",
+          "anschaffungskosten",
+          "lieferung",
+          "plan"
         ],
         "type": "object"
       },
@@ -1756,6 +2094,23 @@
         ],
         "type": "string"
       },
+      "AnpassenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schluessel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "schluessel"
+        ],
+        "type": "object"
+      },
       "Anrechnung": {
         "description": "One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.",
         "properties": {
@@ -1927,7 +2282,130 @@
         ],
         "type": "object"
       },
+      "Arbeitsmappe": {
+        "properties": {
+          "aufbewahrung": {
+            "items": {
+              "$ref": "#/components/schemas/Aufbewahrung"
+            },
+            "type": "array"
+          },
+          "beginn": {
+            "format": "date",
+            "type": "string"
+          },
+          "feststellung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groessenklasse": {
+            "$ref": "#/components/schemas/Groessenklasse"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "jahresabschluss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gespeichert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "naechster_schritt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offenlegung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pruefungen": {
+            "items": {
+              "$ref": "#/components/schemas/Pruefung"
+            },
+            "type": "array"
+          },
+          "schritte": {
+            "items": {
+              "$ref": "#/components/schemas/Schritt"
+            },
+            "type": "array"
+          },
+          "sperre": {
+            "description": "offen, gesperrt or berichtigung.",
+            "type": "string"
+          },
+          "stichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "termine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Termine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "termine_ohne_verschiebung": {
+            "description": "The dates of HGB and GmbHG are the unshifted calendar days.",
+            "type": "boolean"
+          },
+          "vorschlaege": {
+            "items": {
+              "$ref": "#/components/schemas/Vorschlag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jahr",
+          "beginn",
+          "stichtag",
+          "schritte",
+          "pruefungen",
+          "vorschlaege",
+          "groessenklasse",
+          "termine_ohne_verschiebung",
+          "sperre",
+          "aufbewahrung"
+        ],
+        "type": "object"
+      },
       "Art": {
+        "oneOf": [
+          {
+            "const": "berechnet",
+            "description": "Follows from a rule; posted after one confirmation.",
+            "type": "string"
+          },
+          {
+            "const": "gefragt",
+            "description": "Needs the person's amount or decision (a computed suggestion where the data carry one).",
+            "type": "string"
+          },
+          {
+            "const": "markiert",
+            "description": "A question of judgement: candidates and a reminder, never an amount from the product.",
+            "type": "string"
+          }
+        ]
+      },
+      "Art2": {
         "oneOf": [
           {
             "enum": [
@@ -1943,14 +2421,14 @@
           }
         ]
       },
-      "Art2": {
+      "Art3": {
         "enum": [
           "forderung",
           "verbindlichkeit"
         ],
         "type": "string"
       },
-      "Art3": {
+      "Art4": {
         "description": "The fixed kinds of an entry (kb, \"Feste Vorgangsarten\").",
         "oneOf": [
           {
@@ -1980,7 +2458,7 @@
           }
         ]
       },
-      "Art4": {
+      "Art5": {
         "enum": [
           "kontierungsregel",
           "automatisierung",
@@ -1988,7 +2466,7 @@
         ],
         "type": "string"
       },
-      "Art5": {
+      "Art6": {
         "oneOf": [
           {
             "enum": [
@@ -2033,8 +2511,48 @@
             "const": "storno",
             "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods (ADR 0041).",
             "type": "string"
+          },
+          {
+            "const": "abschluss",
+            "description": "The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the\nSteuerrückstellungen, size classes, useful lives (Year-end 1).",
+            "type": "string"
           }
         ]
+      },
+      "Aufbewahrung": {
+        "description": "The retention of one kind of record.",
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "bis": {
+            "description": "Kept at least until this day; the tax period runs on while the records matter for a tax\nwhose Festsetzungsfrist is open (§ 147 Abs. 3 Satz 5 AO).",
+            "format": "date",
+            "type": "string"
+          },
+          "fristbeginn": {
+            "description": "End of the calendar year of the starting event.",
+            "format": "date",
+            "type": "string"
+          },
+          "jahre": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "norm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "fristbeginn",
+          "bis",
+          "norm"
+        ],
+        "type": "object"
       },
       "AusbuchenPayload": {
         "additionalProperties": false,
@@ -2389,7 +2907,7 @@
             "type": "boolean"
           },
           "art": {
-            "$ref": "#/components/schemas/Art4"
+            "$ref": "#/components/schemas/Art5"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -3023,7 +3541,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile2"
+              "$ref": "#/components/schemas/Zeile3"
             },
             "type": "array"
           },
@@ -3734,14 +4252,14 @@
             ]
           },
           "lohnsteuer": {
-            "$ref": "#/components/schemas/Merkmale"
+            "$ref": "#/components/schemas/Merkmale2"
           },
           "monat": {
             "description": "The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan.",
             "type": "string"
           },
           "sv": {
-            "$ref": "#/components/schemas/Merkmale2"
+            "$ref": "#/components/schemas/Merkmale3"
           }
         },
         "required": [
@@ -3837,6 +4355,23 @@
           "bereit",
           "fehlend",
           "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "BerichtigungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "grund"
         ],
         "type": "object"
       },
@@ -5047,6 +5582,53 @@
         },
         "required": [
           "codes"
+        ],
+        "type": "object"
+      },
+      "DarlehenNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "beginn": {
+            "format": "date",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "ende": {
+            "format": "date",
+            "type": "string"
+          },
+          "gesellschafter": {
+            "description": "The lender is a Gesellschafter (§ 42 Abs. 3 GmbHG).",
+            "type": "boolean"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "zins_prozent": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "bezeichnung",
+          "betrag",
+          "zins_prozent",
+          "beginn",
+          "ende",
+          "gesellschafter"
         ],
         "type": "object"
       },
@@ -6552,7 +7134,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "beleg_id": {
             "default": null,
@@ -6939,6 +7521,18 @@
       },
       "Erfasst": {
         "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Erfasst2": {
+        "properties": {
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -7209,7 +7803,7 @@
           },
           "pruefungen": {
             "items": {
-              "$ref": "#/components/schemas/Pruefung2"
+              "$ref": "#/components/schemas/Pruefung3"
             },
             "type": "array"
           }
@@ -9065,6 +9659,99 @@
         ],
         "type": "string"
       },
+      "Festgestellt": {
+        "description": "The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the\nGewinnvortrag minus a Verlustvortrag; distribution and reserves come out of it, the rest is\ncarried forward. Err when the uses exceed it or are negative.",
+        "properties": {
+          "ausschuettung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einstellung_gewinnruecklagen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "verwendbar": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vortrag": {
+            "description": "Gewinnvortrag (negative: Verlustvortrag) after the resolution.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "verwendbar",
+          "ausschuettung",
+          "einstellung_gewinnruecklagen",
+          "vortrag"
+        ],
+        "type": "object"
+      },
+      "FeststellungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ausschuettung": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beschluss_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "einstellung_gewinnruecklagen": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hash": {
+            "description": "The hash of the stored Jahresabschluss the resolution refers to.",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "hash",
+          "beschluss_am"
+        ],
+        "type": "object"
+      },
       "FlagState": {
         "properties": {
           "description": {
@@ -10164,6 +10851,85 @@
         ],
         "type": "object"
       },
+      "Gespeichert": {
+        "properties": {
+          "aufgestellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "jahresabschluss_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "letzte_nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ueberholt": {
+            "description": "A later Buchung dated in the year made it out of date.",
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahresabschluss_id",
+          "version",
+          "hash",
+          "letzte_nummer",
+          "aufgestellt_am",
+          "ueberholt"
+        ],
+        "type": "object"
+      },
+      "Gesperrt": {
+        "properties": {
+          "berichtigung_noetig": {
+            "description": "After a Berichtigung: the Meldungen that rest on the year, each needing a Berichtigung.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "jahresabschluss_hash": {
+            "type": "string"
+          },
+          "letzte_nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "meldungen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "saldenvortrag_buchung": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "letzte_nummer",
+          "jahresabschluss_hash",
+          "meldungen",
+          "berichtigung_noetig"
+        ],
+        "type": "object"
+      },
       "Gewerbesteuer": {
         "properties": {
           "freibetrag": {
@@ -10236,6 +11002,55 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am"
+        ],
+        "type": "object"
+      },
+      "Groessenklasse": {
+        "properties": {
+          "fragen": {
+            "description": "Rückfragen that decide the class (employees, the previous year, a holding).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "klasse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Klasse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merkmale": {
+            "$ref": "#/components/schemas/Merkmale"
+          },
+          "ueberschritten": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Klasse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vorjahr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Merkmale"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "merkmale",
+          "fragen"
         ],
         "type": "object"
       },
@@ -10477,7 +11292,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "datum": {
             "format": "date",
@@ -10502,7 +11317,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "geladen_am": {
             "format": "date-time",
@@ -10715,6 +11530,26 @@
         "type": "object"
       },
       "Herkunft": {
+        "description": "Where a useful life comes from (kept with its reason).",
+        "oneOf": [
+          {
+            "const": "tabelle",
+            "description": "A position of the AfA-Tabelle AV.",
+            "type": "string"
+          },
+          {
+            "const": "bmf_computer",
+            "description": "The letter of 22.02.2022 on Computerhardware and Software.",
+            "type": "string"
+          },
+          {
+            "const": "eigene_schaetzung",
+            "description": "The person's own estimate, with a reason.",
+            "type": "string"
+          }
+        ]
+      },
+      "Herkunft2": {
         "description": "One Abrechnung behind a Kennzahl.",
         "properties": {
           "betrag": {
@@ -11203,6 +12038,19 @@
         "additionalProperties": false,
         "properties": {
           "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "JahrPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
             "default": null,
             "format": "int32",
             "type": [
@@ -11211,6 +12059,43 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "JahresabschlussAusgabe": {
+        "properties": {
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gespeichert": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gespeichert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "werte": {
+            "$ref": "#/components/schemas/Werte"
+          }
+        },
+        "required": [
+          "werte"
+        ],
         "type": "object"
       },
       "Journal": {
@@ -11806,7 +12691,7 @@
           "abrechnungen": {
             "description": "The Abrechnungen behind it (the persons for Kennzahl 86).",
             "items": {
-              "$ref": "#/components/schemas/Herkunft"
+              "$ref": "#/components/schemas/Herkunft2"
             },
             "type": "array"
           },
@@ -11991,6 +12876,15 @@
         "type": "object"
       },
       "Klasse": {
+        "enum": [
+          "kleinst",
+          "klein",
+          "mittelgross",
+          "gross"
+        ],
+        "type": "string"
+      },
+      "Klasse2": {
         "properties": {
           "bezeichnung": {
             "type": "string"
@@ -12179,7 +13073,7 @@
         "properties": {
           "klassen": {
             "items": {
-              "$ref": "#/components/schemas/Klasse"
+              "$ref": "#/components/schemas/Klasse2"
             },
             "type": "array"
           },
@@ -13212,6 +14106,39 @@
         ],
         "type": "object"
       },
+      "LesenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Form"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The fuller form (klein) for a Kleinstkapitalgesellschaft."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "vorschau": {
+            "default": false,
+            "description": "With the closing entries not yet posted (labelled as such; never aufgestellt).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
       "Lieferung": {
         "additionalProperties": false,
         "properties": {
@@ -13452,7 +14379,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile"
+              "$ref": "#/components/schemas/Zeile2"
             },
             "type": "array"
           }
@@ -15804,6 +16731,46 @@
         ],
         "type": "object"
       },
+      "Markierung": {
+        "description": "A question of judgement the product flags and never decides (the text is the Command's).",
+        "oneOf": [
+          {
+            "const": "fremdueblichkeit",
+            "description": "Interest and terms of a loan from a Gesellschafter: arm's length or a hidden distribution.",
+            "type": "string"
+          },
+          {
+            "const": "vertrag_fehlt",
+            "description": "No written contract for a balance with a Gesellschafter.",
+            "type": "string"
+          },
+          {
+            "const": "soll_saldo_gesellschafter",
+            "description": "A debit balance on a Konto of a Gesellschafter (§ 42 Abs. 3, § 30 GmbHG, § 8 Abs. 3 KStG).",
+            "type": "string"
+          },
+          {
+            "const": "verzicht_kleinbetrag",
+            "description": "A deferral up to the tax limit may be left out uniformly; in the commercial balance sheet\nthat is the person's decision.",
+            "type": "string"
+          },
+          {
+            "const": "bestaende",
+            "description": "Inventories and unfinished services at the Stichtag.",
+            "type": "string"
+          },
+          {
+            "const": "rechteueberlassung",
+            "description": "Whether expenses are a time-limited transfer of rights (§ 8 Nr. 1 Buchst. f GewStG).",
+            "type": "string"
+          },
+          {
+            "const": "forderungsbewertung",
+            "description": "Receivables overdue at the Stichtag: whether and how much to write down.",
+            "type": "string"
+          }
+        ]
+      },
       "Meiner": {
         "properties": {
           "art": {
@@ -15865,7 +16832,7 @@
           "freigabe_fehlt": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Schritt2"
+                "$ref": "#/components/schemas/Schritt3"
               },
               {
                 "type": "null"
@@ -15904,7 +16871,7 @@
             "type": "string"
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt2"
+            "$ref": "#/components/schemas/Schritt3"
           },
           "offene_bankumsaetze": {
             "description": "Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need\na confirmation at the Freigabe (`bestaetigen`).",
@@ -15927,7 +16894,7 @@
           },
           "pruefungen": {
             "items": {
-              "$ref": "#/components/schemas/Pruefung"
+              "$ref": "#/components/schemas/Pruefung2"
             },
             "type": "array"
           },
@@ -16115,7 +17082,7 @@
             "type": "integer"
           },
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt2"
+            "$ref": "#/components/schemas/Schritt3"
           },
           "pro_seite": {
             "format": "uint32",
@@ -16147,7 +17114,7 @@
       "Meldungszeile": {
         "properties": {
           "aktion": {
-            "$ref": "#/components/schemas/Schritt2"
+            "$ref": "#/components/schemas/Schritt3"
           },
           "betrag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -16218,6 +17185,41 @@
         "type": "object"
       },
       "Merkmale": {
+        "description": "The marks at one Stichtag.",
+        "properties": {
+          "arbeitnehmer": {
+            "description": "Yearly average (§ 267 Abs. 5 HGB).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bilanzsumme": {
+            "description": "Aktiva A to E, without a Fehlbetrag under § 268 Abs. 3 HGB (§ 267 Abs. 4a HGB).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "umsatzerloese": {
+            "description": "Of the twelve months before the Stichtag.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "bilanzsumme",
+          "umsatzerloese",
+          "arbeitnehmer"
+        ],
+        "type": "object"
+      },
+      "Merkmale2": {
         "additionalProperties": false,
         "description": "Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG).",
         "properties": {
@@ -16298,7 +17300,7 @@
         ],
         "type": "object"
       },
-      "Merkmale2": {
+      "Merkmale3": {
         "properties": {
           "arbeitslosenversicherung": {
             "type": "boolean"
@@ -16633,7 +17635,7 @@
           },
           "buchungen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile3"
+              "$ref": "#/components/schemas/Zeile5"
             },
             "type": "array"
           },
@@ -16839,6 +17841,33 @@
         ],
         "type": "object"
       },
+      "NutzungsdauerAendern": {
+        "additionalProperties": false,
+        "properties": {
+          "anlage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "begruendung": {
+            "type": "string"
+          },
+          "herkunft": {
+            "$ref": "#/components/schemas/Herkunft"
+          },
+          "jahre": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anlage_id",
+          "jahre",
+          "herkunft",
+          "begruendung"
+        ],
+        "type": "object"
+      },
       "Objekt": {
         "properties": {
           "beleg_id": {
@@ -17024,6 +18053,44 @@
         ],
         "type": "object"
       },
+      "OffenerKauf": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "nummer",
+          "datum",
+          "text",
+          "konto",
+          "betrag"
+        ],
+        "type": "object"
+      },
       "OffenerPosten": {
         "properties": {
           "alter_tage": {
@@ -17035,7 +18102,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art2"
+            "$ref": "#/components/schemas/Art3"
           },
           "ausfall": {
             "description": "The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null."
@@ -17179,6 +18246,38 @@
           "vorgang_id",
           "zustand",
           "zeile"
+        ],
+        "type": "object"
+      },
+      "OffenlegungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "am": {
+            "format": "date",
+            "type": "string"
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The register's confirmation as a stored Beleg.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weg": {
+            "description": "hinterlegung (Kleinstkapitalgesellschaft only) or veroeffentlichung.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "weg",
+          "am"
         ],
         "type": "object"
       },
@@ -17758,6 +18857,38 @@
           "nicht_bestimmbar"
         ],
         "type": "string"
+      },
+      "PlanZeile": {
+        "properties": {
+          "afa": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchwert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "zustand": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "afa",
+          "buchwert",
+          "zustand"
+        ],
+        "type": "object"
       },
       "Position": {
         "properties": {
@@ -18375,6 +19506,49 @@
       },
       "Pruefung": {
         "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "markierung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Markierung"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ort": {
+            "description": "Where it is fixed (a route of the app).",
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "stand": {
+            "description": "geprueft, hinweis or offen.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "stand",
+          "text",
+          "ort"
+        ],
+        "type": "object"
+      },
+      "Pruefung2": {
+        "properties": {
           "code": {
             "type": "string"
           },
@@ -18398,7 +19572,7 @@
         ],
         "type": "object"
       },
-      "Pruefung2": {
+      "Pruefung3": {
         "description": "One requirement and whether the Belegdaten state it.",
         "properties": {
           "angabe": {
@@ -19341,7 +20515,7 @@
             "$ref": "#/components/schemas/Aktion"
           },
           "art": {
-            "$ref": "#/components/schemas/Art4"
+            "$ref": "#/components/schemas/Art5"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -19606,7 +20780,7 @@
           },
           "antworten": {
             "items": {
-              "$ref": "#/components/schemas/Schritt"
+              "$ref": "#/components/schemas/Schritt2"
             },
             "type": "array"
           },
@@ -19900,6 +21074,27 @@
       },
       "Schritt": {
         "properties": {
+          "schritt": {
+            "description": "vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "zustand": {
+            "description": "erledigt, offen, blockiert.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schritt",
+          "zustand",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Schritt2": {
+        "properties": {
           "code": {
             "description": "erfassen, pruefen, buchen, beantworten, korrigieren or keiner.",
             "type": "string"
@@ -19914,7 +21109,7 @@
         ],
         "type": "object"
       },
-      "Schritt2": {
+      "Schritt3": {
         "properties": {
           "code": {
             "type": "string"
@@ -20504,6 +21699,103 @@
         ],
         "type": "object"
       },
+      "Spiegelzeile": {
+        "description": "One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen.",
+        "properties": {
+          "abgaenge": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "abschreibungen_abgaenge": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "abschreibungen_beginn": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "abschreibungen_ende": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "abschreibungen_jahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anschaffungskosten_beginn": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anschaffungskosten_ende": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchwert_ende": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchwert_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "frage_gwg_als_abgang": {
+            "description": "A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage).",
+            "type": "boolean"
+          },
+          "position": {
+            "type": "string"
+          },
+          "zugaenge": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "anschaffungskosten_beginn",
+          "zugaenge",
+          "abgaenge",
+          "anschaffungskosten_ende",
+          "abschreibungen_beginn",
+          "abschreibungen_jahr",
+          "abschreibungen_abgaenge",
+          "abschreibungen_ende",
+          "buchwert_ende",
+          "buchwert_vorjahr",
+          "frage_gwg_als_abgang"
+        ],
+        "type": "object"
+      },
       "Sprache": {
         "description": "The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.",
         "enum": [
@@ -20730,7 +22022,7 @@
             ]
           },
           "art": {
-            "$ref": "#/components/schemas/Art"
+            "$ref": "#/components/schemas/Art2"
           },
           "beginn": {
             "format": "date",
@@ -20766,7 +22058,7 @@
             ]
           },
           "lohnsteuer": {
-            "$ref": "#/components/schemas/Merkmale"
+            "$ref": "#/components/schemas/Merkmale2"
           },
           "status_herkunft": {
             "default": null,
@@ -20777,7 +22069,7 @@
             ]
           },
           "sv": {
-            "$ref": "#/components/schemas/Merkmale2"
+            "$ref": "#/components/schemas/Merkmale3"
           },
           "von_rv_befreit": {
             "default": false,
@@ -21746,6 +23038,42 @@
         ],
         "type": "object"
       },
+      "Termine": {
+        "properties": {
+          "aufstellung": {
+            "description": "The regular date (three months).",
+            "format": "date",
+            "type": "string"
+          },
+          "aufstellung_spaetestens": {
+            "description": "The latest date of a small or Kleinst company (six months); None above.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feststellung": {
+            "format": "date",
+            "type": "string"
+          },
+          "offenlegung": {
+            "format": "date",
+            "type": "string"
+          },
+          "verschiebung_nicht_angewandt": {
+            "description": "The dates of HGB and GmbHG are not moved past a weekend or holiday (a neutral flag, no text).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "aufstellung",
+          "feststellung",
+          "offenlegung",
+          "verschiebung_nicht_angewandt"
+        ],
+        "type": "object"
+      },
       "TestenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -21978,7 +23306,53 @@
         ],
         "type": "object"
       },
+      "UebernehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schluessel": {
+            "default": null,
+            "description": "One entry, or none for every computed one in order (\"Alle übernehmen\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
       "Uebernommen": {
+        "properties": {
+          "gebucht": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gebucht"
+        ],
+        "type": "object"
+      },
+      "Uebernommen2": {
         "properties": {
           "angabe_id": {
             "format": "uuid",
@@ -23023,7 +24397,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "geladen_am": {
             "format": "date-time",
@@ -23064,7 +24438,7 @@
           "art": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Art5"
+                "$ref": "#/components/schemas/Art6"
               },
               {
                 "type": "null"
@@ -23080,6 +24454,56 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Verzeichnis": {
+        "properties": {
+          "anlagen": {
+            "items": {
+              "$ref": "#/components/schemas/AnlageZeile"
+            },
+            "type": "array"
+          },
+          "anlagenspiegel": {
+            "items": {
+              "$ref": "#/components/schemas/Spiegelzeile"
+            },
+            "type": "array"
+          },
+          "fragen": {
+            "description": "Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grenzen": true,
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "offene_kaeufe": {
+            "description": "Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).",
+            "items": {
+              "$ref": "#/components/schemas/OffenerKauf"
+            },
+            "type": "array"
+          },
+          "wahl_des_jahres": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "anlagen",
+          "offene_kaeufe",
+          "anlagenspiegel",
+          "fragen",
+          "grenzen"
+        ],
         "type": "object"
       },
       "Verzicht": {
@@ -23165,7 +24589,7 @@
           },
           "gebucht_von": true,
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt"
+            "$ref": "#/components/schemas/Schritt2"
           },
           "rueckfragen": {
             "items": {
@@ -23191,7 +24615,7 @@
           "vorschlag": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Vorschlag3"
+                "$ref": "#/components/schemas/Vorschlag4"
               },
               {
                 "type": "null"
@@ -23279,7 +24703,7 @@
           },
           "erstellt_von": true,
           "naechster_schritt": {
-            "$ref": "#/components/schemas/Schritt"
+            "$ref": "#/components/schemas/Schritt2"
           },
           "rueckfrage_offen": {
             "type": "boolean"
@@ -23765,7 +25189,114 @@
         ],
         "type": "object"
       },
+      "Vorschlaege": {
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pruefungen": {
+            "items": {
+              "$ref": "#/components/schemas/Pruefung"
+            },
+            "type": "array"
+          },
+          "vorschlaege": {
+            "items": {
+              "$ref": "#/components/schemas/Vorschlag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jahr",
+          "vorschlaege",
+          "pruefungen"
+        ],
+        "type": "object"
+      },
       "Vorschlag": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "differenz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "eingabe": {
+            "description": "What the person still has to give (none when the entry can be posted).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markierungen": {
+            "items": {
+              "$ref": "#/components/schemas/Markierung"
+            },
+            "type": "array"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rechnung": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "titel": {
+            "type": "string"
+          },
+          "vorlaeufig": {
+            "type": "boolean"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile"
+            },
+            "type": "array"
+          },
+          "zustand": {
+            "description": "vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "nr",
+          "art",
+          "titel",
+          "rechnung",
+          "zeilen",
+          "norm",
+          "markierungen",
+          "vorlaeufig",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "Vorschlag2": {
         "properties": {
           "massgebende_lohnsteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -23784,7 +25315,7 @@
         ],
         "type": "object"
       },
-      "Vorschlag2": {
+      "Vorschlag3": {
         "properties": {
           "grund": {
             "description": "Why, in the caller's language; with the hint on the exemption where it applies.",
@@ -23805,7 +25336,7 @@
         ],
         "type": "object"
       },
-      "Vorschlag3": {
+      "Vorschlag4": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
           "erfassung": {
@@ -23871,6 +25402,93 @@
         },
         "required": [
           "steuer"
+        ],
+        "type": "object"
+      },
+      "VortragAusgabe": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ergebnis": {
+            "description": "The result of the year (positive: Jahresüberschuss).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "eroeffnung": {
+            "description": "The opening day of the next Wirtschaftsjahr.",
+            "format": "date",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "summe_haben": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_soll": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vorlaeufig": {
+            "description": "Computed on every read while the year is not locked; posted with the lock.",
+            "type": "boolean"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Vortragszeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jahr",
+          "eroeffnung",
+          "zeilen",
+          "summe_soll",
+          "summe_haben",
+          "ergebnis",
+          "vorlaeufig"
+        ],
+        "type": "object"
+      },
+      "Vortragszeile": {
+        "description": "One line of the opening values: the balance (Soll positive) a Konto opens with.",
+        "properties": {
+          "ergebnisvortrag": {
+            "description": "The result of the closed year, carried until the resolution.",
+            "type": "boolean"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "saldo",
+          "ergebnisvortrag"
         ],
         "type": "object"
       },
@@ -24145,6 +25763,80 @@
           "privat_ausgelegt"
         ],
         "type": "string"
+      },
+      "Werte": {
+        "properties": {
+          "aktiva": true,
+          "anlagenspiegel": {
+            "items": {
+              "$ref": "#/components/schemas/Spiegelzeile"
+            },
+            "type": "array"
+          },
+          "bilanzsumme": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bilanzsumme_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "firma": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "groessenklasse": {
+            "$ref": "#/components/schemas/Groessenklasse"
+          },
+          "guv": true,
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "jahresergebnis": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "passiva": true,
+          "stichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "summenproben": true,
+          "vermerke": true,
+          "vorschau": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "jahr",
+          "stichtag",
+          "form",
+          "firma",
+          "aktiva",
+          "passiva",
+          "guv",
+          "bilanzsumme",
+          "bilanzsumme_vorjahr",
+          "jahresergebnis",
+          "vermerke",
+          "groessenklasse",
+          "anlagenspiegel",
+          "summenproben",
+          "vorschau"
+        ],
+        "type": "object"
       },
       "Wirkung": {
         "properties": {
@@ -24492,6 +26184,31 @@
         "type": "object"
       },
       "Zeile": {
+        "description": "One line of a Buchungssatz.",
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "seite": {
+            "description": "\"soll\" or \"haben\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "konto",
+          "seite",
+          "betrag"
+        ],
+        "type": "object"
+      },
+      "Zeile2": {
         "properties": {
           "angelegt_am": {
             "format": "date-time",
@@ -24528,7 +26245,7 @@
         ],
         "type": "object"
       },
-      "Zeile2": {
+      "Zeile3": {
         "properties": {
           "arbeitgeber": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -24575,7 +26292,33 @@
         ],
         "type": "object"
       },
-      "Zeile3": {
+      "Zeile4": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/EstTeil"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "betrag",
+          "teile"
+        ],
+        "type": "object"
+      },
+      "Zeile5": {
         "description": "One line of a Buchungssatz: Soll or Haben of one Funktion.",
         "properties": {
           "betrag": {
@@ -24606,32 +26349,6 @@
           "funktion",
           "betrag",
           "text"
-        ],
-        "type": "object"
-      },
-      "Zeile4": {
-        "properties": {
-          "betrag": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "teile": {
-            "items": {
-              "$ref": "#/components/schemas/EstTeil"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "label",
-          "betrag",
-          "teile"
         ],
         "type": "object"
       },
@@ -24850,6 +26567,15 @@
           }
         },
         "type": "object"
+      },
+      "Zeitanteil": {
+        "description": "How the share of the year of an Abgang is counted (rule data `abgang_zeitanteil`, a parameter;\nthe person confirms the amount).",
+        "enum": [
+          "monate_mit_abgangsmonat",
+          "monate_ohne_abgangsmonat",
+          "tage"
+        ],
+        "type": "string"
       },
       "Zeitraum": {
         "properties": {
@@ -25915,6 +27641,246 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/commands/abschluss.angabe": {
+      "post": {
+        "operationId": "abschluss.angabe",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AngabePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/abschlussbuchung.anpassen": {
+      "post": {
+        "operationId": "abschlussbuchung.anpassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnpassenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uebernommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.",
+        "tags": [
+          "abschlussbuchung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/abschlussbuchung.uebernehmen": {
+      "post": {
+        "operationId": "abschlussbuchung.uebernehmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UebernehmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uebernommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.",
+        "tags": [
+          "abschlussbuchung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/account.daten_setzen": {
       "post": {
         "operationId": "account.daten_setzen",
@@ -27071,7 +29037,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AngabePayload"
+                    "$ref": "#/components/schemas/AngabePayload2"
                   }
                 },
                 "type": "object"
@@ -27433,6 +29399,246 @@
         "summary": "Set an Angebot offen, angenommen or abgelehnt.",
         "tags": [
           "angebot"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/anlage.abgang_erfassen": {
+      "post": {
+        "operationId": "anlage.abgang_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AbgangPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbgangErgebnis"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.",
+        "tags": [
+          "anlage"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/anlage.anlegen": {
+      "post": {
+        "operationId": "anlage.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnlageNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnlageAngelegt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.",
+        "tags": [
+          "anlage"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/anlage.nutzungsdauer_aendern": {
+      "post": {
+        "operationId": "anlage.nutzungsdauer_aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NutzungsdauerAendern"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnlageZeile"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.",
+        "tags": [
+          "anlage"
         ],
         "x-decuma": {
           "flag": null,
@@ -30284,7 +32490,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Erfasst"
+                  "$ref": "#/components/schemas/Erfasst2"
                 }
               }
             },
@@ -30496,6 +32702,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/darlehen.anlegen": {
+      "post": {
+        "operationId": "darlehen.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DarlehenNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.",
+        "tags": [
+          "darlehen"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -32877,7 +35163,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Uebernommen"
+                  "$ref": "#/components/schemas/Uebernommen2"
                 }
               }
             },
@@ -33062,6 +35348,486 @@
           "idempotent": false,
           "kind": "command",
           "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahr.berichtigung_abschliessen": {
+      "post": {
+        "operationId": "jahr.berichtigung_abschliessen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gesperrt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.",
+        "tags": [
+          "jahr"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahr.berichtigung_beginnen": {
+      "post": {
+        "operationId": "jahr.berichtigung_beginnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BerichtigungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.",
+        "tags": [
+          "jahr"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahr.festschreiben": {
+      "post": {
+        "operationId": "jahr.festschreiben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gesperrt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.",
+        "tags": [
+          "jahr"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahresabschluss.aufstellen": {
+      "post": {
+        "operationId": "jahresabschluss.aufstellen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gespeichert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.",
+        "tags": [
+          "jahresabschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahresabschluss.feststellung_vermerken": {
+      "post": {
+        "operationId": "jahresabschluss.feststellung_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FeststellungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Festgestellt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.",
+        "tags": [
+          "jahresabschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/jahresabschluss.offenlegung_vermerken": {
+      "post": {
+        "operationId": "jahresabschluss.offenlegung_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/OffenlegungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.",
+        "tags": [
+          "jahresabschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
           "secondFactor": false
         }
       }
@@ -40589,6 +43355,166 @@
         ]
       }
     },
+    "/v1/queries/abschluss.arbeitsmappe": {
+      "post": {
+        "operationId": "abschluss.arbeitsmappe",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arbeitsmappe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/abschluss.vorschlaege": {
+      "post": {
+        "operationId": "abschluss.vorschlaege",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorschlaege"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/account.lesen": {
       "post": {
         "operationId": "account.lesen",
@@ -40875,6 +43801,86 @@
         "summary": "Angebote with search, filter by state, sorting and CSV.",
         "tags": [
           "angebot"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/anlage.liste": {
+      "post": {
+        "operationId": "anlage.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verzeichnis"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).",
+        "tags": [
+          "anlage"
         ],
         "x-decuma": {
           "flag": null,
@@ -44591,6 +47597,166 @@
         }
       }
     },
+    "/v1/queries/jahr.saldenvortrag": {
+      "post": {
+        "operationId": "jahr.saldenvortrag",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VortragAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.",
+        "tags": [
+          "jahr"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/jahresabschluss.lesen": {
+      "post": {
+        "operationId": "jahresabschluss.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LesenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JahresabschlussAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.",
+        "tags": [
+          "jahresabschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/journal.liste": {
       "post": {
         "operationId": "journal.liste",
@@ -44930,7 +48096,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload"
+                    "$ref": "#/components/schemas/JahrPayload2"
                   }
                 },
                 "type": "object"
@@ -45830,7 +48996,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vorschlag"
+                  "$ref": "#/components/schemas/Vorschlag2"
                 }
               }
             },
@@ -49146,7 +52312,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vorschlag2"
+                  "$ref": "#/components/schemas/Vorschlag3"
                 }
               }
             },

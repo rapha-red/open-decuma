@@ -23,6 +23,16 @@ Commands:
           Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
+  abschluss.angabe
+          Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
+  abschluss.arbeitsmappe
+          The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
+  abschluss.vorschlaege
+          The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
+  abschlussbuchung.anpassen
+          A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.
+  abschlussbuchung.uebernehmen
+          Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.
   account.daten_setzen
           Set your name or your language; fields left out stay.
   account.email_bestaetigen
@@ -73,6 +83,14 @@ Commands:
           Angebote with search, filter by state, sorting and CSV.
   angebot.status_setzen
           Set an Angebot offen, angenommen or abgelehnt.
+  anlage.abgang_erfassen
+          Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.
+  anlage.anlegen
+          Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
+  anlage.liste
+          The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
+  anlage.nutzungsdauer_aendern
+          Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
@@ -193,6 +211,8 @@ Commands:
           Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
   buchung.stornieren
           Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig").
+  darlehen.anlegen
+          Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
   datei.ablegen
           Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.
   datei.lesen
@@ -311,6 +331,22 @@ Commands:
           List the feature flags of this installation and whether each is on.
   installation.links
           What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
+  jahr.berichtigung_abschliessen
+          Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
+  jahr.berichtigung_beginnen
+          Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.
+  jahr.festschreiben
+          Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
+  jahr.saldenvortrag
+          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+  jahresabschluss.aufstellen
+          Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.
+  jahresabschluss.feststellung_vermerken
+          Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
+  jahresabschluss.lesen
+          Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
+  jahresabschluss.offenlegung_vermerken
+          Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kasse.anlegen

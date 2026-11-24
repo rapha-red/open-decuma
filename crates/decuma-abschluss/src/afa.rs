@@ -90,6 +90,7 @@ pub fn plan(a: &Linear, wj_monat: u32, r: Rundung) -> Vec<PlanJahr> {
         (jahresbetrag * Betrag::from(12 - vorher) / Betrag::from(12), a.jahre + 1)
     };
     let mut betrag = runden(erste, r);
+    #[allow(clippy::explicit_counter_loop)]
     for i in 0..jahre {
         // The last year of the plan takes the rest.
         let afa = if i + 1 == jahre { rest } else { betrag.min(rest) };

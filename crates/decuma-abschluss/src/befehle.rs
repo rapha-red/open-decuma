@@ -1493,6 +1493,7 @@ pub async fn vorschlaege(
     bst.markierungen.push(Markierung::Bestaende);
     v.push(bst);
     // 7. Interest of the loans from their terms.
+    #[allow(clippy::type_complexity)]
     let dl: Vec<(Uuid, String, String, Betrag, Betrag, NaiveDate, NaiveDate, bool)> = sqlx::query_as(
         "select id, konto, bezeichnung, betrag, zins_prozent, beginn, ende, gesellschafter from darlehen where betrieb_id = $1 order by angelegt_am",
     )
@@ -2381,9 +2382,7 @@ impl Command for JahresabschlussLesen {
         let j = jahr_laden(ctx, p.jahr, true).await?;
         let g = gespeichert(ctx, &j).await?;
         let werte = match (&g, p.vorschau) {
-            (Some((_, w)), false) if !matches!(p.form, Some(_)) => {
-                serde_json::from_value(w.clone()).map_err(internal)?
-            }
+            (Some((_, w)), false) if p.form.is_none() => serde_json::from_value(w.clone()).map_err(internal)?,
             _ => werte(ctx, &j, p.vorschau, p.form).await?.0,
         };
         let csv = (p.format != Format::Json).then(|| {

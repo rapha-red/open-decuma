@@ -385,8 +385,6 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             Some("computerhardware")
         } else if t.contains("software") {
             Some("software")
-        } else if t.contains("server") {
-            None
         } else {
             None
         }
