@@ -469,3 +469,175 @@ Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kle
 ### Export and isolation
 
 The export of the Mandant contains the new tables (`zahlung`, `zuordnung`, `zuordnung_loesung`, `bankumsatz_vorgang`, `umsatz_ausnahme`) with Bankkonten, Bankumsätze and mapping profiles; the isolation suite covers them.
+
+## Books 3: Einnahmen
+
+Geschäftspartner, Produkte, Rechnungen, sending, Angebote, recurring Rechnungen and Mahnungen (issue #123, ADR 0029). Mandant-scoped; every name refuses a Mandant without a Betrieb with `not_allowed`; `betrieb_id` is optional as in Books 1. Amounts are decimal strings, dates `YYYY-MM-DD` (days in the installation's time zone), ids UUIDs. Routes the app uses (prototype): `#/einnahmen/rechnungen`, `#/einnahmen/rechnungen/neu`, `#/einnahmen/rechnungen/:nr`, `#/einnahmen/rechnungen/hochladen`, `#/einnahmen/angebote`, `#/einnahmen/angebote/hochladen`, `#/einnahmen/angebote/:nr`, `#/einnahmen/wiederkehrend`, `#/einnahmen/wiederkehrend/neu`, `#/einnahmen/mahnungen`, `#/einnahmen/mahnungen/:nr`, `#/einnahmen/mahnungen/einstellungen`, `#/einnahmen/kunden`, `#/einnahmen/kunden/neu`, `#/einnahmen/kunden/import`, `#/einnahmen/produkte`, `#/einnahmen/produkte/neu`, `#/ausgaben/lieferanten`. In the routes `:nr` is the id (`rechnung_id`, `angebot_id`).
+
+Not built in this ticket (left out until the kb documents them; see ADR 0029): the ZUGFeRD and XRechnung files and their validator, the offline format check of a USt-IdNr. per country, the real confirmation service of the USt-IdNr. (only its port and the fake), the export of a Mahnfall as PDF, the Pauschale of § 288 Abs. 5 BGB, the reduced content of a Kleinbetragsrechnung (every Rechnung is checked against the full § 14 Abs. 4 UStG).
+
+### Geschäftspartner
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `geschaeftspartner.anlegen` | `GeschaeftspartnerEingabe` | `Geschaeftspartner`. Warning `ustidnr_nicht_bestaetigt` (below). `validation`: no `rollen`, no `name`, `kundenart` missing for a Kunde, `sitz` missing for a `land` other than `DE` |
+| `geschaeftspartner.aendern` | `{geschaeftspartner_id, ...GeschaeftspartnerEingabe}` (only the fields sent change) | `Geschaeftspartner`. Never touches an issued Rechnung: it keeps the Kunde as it was issued. `conflict` for an archived one |
+| `geschaeftspartner.archivieren` | `{geschaeftspartner_id}` | `Geschaeftspartner` with `archiviert_am`. It is no longer offered in the editor; its Rechnungen stay |
+| `geschaeftspartner.lesen` (query) | `{geschaeftspartner_id}` | `Geschaeftspartner` plus `{rechnungen: [Rechnungszeile], offene_posten: [OffenerPosten], buchungen: [{buchung_id, nummer, datum, text, betrag}]}` |
+| `geschaeftspartner.liste` (query) | `Listenabfrage` | `Liste` of `Geschaeftspartner`. Text `name`, `nummer`, `email_rechnung`, `ust_idnr`; date `erstellt_am`; categorical `rolle` (`kunde`, `lieferant`), `sitz`, `archiviert` (`ja`, `nein`); sortable `name`, `nummer`, `erstellt_am`; CSV yes. Tab Kunden: `filter: {rolle: ["kunde"], archiviert: ["nein"]}`; Lieferanten likewise |
+| `geschaeftspartner.importieren` (idempotent) | `{inhalt, rolle: "kunde" \| "lieferant", zuordnung?: {"<spalte>": "<feld>" \| "nicht_uebernehmen"}, vorschau: bool}`; `inhalt` the CSV file, base64 (UTF-8 or ISO-8859-1, separator `;` or `,`, first line the column names; not written to the Command-Log) | `Import` below. With `vorschau: true` nothing is written (the screen's preview and its one line); with `false` the rows marked `neu` are created and nothing else changes. Without `zuordnung` the fields are proposed from the column names. Warning `kunde_schon_vorhanden` (`text` names the count) when rows exist already. `validation`: an empty file, a `feld` that does not exist, a column mapped twice |
+| `ustidnr.pruefen` | `{ust_idnr, geschaeftspartner_id?}` | `UstIdPruefung`; with `geschaeftspartner_id` it is stored on that record. Never refuses for the answer: an invalid or unreachable check is a result with its consequence |
+
+- `GeschaeftspartnerEingabe` = `{rollen: ["kunde" \| "lieferant"], name, nummer?, strasse?, plz?, ort?, land? (ISO 3166 alpha-2, default "DE"), sitz?: "inland" \| "eu" \| "drittland" (default "inland" for DE; required otherwise), email_rechnung?, ust_idnr?, steuernummer?, zahlungsziel_tage?, kundenart?: "unternehmer" \| "verbraucher"}`. `sitz` is stated, not derived: the product keeps no list of member states.
+- `Geschaeftspartner` = `{geschaeftspartner_id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung: UstIdPruefung | null, erstellt_am, archiviert_am}`.
+- `UstIdPruefung` = `{ust_idnr, ergebnis: "bestaetigt" | "ungueltig" | "nicht_moeglich", geprueft_am, quelle, folge}`; `folge` is the consequence in one sentence when not `bestaetigt` (kb `umsatzsteuer/zusammenfassende-meldung.md`, Abschnitt 3a.2 Abs. 9 UStAE: the supplier may rely on a USt-IdNr. only after its confirmation under § 18e UStG). `quelle`: `fake` under `decuma dev`, else `nicht_verfuegbar` (this build has no connection to the official service; `ergebnis` `nicht_moeglich`).
+- Warning `ustidnr_nicht_bestaetigt` on `geschaeftspartner.anlegen` and `aendern` with a `ust_idnr`, and on `rechnung.ausstellen` for an EU Kunde, when the last check is not `bestaetigt`; `text` is the `folge`.
+- `Import` = `{spalten: [{spalte, name, erster_wert, feld}], zeilen: [{zeile, name, status: "neu" | "schon_vorhanden" | "fehler", fehler, geschaeftspartner_id}], neu, schon_vorhanden, fehler, ergebnis}`; `zeilen` the first 20 rows in the preview, every row otherwise; `ergebnis` the one line ("12 neu, 3 schon vorhanden, 1 mit Fehler."). Fields: `name`, `nummer`, `strasse`, `plz`, `ort`, `land`, `sitz`, `email_rechnung`, `ust_idnr`, `steuernummer`, `zahlungsziel_tage`, `kundenart`. A row exists already when a record of the role has the same `ust_idnr`, or the same `nummer`, or the same `name` ignoring case. A row without `name` or with a value a field does not take is `fehler` and is skipped.
+
+Books 1 gains: `Erfassung` and `ManuelleBuchung` take `geschaeftspartner_id?`; `Buchung` carries `geschaeftspartner_id` (null without). The capture form offers `geschaeftspartner.liste` and creates one with `geschaeftspartner.anlegen` from the Belegdaten (`aussteller`).
+
+### Produkte
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `produkt.anlegen` | `{name, einheit, preis_netto, kategorie, steuersatz?, art?: "leistung" \| "lieferung", beschreibung?}` | `Produkt`. `kategorie` is a Kategorie of `richtung: einnahme` valid today (`kategorie.liste`); `steuersatz` where it has several rates. `validation` else, listing the valid ones |
+| `produkt.aendern` | `{produkt_id, ...}` | `Produkt`; a price change applies to every Entwurf created afterwards, never to an issued Rechnung |
+| `produkt.archivieren` | `{produkt_id}` | `Produkt` |
+| `produkt.liste` (query) | `Listenabfrage` | `Liste` of `Produkt`. Text `name`; date `erstellt_am`; categorical `kategorie`, `archiviert`; sortable `name`, `preis_netto`; CSV yes |
+
+- `Produkt` = `{produkt_id, name, einheit, preis_netto, kategorie, steuersatz, art (default "leistung"), beschreibung, erstellt_am, archiviert_am}`.
+
+### Rechnung
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `rechnung.entwurf_anlegen` | `RechnungEingabe` | `Rechnung` (`zustand: "entwurf"`, no number). Each position's treatment and the notes are derived at once (`positionen[].behandlung`, `hinweise`). `validation`: unknown or archived Kunde or Produkt; a position without `bezeichnung` and Produkt; a treatment the rule cannot derive (below; `detail` says why, `next_step` "Kategorie der Position wählen") |
+| `rechnung.entwurf_aendern` | `{rechnung_id, ...RechnungEingabe}` (the whole draft) | `Rechnung`. `conflict` once issued (below) |
+| `rechnung.entwurf_loeschen` | `{rechnung_id}` | `{rechnung_id}`; the Entwurf is gone, no number was used. `conflict` once issued |
+| `rechnung.vorschau` (query) | `{rechnung_id}` | `{medientyp: "application/pdf", inhalt}` (base64): the page as it would be issued, with "ENTWURF" for the number |
+| `rechnung.ausstellen` (`ledger_write`, idempotent) | `{rechnung_id, rechnungsdatum?}` (default today) | `Rechnung` with `nummer`, `buchung_id`, `posten_id`, `dateien`. In one transaction: the next number of the Nummernkreis, the content check, the PDF rendered and stored as the Beleg, the Buchung against Forderungen (as `buchung.erfassen` with "noch offen"), the Offener Posten. Warnings of the capture (`zeitraum_bereits_gemeldet`, ...), `ustidnr_nicht_bestaetigt`, `e_rechnung` (below). Refusals below |
+| `rechnung.stornieren` | `{rechnung_id}` | `Rechnung`: a new Entwurf of `art: "storno"` that names the original (`storno_von`), with its positions negated. Issuing it reverses the original Buchung (`buchung.stornieren`): the Offener Posten is gone and the original reads `storniert`. `conflict` for an Entwurf, a Storno, an already reversed Rechnung, and while payments are linked to its Posten (`next_step` "Zahlung zuerst zurückbuchen") |
+| `rechnung.korrigieren` | `{rechnung_id}` | `Rechnung`: a new Entwurf of `art: "korrektur"` naming the original (`korrektur_von`), with its positions to change. Issuing it reverses the original Buchung and books the corrected one in the same transaction (as `buchung.korrigieren`); the Posten follows the corrected amount. Same `conflict` cases as `stornieren` |
+| `rechnung.einliefern` (`ledger_write`, idempotent) | `{quelle?, kunde_id, nummer, rechnungsdatum, faellig_am?, leistungsdatum?, leistungszeitraum?, positionen?: [PositionEingabe], netto?, steuersatz?, kategorie?, seiten?: [hash], text?}` | `Rechnung` with `eigene_nummer: true`: an own Rechnung uploaded (`seiten`, files through `POST /v1/dateien`) or a Rechnung of another system (`quelle` its name, e.g. "Shop"; default `hochgeladen`). Either `positionen` or `netto` with `steuersatz` (one position; `kategorie` optional, else derived). Without `seiten` the PDF is rendered from the fields as the editor does. The number stays outside the product's Nummernkreis. Warnings `nummer_schon_vorhanden`, `luecke_in_der_nummernfolge` (both per `quelle`; never blocking, the Rechnung is saved), `leistungsdatum_fehlt_oder_in_der_zukunft`, and those of the capture. The same `Idempotency-Key` with another payload is `idempotency_conflict` |
+| `rechnung.lesen` (query) | `{rechnung_id}` | `Rechnung` |
+| `rechnung.liste` (query) | `Listenabfrage` | `Liste` of `Rechnungszeile` plus `{summe_offen, summe_ueberfaellig}`. Text `nummer`, `kunde`; date `rechnungsdatum`; categorical `zustand`, `kunde_id`, `art`; sortable `rechnungsdatum`, `nummer`, `brutto`, `faellig_am`; CSV yes |
+| `rechnung.ausgeben` (query) | `{rechnung_id}` | `{dateien: [Datei]}`: the files stored at issuing, byte for byte, downloadable at `GET /v1/dateien/{hash}`. `conflict` for an Entwurf |
+| `rechnungsangaben.lesen` (query) | `{betrieb_id?}` | `Rechnungsangaben` |
+| `rechnungsangaben.setzen` | `{betrieb_id?, absender?: Absender, logo?: hash \| null, muster?, naechste_nummer?, zahlungsziel_tage?}` | `Rechnungsangaben`. `logo` a file stored through `POST /v1/dateien`, `image/jpeg` or `image/png` (8 bit, RGB or grey, no transparency, not interlaced; `validation` else); null removes it. `naechste_nummer` (an integer from 1) and `muster` are `conflict` once a Rechnung of the Nummernkreis is issued |
+
+- `RechnungEingabe` = `{betrieb_id?, kunde_id, positionen: [PositionEingabe], leistungsdatum?, leistungszeitraum?: {von, bis}, zahlungsziel_tage?, text?, angebot_id?}`. `text` is Markdown: paragraphs, `#` headings, `-` lists, `**bold**`; everything else is shown as typed (no HTML, no links fetched, no images).
+- `PositionEingabe` = `{produkt_id?, bezeichnung?, menge (default 1), einheit?, preis_netto?, kategorie?, steuersatz?}`; with `produkt_id` the Produkt's values of the day fill what is not given.
+- `Rechnung` = `{rechnung_id, betrieb_id, art: "rechnung" | "storno" | "korrektur", zustand, nummer, quelle, eigene_nummer, rechnungsdatum, faellig_am, leistungsdatum, leistungszeitraum, kunde: Geschaeftspartner (as issued; the current record for an Entwurf), absender: Absender (as issued), positionen: [Position], summen: {netto, steuer: [{satz, netto, steuer}], brutto}, hinweise: [{code, text, norm}], text, storno_von, korrektur_von, storniert_durch, korrigiert_durch, angebot_id, serie_id, buchung_id, posten_id, offen, gezahlt, dateien: [Datei], zustellungen: [Zustellung], fehlend: [{feld, text}], naechster_schritt: {code, text}, erstellt_am, ausgestellt_am, ausgestellt_von}`. `fehlend` lists, for an Entwurf, what `rechnung.ausstellen` would refuse (empty when complete); `naechster_schritt.code`: `ergaenzen`, `ausstellen`, `senden`, `zustellung_pruefen`, `zahlung_abwarten`, `mahnen`, `keiner`.
+- `Position` = `{pos, produkt_id, bezeichnung, menge, einheit, preis_netto, netto, kategorie, steuersatz, steuerschluessel, behandlung}`; `behandlung` is the sentence of the Kategorie.
+- `zustand`: `entwurf`; `ausgestellt` (issued, not sent); `gesendet` (handed over or marked as sent); `nicht_zugestellt` (the last delivery was rejected); `ueberfaellig` (gesendet, past `faellig_am`, `offen` above zero); `teilweise_bezahlt`; `bezahlt` (`offen` zero, from the Offener Posten of Books 2, whatever way the payment came); `storniert`. A Rechnung that was never sent or whose delivery failed is never `ueberfaellig` and never reaches the Mahnwesen.
+- `faellig_am` = `rechnungsdatum` + `zahlungsziel_tage` (Rechnung, else Kunde, else Rechnungsangaben, else 14).
+- `Datei` = `{art: "pdf", hash, medientyp, name}`.
+- `Rechnungszeile` = `{rechnung_id, nummer, art, zustand, kunde_id, kunde, rechnungsdatum, faellig_am, netto, brutto, offen, quelle}`.
+- `Absender` = `{name, strasse, plz, ort, land, email, telefon, iban, bic, steuernummer, ust_idnr}`; `name`, `steuernummer` and `ust_idnr` default to the Mandant's master data.
+- `Rechnungsangaben` = `{betrieb_id, absender: Absender, logo, muster, naechste_nummer, beispiel (the next number as it will read), zahlungsziel_tage, mail_konfiguriert: bool}`. `muster` holds `{jahr}` and `{nummer}` (or `{nummer:4}`, zero-padded), default `RE-{jahr}-{nummer:4}`; the counter does not restart with the year. `mail_konfiguriert: false`: the "Senden" button explains it (below).
+
+Treatment of a position (kb `umsatzsteuer/saas-erloese-und-stripe.md`, `umsatzsteuer/rechnungsanforderungen-vorsteuer.md`, `umsatzsteuer/kleinunternehmer-19-ustg.md`). A position's `kategorie`, when given, wins; else:
+
+| Mandant and Kunde | Treatment (Kategorie) | Note set by the rule |
+|---|---|---|
+| Kleinunternehmer on the Leistungsdatum (any Kunde) | `erloes_kleinunternehmer` | "Steuerfrei nach § 19 UStG (Kleinunternehmer)" (§ 34a UStDV) |
+| Kunde `sitz: inland` | the Produkt's Kategorie | none |
+| Kunde `sitz: eu`, `unternehmer` with `ust_idnr`, `art: leistung` | `erloes_eu_unternehmer` | "Steuerschuldnerschaft des Leistungsempfängers" (§ 14a Abs. 1 UStG) |
+| Kunde `sitz: drittland`, `unternehmer`, `art: leistung` | `erloes_drittland_unternehmer` | "Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)" [wording of the product, nicht verifiziert] |
+| any other (a consumer abroad, an EU Kunde without USt-IdNr., a Lieferung abroad) | not derived: `validation`, the position needs a `kategorie` (the place of a B2C service abroad depends on the 10,000 euro threshold, § 3a Abs. 5 UStG) | |
+
+`erloes_kunde_schuldet_steuer` chosen by hand carries "Steuerschuldnerschaft des Leistungsempfängers" (§ 14a Abs. 5 UStG).
+
+Content check of `rechnung.ausstellen` (§ 14 Abs. 4 Satz 1 UStG; for a Kleinunternehmer § 34a UStDV; § 14a Abs. 1 Satz 3 UStG): name and address (`strasse`, `plz`, `ort`) of Absender and Kunde, the Absender's `steuernummer` or `ust_idnr`, at least one position with `bezeichnung`, `menge` and `einheit`, `leistungsdatum` or `leistungszeitraum`, for `erloes_eu_unternehmer` the `ust_idnr` of both. Date, number, net per rate, rate and tax, and the notes are set by the product. Each missing datum is `validation`; `detail` names every missing field, `next_step` where to enter it (the Kunde's form, Rechnungsangaben, the Entwurf).
+
+Refusals of Rechnungen:
+
+| Case | Code | `next_step` |
+|---|---|---|
+| A missing mandatory datum on `rechnung.ausstellen` | `validation` | names the datum and the form |
+| A position with tax on the Rechnung of a Kleinunternehmer (a taxed `kategorie` or a `steuersatz` above 0) | `validation` | "Position ohne Steuer (Kleinunternehmer) anlegen" |
+| `entwurf_aendern`, `entwurf_loeschen` or `ausstellen` on an issued Rechnung | `conflict` | "Stornorechnung oder Korrekturrechnung erstellen" |
+| `rechnung.senden` by an Actor the Freigaberichtlinie does not allow | `needs_human` (nothing is sent) | `#/einnahmen/rechnungen/<rechnung_id>` |
+| `rechnung.senden` without a configured mail server | `conflict` | "Mailserver in den Einstellungen der Installation eintragen (DECUMA_SMTP_HOST)" |
+| `rechnung.senden` for an Entwurf or a Kunde without `email_rechnung` and no `an` | `conflict`; `validation` | "erst ausstellen"; "E-Mail-Adresse beim Kunden eintragen" |
+| A repeated `Idempotency-Key` with another payload (`rechnung.einliefern`, `geschaeftspartner.importieren`) | `idempotency_conflict` | |
+
+Warnings: `nummer_schon_vorhanden` (`text` names the Rechnung that has it), `luecke_in_der_nummernfolge` (`text` names the missing numbers; judged on the numeric tail of the number among the Rechnungen of the same `quelle`), `ustidnr_nicht_bestaetigt`, `leistungsdatum_fehlt_oder_in_der_zukunft`, `zeitraum_bereits_gemeldet` (the deciding date of a line lies in a festgeschriebener Meldezeitraum, as in Books 1), `e_rechnung`: a Kunde `inland` `unternehmer` with a Leistungsdatum from 2027: the text says a structured E-Rechnung is required (from 2027 unless the Gesamtumsatz 2026 was at most 800,000 euro, from 2028 always; § 27 Abs. 38 UStG, kb `accounting/e-rechnung.md`) and that this build issues PDF only. For Leistungen in 2026 the PDF needs the recipient's consent (§ 27 Abs. 38 Nr. 1 UStG); the Rechnung carries the `hinweis` code `e_rechnung_zustimmung` for the screen, not printed.
+
+### Sending
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `rechnung.senden` (`external_communication`) | `{rechnung_id, an?}` (default the Kunde's `email_rechnung`) | `{rechnung_id, zustand, zustellung: Zustellung}`. The mail goes through the mail port with the PDF attached, from "<Absender name> über Decuma" at the installation's address, `Reply-To` the Absender's `email`. A rejection by the mail server is no refusal: the result has `zustand: "nicht_zugestellt"` and the reason |
+| `rechnung.als_gesendet_markieren` | `{rechnung_id, datum, weg: "post" \| "eigenes_mailprogramm" \| "persoenlich"}` | `Rechnung` (`gesendet`). `validation` for a `datum` before `rechnungsdatum` or after today |
+
+- `Zustellung` = `{zustellung_id, weg: "email" | "post" | "eigenes_mailprogramm" | "persoenlich", an, am, zustand: "uebergeben" | "zugestellt" | "zurueckgewiesen", grund, von (Actor)}`. With plain SMTP `uebergeben` is the server's answer at hand-over; `zugestellt` and later bounces come with the receiver of Work 1 or a provider's delivery events (not built here).
+- The confirmation dialog shows Kunde, `an` and the format ("PDF") before calling.
+
+### Angebote
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `angebot.anlegen` | `{kunde_id, datum, netto, steuersatz, gueltig_bis?, nummer?, bezeichnung?, seiten?: [hash]}` | `Angebot` (`offen`). Not part of the books: no Buchung, no Beleg number |
+| `angebot.aendern` | `{angebot_id, ...}` | `Angebot` |
+| `angebot.status_setzen` | `{angebot_id, zustand: "offen" \| "angenommen" \| "abgelehnt"}` | `Angebot` |
+| `angebot.in_rechnung_umwandeln` | `{angebot_id}` | `Rechnung` (Entwurf with `angebot_id`, one position "Leistung laut Angebot <nummer>" with the net amount; the treatment derived as for any position). `conflict` unless `angenommen`, and when it has a Rechnung already |
+| `angebot.lesen` (query) | `{angebot_id}` | `Angebot` |
+| `angebot.liste` (query) | `Listenabfrage` | `Liste` of `Angebot`; text `nummer`, `kunde`; date `datum`; categorical `zustand`; sortable `datum`, `netto`, `gueltig_bis`; CSV yes |
+
+- `Angebot` = `{angebot_id, kunde_id, kunde, nummer, bezeichnung, datum, gueltig_bis, netto, steuersatz, brutto, zustand, seiten, rechnung_id, erstellt_am}`.
+
+### Recurring Rechnungen
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `serie.anlegen` | `{betrieb_id?, kunde_id, positionen: [PositionEingabe], intervall: "monat" \| "quartal" \| "jahr", erster_lauf, letzter_tag?, text?, zahlungsziel_tage?, ausstellen?: bool, senden?: bool}` | `Serie` (`aktiv`). `letzter_tag` absent: "ohne Ende" |
+| `serie.aendern` | `{serie_id, ...}` | `Serie`; applies from the next run |
+| `serie.pausieren` / `serie.fortsetzen` | `{serie_id}` | `Serie`; a paused series creates nothing; resuming does not catch up the runs missed while paused |
+| `serie.lesen` (query) | `{serie_id}` | `Serie` |
+| `serie.liste` (query) | `Listenabfrage` | `Liste` of `Serie`; text `kunde`; date `naechster_lauf`; categorical `zustand`, `intervall`; sortable `naechster_lauf` |
+
+- `Serie` = `{serie_id, kunde_id, kunde, positionen, intervall, erster_lauf, letzter_tag, text, zahlungsziel_tage, ausstellen, senden, zustand: "aktiv" | "pausiert" | "beendet", naechster_lauf: {datum, netto, brutto} | null, naechste_termine: [date, date, date], laeufe: [{datum, rechnung_id, rueckfrage_id}]}`. The amount of the next run uses the prices of today.
+- A run: the instance clock runs every series whose next date is today or earlier (one run per due date, in order). Each run is the Command `serie.ausfuehren` by the Actor `System` named `serie:<serie_id>` (in the Command-Log): it creates the Entwurf with the Kunde and Produkte as they are that day, `leistungszeitraum` from the run date to the day before the next. With `ausstellen` it then issues the Entwurf as the Actor `Regel` with the series' id, and with `senden` sends it the same way: the Freigaberichtlinie decides (shipped: a Regel asks, so the Entwurf waits for a person). A run that cannot complete (an archived Kunde or Produkt, a treatment not derivable, a content check that fails) raises the Rückfrage `serie_unvollstaendig` on a Vorgang of its own (answers `erledigt`: the person has fixed it and creates the Rechnung by hand); the run counts as done, never skipped silently.
+- `decuma dev`: `POST /dev/takt` runs the instance clock's jobs once (series, automatic Mahnungen) for every Mandant: `{laeufe, mahnungen}`.
+
+### Mahnungen
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `mahnwesen.einstellungen` (query) | `{}` | `Mahnwesen` |
+| `mahnwesen.einstellen` | `{stufen: [{tage, betreff, text, gebuehr?}], verzugszinsen: bool, absender_email?, vor_dem_senden_bestaetigen: bool, automatisch_erstellen: bool}` | `Mahnwesen`. `validation`: no level or more than 4, `tage` not increasing or below 1, a negative fee, an unknown placeholder |
+| `mahnung.liste` (query) | `Listenabfrage` | `Liste` of `Mahnzeile` plus `{summe_offen, summe_gebuehren, summe_zinsen, summe}` over the filtered rows. Text `nummer`, `kunde`; date `faellig_am`; categorical `stufe` (`0` to `4`), `kunde_id`, `zustand`; sortable `faellig_am`, `tage_ueberfaellig`, `offen`; CSV yes. A Rechnung is a row by itself once it is `ueberfaellig`; it stays a row while a Mahnung case is open |
+| `mahnfall.lesen` (query) | `{rechnung_id}` | `Mahnfall` |
+| `mahnung.erstellen` | `{rechnung_id}` | `Mahnung` (`entwurf`) of the next level with its text, amounts and PDF preview (`datei`). Warning `bankdaten_alt` (`text` names the date of the last bank data). Refusals below |
+| `mahnung.senden` (`external_communication`) | `{mahnung_id, bankdaten_alt_bestaetigt?: bool}` | `Mahnung` with `zustellung`. When the last bank data is older than `faellig_am`: `conflict` naming that date unless `bankdaten_alt_bestaetigt: true` (the second confirmation). A rejected mail leaves the Mahnung `nicht_zugestellt`: it does not count as a delivered level |
+| `mahnung.als_gesendet_markieren` | `{mahnung_id, datum, weg: "post" \| "eigenes_mailprogramm" \| "persoenlich"}` | `Mahnung` (`gesendet`) |
+| `mahnung.verwerfen` | `{mahnung_id}` | `Mahnung` (`verworfen`); only an Entwurf |
+| `mahnfall.aussetzen` | `{rechnung_id, grund}` | `Mahnfall` (`ausgesetzt`). `validation` without `grund` |
+| `mahnfall.fortsetzen` | `{rechnung_id}` | `Mahnfall` |
+
+A payment is recorded with `zahlung.erfassen` (Books 2) on `posten_id` of the Rechnung.
+
+- `Mahnwesen` = `{stufen, verzugszinsen, absender_email, vor_dem_senden_bestaetigen, automatisch_erstellen, platzhalter: [name], beispiele: {gebuehr: "5.00", text}, hinweise: [{text, norm, quelle_url}], basiszins: {satz, gueltig_ab, quelle_url, abgerufen_am} | null}`. Defaults before the first `einstellen`: one level after 14 days with a plain text, no fee, no interest, confirmation on, automatic off. `hinweise` is what the kb document `buchfuehrung/mahnung-und-verzug.md` states on charges: interest only during Verzug, 5 or 9 percentage points above the Basiszinssatz (§ 288 Abs. 1 and 2 BGB), Mahnkosten only as damage from Verzug, the law names no amount (§§ 280, 286 BGB), interest and fees carry no Umsatzsteuer (Abschnitt 1.3 Abs. 6 UStAE). Placeholders: `{kunde}`, `{nummer}`, `{rechnungsdatum}`, `{faellig_am}`, `{offen}`, `{gebuehr}`, `{zinsen}`, `{summe}`, `{stufe}`.
+- `Mahnzeile` = `{rechnung_id, nummer, kunde_id, kunde, faellig_am, tage_ueberfaellig, stufe (levels delivered), zustand, naechster_schritt: {code, text, datum}, offen, gebuehren, zinsen}`; `naechster_schritt.code`: `mahnung_erstellen`, `mahnung_senden` (an Entwurf waits), `warten` (the next level falls due on `datum`), `rueckfrage` (a payment may belong), `ausgesetzt`, `alle_stufen_gesendet`.
+- `Mahnfall` = `{rechnung: Rechnungszeile, zustand: "offen" | "ausgesetzt" | "alle_stufen_gesendet" | "erledigt", stufe, naechste_stufe: {stufe, faellig_ab} | null, offen, gebuehren, zinsen: Zinsaufstellung, entwurf: Mahnung | null, mahnungen: [Mahnung] (the history, newest first), aussetzung: {grund, am, von} | null, bankdaten: {stand: date | null, alt: bool}, rueckfrage: Rueckfrage | null}`. `erledigt`: paid or cancelled; a Korrekturrechnung moves the case to the corrected Rechnung's amount. `alle_stufen_gesendet`: the screen offers to wait; the export for a hand-over is left out (see above). "Forderungsausfall buchen" comes with Books 4.
+- `Mahnung` = `{mahnung_id, rechnung_id, stufe, zustand: "entwurf" | "gesendet" | "nicht_zugestellt" | "verworfen", betreff, text, offen, gebuehr, gebuehren_bisher, zinsen: Zinsaufstellung, summe, datei: Datei, zustellung: Zustellung | null, erstellt_am, erstellt_von, gesendet_am}`; `offen` is the remainder of the Rechnung on the day of the Mahnung (a partial payment lowers it and the levels continue on it).
+- `Zinsaufstellung` = `{betrag, ab, abschnitte: [{von, bis, tage, basiszins, aufschlag, satz, grundlage, betrag}], hinweis}`. Interest runs only with `verzugszinsen: true`, from the day after the first delivered Mahnung (Verzug by Mahnung, § 286 Abs. 1 BGB; the product takes the day of sending as the day of receipt), up to the day of the Mahnung, on the remainder of the gross amount (§ 289 BGB: no interest on interest or fees). Rate: Basiszinssatz plus 9 points for a Kunde `unternehmer`, plus 5 for a `verbraucher` (§ 288 BGB). A new section begins on each 1 January and 1 July and after each payment; days counted inclusive, year of 365 days (366 in a leap year), each section rounded half away from zero to the cent. These conventions are the kb's own and marked unverified there; `hinweis` says so. A section without a Basiszinssatz in the rule data is not computed: `betrag` is null and `hinweis` asks for the update of the rule data.
+
+Refusals of Mahnungen:
+
+| Case | Code | `next_step` |
+|---|---|---|
+| A Mahnung for a Rechnung that is `bezahlt` or `storniert`, a suspended case, a Rechnung not `ueberfaellig`, a level not due yet (`detail` names the day), an Entwurf that exists already, a case with every level delivered | `conflict` | the screen of the case |
+| A Mahnung (create or send) while a payment that may belong to the Rechnung waits: an open credit Bankumsatz with the amount of the remainder, the Rechnung's number in its reference, or the Kunde's name as the other side. The Rückfrage `zahlung_vor_mahnung` is raised (it stays although the Command is refused) | `conflict` | "Rückfrage zur Zahlung beantworten" (`#/eingang/<vorgang_id>`) |
+| `mahnung.senden` by an Actor the Freigaberichtlinie does not allow | `needs_human` | `#/einnahmen/mahnungen/<rechnung_id>` |
+| `mahnung.senden` without a mail server | `conflict` | as for `rechnung.senden` |
+| `mahnfall.aussetzen` without `grund` | `validation` | |
+
+The Rückfrage `zahlung_vor_mahnung` ("Gehört dieser Zahlungseingang zur Rechnung <nummer>?", `umsatz_id` on the Vorgang) is answered with `rueckfrage.beantworten`: `gehoert_dazu` (the Mahnung stays held; link the Bankumsatz with `bankumsatz.zuordnen`), `gehoert_nicht_dazu` (that Bankumsatz no longer holds this case).
+
+Automatic: with `automatisch_erstellen` the instance clock creates the Entwurf of every level that falls due (Actor `System` named `mahnwesen`), raising the same Rückfrage instead where a payment may belong. With `vor_dem_senden_bestaetigen: false` it also sends them; otherwise they wait for a person. The Agent is always asked (Freigabeklasse `external_communication`).
+
+### Export and isolation
+
+The export of the Mandant contains the new tables (`geschaeftspartner`, `produkt`, `rechnung`, `rechnung_position`, `rechnungsangaben`, `nummernkreis`, `zustellung`, `angebot`, `serie`, `serie_lauf`, `mahnwesen`, `mahnung`, `mahnfall_aussetzung`, `buchung_partner`) and the rendered files under `belege/`; the isolation suite covers them.
