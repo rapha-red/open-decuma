@@ -243,8 +243,13 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
     let mut c = buchen(A, "100.00");
     c.idempotency_key = Some("k1".into());
     let first = h.exec.execute(c.clone()).await.unwrap();
-    let second = h.exec.execute(c.clone()).await.unwrap();
-    assert_eq!(first, second);
+    let mut second = h.exec.execute(c.clone()).await.unwrap();
+    let w = second.as_object_mut().unwrap().remove("warnungen").unwrap();
+    assert_eq!(
+        (first, w[0]["code"].as_str()),
+        (second, Some("dublette")),
+        "the first result, marked"
+    );
     assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
     c.payload = json!({ "betrag": "200.00", "text": "Büromaterial" });
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::IdempotencyConflict);

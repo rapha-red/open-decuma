@@ -1077,7 +1077,8 @@ async fn the_inbound_webhook_takes_each_request_once() {
         .json()
         .await
         .unwrap();
-    assert_eq!(r1, r2);
+    assert_eq!(r1["beleg_ids"], r2["beleg_ids"]);
+    assert_eq!(r2["warnungen"][0]["code"], "dublette", "the repeat is marked: {r2}");
     let r3 = senden("a", pdf("W-2"), "application/pdf", g).await.unwrap();
     assert_eq!(r3.status().as_u16(), 409);
     let j = serde_json::to_vec(
