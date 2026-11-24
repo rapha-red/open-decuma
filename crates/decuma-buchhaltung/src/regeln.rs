@@ -171,6 +171,9 @@ pub struct KategorieRegel {
     /// shows): no rate is taken by default, not even the only one.
     #[serde(default)]
     pub nachfrage: Option<String>,
+    /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
+    #[serde(default)]
+    pub vorschlag: Option<String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]

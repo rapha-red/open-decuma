@@ -1,6 +1,6 @@
 # Ported from the independent category catalog `testfaelle/kategorien/ausgaben.toml` of the knowledge
-# base (28 cases with einnahmen.toml / ausgaben.toml): ids, given facts and expected values unchanged;
-# help texts, questions and conditions left out (prose of the catalog). Runner:
+# base (decuma-plugin ccfd3c6; 28 cases with the other file): ids, given facts and expected values
+# unchanged; help texts, questions, conditions and remarks left out (prose of the catalog). Runner:
 # crates/decuma-meldung/tests/cases/kategorien.rs, which maps a catalog label to the Kategorie key.
 
 [[fall]]
@@ -24,7 +24,7 @@ konto_skr04 = "6310"
 id = "kat-aus-002"
 klasse = "Miete mit Steuerausweis des Vermieters: Vorsteuer aus der Rechnung in Kennzahl 66; die Voraussetzungen des Verzichts auf die Steuerbefreiung prüft die kb nicht."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `VST_KEINE`) und „Folgen für die Software“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E10) und Risiko 4 (Coworking)"
-norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 12, § 9 Abs. 1 und 2 UStG (von der kb nicht ausgeführt)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 12, § 9 Abs. 1 und 2 UStG"
 bezeichnung = { urteil = "zutreffend" }
 [fall.gegeben]
 richtung = "Ausgabe"
@@ -110,16 +110,20 @@ konto_skr04 = "6815"
 
 [[fall]]
 id = "kat-aus-007"
-klasse = "Bücher und Zeitschriften: Den Steuersatz (ermäßigt oder allgemein, gedruckt oder elektronisch) und das Konto entscheidet die kb nicht."
-quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `VST_7`); kein Dokument der kb behandelt § 12 Abs. 2 Nr. 1 und Nr. 14 UStG mit Anlage 2"
-norm = "§ 12 Abs. 2 Nr. 1 und Nr. 14 UStG; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die kb enthält die Regeln zum ermäßigten Steuersatz für Bücher, Zeitschriften und ihre elektronische Form nicht und nennt kein Konto für diese Aufwandsart."
+klasse = "Bücher, Zeitschriften und ihre elektronische Form: Vorsteuer aus der Rechnung in Kennzahl 66; die Kategorie legt keinen Steuersatz fest (7 Prozent als Vorbelegung, 19 Prozent für nicht begünstigte Inhalte)."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Bücher, Zeitschriften und digitale Medien, § 12 Abs. 2 Nr. 1 und 14 UStG“, „Anwendung“ (Tabelle, Konto 6820) und „Folgen für die Software“"
+norm = "§ 12 Abs. 2 Nr. 1 mit Anlage 2 Nr. 49 UStG; § 12 Abs. 2 Nr. 14 UStG; Abschnitt 12.17 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
 bezeichnung = { urteil = "zutreffend" }
 [fall.gegeben]
 richtung = "Ausgabe"
 kategorie = "Fachbücher und Fachzeitschriften"
 mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer aus Rechnung"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6820"
 
 [[fall]]
 id = "kat-aus-008"
@@ -177,29 +181,38 @@ konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt für diese A
 
 [[fall]]
 id = "kat-aus-011"
-klasse = "Porto und Versand vereinen steuerfreie Postdienstleistungen und steuerpflichtige Versandleistungen; die kb behandelt keine von beiden."
-quelle_kb = "kein Dokument der kb behandelt § 4 Nr. 11b UStG; allgemein kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“"
-norm = "§ 4 Nr. 11b UStG; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die kb enthält § 4 Nr. 11b UStG nicht; ob ein Beleg steuerfreies Porto oder steuerpflichtigen Versand betrifft, lässt sich aus der Kategorie nicht ableiten, und ein Konto nennt die kb nicht."
+klasse = "Porto und Versand vereinen steuerfreie Post-Universaldienstleistungen und steuerpflichtige Versandleistungen: Die Kategorie schlägt „kein Vorsteuerabzug“ vor, der Beleg entscheidet; Vorsteuer nur in Höhe eines ausgewiesenen Steuerbetrags."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Porto und Versand, § 4 Nr. 11b UStG“, „Anwendung“ (Tabelle, Konto 6800) und „Folgen für die Software“"
+norm = "§ 4 Nr. 11b und Nr. 8 Buchst. i UStG; Abschnitt 4.11b.1 Abs. 2, 5 und 6 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
 bezeichnung = { urteil = "ändern", vorschlag = "zwei Kategorien: „Porto (Briefmarken und andere Postleistungen ohne Umsatzsteuer)“ und „Versand, Paket und Kurier mit ausgewiesener Umsatzsteuer“" }
 [fall.gegeben]
 richtung = "Ausgabe"
 kategorie = "Porto und Versand"
 mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer nach Beleg"
+vorschlag = "kein Vorsteuerabzug"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6800"
 
 [[fall]]
 id = "kat-aus-012"
-klasse = "Fortbildung kann steuerfrei oder steuerpflichtig sein, je nach Anbieter; die kb enthält die Befreiungen nicht."
-quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Beispiel (Fortbildung mit Vorsteuer); kein Dokument der kb behandelt § 4 Nr. 21 und 22 UStG"
-norm = "§ 4 Nr. 21 und Nr. 22 Buchst. a UStG; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die kb enthält die Steuerbefreiungen für Bildungsleistungen nicht; ihr einziges Beispiel (Einnahmenüberschussrechnung) zeigt eine Fortbildung mit Vorsteuer. Ein Konto nennt die kb nicht."
+klasse = "Fortbildung ist je nach Anbieter steuerfrei (§ 4 Nr. 21, 22 UStG) oder steuerpflichtig: Die Kategorie schlägt nichts fest vor, der Beleg entscheidet; Vorsteuer nur in Höhe eines ausgewiesenen Steuerbetrags."
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Fortbildung, § 4 Nr. 21 und 22 UStG“, „Anwendung“ (Tabelle, Konto 6821) und „Folgen für die Software“"
+norm = "§ 4 Nr. 21 Buchst. a und Nr. 22 Buchst. a UStG; Abschnitte 4.21.1 Abs. 2, 4.21.5, 4.21.7, 4.22.1 Abs. 3 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
 bezeichnung = { urteil = "ändern", vorschlag = "Kategorie behalten, aber immer fragen, ob die Rechnung Umsatzsteuer ausweist; oder zwei Kategorien „Fortbildung mit ausgewiesener Umsatzsteuer“ und „Fortbildung ohne Umsatzsteuer (steuerfreier Bildungsträger)“" }
 [fall.gegeben]
 richtung = "Ausgabe"
 kategorie = "Fortbildung, Seminare und Kurse"
 mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }
+[fall.erwartet]
+behandlung = "Vorsteuer nach Beleg"
+kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }]
+zusammenfassende_meldung = false
+guv_posten = "8"
+konto_skr04 = "6821"
 
 [[fall]]
 id = "kat-aus-013"

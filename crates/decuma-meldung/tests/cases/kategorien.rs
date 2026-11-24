@@ -50,6 +50,9 @@ struct Erwartet {
     behandlung: String,
     #[serde(default)]
     steuersatz: Option<String>,
+    /// The treatment the Kategorie preselects ("Vorsteuer nach Beleg").
+    #[serde(default)]
+    vorschlag: Option<String>,
     kennzahlen: Vec<Kz>,
     zusammenfassende_meldung: bool,
     guv_posten: toml::Value,
@@ -61,6 +64,9 @@ struct Kz {
     rolle: String,
     #[serde(default)]
     kz: Option<String>,
+    /// Only under a condition (a tax shown on the Beleg).
+    #[serde(default)]
+    bedingung: Option<String>,
 }
 
 /// Catalog label -> Kategorie key of the rule data (labels the catalog asks to change included).
@@ -151,7 +157,8 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     // that names a single label (the catalog's quotes around it).
     match (f.bezeichnung.urteil.as_str(), &f.bezeichnung.vorschlag) {
         ("zutreffend", _) if k.satz != *label => return Err(format!("label {:?}, catalog {label:?}", k.satz)),
-        ("ändern", Some(v)) if f.erwartet_status.is_none() => {
+        // A single proposed label (in quotes) is applied; other proposals are review notes.
+        ("ändern", Some(v)) if v.starts_with('„') => {
             let soll = v.trim_start_matches('„').split('“').next().unwrap_or_default();
             if k.satz != soll {
                 return Err(format!("label {:?}, catalog proposes {soll:?}", k.satz));
@@ -168,8 +175,45 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
             )),
         };
     };
-    let soll = key(&e.behandlung, e.steuersatz.as_deref())
-        .ok_or_else(|| format!("treatment {:?} not mapped", e.behandlung))?;
+    // Without a fixed rate the Beleg decides: the Kategorie asks, offers the keys and may preselect
+    // (kb steuerfreie-und-ermaessigte-eingangsleistungen.md, "Folgen für die Software").
+    let offen =
+        e.behandlung == "Vorsteuer nach Beleg" || (e.behandlung == "Vorsteuer aus Rechnung" && e.steuersatz.is_none());
+    if offen {
+        if k.nachfrage.is_none() {
+            return Err(format!(
+                "{s}: the Beleg decides, but the Kategorie does not ask (nachfrage)"
+            ));
+        }
+        let braucht: &[&str] = if e.behandlung == "Vorsteuer nach Beleg" {
+            &["VST_19", "VST_KEINE"]
+        } else {
+            &["VST_7", "VST_19"]
+        };
+        for b in braucht {
+            if !k.steuerschluessel.values().any(|v| v == b) {
+                return Err(format!("{s}: keys {:?}, {b} missing", k.steuerschluessel));
+            }
+        }
+        let vor = e.vorschlag.as_deref().map(|v| key(v, None).unwrap_or_default());
+        let ist = k
+            .vorschlag
+            .as_ref()
+            .and_then(|r| k.steuerschluessel.get(r))
+            .map(String::as_str);
+        if vor.is_some() && vor != ist {
+            return Err(format!("{s}: preselects {ist:?}, catalog {vor:?}"));
+        }
+    }
+    let soll = if offen {
+        k.steuerschluessel
+            .values()
+            .find(|v| v.starts_with("VST_1"))
+            .map(String::as_str)
+            .unwrap_or("VST_19")
+    } else {
+        key(&e.behandlung, e.steuersatz.as_deref()).ok_or_else(|| format!("treatment {:?} not mapped", e.behandlung))?
+    };
     if !k.steuerschluessel.values().any(|v| v == soll) {
         return Err(format!("{s}: keys {:?}, expected {soll}", k.steuerschluessel));
     }
@@ -188,6 +232,7 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
             "Vorsteuer" => "vorsteuer",
             x => return Err(format!("role {x}")),
         };
+        let _ = &kz.bedingung;
         let feld = r.def.felder.iter().find(|x| x.kennzahl.as_deref() == Some(nr.as_str()));
         let trifft = feld.is_some_and(|x| {
             x.auswahl

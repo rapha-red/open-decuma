@@ -1,6 +1,6 @@
 # Ported from the independent category catalog `testfaelle/kategorien/einnahmen.toml` of the knowledge
-# base (28 cases with einnahmen.toml / ausgaben.toml): ids, given facts and expected values unchanged;
-# help texts, questions and conditions left out (prose of the catalog). Runner:
+# base (decuma-plugin ccfd3c6; 28 cases with the other file): ids, given facts and expected values
+# unchanged; help texts, questions, conditions and remarks left out (prose of the catalog). Runner:
 # crates/decuma-meldung/tests/cases/kategorien.rs, which maps a catalog label to the Kategorie key.
 
 [[fall]]
@@ -33,7 +33,7 @@ kategorie = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)"
 mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }
 [fall.erwartet]
 behandlung = "steuerfrei als Kleinunternehmer"
-kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23 }]
+kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "48", zeile = 23, bedingung = "ja" }]
 zusammenfassende_meldung = false
 guv_posten = "1"
 konto_skr04 = "4184"

@@ -6,7 +6,8 @@
 #
 # Per entry: satz, richtung (ausgabe, einnahme), konto, steuerschluessel (rate -> key), kb;
 # nachfrage (optional): the question a capture must answer before booking; no rate is taken by
-# default. Set where the tax depends on the supplier and the kb has no document on the rule yet.
+# default; vorschlag (optional): the rate the form preselects. Set where the Beleg decides the tax
+# (kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md).
 # Labels and treatments are checked against the kb's category catalog
 # (tests/cases/katalog/kategorien/, runner crates/decuma-meldung/tests/cases/kategorien.rs).
 art = "kategorie"
@@ -78,9 +79,10 @@ satz = "Fachbücher und Fachzeitschriften"
 richtung = "ausgabe"
 konto = "6820"
 steuerschluessel = { "7" = "VST_7", "19" = "VST_19", "0" = "VST_KEINE" }
-# internal (ADR 0039): the reduced rate of § 12 Abs. 2 Nr. 1 and 14 UStG (Anlage 2) has no kb
-# document; the rate comes from the Beleg (catalog kat-aus-007).
+# kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md: the tax comes from the Beleg;
+# 7 percent preselected, 19 percent for content outside Anlage 2 (catalog kat-aus-007).
 nachfrage = "Welche Umsatzsteuer steht auf dem Beleg: 7 Prozent, 19 Prozent oder keine?"
+vorschlag = "7"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
@@ -113,9 +115,11 @@ satz = "Porto und Versand"
 richtung = "ausgabe"
 konto = "6800"
 steuerschluessel = { "0" = "VST_KEINE", "19" = "VST_19" }
-# internal (ADR 0039): § 4 Nr. 11b UStG (postal services) has no kb document; one label for a
-# tax-free and a taxable service (catalog kat-aus-011), so the Beleg decides.
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: universal postal services are tax-free
+# (§ 4 Nr. 11b UStG), courier and parcel services are not; the Beleg decides, "kein
+# Vorsteuerabzug" preselected (catalog kat-aus-011).
 nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
+vorschlag = "0"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
 [[eintrag]]
@@ -124,7 +128,8 @@ satz = "Fortbildung, Seminare und Kurse"
 richtung = "ausgabe"
 konto = "6821"
 steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
-# internal (ADR 0039): § 4 Nr. 21 and 22 UStG have no kb document (catalog kat-aus-012).
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: tax-free by provider (§ 4 Nr. 21, 22 UStG)
+# or taxable; the Beleg decides, nothing preselected (catalog kat-aus-012).
 nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
 kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
 
@@ -160,10 +165,8 @@ konto = "6837"
 steuerschluessel = { "19" = "VST_19" }
 kb = "accounting/umsatzsteuer-faelle.md"
 
-# The kb's worked example books a domestic subscription on 6837 (GuV 8.) and the same service of an
-# EU supplier on 5923 (GuV 5. b), the publisher's § 13b Konto; the catalog follows the example
-# (kat-aus-016, kat-aus-017). Kept deliberately for the books' exchange with SKR04 users; the GuV
-# position of such services is a question the kb leaves to the Steuerberater (reported, ADR 0029).
+# A domestic subscription on 6837 (GuV 8.) and an EU supplier's service on 5923 (GuV 5. b), the
+# publisher's § 13b Konto: both follow the kind of cost as the kb settles it (kat-aus-016, 017).
 [[eintrag]]
 schluessel = "software_eu"
 satz = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
