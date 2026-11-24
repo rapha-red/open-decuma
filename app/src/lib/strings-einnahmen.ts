@@ -191,6 +191,9 @@ export const EINNAHMEN = {
   're.korrektur': { de: 'Korrekturrechnung', en: 'Korrekturrechnung' },
   're.grund.zugang': { de: 'Tag, an dem die berichtigte Rechnung beim Kunden ankommt', en: 'Day the corrected Rechnung reaches the customer' },
   're.grund.unternehmer': { de: 'Der Kunde ist Unternehmer und hat die Leistung für sein Unternehmen bezogen', en: 'The customer is an Unternehmer and received the service for the business' },
+  're.grund.aufwand': { de: 'Aufwandskonto für die ausgewiesene Steuer', en: 'Expense Konto for the tax shown' },
+  're.grund.aufwand.7650': { de: '7650 Sonstige Betriebssteuern', en: '7650 Sonstige Betriebssteuern' },
+  're.grund.aufwand.6300': { de: '6300 Sonstige betriebliche Aufwendungen', en: '6300 Sonstige betriebliche Aufwendungen' },
   're.storno.angelegt': { de: 'Entwurf der Stornorechnung angelegt.', en: 'Draft of the Stornorechnung created.' },
   're.korrektur.angelegt': { de: 'Entwurf der Korrekturrechnung angelegt.', en: 'Draft of the Korrekturrechnung created.' },
 
