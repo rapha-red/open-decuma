@@ -19,14 +19,14 @@ After the OpenAPI document changed (`UPDATE_OPENAPI=1 cargo test -p decuma-serve
 python3 sdk/generate.py
 ```
 
-CI fails when the committed SDKs differ from what these produce.
+`scripts/sdk.sh check` does both and fails when the committed SDKs differ; it is a step of the local gate (`scripts/gate.sh`).
 
 ## Examples and tests
 
-Each language has one example (`examples/muster.*`) and one test against a local instance with the Muster GmbH seed. `sdk/test.sh` starts a throwaway instance (`decuma dev --seed muster-gmbh`, needs `DECUMA_DEV_POSTGRES_URL`) and runs all of them:
+Each language has one example (`examples/muster.*`) and one test against a local instance with the Muster GmbH seed. `scripts/sdk.sh test` starts a throwaway instance (`decuma dev --seed muster-gmbh`, needs `DECUMA_DEV_POSTGRES_URL`) and runs all of them:
 
 ```sh
-cargo build -p decuma-server --bin decuma && (cd sdk/typescript && npm ci) && sdk/test.sh
+cargo build -p decuma-server --bin decuma && (cd sdk/typescript && npm ci) && scripts/sdk.sh test
 ```
 
 Against an instance that is already running, set `DECUMA_URL` and run one example, for example `python3 sdk/python/examples/muster.py`.

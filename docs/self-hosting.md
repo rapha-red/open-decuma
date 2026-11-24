@@ -233,7 +233,7 @@ Restore into a new installation whose roles and empty database exist: `pg_restor
 
 ## Filing without ERiC
 
-The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); CI proves it for every image (`scripts/image-ohne-eric.sh`). Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`meldung.uebermitteln` with `weg: "von_hand"`, then `meldung.als_uebermittelt_vermerken`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
+The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`meldung.uebermitteln` with `weg: "von_hand"`, then `meldung.als_uebermittelt_vermerken`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
 
 ## TLS
 

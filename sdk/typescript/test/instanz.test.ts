@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Against a running instance with the Muster GmbH seed (sdk/test.sh starts one): DECUMA_URL=... npm test
+// Against a running instance with the Muster GmbH seed (scripts/sdk.sh test starts one): DECUMA_URL=... npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Decuma, Problem } from '../src/index.ts'

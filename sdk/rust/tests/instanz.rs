@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Against a running instance with the Muster GmbH seed (`sdk/test.sh` starts one):
+//! Against a running instance with the Muster GmbH seed (`scripts/sdk.sh test` starts one):
 //! `DECUMA_URL=... cargo test -p decuma-sdk -- --ignored`.
 
 use decuma_sdk::{Client, Error, types};
