@@ -781,6 +781,7 @@ dependencies = [
  "decuma-commands",
  "decuma-core",
  "decuma-einkommensteuer",
+ "decuma-mandant",
  "decuma-meldung",
  "hex",
  "rust_decimal",

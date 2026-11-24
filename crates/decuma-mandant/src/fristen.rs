@@ -103,8 +103,9 @@ pub struct Frist {
     pub dauerfristverlaengerung: bool,
     /// Last day for filing, after the shift.
     pub abgabe_bis: NaiveDate,
-    /// Last day for payment, after the shift.
-    pub zahlung_bis: NaiveDate,
+    /// Last day for payment, after the shift; none where the payment follows a Bescheid
+    /// (Einkommensteuererklärung).
+    pub zahlung_bis: Option<NaiveDate>,
     /// The days the end of the filing Frist moved past.
     pub verschoben: Vec<Verschiebung>,
     pub feiertagspruefung: Feiertagspruefung,
@@ -241,43 +242,8 @@ pub fn berechnen(
     let (abgabe_bis, verschoben) = verschieben(abgabe_roh, kal);
     let (zahlung_bis, _) = verschieben(zahlung_roh, kal);
     let kal = kal.filter(|(k, _)| k.deckt(abgabe_bis) && k.deckt(zahlung_bis));
-    let (feiertagspruefung, hinweis) = match kal {
-        Some((k, l)) => {
-            let land = k.eintraege.iter().find(|e| e.schluessel == land_code(l));
-            let name = land.and_then(|e| e.name.clone()).unwrap_or_else(|| land_code(l));
-            // `nicht_geprueft` stays internal (ADR 0039): a holiday left out only makes the shown
-            // Frist earlier, the safe side.
-            (
-                Feiertagspruefung::Landesfeiertage,
-                s.pick(
-                    &format!("Statewide public holidays of {name} considered, with the Land of the Finanzamt."),
-                    &format!("Gesetzliche Feiertage in {name} berücksichtigt, nach dem Land des Finanzamts."),
-                )
-                .to_string(),
-            )
-        }
-        None if land.is_none() => (
-            Feiertagspruefung::OhneFeiertagspruefung,
-            s.pick(
-                "Without holiday check: the Land of the Finanzamt is missing, so only Saturday and Sunday move the Frist. Enter the Land under Steuern > Einstellungen.",
-                "Ohne Feiertagsprüfung: Das Land des Finanzamts fehlt, deshalb verschieben nur Sonnabend und Sonntag die Frist. Trag das Land unter Steuern > Einstellungen ein.",
-            )
-            .to_string(),
-        ),
-        None => (
-            Feiertagspruefung::OhneFeiertagspruefung,
-            s.pick(
-                &format!("Without holiday check: no public holidays are on record for {}, so only Saturday and Sunday move the Frist.", abgabe_roh.year()),
-                &format!("Ohne Feiertagsprüfung: Für {} sind keine Feiertage hinterlegt, deshalb verschieben nur Sonnabend und Sonntag die Frist.", abgabe_roh.year()),
-            )
-            .to_string(),
-        ),
-    };
-    let lage = match heute.cmp(&abgabe_bis) {
-        std::cmp::Ordering::Less => Lage::Offen,
-        std::cmp::Ordering::Equal => Lage::Heute,
-        std::cmp::Ordering::Greater => Lage::Abgelaufen,
-    };
+    let (feiertagspruefung, hinweis) = pruefung(kal, land, abgabe_roh, s);
+    let lage = lage_am(heute, abgabe_bis);
     let folge = match lage {
         Lage::Offen => None,
         Lage::Heute => Some(eintrag(e, "folge_heute")?),
@@ -308,7 +274,7 @@ pub fn berechnen(
         },
         dauerfristverlaengerung,
         abgabe_bis,
-        zahlung_bis,
+        zahlung_bis: Some(zahlung_bis),
         verschoben,
         feiertagspruefung,
         hinweis,
@@ -317,6 +283,103 @@ pub fn berechnen(
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
+    })
+}
+
+/// Which holidays moved a Frist, and the tooltip of its mark.
+fn pruefung(
+    kal: Option<(&Kalender, Land)>,
+    land: Option<Land>,
+    abgabe_roh: NaiveDate,
+    s: Sprache,
+) -> (Feiertagspruefung, String) {
+    match kal {
+        Some((k, l)) => {
+            let land = k.eintraege.iter().find(|e| e.schluessel == land_code(l));
+            let name = land.and_then(|e| e.name.clone()).unwrap_or_else(|| land_code(l));
+            // `nicht_geprueft` stays internal (ADR 0039): a holiday left out only makes the shown
+            // Frist earlier, the safe side.
+            (
+                Feiertagspruefung::Landesfeiertage,
+                s.pick(
+                    &format!("Statewide public holidays of {name} considered, with the Land of the Finanzamt."),
+                    &format!("Gesetzliche Feiertage in {name} berücksichtigt, nach dem Land des Finanzamts."),
+                )
+                .to_string(),
+            )
+        }
+        None if land.is_none() => (
+            Feiertagspruefung::OhneFeiertagspruefung,
+            s.pick(
+                "Without holiday check: the Land of the Finanzamt is missing, so only Saturday and Sunday move the Frist. Enter the Land under Steuern > Einstellungen.",
+                "Ohne Feiertagsprüfung: Das Land des Finanzamts fehlt, deshalb verschieben nur Sonnabend und Sonntag die Frist. Trag das Land unter Steuern > Einstellungen ein.",
+            )
+            .to_string(),
+        ),
+        None => (
+            Feiertagspruefung::OhneFeiertagspruefung,
+            s.pick(
+                &format!("Without holiday check: no public holidays are on record for {}, so only Saturday and Sunday move the Frist.", abgabe_roh.year()),
+                &format!("Ohne Feiertagsprüfung: Für {} sind keine Feiertage hinterlegt, deshalb verschieben nur Sonnabend und Sonntag die Frist.", abgabe_roh.year()),
+            )
+            .to_string(),
+        ),
+    }
+}
+
+fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
+    match heute.cmp(&d) {
+        std::cmp::Ordering::Less => Lage::Offen,
+        std::cmp::Ordering::Equal => Lage::Heute,
+        std::cmp::Ordering::Greater => Lage::Abgelaufen,
+    }
+}
+
+/// Fristen of Meldungen whose rules live in a crate this one cannot depend on (the
+/// Einkommensteuererklärung of `decuma-privat`); the server registers the function and
+/// `fristen.liste` lists what it returns for the year.
+pub struct WeitereFristen(
+    pub for<'a> fn(&'a mut Ctx, i32) -> decuma_commands::BoxFuture<'a, Result<Vec<Frist>, Error>>,
+);
+
+/// A Frist on a fixed day of rule data (the Einkommensteuererklärung), moved past Saturdays,
+/// Sundays and the statewide holidays of the Land of the Finanzamt like every Frist (§ 108 Abs. 3
+/// AO). `folge` gives the consequence for a Frist today or passed.
+pub async fn feste_frist(
+    ctx: &mut Ctx,
+    meldungsart: &str,
+    zeitraum: Zeitraum,
+    roh: NaiveDate,
+    norm: &str,
+    quelle_url: &str,
+    folge: impl Fn(Lage) -> Option<String>,
+) -> Result<Frist, Error> {
+    let verlauf = Verlauf::laden(ctx).await?;
+    let kalender = kalender(ctx).await?;
+    let land = verlauf.am("finanzamt_land", roh);
+    let kal = kalender.iter().find(|k| k.deckt(roh)).zip(land);
+    let (abgabe_bis, verschoben) = verschieben(roh, kal);
+    let (feiertagspruefung, hinweis) = pruefung(kal.filter(|(k, _)| k.deckt(abgabe_bis)), land, roh, ctx.sprache);
+    let heute = ctx.heute();
+    let lage = lage_am(heute, abgabe_bis);
+    Ok(Frist {
+        meldungsart: meldungsart.into(),
+        zeitraum: ZeitraumInfo {
+            von: zeitraum.von,
+            bis: zeitraum.bis,
+            kennung: zeitraum.von.year().to_string(),
+        },
+        dauerfristverlaengerung: false,
+        abgabe_bis,
+        zahlung_bis: None,
+        verschoben,
+        feiertagspruefung,
+        hinweis,
+        lage,
+        tage: (abgabe_bis - heute).num_days(),
+        folge: folge(lage),
+        norm: norm.into(),
+        quelle_url: quelle_url.into(),
     })
 }
 
@@ -471,7 +534,7 @@ pub struct Liste;
 
 impl Command for Liste {
     const NAME: &'static str = "fristen.liste";
-    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.";
+    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.";
     const KIND: Kind = Kind::Query;
     type Payload = ListePayload;
     type Output = FristenListe;
@@ -493,6 +556,9 @@ impl Command for Liste {
                 continue;
             }
             fristen.push(mit_daten(ctx, &verlauf, &kalender, UMSATZSTEUER_VORANMELDUNG, z).await?);
+        }
+        if let Ok(w) = ctx.services.get::<WeitereFristen>() {
+            fristen.extend((w.0)(ctx, jahr).await?);
         }
         Ok(FristenListe { jahr, fristen })
     }
@@ -602,7 +668,7 @@ mod tests {
                         .unwrap();
                         assert_eq!(
                             (f.abgabe_bis, f.zahlung_bis),
-                            (d(soll), d(soll)),
+                            (d(soll), Some(d(soll))),
                             "{zr} {land:?} dfv {dfv}"
                         );
                     }

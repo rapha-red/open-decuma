@@ -743,6 +743,65 @@ pub(crate) fn datum_text(d: NaiveDate, sp: Sprache) -> String {
     )
 }
 
+/// The Frist of the Einkommensteuererklärung of `jahr` from the rule data, by Pflicht or Antrag,
+/// moved like every Frist; the consequence when it is today or passed.
+pub(crate) async fn est_frist(ctx: &mut Ctx, jahr: i32, e: &Ergebnis) -> Result<decuma_mandant::fristen::Frist, Error> {
+    let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
+    let (norm, url): (Option<String>, Option<String>) = sqlx::query_as(
+        "select e->>'norm', e->'quelle'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+         where r.art = 'einkommensteuer' and r.kennung = 'veranlagung' and e->>'schluessel' = 'veranlagung'
+         and r.gueltig_ab <= $1 and (r.gueltig_bis is null or r.gueltig_bis >= $1) order by r.gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?
+    .unwrap_or_default();
+    let sp = ctx.sprache;
+    let von = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
+    let roh = e.pflicht.frist;
+    decuma_mandant::fristen::feste_frist(
+        ctx,
+        "einkommensteuer",
+        decuma_mandant::fristen::Zeitraum { von, bis: tag },
+        roh,
+        &format!("{}; {}", e.pflicht.fall, norm.unwrap_or_default()),
+        &url.unwrap_or_default(),
+        |lage| match lage {
+            decuma_mandant::fristen::Lage::Offen => None,
+            decuma_mandant::fristen::Lage::Heute => Some(tx(sp, "Due today.", "Heute ist der letzte Tag der Abgabe.")),
+            decuma_mandant::fristen::Lage::Abgelaufen => Some(tx(
+                sp,
+                "The deadline has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",
+                "Die Frist ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).",
+            )),
+        },
+    )
+    .await
+}
+
+/// `fristen.liste` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
+/// Mandant is a natürliche Person with an Erklärung of that year.
+pub fn weitere_fristen(
+    ctx: &mut Ctx,
+    jahr: i32,
+) -> decuma_commands::BoxFuture<'_, Result<Vec<decuma_mandant::fristen::Frist>, Error>> {
+    Box::pin(async move {
+        let da: bool = sqlx::query_scalar(
+            "select exists(select 1 from est_erklaerung where jahr = $1)
+               and exists(select 1 from mandant where mandant_id = $2 and mandantenart = 'natuerliche_person')",
+        )
+        .bind(jahr)
+        .bind(ctx.target.id())
+        .fetch_one(ctx.db())
+        .await?;
+        if !da {
+            return Ok(vec![]);
+        }
+        let (_, e, _) = berechnen(ctx, jahr).await?;
+        Ok(vec![est_frist(ctx, jahr, &e).await?])
+    })
+}
+
 /// The Meldungen the household files: one, or one per Person with Einzelveranlagung of spouses.
 pub(crate) fn meldungen(e: &Ergebnis, jahr: i32, personen: usize) -> Vec<(String, Option<usize>)> {
     if e.gewaehlt == v::Veranlagungsart::EinzelveranlagungEhegatten && personen == 2 {

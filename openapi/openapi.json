@@ -1307,6 +1307,19 @@
             "type": "string"
           },
           "art": {
+            "description": "The Beleg in words, in the caller's language.",
+            "type": "string"
+          },
+          "beleg_ids": {
+            "description": "The Belege linked to the Angabe.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "belegart": {
+            "description": "Its kind in the Belegablage (`Belegart`): lohnsteuerbescheinigung, versicherungsbescheinigung,\nspendenquittung, handwerkerrechnung, mietunterlage, rentenbescheinigung, betriebsunterlage,\nsonstiges.",
             "type": "string"
           },
           "da": {
@@ -1315,8 +1328,10 @@
         },
         "required": [
           "art",
+          "belegart",
           "angabe_id",
-          "da"
+          "da",
+          "beleg_ids"
         ],
         "type": "object"
       },
@@ -1398,13 +1413,44 @@
               "fahrausweis",
               "vertrag",
               "sonstiges",
-              "eigenbeleg"
+              "eigenbeleg",
+              "lohnsteuerbescheinigung"
             ],
             "type": "string"
           },
           {
             "const": "kontoauszug",
             "description": "A bank statement file or an API delivery of Bankumsätze (Books 2).",
+            "type": "string"
+          },
+          {
+            "const": "versicherungsbescheinigung",
+            "description": "Bescheinigungen der Versicherungen.",
+            "type": "string"
+          },
+          {
+            "const": "spendenquittung",
+            "description": "Zuwendungsbestätigung.",
+            "type": "string"
+          },
+          {
+            "const": "handwerkerrechnung",
+            "description": "Handwerkerrechnungen and haushaltsnahe Dienstleistungen.",
+            "type": "string"
+          },
+          {
+            "const": "mietunterlage",
+            "description": "The documents of a Mietobjekt.",
+            "type": "string"
+          },
+          {
+            "const": "rentenbescheinigung",
+            "description": "Rentenbezugsmitteilung and the other documents of a Rente.",
+            "type": "string"
+          },
+          {
+            "const": "betriebsunterlage",
+            "description": "The Gewinnermittlung and the Bescheide of a Betrieb.",
             "type": "string"
           }
         ]
@@ -4636,9 +4682,12 @@
             "type": "array"
           },
           "zahlung_bis": {
-            "description": "Last day for payment, after the shift.",
+            "description": "Last day for payment, after the shift; none where the payment follows a Bescheid\n(Einkommensteuererklärung).",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "zeitraum": {
             "$ref": "#/components/schemas/ZeitraumInfo"
@@ -4649,7 +4698,6 @@
           "zeitraum",
           "dauerfristverlaengerung",
           "abgabe_bis",
-          "zahlung_bis",
           "verschoben",
           "feiertagspruefung",
           "hinweis",
@@ -18508,7 +18556,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.",
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.",
         "tags": [
           "fristen"
         ],

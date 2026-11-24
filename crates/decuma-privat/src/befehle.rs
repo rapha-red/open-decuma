@@ -962,9 +962,16 @@ pub struct AbschnittStand {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BelegErwartet {
+    /// The Beleg in words, in the caller's language.
     pub art: String,
+    /// Its kind in the Belegablage (`Belegart`): lohnsteuerbescheinigung, versicherungsbescheinigung,
+    /// spendenquittung, handwerkerrechnung, mietunterlage, rentenbescheinigung, betriebsunterlage,
+    /// sonstiges.
+    pub belegart: String,
     pub angabe_id: Uuid,
     pub da: bool,
+    /// The Belege linked to the Angabe.
+    pub beleg_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1070,7 +1077,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             });
         }
     }
-    let belege = belege_erwartet(&g);
+    let belege = belege_erwartet(&g, sp);
     for b in belege.iter().filter(|b| !b.da) {
         offene.push(Punkt {
             code: "beleg_fehlt".into(),
@@ -1099,30 +1106,18 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             abschnitt: None,
         });
     }
-    let heute = ctx.heute();
-    let lage = match heute.cmp(&e.pflicht.frist) {
-        std::cmp::Ordering::Less => "offen",
-        std::cmp::Ordering::Equal => "heute",
-        std::cmp::Ordering::Greater => "abgelaufen",
-    };
-    let frist_text = match lage {
-        "offen" => tx(
+    let f = est_frist(ctx, jahr, &e).await?;
+    let lage = serde_json::to_value(f.lage)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default();
+    let frist_text = match f.lage {
+        decuma_mandant::fristen::Lage::Offen => tx(
             sp,
-            format!("Due on {}.", datum_text(e.pflicht.frist, sp)),
-            format!("Abgabe bis {}.", datum_text(e.pflicht.frist, sp)),
+            format!("Due on {}.", datum_text(f.abgabe_bis, sp)),
+            format!("Abgabe bis {}.", datum_text(f.abgabe_bis, sp)),
         ),
-        "heute" => tx(sp, "Due today.", "Heute ist der letzte Tag der Abgabe."),
-        _ => tx(
-            sp,
-            format!(
-                "The deadline {} has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",
-                datum_text(e.pflicht.frist, sp)
-            ),
-            format!(
-                "Die Frist {} ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).",
-                datum_text(e.pflicht.frist, sp)
-            ),
-        ),
+        _ => f.folge.clone().unwrap_or_default(),
     };
     let meldungen = meldungen(&e, jahr, g.personen.len())
         .into_iter()
@@ -1154,10 +1149,10 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             })
             .collect(),
         frist: Frist {
-            datum: e.pflicht.frist,
+            datum: f.abgabe_bis,
             art: e.pflicht.art,
             fall: e.pflicht.fall.clone(),
-            lage: lage.into(),
+            lage,
             text: frist_text,
         },
         einfach,
@@ -1202,29 +1197,55 @@ fn relevante_abschnitte(g: &Geladen) -> Vec<&'static str> {
     v
 }
 
-fn belege_erwartet(g: &Geladen) -> Vec<BelegErwartet> {
+fn belege_erwartet(g: &Geladen, sp: Sprache) -> Vec<BelegErwartet> {
     g.angaben
         .iter()
         .filter_map(|a| {
-            let art = match a.art.as_str() {
-                "lohnsteuerbescheinigung" => "Lohnsteuerbescheinigung",
-                "mietobjekt_jahr" => "Belege des Mietobjekts",
-                "rente_jahr" => "Rentenbezugsmitteilung",
+            let (belegart, en, de) = match a.art.as_str() {
+                "lohnsteuerbescheinigung" => (
+                    "lohnsteuerbescheinigung",
+                    "Lohnsteuerbescheinigung",
+                    "Lohnsteuerbescheinigung",
+                ),
+                "mietobjekt_jahr" => (
+                    "mietunterlage",
+                    "Documents of the let property",
+                    "Belege des Mietobjekts",
+                ),
+                "rente_jahr" => (
+                    "rentenbescheinigung",
+                    "Rentenbezugsmitteilung",
+                    "Rentenbezugsmitteilung",
+                ),
+                "gewinn" => (
+                    "betriebsunterlage",
+                    "Gewinnermittlung of the Betrieb",
+                    "Gewinnermittlung des Betriebs",
+                ),
                 "aufwand" => match a.werte["art"].as_str()? {
-                    "spende" => "Zuwendungsbestätigung",
-                    "kinderbetreuung" => "Rechnung der Kinderbetreuung",
-                    "handwerker" | "haushaltsnahe_dienstleistung" => {
-                        "Rechnung der Handwerker und haushaltsnahen Dienstleistungen"
-                    }
-                    "krankheitskosten" => "Belege der Krankheitskosten",
+                    "spende" => ("spendenquittung", "Zuwendungsbestätigung", "Zuwendungsbestätigung"),
+                    "sonstige_vorsorge" => (
+                        "versicherungsbescheinigung",
+                        "Statement of the insurance",
+                        "Bescheinigung der Versicherung",
+                    ),
+                    "handwerker" | "haushaltsnahe_dienstleistung" | "minijob" => (
+                        "handwerkerrechnung",
+                        "Invoice of the tradesman or household service",
+                        "Rechnung der Handwerker und haushaltsnahen Dienstleistungen",
+                    ),
+                    "kinderbetreuung" => ("sonstiges", "Invoice of the childcare", "Rechnung der Kinderbetreuung"),
+                    "krankheitskosten" => ("sonstiges", "Medical cost receipts", "Belege der Krankheitskosten"),
                     _ => return None,
                 },
                 _ => return None,
             };
             Some(BelegErwartet {
-                art: art.into(),
+                art: tx(sp, en, de),
+                belegart: belegart.into(),
                 angabe_id: a.id,
                 da: !a.beleg_ids.is_empty(),
+                beleg_ids: a.beleg_ids.clone(),
             })
         })
         .collect()

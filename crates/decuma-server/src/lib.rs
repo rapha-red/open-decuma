@@ -292,7 +292,8 @@ impl App {
         };
         let services = services
             .with(Postausgang(post))
-            .with(Uebermittlungswege(vec![Arc::new(VonHand)]));
+            .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
+            .with(decuma_mandant::fristen::WeitereFristen(decuma_privat::weitere_fristen));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();

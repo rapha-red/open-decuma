@@ -162,7 +162,7 @@ Commands:
   freigaberichtlinie.setzen
           Replace the Freigaberichtlinie of the Mandant (Inhaber only).
   fristen.liste
-          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
+          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
   hinweis.beiseite
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
   hinweis.erfassen

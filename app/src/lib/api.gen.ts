@@ -1645,7 +1645,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today. */
         post: operations["fristen.liste"];
         delete?: never;
         options?: never;
@@ -2504,7 +2504,16 @@ export interface components {
         BelegErwartet: {
             /** Format: uuid */
             angabe_id: string;
+            /** @description The Beleg in words, in the caller's language. */
             art: string;
+            /** @description The Belege linked to the Angabe. */
+            beleg_ids: string[];
+            /**
+             * @description Its kind in the Belegablage (`Belegart`): lohnsteuerbescheinigung, versicherungsbescheinigung,
+             *     spendenquittung, handwerkerrechnung, mietunterlage, rentenbescheinigung, betriebsunterlage,
+             *     sonstiges.
+             */
+            belegart: string;
             da: boolean;
         };
         BelegId: {
@@ -2533,7 +2542,7 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
-        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg") | "kontoauszug";
+        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage";
         /** @description One record of Belegdaten. */
         Belegdaten: {
             begruendung?: string | null;
@@ -3462,9 +3471,10 @@ export interface components {
             verschoben: components["schemas"]["Verschiebung"][];
             /**
              * Format: date
-             * @description Last day for payment, after the shift.
+             * @description Last day for payment, after the shift; none where the payment follows a Bescheid
+             *     (Einkommensteuererklärung).
              */
-            zahlung_bis: string;
+            zahlung_bis?: string | null;
             zeitraum: components["schemas"]["ZeitraumInfo"];
         };
         FristenListe: {

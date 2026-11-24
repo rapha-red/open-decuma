@@ -414,10 +414,11 @@ fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     let e = eur(betrag, sp);
     let (bis_en, bis_de) = frist
         .as_ref()
-        .map(|f| {
+        .and_then(|f| f.zahlung_bis)
+        .map(|z| {
             (
-                format!(" by {}", f.zahlung_bis.format("%Y-%m-%d")),
-                format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")),
+                format!(" by {}", z.format("%Y-%m-%d")),
+                format!(" bis zum {}", z.format("%d.%m.%Y")),
             )
         })
         .unwrap_or_default();

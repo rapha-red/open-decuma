@@ -862,6 +862,37 @@ async fn the_seeded_households() {
     );
     assert_eq!(h["frist"]["lage"], "abgelaufen");
     assert!(h["frist"]["text"].as_str().unwrap().contains("abgelaufen"));
+    // The Fristen query carries the Frist of the Erklärung (the Startseite reads it there too).
+    let fl = i
+        .q(&t, &vars["haushalt"], "fristen.liste", json!({ "jahr": 2025 }))
+        .await;
+    let est: Vec<&Value> = fl["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["meldungsart"] == "einkommensteuer")
+        .collect();
+    assert_eq!(est.len(), 1, "{fl}");
+    assert_eq!(
+        (
+            est[0]["abgabe_bis"].as_str(),
+            est[0]["lage"].as_str(),
+            est[0]["zahlung_bis"].is_null()
+        ),
+        (Some("2026-07-31"), Some("abgelaufen"), true)
+    );
+    assert!(est[0]["folge"].as_str().unwrap().contains("§ 152 AO"));
+    // The expected Belege carry their kind of the Belegablage.
+    let arten: Vec<&str> = h["belege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["belegart"].as_str().unwrap())
+        .collect();
+    assert!(
+        arten.contains(&"lohnsteuerbescheinigung") && arten.contains(&"mietunterlage"),
+        "{arten:?}"
+    );
     let v = &h["ergebnis"]["anlagen_v"][0]["zeilen"];
     assert_eq!(
         (n(&v["32"]), n(&v["83"]), n(&v["85"])),
