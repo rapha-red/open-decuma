@@ -3,7 +3,7 @@
   // nothing. It shows what is reversed (count, sum, the Voranmeldungszeiträume touched), what is
   // skipped with the reason per group, and what is only listed; a Begründung is required; the one
   // button runs the Command bound to the preview's hash. No undo.
-  import { command, type QueryResult } from '../lib/api'
+  import { command, query, type QueryResult } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { geld } from '../lib/buch'
@@ -15,10 +15,23 @@
 
   let {
     regel,
-    vorschau: v,
+    vorschau,
     close,
     fertig,
   }: { regel: QueryResult<'regel.lesen'>; vorschau: QueryResult<'regel.ruecknahme_vorschau'>; close: string; fertig: () => void } = $props()
+  // Transmitted periods are included one by one; the preview is fetched again for the selection.
+  let fest = $state<string[]>([])
+  let neu = $state<QueryResult<'regel.ruecknahme_vorschau'> | null>(null)
+  const v = $derived(neu ?? vorschau)
+  async function einbeziehen(meldung: string, an: boolean) {
+    fest = an ? [...fest, meldung] : fest.filter((m) => m !== meldung)
+    error = null
+    try {
+      neu = await query('regel.ruecknahme_vorschau', { regel_id: regel.regel_id, auswahl: { festgeschrieben: fest } })
+    } catch (err) {
+      error = err
+    }
+  }
   let grund = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
@@ -29,7 +42,7 @@
     busy = true
     error = null
     try {
-      const r = await command('regel.zuruecknehmen', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: v.teile > 1 ? { teil: v.teil } : {} })
+      const r = await command('regel.zuruecknehmen', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
       toast(t('rn.done', { n: r.anzahl }))
       fertig()
       go(close)
@@ -54,9 +67,15 @@
         <h3 id="rn-z" class="label">{t('rn.zeitraeume')}</h3>
         <ul class="zeilen">
           {#each v.zeitraeume as z (z.meldung)}
-            <li><span>{z.bezeichnung}</span><span class="quiet">{t(`rn.z.${z.zustand}` as Key)}</span><span class="quiet num">{t('rn.z.zeile', { n: z.anzahl, ust: geld(z.umsatzsteuer), vst: geld(z.vorsteuer) })}</span></li>
+            <li>
+              <span>{z.bezeichnung}</span><span class="quiet">{t(`rn.z.${z.zustand}` as Key)}</span><span class="quiet num">{t('rn.z.zeile', { n: z.anzahl, ust: geld(z.umsatzsteuer), vst: geld(z.vorsteuer) })}</span>
+              {#if z.zustand === 'uebermittelt' || fest.includes(z.meldung)}
+                <label class="ein"><input type="checkbox" checked={fest.includes(z.meldung)} onchange={(e) => einbeziehen(z.meldung, e.currentTarget.checked)} /> {t('rn.z.einbeziehen')}</label>
+              {/if}
+            </li>
           {/each}
         </ul>
+        {#if v.zeitraeume.some((z) => z.zustand === 'uebermittelt') || fest.length}<p class="quiet">{t('rn.z.einbeziehen.l')}</p>{/if}
       </section>
     {/if}
     <section aria-labelledby="rn-s">
@@ -107,6 +126,9 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--s3, 12px);
     align-items: baseline;
+  }
+  .ein {
+    grid-column: 1 / -1;
   }
   .field textarea {
     width: 100%;
