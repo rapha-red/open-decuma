@@ -64,6 +64,8 @@ exakt = { "81" = "1000.40" }           # optional
 # or instead of erwartet: [fall.erwartet_ablehnung] code = "validation", enthaelt = "..."
 ```
 
+A format case: `art = "format"`, `[fall.gegeben] format = "ustva-werte"` with `werte = [["81", "1000"], ...]`, or `format = "xrechnung"` with `datei = "tests/fixtures/..."`; `[fall.erwartet] gueltig = true`, or for a mutation `regel = "<rule>"`.
+
 `werte` is the whole Meldungsstand: every field with a value plus Kennzahl 83. Domains `fristen` (zeitraum or fristende, land or `alle`, dauerfristverlaengerung, heute) and `kleinunternehmer` (gesamtumsatz, gesamtumsatz_vorjahr, gruendungsjahr) follow the same pattern; see their files. Ported catalogs live in `tests/cases/katalog/` in the catalog's own format; keep their ids, rewrite prose, map treatments to keys only in `crates/decuma-meldung/tests/cases/katalog.rs`. Format cases (`art = "format"`) state a validator's verdict; without a configured validator they are counted and skipped.
 
 ## Definition of done: every available oracle
@@ -74,7 +76,7 @@ A format writer or a calculation is done only when every oracle that exists for 
 - [ ] Official schemas and rule lists (fetched at test time in a private or local run, never committed); in this repository the level-1 structure check written from the documented field formats (`ustva-werte`).
 - [ ] ELSTER: the official library on a local machine, validation without sending (never in the repository or an image, no credentials logged).
 - [ ] BMF calculators: through recorded case catalogs or a run started by hand, never a live dependency.
-- [ ] E-Rechnung: KoSIT validator (XRechnung), Mustang and veraPDF (ZUGFeRD), through the validator script the knowledge base provides (`scripts/orakel/` of the plugin) once it is wired into the gate; no JDK on shared hosts.
+- [ ] E-Rechnung: KoSIT validator (XRechnung), Mustang and veraPDF (ZUGFeRD) through `scripts/orakel/e-rechnung-pruefen.sh` (format cases `xrechnung`, `zugferd` with `datei`; `DECUMA_ORAKEL=1`, set by `scripts/gate.sh` when java or docker exists); no JDK installed on shared hosts.
 - [ ] E-Bilanz: Arelle with the taxonomy fetched at test time, plus own checks (Mussfelder, Aktiva = Passiva).
 - [ ] BZSt or VIES: only with synthetic or own numbers.
 - [ ] A golden file per writer (`golden()` in the runner).

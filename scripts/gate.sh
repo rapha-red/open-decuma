@@ -18,8 +18,15 @@ step leakguard python3 scripts/leakguard.py --all
 step fmt cargo fmt --all --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step regelwerk cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+# The local oracles (scripts/orakel/) need java or docker; without them the format cases that use
+# them are listed as skipped.
+if command -v java >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
+  export DECUMA_ORAKEL=1
+else
+  echo "gate: oracles skipped (no docker/java)"
+fi
 step domain-cases cargo test -q -p decuma-meldung --test cases
-grep -E "^(domain cases|oracle cases|invariants|coverage)" "$log" | sed 's/^/gate: /'
+grep -E "^(domain cases|oracle cases|format cases|invariants|coverage)" "$log" | sed 's/^/gate: /'
 step cargo-test cargo test --workspace
 grep -hE "^test result" "$log" | awk '{p+=$4; f+=$6} END {print "gate: cargo " p " passed, " f " failed"}'
 step app bash -c 'cd app && npm ci --silent && npm run check && npm run build'

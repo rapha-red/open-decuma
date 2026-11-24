@@ -44,7 +44,7 @@ The case run prints its own summary lines (`domain cases: ...`, `oracle cases: .
 |---|---|---|---|---|
 | Umsatzsteuer-Voranmeldung, values | None public; the official form, its instructions and the administrative guidance, as case catalogs | Kennzahl and period per rule, by two derivations | That the tax office's systems accept the result | every change |
 | Voranmeldung record | Own structure check from the documented field formats (level 1); the official schema and rule list, fetched in a local run and never committed (level 2); the official ELSTER library's validation without sending, then a test transmission (level 3) | Structure; plausibility rules; acceptance | Level 1 alone does not prove the plausibility rules or acceptance | level 1 every change; level 2 locally; level 3 release gate |
-| E-Rechnung (XRechnung, ZUGFeRD) | KoSIT validator; Mustang with veraPDF | Schema and business rules of the standard; PDF/A conformance | Content beyond the standard's rules | locally, once a writer exists |
+| E-Rechnung (XRechnung, ZUGFeRD) | KoSIT validator with the XRechnung configuration; Mustang with veraPDF (`scripts/orakel/e-rechnung-pruefen.sh`) | Schema and business rules of the standard; PDF/A conformance and the embedded XML | The tax treatment; acceptance by the buyer's system | locally (`DECUMA_ORAKEL=1`, set by the gate when java or docker is there); today on a worked example and one mutation, as no writer exists yet |
 | E-Bilanz | An open-source XBRL validator with the official taxonomy, plus own checks (required fields, Aktiva = Passiva) | Schema, XBRL calculation | The official plausibility rules (only the ELSTER library) | locally, once a writer exists |
 | USt-IdNr. | The official confirmation services, with synthetic or own numbers only | Validity at the time of the query | Anything about the business | by hand |
 | Fristen | The holiday laws of the Länder and the Fristen rules of the AO, as cases | Dates by derivation | Holidays of single municipalities and one-off holidays (not applied; leaving one out can only make the shown Frist earlier, which an invariant proves) | every change |
@@ -52,6 +52,8 @@ The case run prints its own summary lines (`domain cases: ...`, `oracle cases: .
 Rules for oracles: synthetic data only; nothing of the official ELSTER library enters this repository or an image; certificates and access data are never stored, printed or logged; an oracle result is recorded with its inputs, tool, version and date so that it can be re-run, and re-run when the tool, the form year or the rule data change. A validator that is not available locally is skipped with a line naming it (`validator not configured`), never treated as passed.
 
 Release gate for every Meldungsart: validation by the official library without sending, then a test transmission with the test marker, on a machine with the library and the publisher's own credentials; repeated each year with the new forms.
+
+How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 cargo test -p decuma-meldung --test cases` runs the case suite with them.
 
 ## Not externally verified yet
 

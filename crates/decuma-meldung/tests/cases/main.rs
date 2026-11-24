@@ -143,7 +143,71 @@ pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
 struct FormatGegeben {
     format: String,
     /// The record as an ordered list of (field, value).
+    #[serde(default)]
     werte: Vec<(String, String)>,
+    /// A file of the repository, for an external validator.
+    #[serde(default)]
+    datei: Option<String>,
+}
+
+/// Formats checked by the local oracle script `scripts/orakel/e-rechnung-pruefen.sh`.
+const ORAKEL_FORMATE: [&str; 2] = ["xrechnung", "zugferd"];
+
+/// The verdict line of the oracle script per file: every file of every format case in one call
+/// (the first file costs the JVM start). Runs only with DECUMA_ORAKEL=1.
+fn orakel_urteil(datei: &str) -> Option<String> {
+    static URTEILE: std::sync::OnceLock<Option<BTreeMap<String, String>>> = std::sync::OnceLock::new();
+    URTEILE
+        .get_or_init(|| {
+            if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+                return None;
+            }
+            let mut dateien = BTreeSet::new();
+            for e in walk(&wurzel().join("tests/cases")) {
+                let Ok(d) = toml::from_str::<Datei>(&std::fs::read_to_string(&e).unwrap_or_default()) else {
+                    continue;
+                };
+                for f in d.fall.iter().filter(|f| f.art.as_deref() == Some("format")) {
+                    if let Ok(g) = gegeben::<FormatGegeben>(f)
+                        && ORAKEL_FORMATE.contains(&g.format.as_str())
+                    {
+                        dateien.extend(g.datei);
+                    }
+                }
+            }
+            let out = std::process::Command::new(wurzel().join("scripts/orakel/e-rechnung-pruefen.sh"))
+                .current_dir(wurzel())
+                .args(&dateien)
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            Some(
+                dateien
+                    .iter()
+                    .filter_map(|d| {
+                        let l = text.lines().find(|l| {
+                            l.strip_prefix("OK ") == Some(d.as_str()) || l.starts_with(&format!("ABGELEHNT {d}:"))
+                        })?;
+                        Some((d.clone(), l.to_string()))
+                    })
+                    .collect(),
+            )
+        })
+        .as_ref()
+        .and_then(|m| m.get(datei).cloned())
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else if p.extension().is_some_and(|x| x == "toml") {
+            out.push(p);
+        }
+    }
+    out
 }
 
 #[derive(Deserialize)]
@@ -165,17 +229,31 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
         Ok(g) => g,
         Err(e) => return Some(Err(e)),
     };
-    let pruefer: Pruefer = match g.format.as_str() {
-        "ustva-werte" => struktur::pruefen,
-        _ => return None,
-    };
     let e: FormatErwartet = match erwartet(f) {
         Ok(e) => e,
         Err(x) => return Some(Err(x)),
     };
-    let ist = pruefer(&g.werte);
+    let ist = if ORAKEL_FORMATE.contains(&g.format.as_str()) {
+        let datei = g.datei.clone().unwrap_or_default();
+        let urteil = orakel_urteil(&datei)?;
+        match urteil.split_once(": ") {
+            None => Ok(()),
+            // A mutation names the rule it breaks; the validator may report more.
+            Some((_, regeln)) => Err(match &e.regel {
+                Some(r) if regeln.split(", ").any(|x| x == r) => r.clone(),
+                _ => regeln.to_string(),
+            }),
+        }
+    } else {
+        let pruefer: Pruefer = match g.format.as_str() {
+            "ustva-werte" => struktur::pruefen,
+            _ => return None,
+        };
+        pruefer(&g.werte)
+    };
     Some(match (ist, e.gueltig, e.regel) {
-        (Ok(()), true, None) => Ok(Gedeckt::from([format!("format.{}", g.format)])),
+        (Ok(()), true, None) if g.format == "ustva-werte" => Ok(Gedeckt::from(["format.ustva-werte".to_string()])),
+        (Ok(()), true, None) => Ok(Gedeckt::new()),
         (Err(r), false, Some(s)) if r == s => Ok(Gedeckt::new()),
         (ist, _, regel) => Err(format!(
             "validator: {ist:?}, expected {}",
@@ -301,7 +379,7 @@ fn main() {
         println!("known deviations: {} ({})", abweichend.len(), abweichend.join("; "));
     }
     println!(
-        "format cases: {} checked (validators: ustva-werte, level 1), {} skipped (validator not configured){}",
+        "format cases: {} checked (validators: ustva-werte, level 1; e-rechnung with DECUMA_ORAKEL=1), {} skipped (validator not configured){}",
         format_geprueft,
         formate.len(),
         if formate.is_empty() {

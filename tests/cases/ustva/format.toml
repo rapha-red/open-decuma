@@ -158,3 +158,34 @@ format = "ustva-werte"
 werte = [["70", "2026-09-14"], ["83", "0.00"]]
 [fall.erwartet]
 regel = "datum:70"
+
+# E-Rechnung (XRechnung, UBL): the official open validator run locally by
+# scripts/orakel/e-rechnung-pruefen.sh (DECUMA_ORAKEL=1). No writer exists yet; the fixtures are the
+# worked example of the kb with new synthetic identifiers, and one mutation.
+
+[[fall]]
+id = "ustva.format.xrechnung.beispiel"
+titel = "XRechnung (UBL) des kb-Beispiels: vom KoSIT-Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7 Beispiel Muster GmbH (7.3 UBL-Datei der Standardrechnung)"
+norm = "§ 14 Abs. 1 Satz 3 bis 6 UStG; EN 16931; XRechnung 3.0"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "tests/fixtures/e-rechnung/rechnung-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.xrechnung.steuerbetrag_falsch"
+titel = "Steuerbetrag 210,50 statt 209,00: abgewiesen mit BR-CO-17"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.3 (Gegenprobe: mit 210,50 statt 209,00 BR-CO-17 und BR-S-09)"
+norm = "EN 16931 BR-CO-17"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "BR-CO-17: the VAT category tax amount equals its taxable amount times the rate (1,099.99 x 19 % = 209.00); totals moved along so that only this rule family breaks."
+[fall.gegeben]
+format = "xrechnung"
+datei = "tests/fixtures/e-rechnung/rechnung-ubl-steuer-falsch.xml"
+[fall.erwartet]
+regel = "BR-CO-17"
