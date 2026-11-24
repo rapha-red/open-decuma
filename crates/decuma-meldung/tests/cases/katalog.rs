@@ -789,7 +789,7 @@ pub fn alle(r: &Regeln) -> Ergebnis {
             if let Some(a) = gegeben.insert(serde_json::to_string(&k.gegeben).unwrap(), k.id.clone()) {
                 res = Err(format!("same given as {a}"));
             }
-            if bekannt.get(k.id.as_str()).is_none() && k.erwartet.keys().any(|n| n.starts_with("variante_")) {
+            if !bekannt.contains_key(k.id.as_str()) && k.erwartet.keys().any(|n| n.starts_with("variante_")) {
                 for x in &einstellungen {
                     e.varianten.0 += 1;
                     match fall(x, &k) {
