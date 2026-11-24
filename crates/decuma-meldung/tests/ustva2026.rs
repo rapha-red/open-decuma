@@ -10,7 +10,10 @@ use decuma_regelwerk::Art;
 
 fn definition() -> Definition {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    let (_, kennung, ab, inhalt) = alle.into_iter().find(|v| v.0 == Art::Formulardefinition).unwrap();
+    let (_, kennung, ab, inhalt) = alle
+        .into_iter()
+        .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
+        .unwrap();
     Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
 }
 

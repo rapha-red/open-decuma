@@ -1581,7 +1581,40 @@
       },
       "Anmeldung": {
         "properties": {
+          "abweichungen": {
+            "description": "After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one.",
+            "items": {
+              "$ref": "#/components/schemas/LstaAbweichung"
+            },
+            "type": "array"
+          },
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "freigabe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LstaFreigabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freigabe_fehlt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LstaSchritt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What keeps the Freigabe, or none."
+          },
           "frist": {
+            "description": "Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.",
             "format": "date",
             "type": [
               "string",
@@ -1589,7 +1622,7 @@
             ]
           },
           "journal_stimmt": {
-            "description": "Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer.",
+            "description": "Gesamtbetrag against what the runs posted to the liability Konto of the Lohnsteuer; a\ndifference blocks the Freigabe.",
             "type": "boolean"
           },
           "kennzahlen": {
@@ -1598,14 +1631,71 @@
             },
             "type": "array"
           },
-          "monat": {
+          "meldung": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "$ref": "#/components/schemas/LstaSchritt"
+          },
+          "nicht_unterstuetzt": {
+            "description": "The Kennzahlen of the form this product leaves empty.",
+            "items": {
+              "$ref": "#/components/schemas/LstaNichtUnterstuetzt"
+            },
+            "type": "array"
+          },
+          "stand": {
+            "description": "The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md)."
+          },
+          "stand_hash": {
+            "type": "string"
+          },
+          "uebermittelt": {
+            "items": {
+              "$ref": "#/components/schemas/LstaVersion"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "1, then one more per Berichtigung.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          },
+          "zahlung_bis": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "description": "The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`.",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "entwurf, freigegeben, uebermittelt, berichtigung_noetig.",
             "type": "string"
           }
         },
         "required": [
-          "monat",
+          "meldung",
+          "zeitraum",
+          "von",
+          "bis",
+          "version",
+          "zustand",
           "kennzahlen",
-          "journal_stimmt"
+          "stand",
+          "stand_hash",
+          "journal_stimmt",
+          "abweichungen",
+          "uebermittelt",
+          "naechster_schritt",
+          "nicht_unterstuetzt"
         ],
         "type": "object"
       },
@@ -9353,6 +9443,32 @@
         ],
         "type": "object"
       },
+      "Herkunft": {
+        "description": "One Abrechnung behind a Kennzahl.",
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monat": {
+            "type": "string"
+          },
+          "personalnummer": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "monat",
+          "personalnummer",
+          "betrag"
+        ],
+        "type": "object"
+      },
       "Hinweis": {
         "properties": {
           "anzahl": {
@@ -10222,25 +10338,9 @@
       "Kennzahl2": {
         "properties": {
           "abrechnungen": {
-            "description": "The Abrechnungen behind it: Personalnummer and amount.",
+            "description": "The Abrechnungen behind it (the persons for Kennzahl 86).",
             "items": {
-              "maxItems": 2,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "format": "uint32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                  "type": [
-                    "string",
-                    "number"
-                  ]
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/Herkunft"
             },
             "type": "array"
           },
@@ -12668,6 +12768,378 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "LstaAbweichung": {
+        "properties": {
+          "berechnet": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kennzahl": {
+            "type": "string"
+          },
+          "uebermittelt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kennzahl"
+        ],
+        "type": "object"
+      },
+      "LstaBegonnen": {
+        "properties": {
+          "eingabeblatt": {
+            "$ref": "#/components/schemas/LstaEingabeblatt"
+          },
+          "uebermittlung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uebermittlung_id",
+          "eingabeblatt"
+        ],
+        "type": "object"
+      },
+      "LstaBlattzeile": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "kennzahl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wert": {
+            "type": "string"
+          },
+          "zeile": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "wert"
+        ],
+        "type": "object"
+      },
+      "LstaEingabeblatt": {
+        "properties": {
+          "freigabe_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "veraltet": {
+            "description": "A value changed since the Freigabe: the sheet is outdated.",
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "zeilen": {
+            "description": "Head of the form (Steuernummer, Anmeldungszeitraum), then the Kennzahlen in its order.",
+            "items": {
+              "$ref": "#/components/schemas/LstaBlattzeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meldung",
+          "version",
+          "hash",
+          "freigabe_id",
+          "veraltet",
+          "zeilen"
+        ],
+        "type": "object"
+      },
+      "LstaExtern": {
+        "properties": {
+          "abweichungen": {
+            "items": {
+              "$ref": "#/components/schemas/LstaAbweichung"
+            },
+            "type": "array"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "uebermittlung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meldung",
+          "version",
+          "uebermittlung_id",
+          "abweichungen"
+        ],
+        "type": "object"
+      },
+      "LstaExternPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transferticket": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "werte": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Kennzahl to value as transmitted (euro with cent; Kennzahl 86 a whole number).",
+            "type": "object"
+          },
+          "zeitraum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum",
+          "uebermittelt_am",
+          "transferticket",
+          "werte"
+        ],
+        "type": "object"
+      },
+      "LstaFreigabe": {
+        "properties": {
+          "am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "freigabe_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "zustand": {
+            "description": "gueltig, verbraucht, verfallen.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "freigabe_id",
+          "version",
+          "hash",
+          "zustand",
+          "am"
+        ],
+        "type": "object"
+      },
+      "LstaFreigebenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geprueft": {
+            "description": "\"Ich habe die Werte geprüft\".",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "`stand_hash` of the Anmeldung the person saw.",
+            "type": "string"
+          },
+          "zeitraum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum",
+          "hash",
+          "geprueft"
+        ],
+        "type": "object"
+      },
+      "LstaFreigegeben": {
+        "properties": {
+          "freigabe_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "freigabe_id",
+          "meldung",
+          "version",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "LstaNichtUnterstuetzt": {
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "kennzahl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennzahl",
+          "grund"
+        ],
+        "type": "object"
+      },
+      "LstaSchritt": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "LstaVermerkenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transferticket": {
+            "type": "string"
+          },
+          "zeitraum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "LstaVermerkt": {
+        "properties": {
+          "naechster_schritt": {
+            "$ref": "#/components/schemas/LstaSchritt",
+            "description": "The amount to pay with its day."
+          },
+          "transferticket": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "uebermittlung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uebermittlung_id",
+          "version",
+          "transferticket",
+          "uebermittelt_am",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "LstaVersion": {
+        "properties": {
+          "transferticket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weg": {
+            "description": "von_hand or extern.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "weg"
+        ],
         "type": "object"
       },
       "MahnEinstellungen": {
@@ -21528,6 +22000,27 @@
         ],
         "type": "object"
       },
+      "ZeitraumPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "description": "The Anmeldungszeitraum: `YYYY-MM` (month), `YYYY-Qn` (quarter) or `YYYY` (calendar year).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeitraum"
+        ],
+        "type": "object"
+      },
       "Zelle": {
         "properties": {
           "bis_betrag": {
@@ -29393,6 +29886,326 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/lohnsteuer_anmeldung.als_uebermittelt_vermerken": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LstaVermerkenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaVermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/lohnsteuer_anmeldung.extern_erfassen": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LstaExternPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaExtern"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen. The values are a record and never used as computed values; a difference returns the warning extern_weicht_ab.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/lohnsteuer_anmeldung.freigeben": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LstaFreigebenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaFreigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. A correction of a Lohnlauf that changes a value lets it lapse.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/lohnsteuer_anmeldung.uebermitteln": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.uebermitteln",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZeitraumPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaBegonnen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -39342,6 +40155,86 @@
         }
       }
     },
+    "/v1/queries/lohnsteuer_anmeldung.eingabeblatt": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.eingabeblatt",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZeitraumPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LstaEingabeblatt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER.",
+        "tags": [
+          "lohnsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/lohnsteuer_anmeldung.lesen": {
       "post": {
         "operationId": "lohnsteuer_anmeldung.lesen",
@@ -39368,7 +40261,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/MonatPayload"
+                    "$ref": "#/components/schemas/ZeitraumPayload"
                   }
                 },
                 "type": "object"
@@ -39407,7 +40300,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal.",
+        "summary": "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay.",
         "tags": [
           "lohnsteuer_anmeldung"
         ],

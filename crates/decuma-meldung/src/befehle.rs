@@ -865,7 +865,12 @@ impl Command for Liste {
             }
         }
         let weitere: Vec<String> =
-            sqlx::query_scalar("select meldung from meldung_freigabe union select meldung from uebermittlung")
+            // Only Voranmeldungen: the tables hold every Meldungsart of Filing 1 (ADR 0037).
+            sqlx::query_scalar(
+                "select meldung from meldung_freigabe where meldung like 'ustva-%'
+                 union select meldung from uebermittlung where meldungsart = $1",
+            )
+            .bind(crate::MELDUNGSART)
                 .fetch_all(ctx.db())
                 .await?;
         for m in weitere {

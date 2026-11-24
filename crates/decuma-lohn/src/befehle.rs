@@ -1012,7 +1012,15 @@ mod tests {
         assert_eq!(namen, super::NAMEN);
         for e in super::commands() {
             assert_eq!(decuma_mandant::richtlinie::recht_fuer(&e), Some("lohn"), "{}", e.name);
+            // With the flag `eric` off no payroll surface mentions a certificate (#133).
+            assert!(!e.description.contains("Zertifikat"), "{}", e.name);
         }
+        // The Freigabe of the Lohnsteuer-Anmeldung: a human of the Mandant with the second factor.
+        let f = super::commands()
+            .into_iter()
+            .find(|e| e.name == "lohnsteuer_anmeldung.freigeben")
+            .unwrap();
+        assert!(f.human_inhaber_only && f.zweiter_faktor);
         for e in decuma_mandant::commands()
             .iter()
             .chain(decuma_buchhaltung::commands().iter())
