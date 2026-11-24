@@ -1,0 +1,499 @@
+{
+  "beschreibung": "Seed of Privat 1 (#130): two Mandanten of the kind natürliche Person, built from the synthetic worked examples of the kb: the extended Muster-Haushalt 2025 (two wages, one child, a let flat of Erika, a freelance side business of Max) and the single pensioner Erna Beispiel (gesetzliche Rente from 2023 with the steuerfreier Teil fixed in 2024, a private Rente). Obviously synthetic; never real data.",
+  "zeit": "2026-03-02T09:00:00Z",
+  "schritte": [
+    {
+      "command": "account.registrieren",
+      "payload": {
+        "email": "max.mustermann@example.com",
+        "passwort": "muster-passwort-2026",
+        "anzeigename": "Max Mustermann"
+      },
+      "merke": {
+        "account": "account_id"
+      }
+    },
+    {
+      "als": "system",
+      "konto": "account",
+      "command": "account.email_bestaetigt_markieren",
+      "payload": {}
+    },
+    {
+      "als": "account",
+      "command": "mandant.anlegen",
+      "payload": {
+        "anzeigename": "Muster-Haushalt",
+        "mandantenart": "natuerliche_person",
+        "personen": [
+          {
+            "vorname": "Max",
+            "nachname": "Mustermann"
+          },
+          {
+            "vorname": "Erika",
+            "nachname": "Mustermann"
+          }
+        ]
+      },
+      "merke": {
+        "haushalt": "mandant_id",
+        "max": "personen.0",
+        "erika": "personen.1"
+      }
+    },
+    {
+      "als": "account",
+      "command": "stammdaten.setzen",
+      "payload": {
+        "steuernummer": "Muster-Steuernummer",
+        "finanzamt": "Finanzamt Musterstadt"
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "erklaerung.anlegen",
+      "payload": {
+        "jahr": 2025
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "ehe",
+        "werte": {
+          "verheiratet_am": "2010-06-01"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "person",
+        "bezug": "$max",
+        "werte": {
+          "identifikationsnummer": "IDNR-MUSTER-A",
+          "land": "NW"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "person",
+        "bezug": "$erika",
+        "werte": {
+          "identifikationsnummer": "IDNR-MUSTER-B",
+          "land": "NW"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "kind",
+        "werte": {
+          "name": "Kind Mustermann",
+          "geburtsdatum": "2017-05-01",
+          "monate": 12
+        }
+      },
+      "auf": "haushalt",
+      "merke": {
+        "kind": "id"
+      }
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "lohnsteuerbescheinigung",
+        "bezug": "$max",
+        "werte": {
+          "bruttoarbeitslohn": "60000.00",
+          "lohnsteuer": "10000.00",
+          "rv_arbeitgeber": "5580.00",
+          "rv_arbeitnehmer": "5580.00",
+          "kv": "4800.00",
+          "pv": "1100.00",
+          "av": "780.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "lohnsteuerbescheinigung",
+        "bezug": "$erika",
+        "werte": {
+          "bruttoarbeitslohn": "36000.00",
+          "lohnsteuer": "4500.00",
+          "rv_arbeitgeber": "3348.00",
+          "rv_arbeitnehmer": "3348.00",
+          "kv": "2900.00",
+          "pv": "650.00",
+          "av": "470.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "arbeit",
+        "bezug": "$max",
+        "werte": {
+          "entfernung_km": 30,
+          "arbeitstage": 150,
+          "tage_zu_hause": 70,
+          "arbeitsmittel": "200.00",
+          "fortbildung": "500.00",
+          "kontofuehrung": "16.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "arbeit",
+        "bezug": "$erika",
+        "werte": {
+          "entfernung_km": 8,
+          "arbeitstage": 200,
+          "kontofuehrung": "16.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "kinderbetreuung",
+          "betrag": "3000.00",
+          "kind": "$kind"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "spende",
+          "betrag": "500.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "krankheitskosten",
+          "betrag": "1500.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "handwerker",
+          "betrag": "1000.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "haushaltsnahe_dienstleistung",
+          "betrag": "500.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "sonstige_vorsorge",
+          "betrag": "100.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "betrieb.anlegen",
+      "payload": {
+        "bezeichnung": "Ingenieur (Gutachten)",
+        "person_id": "$max"
+      },
+      "auf": "haushalt",
+      "merke": {
+        "gutachten": "id"
+      }
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "betrieb",
+        "bezug": "$gutachten",
+        "werte": {
+          "einkunftsart": "selbstaendige_arbeit"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "gewinn",
+        "bezug": "$gutachten",
+        "werte": {
+          "gewinn": "6000.00"
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "mietobjekt",
+        "werte": {
+          "bezeichnung": "Eigentumswohnung Beispielstadt",
+          "lage": "Musterweg 1, Beispielstadt",
+          "fertigstellung": 1995,
+          "kaufvertrag_am": "2021-05-14",
+          "uebergang": "2021-07-01",
+          "anschaffungskosten": "225000.00",
+          "gebaeudeanteil": "180000.00",
+          "gebaeudeanteil_herkunft": "kaufvertrag",
+          "anteil_a_prozent": "0",
+          "wohnflaeche": "60"
+        }
+      },
+      "auf": "haushalt",
+      "merke": {
+        "wohnung": "id"
+      }
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "mietobjekt_jahr",
+        "bezug": "$wohnung",
+        "werte": {
+          "miete": "9000.00",
+          "umlagen": "1800.00",
+          "nachzahlung": "120.00",
+          "zinsen": "2400.00",
+          "erhaltung": [
+            {
+              "leistung": "2022-03-10",
+              "netto": "9000.00",
+              "bezahlt": 2022
+            },
+            {
+              "leistung": "2025-03-15",
+              "netto": "1000.00",
+              "bezahlt": 2025
+            }
+          ],
+          "umgelegte_kosten": "1800.00",
+          "nicht_umgelegte_kosten": "360.00",
+          "fahrten": {
+            "anzahl": 4,
+            "einfache_km": 25
+          }
+        }
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "erklaerung.einstellen",
+      "payload": {
+        "jahr": 2025,
+        "haelftig": true
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
+      "command": "mandant.anlegen",
+      "payload": {
+        "anzeigename": "Erna Beispiel",
+        "mandantenart": "natuerliche_person",
+        "personen": [
+          {
+            "vorname": "Erna",
+            "nachname": "Beispiel"
+          }
+        ]
+      },
+      "merke": {
+        "rentnerin": "mandant_id",
+        "erna": "personen.0"
+      }
+    },
+    {
+      "als": "account",
+      "command": "erklaerung.anlegen",
+      "payload": {
+        "jahr": 2025
+      },
+      "auf": "rentnerin"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "person",
+        "bezug": "$erna",
+        "werte": {
+          "geburtsdatum": "1957-03-15",
+          "identifikationsnummer": "IDNR-MUSTER-C",
+          "land": "NW"
+        }
+      },
+      "auf": "rentnerin"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "rente",
+        "bezug": "$erna",
+        "werte": {
+          "art": "basis",
+          "traeger": "Deutsche Rentenversicherung",
+          "beginn": "2023-03-01",
+          "jahresbetrag_folgejahr": "23000.00"
+        }
+      },
+      "auf": "rentnerin",
+      "merke": {
+        "rente": "id"
+      }
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "rente_jahr",
+        "bezug": "$rente",
+        "werte": {
+          "jahresbetrag": "24000.00",
+          "anpassungsbetrag": "1000.00"
+        }
+      },
+      "auf": "rentnerin"
+    },
+    {
+      "als": "account",
+      "command": "privat.stamm_setzen",
+      "payload": {
+        "art": "rente",
+        "bezug": "$erna",
+        "werte": {
+          "art": "privat",
+          "traeger": "Muster Versicherung",
+          "beginn": "2022-04-01"
+        }
+      },
+      "auf": "rentnerin",
+      "merke": {
+        "privatrente": "id"
+      }
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "rente_jahr",
+        "bezug": "$privatrente",
+        "werte": {
+          "jahresbetrag": "3000.00"
+        }
+      },
+      "auf": "rentnerin"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "vorsorge",
+        "bezug": "$erna",
+        "werte": {
+          "kv": "2040.00",
+          "pv": "864.00"
+        }
+      },
+      "auf": "rentnerin"
+    },
+    {
+      "als": "account",
+      "command": "angabe.setzen",
+      "payload": {
+        "jahr": 2025,
+        "art": "aufwand",
+        "werte": {
+          "art": "sonstige_vorsorge",
+          "betrag": "96.00",
+          "getragen": "a"
+        }
+      },
+      "auf": "rentnerin"
+    }
+  ]
+}

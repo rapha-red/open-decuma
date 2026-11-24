@@ -157,11 +157,12 @@ struct Fakten {
     uebermittelt: Option<(Uuid, Value)>,
 }
 
-async fn fakten(ctx: &mut Ctx, meldung: &str) -> Result<Fakten, Error> {
+async fn fakten(ctx: &mut Ctx, meldung: &str, jetzt: &[u8]) -> Result<Fakten, Error> {
     let freigabe: Option<(Uuid, Vec<u8>, Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-        "select id, hash, stammdaten, erstellt_am from meldung_freigabe where meldung = $1 order by erstellt_am desc, id desc limit 1",
+        "select id, hash, stammdaten, erstellt_am from meldung_freigabe where meldung = $1 order by hash = $2 desc, erstellt_am desc, id desc limit 1",
     )
     .bind(meldung)
+    .bind(jetzt)
     .fetch_optional(ctx.db())
     .await?;
     let uebermittelt: Option<(Uuid, Value)> = sqlx::query_as(
@@ -262,7 +263,7 @@ impl Command for MeldungLesen {
     async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<EstMeldung, Error> {
         let sp = ctx.sprache;
         let s = stand(ctx, &p.meldung).await?;
-        let f = fakten(ctx, &p.meldung).await?;
+        let f = fakten(ctx, &p.meldung, &s.hash).await?;
         let erkl = crate::befehle::lesen(ctx, s.jahr).await?;
         let hex_hash = hex::encode(&s.hash);
         let zustand = if f.uebermittelt.is_some() {
@@ -396,7 +397,7 @@ impl Command for Freigeben {
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
         let sp = ctx.sprache;
         let s = stand(ctx, &p.meldung).await?;
-        let f = fakten(ctx, &p.meldung).await?;
+        let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if let Some((_, e)) = fehlt(&s, &f, sp) {
             return Err(e);
         }
@@ -533,7 +534,7 @@ impl Command for Eingabeblatt {
     type Output = EstEingabeblatt;
     async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<EstEingabeblatt, Error> {
         let s = stand(ctx, &p.meldung).await?;
-        let f = fakten(ctx, &p.meldung).await?;
+        let f = fakten(ctx, &p.meldung, &s.hash).await?;
         let Some((id, h, _, _)) = f.freigabe else {
             return Err(conflict("the Meldung has no Freigabe", "Die Meldung ist nicht freigegeben.", "Release it first.", "erst freigeben"));
         };
@@ -557,7 +558,7 @@ impl Command for Uebermitteln {
     type Output = Begonnen;
     async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
         let s = stand(ctx, &p.meldung).await?;
-        let f = fakten(ctx, &p.meldung).await?;
+        let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
             return Err(conflict("already filed", "Schon abgegeben.", "A corrected Erklärung is filed in Mein ELSTER.", "Eine berichtigte Erklärung in Mein ELSTER abgeben"));
         }
@@ -626,7 +627,7 @@ impl Command for Vermerken {
             return Err(validation("transferticket is empty", "Das Transferticket fehlt."));
         }
         let s = stand(ctx, &p.meldung).await?;
-        let f = fakten(ctx, &p.meldung).await?;
+        let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
             return Err(conflict("already filed", "Schon abgegeben.", "A corrected Erklärung is filed in Mein ELSTER.", "Eine berichtigte Erklärung in Mein ELSTER abgeben"));
         }

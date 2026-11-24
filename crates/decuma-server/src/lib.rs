@@ -472,7 +472,8 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
     let mut vars: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
     let text = match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
-        other => bail!("unknown seed {other}; known: muster-gmbh"),
+        "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
+        other => bail!("unknown seed {other}; known: muster-gmbh, muster-haushalt"),
     };
     let seed: Seed = serde_json::from_str(text)?;
     // The seed books against the rule data of this build; loading is idempotent.

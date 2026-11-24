@@ -415,8 +415,10 @@ async fn warnungen(
 ) -> Result<(), Error> {
     let person = p.bezug.and_then(|b| g.personen.iter().position(|x| x.id == b));
     let rechnung = e.gewaehlte().or(e.einzeln.first());
+    let rechnung_von = |i: usize| e.gewaehlte().filter(|r| r.personen.contains(&i)).or(e.einzeln.get(i));
     if p.art == "arbeit"
-        && let (Some(i), Some(r)) = (person, rechnung)
+        && let Some(i) = person
+        && let Some(r) = rechnung_von(i)
         && let Some(ek) = r.personen.iter().position(|x| *x == i).and_then(|k| r.einkuenfte.get(k))
     {
         let pb = par.d("arbeitnehmer", "pauschbetrag").map_err(internal)?;

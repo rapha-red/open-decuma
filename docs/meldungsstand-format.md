@@ -23,3 +23,7 @@ Values: full euros without decimals for a Bemessungsgrundlage (`"20700"`), two d
 ## Verification
 
 `python3 scripts/verify_meldungsstand.py < stand.json` prints the hex hash of the object on standard input; with `--hash <hex>` it exits 1 when they differ. The export contains every Freigabe (`tabellen/meldung_freigabe.json`, columns `stand` and `hash`) and every Übermittlung (`tabellen/uebermittlung.json`).
+
+## Einkommensteuererklärung (ADR 0037)
+
+The same object and hash with `meldungsart` `einkommensteuer`, `formular` `{kennung: "est", gueltig_ab: "2025-01-01"}`, `zeitraum` the Veranlagungsjahr (`"2025"`), `version` `1`, and one key more: `personen`, `["a"]` for one Person or one spouse under Einzelveranlagung (`["b"]` for the second), `["a", "b"]` for a Zusammenveranlagung. `werte` maps the key of a form value (`<anlage>[.<a|b>][.<objekt>].<z<zeile> or name>`, for example `n.a.z5`, `v.1.z85`, `g.a.z51.messbetrag`, `kind.kinderbetreuung`) to the value as entered in Mein ELSTER: a decimal with a point and no trailing zeros (`"60000"`, `"16.5"`), a date `YYYY-MM-DD`, or a text. The computed tax is not part of the object.

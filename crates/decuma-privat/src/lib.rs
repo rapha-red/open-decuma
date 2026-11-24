@@ -64,7 +64,7 @@ pub(crate) fn offen_text(o: &Offen, sp: Sprache) -> String {
 
 /// Only a natürliche Person keeps records of the Privatsphäre.
 pub(crate) async fn natuerlich(ctx: &mut Ctx) -> Result<(), Error> {
-    let art: String = sqlx::query_scalar("select mandantenart from mandant where id = $1")
+    let art: String = sqlx::query_scalar("select mandantenart from mandant where mandant_id = $1")
         .bind(ctx.target.id())
         .fetch_one(ctx.db())
         .await?;
@@ -493,7 +493,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         sqlx::query_as("select id, person_id, bezeichnung from betrieb order by angelegt_am, id")
             .fetch_all(ctx.db())
             .await?;
-    let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant where id = $1")
+    let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant where mandant_id = $1")
         .bind(ctx.target.id())
         .fetch_one(ctx.db())
         .await?;
