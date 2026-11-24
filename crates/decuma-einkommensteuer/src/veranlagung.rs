@@ -687,6 +687,10 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
     }
     let moeglich = zusammen_moeglich(h);
     let gewaehlt = match h.veranlagungsart {
+        // Two Personen never share one Einzelveranlagung: each files her own (§ 25, § 26a EStG).
+        Some(Veranlagungsart::Einzelveranlagung) if h.personen.len() == 2 => {
+            Veranlagungsart::EinzelveranlagungEhegatten
+        }
         Some(a) => a,
         None if moeglich => Veranlagungsart::Zusammenveranlagung,
         None if h.personen.len() == 2 => Veranlagungsart::EinzelveranlagungEhegatten,

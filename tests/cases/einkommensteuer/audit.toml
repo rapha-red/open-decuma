@@ -85,6 +85,27 @@ freibetrag = true
 bruttoarbeitslohn = "10000"
 
 [[fall]]
+id = "est.audit.zwei-personen-einzelveranlagung"
+titel = "Zwei Personen mit der Wahl Einzelveranlagung: jede gibt ihre eigene Erklärung ab"
+klasse = "Veranlagungsart Einzelveranlagung bei zwei Personen"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Einzelveranlagung, § 26a EStG"
+norm = "§ 25 Abs. 3, § 26a Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26a.html"
+herleitung = "Bei Einzelveranlagung gibt jeder eine eigene Erklärung ab; mit zwei Personen sind es zwei Rechnungen und zwei Meldungen (ADR 0037 Nr. 5)."
+[fall.erwartet]
+gewaehlt = "einzelveranlagung_ehegatten"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "40000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "20000"
+
+[[fall]]
 id = "est.audit.verbilligt-genau-66"
 titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
 klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"
