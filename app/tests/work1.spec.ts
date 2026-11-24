@@ -288,9 +288,9 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   await sheet.getByLabel('Buchung, Regel', { exact: true }).selectOption('darf_allein')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').fill('100,00')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').blur()
-  await expect.poll(async () => (await api(page.request, 'queries', 'freigaberichtlinie.tabelle', {}, h)).body.zeilen[0].zellen.regel).toMatchObject({ entscheidung: 'darf_allein' })
-  const zelle = (await api(page.request, 'queries', 'freigaberichtlinie.tabelle', {}, h)).body.zeilen[0].zellen.regel
-  expect(Number(zelle.bis_betrag)).toBe(100)
+  const zelle = async () => (await api(page.request, 'queries', 'freigaberichtlinie.tabelle', {}, h)).body.zeilen[0].zellen.regel
+  await expect.poll(async () => Number((await zelle()).bis_betrag)).toBe(100)
+  expect((await zelle()).entscheidung).toBe('darf_allein')
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
   await expect(fest).toContainText('nur ein Mensch des Mandanten')
   await expect(fest.getByRole('combobox')).toHaveCount(0)
