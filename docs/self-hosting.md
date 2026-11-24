@@ -31,8 +31,9 @@ Then it asks four questions; Enter takes the default in brackets:
 |---|---|---|
 | Way in | `lokal` | `lokal`: only this machine, at http://127.0.0.1:8080. `heimnetz`: every device of your home network, over plain http, at this machine's private address. `domain`: your own domain behind an HTTPS reverse proxy you run (the setup prints the Caddyfile). |
 | Zeitzone | `Europe/Berlin` | The days the law means: deadlines, dates of Belege. |
-| Belegablage | `ordner` | `ordner`: a Docker volume on this machine. `s3`: an S3-compatible bucket (endpoint, region, key, secret). |
+| Belegablage | `ordner` | `ordner`: a Docker volume on this machine (`<project>_ablage`, not a folder you choose; see "Ablage in a folder of the host"). `s3`: an S3-compatible bucket (endpoint, region, key, secret). |
 | SMTP | `skip` | `skip`, or the host, port, encryption, user and sender address. |
+| Belege by e-mail | `skip` | `skip`, or the domain that receives them (its MX record points to this machine) and the port on this machine (default 25). |
 
 It writes `.env` (readable only by you; lines you add are kept), generates the database passwords and the key for stored secrets (`DECUMA_GEHEIMNIS_SCHLUESSEL`), builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
 
@@ -57,6 +58,75 @@ sh deploy/setup.sh --ja --zugang domain --domain decuma.example.com --smtp skip
 ```
 
 `--check` only checks the machine. Keep `.env` with your backups: the database cannot be opened without its passwords.
+
+### A second install on the same machine
+
+Compose prefixes volumes and containers with the project name. The setup writes it to `.env` as `COMPOSE_PROJECT_NAME`: the folder name for a new install (`decuma` for the clone above), `decuma` for an install from before this line existed, or `--projekt NAME`. A second install goes into another folder (or gets `--projekt decuma2`) and another port (`--port 8081`); its `--check` then looks at its own volumes only. Every `docker compose` command run in a folder acts on that folder's install.
+
+### Ablage in a folder of the host
+
+With `ordner`, the Belege live in the Docker volume `<project>_ablage` (under Docker's own directory, `docker volume inspect <project>_ablage`). To keep them in a folder you choose, map it in `compose.override.yaml` next to `compose.yaml` (Compose reads it by itself) before the first start, and make it writable for the server's user (uid 10001):
+
+```yaml
+services:
+  decuma:
+    volumes:
+      - /srv/decuma/ablage:/var/lib/decuma/ablage
+```
+
+```sh
+sudo mkdir -p /srv/decuma/ablage && sudo chown 10001 /srv/decuma/ablage
+```
+
+Moving an existing Ablage: stop (`docker compose stop decuma`), copy the volume's content into the folder (`docker compose run --rm --no-deps -v /srv/decuma/ablage:/ziel --entrypoint sh decuma -c 'cp -a /var/lib/decuma/ablage/. /ziel/'`), add the override, `docker compose up -d`.
+
+### Belege by e-mail
+
+The receiver is off until `DECUMA_EMAIL_EMPFANG` is set. The server runs as an unprivileged user, so it listens on 2525 inside the container; `deploy/compose.email.yaml` publishes it on port 25 of this machine (`DECUMA_EMAIL_PORT`, `DECUMA_EMAIL_BIND`). The setup writes these lines when you give a domain; by hand:
+
+```sh
+COMPOSE_FILE=compose.yaml:deploy/compose.email.yaml
+DECUMA_EMAIL_EMPFANG=0.0.0.0:2525
+DECUMA_EMAIL_DOMAIN=belege.example.com
+```
+
+The domain needs an MX record pointing to this machine, and port 25 must be reachable (many home and cloud providers block it; then put a relay in front and set `DECUMA_EMAIL_AUTHSERV_ID`).
+
+### Without an OCR port
+
+The open build reads no Beleg by itself: without a reading port (OCR), every Beleg is captured by typing its lines (or by an agent that reads it). An E-Rechnung is read from its structure.
+
+## CLI and MCP against a Compose install
+
+The image carries the same `decuma` binary as the CLI and the MCP server. They talk to the REST API and need an API-Schlüssel (or a session).
+
+**Order of steps for an agent.** Agent work is never done under the person's session: the Command-Log would show the person as the actor. Instead the person, signed in to the app:
+
+1. sets up the second factor (Konto > Du > Sicherheit); a new API-Schlüssel needs it,
+2. creates an API-Schlüssel for the Mandant with the Freigabeklassen the agent needs (Konto > Automatisierung > Schnittstellen, or `api_schluessel.anlegen`); the token is shown once,
+3. hands the token to the agent as `DECUMA_API_KEY`. Every write of the agent is logged with the key as actor; the Freigabe of a Meldung stays with the person.
+
+**In the container**, from the install's folder:
+
+```sh
+docker compose exec -e DECUMA_API_KEY decuma decuma mandant.lesen
+docker compose exec -T -e DECUMA_API_KEY decuma decuma stammdaten.ab_setzen --payload-file /dev/stdin < payload.json
+```
+
+`-e DECUMA_API_KEY` passes the variable of your shell. `decuma login` does not work in the container (its user has no home directory to keep a session in); use the key. A file of the host is not visible in the container: pipe it (`--payload-file /dev/stdin`) or use the host binary.
+
+**On the host**, with the binary copied out of the image (Linux x86_64 or arm64, the architecture of the image):
+
+```sh
+docker compose cp decuma:/usr/local/bin/decuma ./decuma
+export DECUMA_URL=http://127.0.0.1:8080 DECUMA_API_KEY=<token>
+./decuma mandant.lesen
+./decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf    # upload by path
+./decuma datei-laden <hash> --ziel kopie.pdf                                  # download to a path
+./decuma mcp                                                                  # MCP on stdin/stdout
+```
+
+`decuma <command> --help` lists every field with its allowed values, nested fields and which are required; the exit codes are at its end. An MCP client starts `decuma mcp` with `DECUMA_URL` and `DECUMA_API_KEY` in its environment.
 
 ### Notes for some machines
 
@@ -94,7 +164,7 @@ curl -fsS http://127.0.0.1:8080/health
 docker compose exec decuma decuma einrichtungslink
 ```
 
-Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_ZEITZONE`, `DECUMA_ABLAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_REGISTRIERUNG`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
+Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_ZEITZONE`, `DECUMA_ABLAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_EMAIL_*`, `DECUMA_REGISTRIERUNG`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
 
 ## Without Docker
 
@@ -156,7 +226,7 @@ The archives hold the books; keep them readable only by you (`umask 077`), toget
 ```sh
 umask 077
 docker compose exec -T db pg_dump -U postgres -Fc decuma > decuma-$(date +%F).dump
-docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(date +%F).tgz
+docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(date +%F).tgz   # or copy the mapped folder
 ```
 
 Restore into a new installation whose roles and empty database exist: `pg_restore -U postgres -d decuma decuma-....dump` (keep the owners: the deletion function must stay owned by `decuma_deletion`), unpack the archive into the Ablage (`tar -xzf - -C /var/lib/decuma/ablage`), then `migrate` and `serve`. Belege are never changed after they arrive, so the Ablage can also be copied incrementally (`rsync`). Test a restore before you rely on it.
