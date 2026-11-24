@@ -325,8 +325,8 @@ pub struct Mietobjekt {
     pub vergleichsmiete: Option<Vergleichsmiete>,
 }
 
+// No deny_unknown_fields: serde does not support it together with flatten.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Erhaltung {
     #[serde(flatten)]
     pub massnahme: Massnahme,
@@ -1285,4 +1285,54 @@ pub fn anlage_v(p: &Parameter, jahr: i32, objekt: usize, m: &Mietobjekt) -> Resu
     v.zeilen = zeilen;
     v.nicht_abgezogen = vec![];
     Ok(v)
+}
+
+/// Sections of the interview and the Angaben each holds, for the effect of a section.
+pub const ABSCHNITTE: &[&str] = &[
+    "personen", "arbeit", "wege", "arbeitsmittel", "vorsorge", "kinder", "spenden", "haushalt", "agb", "vermietung",
+    "renten", "betriebe", "pruefung",
+];
+
+/// The household without the Angaben of one section (the effect of a section is the result with
+/// them minus the result without them: two full computations).
+pub fn ohne(h: &Haushalt, abschnitt: &str) -> Haushalt {
+    let mut h = h.clone();
+    let weg = |h: &mut Haushalt, arten: &[AufwandArt]| h.aufwendungen.retain(|a| !arten.contains(&a.art));
+    match abschnitt {
+        "wege" => h.personen.iter_mut().for_each(|p| {
+            p.wege = None;
+            p.tage_zu_hause = 0;
+        }),
+        "arbeitsmittel" => h.personen.iter_mut().for_each(|p| {
+            p.arbeitsmittel = Z;
+            p.fortbildung = Z;
+            p.kontofuehrung = Z;
+            p.weitere_werbungskosten = Z;
+        }),
+        "vorsorge" => {
+            h.personen.iter_mut().for_each(|p| p.vorsorge = Vorsorge::default());
+            weg(&mut h, &[AufwandArt::SonstigeVorsorge]);
+        }
+        "kinder" => {
+            h.kinder.clear();
+            weg(&mut h, &[AufwandArt::Kinderbetreuung]);
+        }
+        "spenden" => weg(&mut h, &[AufwandArt::Spende]),
+        "haushalt" => weg(&mut h, &[AufwandArt::Handwerker, AufwandArt::HaushaltsnaheDienstleistung, AufwandArt::Minijob]),
+        "agb" => weg(&mut h, &[AufwandArt::Krankheitskosten]),
+        "vermietung" => h.mietobjekte.clear(),
+        "renten" => h.personen.iter_mut().for_each(|p| p.renten.clear()),
+        "betriebe" => h.personen.iter_mut().for_each(|p| p.betriebe.clear()),
+        _ => {}
+    }
+    h
+}
+
+/// The outcome of the chosen Veranlagungsart: credited minus assessed (Erstattung positive); for
+/// Einzelveranlagung of spouses the sum of both.
+pub fn ausgang(e: &Ergebnis) -> Decimal {
+    match e.gewaehlte() {
+        Some(r) => r.erstattung,
+        None => e.einzeln.iter().map(|r| r.erstattung).sum(),
+    }
 }

@@ -774,6 +774,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-privat"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-einkommensteuer",
+ "decuma-meldung",
+ "hex",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+]
+
+[[package]]
 name = "decuma-regelwerk"
 version = "0.1.0"
 dependencies = [
@@ -812,6 +829,7 @@ dependencies = [
  "decuma-mcp",
  "decuma-meldung",
  "decuma-ports",
+ "decuma-privat",
  "decuma-regelwerk",
  "decuma-store",
  "futures-util",

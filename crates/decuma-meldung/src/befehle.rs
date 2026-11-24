@@ -1153,7 +1153,7 @@ impl Command for Einstellungen {
         .fetch_all(ctx.db())
         .await?;
         let rows: Vec<(String, i32, Value, NaiveDate)> = sqlx::query_as(
-            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id order by u.von, u.version",
+            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where u.meldungsart = 'umsatzsteuer_voranmeldung' order by u.von, u.version",
         )
         .fetch_all(ctx.db())
         .await?;

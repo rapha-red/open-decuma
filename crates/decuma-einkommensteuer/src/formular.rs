@@ -64,9 +64,23 @@ fn person_key(i: usize) -> &'static str {
     if i == 0 { "a" } else { "b" }
 }
 
-/// The values of the forms for the household's chosen Veranlagungsart. For Einzelveranlagung of
-/// spouses each Person's Meldung takes the values with her `person` (and the joint ones).
+/// Shared Mietobjekt under Einzelveranlagung of spouses: how each declares a share is not settled.
+pub const V_GETEILT: crate::Offen = crate::offen(
+    "anlage_v_geteilt",
+    true,
+    "Die vermietete Wohnung gehört euch beiden, und ihr wählt die Einzelveranlagung. Tragt die Anlage V dann in Mein ELSTER selbst ein.",
+    "You own the let flat together and choose separate assessment. Enter the Anlage V in Mein ELSTER yourselves then.",
+);
+
+/// The values of the forms for the household's chosen Veranlagungsart (`fuer` none), or for the
+/// Meldung of one Person under Einzelveranlagung of spouses (`fuer` = her index): her own values and
+/// her share of the joint costs (half each with the Antrag, else what she bore; § 26a Abs. 2 EStG).
 pub fn werte(h: &Haushalt, e: &Ergebnis) -> Vec<Formularwert> {
+    werte_fuer(h, e, None)
+}
+
+pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formularwert> {
+    let mein = |p: usize| fuer.is_none_or(|f| f == p);
     let mut out = vec![];
     let mut add = |anlage, person: Option<usize>, objekt: Option<usize>, zeile: Option<u32>, name: &str, bezeichnung, wert: String, quelle| {
         let mut k = anlage_key(anlage).to_string();
@@ -90,22 +104,21 @@ pub fn werte(h: &Haushalt, e: &Ergebnis) -> Vec<Formularwert> {
             quelle,
         });
     };
-    add(
+    let haupt = (
         "Hauptvordruck",
-        None,
-        None,
-        Some(19),
-        "",
-        "Veranlagungsart",
         match e.gewaehlt {
             Veranlagungsart::Zusammenveranlagung => "Zusammenveranlagung",
             Veranlagungsart::EinzelveranlagungEhegatten => "Einzelveranlagung von Ehegatten",
             Veranlagungsart::Einzelveranlagung => "Einzelveranlagung",
         }
-        .into(),
+        .to_string(),
         UEBERBLICK,
     );
+    add(haupt.0, None, None, Some(19), "", "Veranlagungsart", haupt.1, haupt.2);
     for (pi, p) in h.personen.iter().enumerate() {
+        if !mein(pi) {
+            continue;
+        }
         let pp = Some(pi);
         let lohn: Decimal = p.lohn.iter().map(|l| l.bruttoarbeitslohn).sum();
         if !p.lohn.is_empty() {
@@ -180,6 +193,13 @@ pub fn werte(h: &Haushalt, e: &Ergebnis) -> Vec<Formularwert> {
         }
     }
     for v in &e.anlagen_v {
+        let anteil_a = h.mietobjekte[v.objekt].anteil_a_prozent;
+        let eigentuemer = if anteil_a == Decimal::ONE_HUNDRED { Some(0) } else if anteil_a == Decimal::ZERO { Some(1) } else { None };
+        if let Some(f) = fuer
+            && eigentuemer != Some(f)
+        {
+            continue;
+        }
         for (z, b) in &v.zeilen {
             if *z == 86 {
                 continue;
@@ -187,12 +207,22 @@ pub fn werte(h: &Haushalt, e: &Ergebnis) -> Vec<Formularwert> {
             add("V", None, Some(v.objekt), Some(*z), "", zeile_v(*z), betrag(*b), V);
         }
         for (pi, b) in v.zurechnung.iter().enumerate().take(h.personen.len()) {
-            if *b != Decimal::ZERO {
+            if *b != Decimal::ZERO && mein(pi) {
                 add("V", Some(pi), Some(v.objekt), Some(86), "", "Zurechnung des Betrags aus Zeile 85", betrag(*b), V);
             }
         }
     }
-    let summe = |art: AufwandArt| -> Decimal { h.aufwendungen.iter().filter(|a| a.art == art).map(|a| a.betrag).sum() };
+    let anteil = |t: Traeger| -> Decimal {
+        match (fuer, t) {
+            (None, _) => Decimal::ONE,
+            (Some(_), Traeger::Gemeinsam) => Decimal::new(5, 1),
+            (Some(0), Traeger::A) | (Some(1), Traeger::B) => Decimal::ONE,
+            _ => Decimal::ZERO,
+        }
+    };
+    let summe = |art: AufwandArt| -> Decimal {
+        h.aufwendungen.iter().filter(|a| a.art == art).map(|a| a.betrag * anteil(a.getragen)).sum()
+    };
     for (art, anlage, name, bez, q) in [
         (AufwandArt::Kinderbetreuung, "Kind", "kinderbetreuung", "Kinderbetreuungskosten", SA),
         (AufwandArt::Spende, "Sonderausgaben", "spenden", "Zuwendungen (Spenden und Mitgliedsbeiträge)", SA),
