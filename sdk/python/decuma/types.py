@@ -454,6 +454,11 @@ class AusstellenPayload(TypedDict):
     rechnungsdatum: NotRequired[str | None]
 
 
+class Austritt(TypedDict):
+    arbeitnehmer_id: str
+    ende: str
+
+
 class Auswahl(TypedDict):
     bis: NotRequired[str | None]
     festgeschrieben: NotRequired[list[str]]
@@ -5388,6 +5393,10 @@ class Methods:
         "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day."
         return self.command("arbeitnehmer.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def arbeitnehmer_austritt_erfassen(self, payload: Austritt, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ArbeitnehmerId:
+        "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
+        return self.command("arbeitnehmer.austritt_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -5715,6 +5724,10 @@ class Methods:
     def mahnung_verwerfen(self, payload: MahnungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnung:
         "Drop the draft of a Mahnung."
         return self.command("mahnung.verwerfen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def mahnwesen_ausschalten(self, payload: Leer4 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnwesen:
+        "Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay."
+        return self.command("mahnwesen.ausschalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def mahnwesen_einstellen(self, payload: MahnEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnwesen:
         "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts."

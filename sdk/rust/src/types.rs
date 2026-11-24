@@ -778,6 +778,13 @@ pub struct AusstellenPayload {
     pub rechnungsdatum: Option<chrono::NaiveDate>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Austritt {
+    pub arbeitnehmer_id: uuid::Uuid,
+    /// The last day of the employment.
+    pub ende: chrono::NaiveDate,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Auswahl {
     /// Only what the Regel did up to this time.
@@ -2764,7 +2771,7 @@ pub struct Fall {
     /// Bankumsatz is open again) or ueberspringen.
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-    /// posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    /// jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8471,6 +8478,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
         self.command("arbeitnehmer.anlegen", payload, opts).await
     }
+    /// Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
+    pub async fn arbeitnehmer_austritt_erfassen(
+        &self,
+        payload: &Austritt,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
+        self.command("arbeitnehmer.austritt_erfassen", payload, opts).await
+    }
     /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
     pub async fn bankdatei_importieren(
         &self,
@@ -9131,6 +9146,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Mahnung>, crate::Error> {
         self.command("mahnung.verwerfen", payload, opts).await
+    }
+    /// Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.
+    pub async fn mahnwesen_ausschalten(
+        &self,
+        payload: &Leer4,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Mahnwesen>, crate::Error> {
+        self.command("mahnwesen.ausschalten", payload, opts).await
     }
     /// Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
     pub async fn mahnwesen_einstellen(

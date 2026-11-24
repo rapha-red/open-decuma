@@ -7495,7 +7495,7 @@ export interface components {
             ergebnis: string;
             /**
              * @description The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
-             *     jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+             *     jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
              */
             grund?: string | null;
             naechster_schritt?: string | null;

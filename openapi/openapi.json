@@ -8396,7 +8396,7 @@
             "type": "string"
           },
           "grund": {
-            "description": "The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,\njahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.",
+            "description": "The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,\njahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.",
             "type": [
               "string",
               "null"
