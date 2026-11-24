@@ -58,9 +58,8 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "altersvorsorge"
 norm = "§ 10 Abs. 3 EStG; § 4 SVBezGrV 2025"
-# internal (ADR 0039, not shown): 118.800 * 24,7 Prozent aufgerundet, own calculation of the kb;
-# no official statement of the amount for 2025. Worst case: a person above the Höchstbetrag.
-verifiziert = false
+# 118.800 Euro (§ 4 SVBezGrV 2025) * 24,7 Prozent = 29.343,60, aufgerundet 29.344 Euro, zusammen
+# 58.688 Euro (§ 10 Abs. 3 Satz 1 und 2 EStG; kb sonderausgaben-vorsorge-kinder.md).
 wert = { hoechstbetrag = "29344" }
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/svbezgrv_2025/BJNR16D0A0024.html"
@@ -131,8 +130,8 @@ abgerufen_am = 2026-11-23
 # Pflicht or Antrag, Fristen.
 [[eintrag]]
 schluessel = "veranlagung"
-norm = "§ 46 Abs. 2 Nr. 1, Abs. 3 EStG; § 56 EStDV; § 149 Abs. 2, § 108 Abs. 3 AO"
-wert = { nebeneinkuenfte_grenze = "410", haerteausgleich_bis = "820", frist_pflicht = "2026-07-31", frist_antrag = "2029-12-31" }
+norm = "§ 46 Abs. 2 Nr. 1, Abs. 3 EStG; § 56 EStDV; § 149 Abs. 2, § 108 Abs. 3 AO; § 37 Abs. 1 und 5 EStG"
+wert = { nebeneinkuenfte_grenze = "410", haerteausgleich_bis = "820", frist_pflicht = "2026-07-31", frist_antrag = "2029-12-31", vorauszahlung_jahr_mindestens = "400", vorauszahlung_termin_mindestens = "100", vorauszahlung_termine = ["03-10", "06-10", "09-10", "12-10"] }
 [eintrag.quelle]
 url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_10_2025"
 abgerufen_am = 2026-11-23
@@ -175,3 +174,16 @@ wert = { satz_by_bw = "0.08", satz = "0.09" }
 [eintrag.quelle]
 url = "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434"
 abgerufen_am = 2026-11-23
+
+# Roundings the statutes leave open: the configured rule is one named variant of the case catalog
+# (testfaelle/einkommensteuer/rundung.toml); worst case a difference of one euro per amount.
+[[eintrag]]
+schluessel = "rundung"
+norm = "§ 82b EStDV; § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 4 EStG; § 35 Abs. 1 EStG; § 37 EStG"
+# internal (ADR 0039, not shown): no source settles these roundings; centgenau follows the wording
+# of the statutes (difference, quotient without rounding).
+verifiziert = false
+wert = { verteilung = "centgenau", steuerfreier_teil = "centgenau", hoechstbetrag_35 = "cent", vorauszahlung = "centgenau" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estdv_1955/__82b.html"
+abgerufen_am = 2026-11-24

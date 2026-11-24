@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/guenstigerpruefung.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Kinder: Kindergeld gegen Freibeträge nach § 31 EStG, 2025 und 2026.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -113,11 +113,10 @@ kindergeldanspruch = "1530"
 
 [[fall]]
 id = "est-kind-006"
-klasse = "Einzelveranlagung von Ehegatten, ein gemeinsames Kind: jeder Elternteil erhält die einfachen Freibeträge (4.800 Euro), das Kindergeld wird je zur Hälfte (1.530 Euro) angesetzt; Steuer A und B je Elternteil."
-quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“; kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Einzelveranlagung zum Vergleich“"
-norm = "§ 31 Satz 4, § 32 Abs. 6 Satz 1, § 26a EStG"
+klasse = "Einzelveranlagung von Ehegatten, ein gemeinsames Kind: jeder Elternteil erhält die einfachen Freibeträge (4.800 Euro), der Kindergeldanspruch wird jedem zur Hälfte (1.530 Euro) zugerechnet, und die Vergleichsrechnung läuft je Steuerpflichtigem: bei Person A Freibeträge, bei Person B Kindergeld."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“ (Günstigerprüfung, nicht zusammen veranlagte Eltern); kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“"
+norm = "§ 31 Satz 4, § 32 Abs. 6 Satz 1, § 26a Abs. 1 EStG; R 31 Abs. 3 Satz 2 EStR; H 31 „Prüfung der Steuerfreistellung“ EStH 2025"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (vier Tarifwerte)"
-kandidaten = ["je Elternteil getrennt (Wortlaut des § 31 Satz 4 EStG spricht dafür): Person A Freibeträge (1.572 größer als 1.530), Person B Kindergeld (1.264 kleiner als 1.530)", "einheitlich für beide Elternteile"]
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung von Ehegatten"
@@ -125,9 +124,8 @@ kinder = 1
 einkommen_person_a = "44656.00"
 einkommen_person_b = "26538.00"
 [fall.erwartet]
-person_a = { steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530" }
-person_b = { steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530" }
-ergebnis = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+person_a = { steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530", ergebnis = "Freibeträge", zu_versteuerndes_einkommen = "39856", tarifliche_einkommensteuer = "7274", hinzurechnung_kindergeld = "1530" }
+person_b = { steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530", ergebnis = "Kindergeld", zu_versteuerndes_einkommen = "26538", tarifliche_einkommensteuer = "3341", hinzurechnung_kindergeld = "0" }
 
 [[fall]]
 id = "est-kind-007"

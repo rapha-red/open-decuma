@@ -6,6 +6,21 @@ export const EST = {
   'nav.est': { de: 'Einkommensteuer', en: 'Income tax' },
   'nav.est.tip': { de: 'Die Einkommensteuererklärung, Ergebnis und Anlagen', en: 'The Einkommensteuererklärung (income tax return), result and Anlagen' },
   'frist.titel.est': { de: 'Einkommensteuererklärung {jahr}', en: 'Einkommensteuererklärung {jahr}' },
+  'es.zurueck.fragen': { de: 'Dafür fehlt noch eine Antwort:', en: 'An answer is still missing for:' },
+  'es.zurueck.antworten': { de: 'Beantworten', en: 'Answer' },
+  'es.ja': { de: 'Ja', en: 'Yes' },
+  'es.nein': { de: 'Nein', en: 'No' },
+  'es.frage': { de: 'Rückfrage', en: 'Question' },
+  'es.pe.person_a': { de: 'Person A im Formular', en: 'Person A on the form' },
+  'es.pe.person_a.tip': { de: 'Decuma setzt Person A nach der Regel des Formulars; ihr könnt es hier korrigieren.', en: 'Decuma sets Person A by the rule of the form; you can correct it here.' },
+  'es.pe.35a': { de: 'Aufteilung bei Haushalt und Handwerkern: Anteil von {name} in Prozent', en: 'Split for household services and tradesmen: share of {name} in percent' },
+  'es.pe.35a.tip': { de: 'Bei Einzelveranlagung gilt je zur Hälfte, solange ihr nicht gemeinsam eine andere Aufteilung beantragt (§ 26a Abs. 2 EStG).', en: 'Under Einzelveranlagung each takes half unless you jointly apply for another split (§ 26a Abs. 2 EStG).' },
+  'es.pe.35a.haelfte': { de: 'Je zur Hälfte', en: 'Half each' },
+  'es.ki.fuer': { de: 'Für welches Kind?', en: 'For which child?' },
+  'es.ki.geburt': { de: 'Geburtsdatum', en: 'Date of birth' },
+  'an.v.rhythmus': { de: 'Regelmäßige Fahrten', en: 'Regular trips' },
+  'an.g.hinzu': { de: 'Hinzurechnungen oder Kürzungen bei der Gewerbesteuer', en: 'Hinzurechnungen or Kürzungen for the Gewerbesteuer' },
+  'an.g.ertrag': { de: 'Gewerbeertrag laut Gewerbesteuererklärung', en: 'Gewerbeertrag of the Gewerbesteuer return' },
   'pv.title': { de: 'Einkommensteuererklärung 2025', en: 'Einkommensteuererklärung 2025' },
 
   // interview
@@ -329,6 +344,7 @@ export const EST = {
 
   // Freigabe
   'ef.schaetzung': { de: 'Schätzung', en: 'Estimate' },
+  'ef.schaetzung.zurueck': { de: 'Die Schätzung folgt, sobald die offenen Punkte geklärt sind. Die Werte des Formulars stehen oben.', en: 'The estimate follows once the open points are settled. The values of the form are above.' },
   'ef.offen': { de: 'Offene Punkte: {n}', en: 'Open points: {n}' },
   'ef.gelesen': { de: 'Ich habe die offenen Punkte gelesen und gebe trotzdem frei.', en: 'I have read the open points and release anyway.' },
   'ef.beide': { de: 'Wir geben gemeinsam frei: {a} und {b}.', en: 'We release together: {a} and {b}.' },

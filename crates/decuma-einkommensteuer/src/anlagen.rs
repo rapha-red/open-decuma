@@ -6,75 +6,63 @@ use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::{Fehlt, Offen, Parameter, cent, dec, euro_ab, offen};
+use crate::{Fehlt, Offen, OffenArt, Parameter, cent, dec, euro_ab, offen};
 
 const Z: Decimal = Decimal::ZERO;
 
 pub const AFA_ZEITANTEILIG: Offen = offen(
     "afa_zeitanteilig",
-    true,
+    OffenArt::Freigabe,
     "Die Wohnung wurde im Jahr gekauft, verkauft oder erstmals oder zuletzt vermietet. Die Abschreibung dieses Jahres steht nur für einen Teil des Jahres zu; trage den Betrag in Mein ELSTER selbst ein.",
     "The flat was bought, sold, or let for the first or last time during the year. Depreciation is due for part of the year only; enter the amount in Mein ELSTER yourself.",
 );
 pub const AFA_RESTWERT: Offen = offen(
     "afa_restwert",
-    true,
+    OffenArt::Freigabe,
     "Die Abschreibung des Gebäudes ist bald vollständig; der restliche Betrag ist zu prüfen.",
     "The building is nearly fully depreciated; the remaining amount needs checking.",
 );
-pub const VERTEILUNG_RUNDUNG: Offen = offen(
-    "verteilung_rundung",
-    false,
-    "Der verteilte Erhaltungsaufwand geht nicht in vollen Euro auf; die Schätzung rundet den Jahresanteil.",
-    "The spread maintenance cost does not divide into full euros; the estimate rounds the yearly share.",
-);
 pub const VERBILLIGT_PROGNOSE: Offen = offen(
     "verbilligt_prognose",
-    true,
+    OffenArt::Freigabe,
     "Die Miete liegt zwischen 50 und 66 Prozent der ortsüblichen Miete. Ob die Werbungskosten voll abziehbar sind, hängt von einer Überschussprognose ab; das Programm kürzt nicht von sich aus.",
     "The rent lies between 50 and 66 percent of the local rent. Whether the costs are deductible in full depends on a forecast of the surplus; nothing is reduced automatically.",
 );
+pub const FAHRTEN_RHYTHMUS: Offen = offen(
+    "fahrten_rhythmus",
+    OffenArt::Rueckfrage,
+    "Fährst du in einem festen, fortlaufenden Rhythmus zur vermieteten Wohnung (zum Beispiel jede Woche)?",
+    "Do you visit the let flat in a fixed, continuing rhythm (for example every week)?",
+);
 pub const FAHRTEN_REGELMAESSIG: Offen = offen(
     "fahrten_regelmaessig",
-    true,
-    "Du fährst oft zur vermieteten Wohnung. Bei regelmäßigen Fahrten gelten andere Sätze; gib an, ob du regelmäßig fährst.",
-    "You travel to the let flat often. Regular trips follow other rates; say whether you travel there regularly.",
+    OffenArt::Fachlich,
+    "Du fährst in einem festen Rhythmus zur vermieteten Wohnung. Ob dafür andere Sätze gelten, hängt von deinem Fall ab; gerechnet ist mit dem Satz je gefahrenem Kilometer.",
+    "You visit the let flat in a fixed rhythm. Whether other rates apply depends on your case; computed with the rate per kilometre driven.",
 );
 pub const FOLGERENTE: Offen = offen(
     "folgerente",
-    true,
+    OffenArt::Freigabe,
     "Die Rente folgt auf eine frühere Rente aus derselben Versicherung. Der steuerpflichtige Anteil richtet sich dann nach der Laufzeit der früheren Rente; trage die Rente in Mein ELSTER mit den Angaben der Rentenbezugsmitteilung ein.",
     "The pension follows an earlier pension of the same insurance; its taxable share depends on the earlier pension. Enter it in Mein ELSTER with the data of the pension statement.",
 );
 pub const RENTE_GEAENDERT: Offen = offen(
     "rente_geaendert",
-    true,
+    OffenArt::Freigabe,
     "Der Jahresbetrag der Rente hat sich nicht nur durch eine Rentenanpassung geändert (zum Beispiel Teilrente). Der steuerfreie Teil wird dann neu berechnet; nimm den Wert aus dem Bescheid des Finanzamts.",
     "The pension changed for a reason other than a regular adjustment (for example a partial pension). The tax-free part is recomputed; take the value from the tax office's notice.",
 );
 pub const STEUERFREIER_TEIL_ERSATZWEISE: Offen = offen(
     "steuerfreier_teil_ersatzweise",
-    false,
+    OffenArt::Rueckfrage,
     "Der festgeschriebene steuerfreie Teil der Rente fehlt; die Schätzung rechnet mit dem Rentenanpassungsbetrag. Trage den steuerfreien Teil aus dem letzten Bescheid ein, dann rechnet sie genau.",
     "The fixed tax-free part of the pension is missing; the estimate uses the adjustment amount. Enter the tax-free part from the last notice for an exact figure.",
 );
-pub const RENTE_RUNDUNG: Offen = offen(
-    "rente_rundung",
-    false,
-    "Der steuerfreie Teil der Rente ergibt einen Betrag mit Cent; das Finanzamt kann ihn auf volle Euro runden.",
-    "The tax-free part of the pension has cents; the tax office may round it to full euro.",
-);
 pub const RENTE_FEHLT: Offen = offen(
     "rente_steuerfreier_teil_fehlt",
-    true,
+    OffenArt::Rueckfrage,
     "Für die Rente fehlt der steuerfreie Teil oder der Jahresbetrag des Jahres nach dem Rentenbeginn.",
     "The pension needs its tax-free part or the yearly amount of the year after it began.",
-);
-pub const HOECHSTBETRAG_35_RUNDUNG: Offen = offen(
-    "hoechstbetrag_35_rundung",
-    false,
-    "Die Anrechnung der Gewerbesteuer ist durch den Anteil der gewerblichen Einkünfte begrenzt; das Finanzamt kann diesen Betrag anders runden.",
-    "The credit for the Gewerbesteuer is limited by the share of business income; the tax office may round that amount differently.",
 );
 
 // --- Anlage V ---------------------------------------------------------------------------------
@@ -122,27 +110,36 @@ pub fn kaufpreisaufteilung(
 }
 
 /// § 82b EStDV: the share of a spread Erhaltungsaufwand paid in `bezahlt` for the year `jahr`; in
-/// the year the letting ends the rest. The share is A / n; when it is not a full euro the estimate
-/// rounds and carries `VERTEILUNG_RUNDUNG`.
+/// the year the letting ends the rest. The share is A / n, rounded by the configured rule
+/// `rundung.verteilung` (the remainder goes to the last or the first year).
 pub fn verteilter_anteil(
+    p: &Parameter,
     aufwand: Decimal,
     jahre: i64,
     bezahlt: i32,
     jahr: i32,
     ende: Option<i32>,
-) -> (Decimal, Option<Offen>) {
+) -> Result<Decimal, Fehlt> {
     let roh = aufwand / dec(jahre);
-    let vermerk = (roh != roh.trunc()).then_some(VERTEILUNG_RUNDUNG);
-    let anteil = cent(roh);
+    let regel = crate::regel(p, "verteilung")?;
+    let (anteil, rest_zuerst) = match regel.as_str() {
+        "centgenau" => (crate::cent_ab(roh), false),
+        "volle_euro_rest_im_letzten_jahr" => (euro_ab(roh), false),
+        "volle_euro_rest_im_ersten_jahr" => (euro_ab(roh), true),
+        _ => return Err(Fehlt("rundung.verteilung".into())),
+    };
     let letzter = bezahlt + jahre as i32 - 1;
-    let wert = if jahr < bezahlt || jahr > letzter || ende.is_some_and(|e| jahr > e) {
+    let rest = aufwand - anteil * dec(jahre);
+    Ok(if jahr < bezahlt || jahr > letzter || ende.is_some_and(|e| jahr > e) {
         Z
-    } else if ende == Some(jahr) || jahr == letzter {
-        aufwand - anteil * dec((jahr - bezahlt) as i64)
+    } else if ende == Some(jahr) {
+        // The rest in the year the letting ends (§ 82b Abs. 2 EStDV).
+        aufwand - anteil * dec((jahr - bezahlt) as i64) - if rest_zuerst { rest } else { Z }
+    } else if (rest_zuerst && jahr == bezahlt) || (!rest_zuerst && jahr == letzter) {
+        anteil + rest
     } else {
         anteil
-    };
-    (wert, vermerk)
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -151,6 +148,9 @@ pub struct Massnahme {
     pub leistung: NaiveDate,
     /// Net amount without Umsatzsteuer, after refunds by third parties.
     pub netto: Decimal,
+    /// Gross amount: what raises the depreciation base where no Vorsteuer is deductible.
+    #[serde(default)]
+    pub brutto: Option<Decimal>,
     /// Erhaltungsarbeiten that arise every year (Wartung) or Erweiterungen: not counted.
     #[serde(default)]
     pub nicht_mitzuzaehlen: bool,
@@ -240,19 +240,22 @@ pub fn jahr_der_einnahme(eingang: NaiveDate, gehoert_zu: i32) -> i32 {
 }
 
 /// Trips to the object: kilometres driven times the rate per kilometre (§ 9 Abs. 1 Satz 3 Nr. 4a,
-/// Abs. 3 EStG). More than twelve trips a year without the answer to the Rückfrage are not settled.
+/// Abs. 3 EStG). No number of trips decides anything; whether the object is visited in a fixed,
+/// continuing rhythm is asked (unanswered: Rückfrage), and a "yes" is flagged as a question of the
+/// case. The Entfernungspauschale is never applied by itself.
 pub fn fahrten_mietobjekt(
     p: &Parameter,
     fahrten: i64,
     einfache_km: i64,
     regelmaessig: Option<bool>,
-) -> Result<Result<(i64, Decimal), Offen>, Fehlt> {
-    // ponytail: "häufig" is more than once a month until the rules name a limit.
-    if regelmaessig == Some(true) || (regelmaessig.is_none() && fahrten > 12) {
-        return Ok(Err(FAHRTEN_REGELMAESSIG));
-    }
+) -> Result<(i64, Decimal, Option<Offen>), Fehlt> {
     let km = fahrten * einfache_km * 2;
-    Ok(Ok((km, cent(dec(km) * p.d("kilometersatz", "pkw")?))))
+    let vermerk = match regelmaessig {
+        None => Some(FAHRTEN_RHYTHMUS),
+        Some(true) => Some(FAHRTEN_REGELMAESSIG),
+        Some(false) => None,
+    };
+    Ok((km, cent(dec(km) * p.d("kilometersatz", "pkw")?), vermerk))
 }
 
 /// A line of the form in full euro.
@@ -341,27 +344,24 @@ pub fn basisrente(p: &Parameter, jahr: i32, r: &Basisrente) -> Result<Result<Ren
     let prozent = besteuerungsanteil(p, b)?;
     let anteil = prozent / dec(100);
     let mut vermerke = vec![];
-    let mit_cent = |x: Decimal| x != x.trunc();
     if jahr == b {
-        let s = r.jahresbetrag * anteil;
-        if mit_cent(s) {
-            vermerke.push(RENTE_RUNDUNG);
-        }
         return Ok(Ok(Rentenergebnis {
             besteuerungsanteil_prozent: prozent,
             steuerfreier_teil: None,
-            steuerpflichtig: cent(s),
+            steuerpflichtig: crate::runde(p, "steuerfreier_teil", r.jahresbetrag * anteil)?,
             vermerke,
         }));
     }
     let frei = if let Some(f) = r.steuerfreier_teil {
         f
     } else if let Some(j) = (jahr == b + 1).then_some(r.jahresbetrag).or(r.jahresbetrag_folgejahr) {
-        let f = j * (dec(1) - anteil);
-        if mit_cent(f) {
-            vermerke.push(RENTE_RUNDUNG);
+        // The tax-free part is the difference (centgenau); the variant `volle_euro_abgeschnitten`
+        // rounds the taxable part down instead.
+        if crate::regel(p, "steuerfreier_teil")? == "centgenau" {
+            cent(j * (dec(1) - anteil))
+        } else {
+            j - crate::runde(p, "steuerfreier_teil", j * anteil)?
         }
-        cent(f)
     } else if let Some(a) = r.anpassungsbetrag {
         vermerke.push(STEUERFREIER_TEIL_ERSATZWEISE);
         let s = cent((r.jahresbetrag - a) * anteil + a);
@@ -441,11 +441,8 @@ pub fn ermaessigung_35(
     } else {
         Z
     };
-    let h = crate::cent_ab(h_roh);
-    let mut vermerke = vec![];
-    if h_roh < v && h_roh != h {
-        vermerke.push(HOECHSTBETRAG_35_RUNDUNG);
-    }
+    let h = crate::runde(p, "hoechstbetrag_35", h_roh)?;
+    let vermerke = vec![];
     Ok(Ermaessigung35 {
         anrechnungsvolumen: v,
         hoechstbetrag: h,

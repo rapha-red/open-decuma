@@ -13,6 +13,10 @@ create table est_erklaerung (
   jahr int not null,
   veranlagungsart text check (veranlagungsart in ('einzelveranlagung', 'zusammenveranlagung', 'einzelveranlagung_ehegatten')),
   haelftig boolean not null default false,
+  -- The Person the household names as Person A of the form, correcting the rule of the form.
+  person_a uuid,
+  -- Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings both notified.
+  aufteilung_35a_a numeric check (aufteilung_35a_a between 0 and 1),
   -- Cases outside the scope answered with yes (keys of the engine's list).
   ausserhalb text[] not null default '{}',
   -- Sections of the interview marked done.

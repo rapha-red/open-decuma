@@ -1,25 +1,9 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/offene-punkte.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkommensteuer: Fälle, die die Wissensbasis offen lässt. Das Programm muss ablehnen oder nachfragen, statt zu rechnen.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
 # kandidaten nennt Lesarten, die die kb erwähnt; sie sind keine Sollwerte.
-
-[[fall]]
-id = "est-offen-001"
-klasse = "Günstigerprüfung bei Einzelveranlagung von Ehegatten: Entlastung bei einem Elternteil über, beim anderen unter dem halben Kindergeld."
-quelle_kb = "kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Offene Punkte“; kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Was das Beispiel nicht zeigt“"
-norm = "§ 31 Satz 4 EStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)."
-bestimmt = "Steuer A und Steuer B je Elternteil (siehe est-kind-006)."
-kandidaten = ["je Elternteil getrennt", "einheitlich"]
-[fall.gegeben]
-jahr = 2025
-veranlagung = "Einzelveranlagung von Ehegatten"
-entlastung_person_a = "1572"
-entlastung_person_b = "1264"
-halbes_kindergeld = "1530"
 
 [[fall]]
 id = "est-offen-002"
@@ -36,37 +20,24 @@ kinder = 2
 einkommen = "95000.00"
 
 [[fall]]
-id = "est-offen-003"
-klasse = "Ermäßigungshöchstbetrag des § 35 EStG, der bindet und keinen vollen Cent ergibt."
-quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Offene Punkte“"
-norm = "§ 35 Abs. 1 Satz 2 EStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die Rundung des Ermäßigungshöchstbetrags (Cent oder Euro, Richtung) ist in der kb [nicht verifiziert]; rechnerisch 3.333,33..."
-bestimmt = "Anrechnungsvolumen 10.568,00; der Höchstbetrag bindet."
-kandidaten = ["3333.33", "3333.34", "3333", "3334"]
-[fall.gegeben]
-jahr = 2025
-betriebe = [{ messbetrag = "2642", gewerbesteuer = "10568.00" }]
-geminderte_tarifliche_einkommensteuer = "10000.00"
-summe_positive_gewerbliche_einkuenfte = "100000.00"
-summe_aller_positiven_einkuenfte = "300000.00"
-
-[[fall]]
 id = "est-offen-004"
-klasse = "§ 35 EStG mit bindendem Höchstbetrag und Kind: welche tarifliche Steuer (mit oder ohne Freibeträge) der Höchstbetrag verwendet und ob die Ermäßigung in die Günstigerprüfung eingeht."
-quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Offene Punkte“"
-norm = "§ 35 Abs. 1, § 31 Satz 4 EStG"
+klasse = "§ 35 EStG mit bindendem Höchstbetrag und Kind, wenn die Entlastung durch die Freibeträge nur ohne die Ermäßigung über dem Kindergeld liegt: ob die Günstigerprüfung die Steuer vor oder nach der Ermäßigung nach § 35 EStG vergleicht."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitte „Tarifliche Steuer bei Freibeträgen für Kinder“ und „Offene Punkte“"
+norm = "§ 31 Satz 4, § 35 Abs. 1 EStG"
 erwartet_status = "nicht_berechenbar"
-grund = "Wirkung des Höchstbetrags auf die Günstigerprüfung für Kinder: in der kb [nicht verifiziert]."
-bestimmt = "Steuer A 26.102, Steuer B 22.560, Anrechnungsvolumen 3.600,00."
+grund = "Entschieden ist, dass der Höchstbetrag mit der Steuer nach Abzug der Freibeträge rechnet, wenn sie abgezogen werden (est-sg-021). Nicht belegt ist, ob der Vergleich mit dem Kindergeld die Steuerermäßigung einbezieht; hier kippt das Ergebnis (Unterschied in der Steuer 380,75 Euro)."
+bestimmt = "Entlastung ohne Ermäßigung 3.062 (über 3.060); Höchstbetrag ein Achtel der jeweiligen Steuer: 2.010,50 ohne und 1.627,75 mit Freibeträgen; Anrechnungsvolumen 4.000,00."
+kandidaten = ["Vergleich der tariflichen Steuer: Freibeträge, 13.022 - 1.627,75 + 3.060 = 14.454,25", "Vergleich nach der Ermäßigung (14.073,50 gegen 11.394,25, Entlastung 2.679,25): Kindergeld, 16.084 - 2.010,50 = 14.073,50"]
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Zusammenveranlagung"
 kinder = 1
-einkommen = "112894.00"
-summe_positive_gewerbliche_einkuenfte = "10000.00"
-summe_aller_positiven_einkuenfte = "133864.00"
-betriebe = [{ messbetrag = "900", gewerbesteuer = "3600.00" }]
+einkommen = "84462.00"
+steuer_ohne_freibetraege = "16084"
+steuer_mit_freibetraegen = "13022"
+summe_positive_gewerbliche_einkuenfte = "13250.00"
+summe_aller_positiven_einkuenfte = "106000.00"
+betriebe = [{ messbetrag = "1000", gewerbesteuer = "4000.00" }]
 
 [[fall]]
 id = "est-offen-005"
@@ -85,19 +56,6 @@ uebergang = "2025-07-15"
 vermietet_ab = "2025-07-15"
 
 [[fall]]
-id = "est-offen-006"
-klasse = "Verteilung nach § 82b EStDV, die keine vollen Eurobeträge ergibt (10.000 Euro auf drei Jahre)."
-quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Offene Punkte“"
-norm = "§ 82b Abs. 1 EStDV"
-erwartet_status = "nicht_berechenbar"
-grund = "Die Rundung der Jahresanteile auf volle Euro ist in der kb [nicht verifiziert]; die Summe der Anteile muss 10.000 ergeben."
-kandidaten = ["3333, 3333, 3334", "3334, 3333, 3333"]
-[fall.gegeben]
-jahr = 2025
-erhaltungsaufwand = "10000.00"
-verteilung_jahre = 3
-
-[[fall]]
 id = "est-offen-007"
 klasse = "Regelmäßige Fahrten zum Mietobjekt (wöchentlich): Kilometersatz für gefahrene Kilometer oder Entfernungspauschale wie bei einer ersten Tätigkeitsstätte."
 quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Laufende Kosten und Fahrten“ und „Offene Punkte“"
@@ -109,20 +67,6 @@ kandidaten = ["750.00 (2.500 gefahrene Kilometer * 0,30)", "395.00 (50 * (20 * 0
 jahr = 2025
 fahrten = 50
 einfache_strecke_km = 25
-
-[[fall]]
-id = "est-offen-008"
-klasse = "Steuerpflichtiger Teil der Rente mit Cent: Rundung auf volle Euro."
-quelle_kb = "kb/einkommensteuer/anlage-r-renten.md, Abschnitt „Gesetzliche Rente und Basisversorgung“ (Abgleich) und „Offene Punkte“"
-norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Rechnerisch 18.360 * 83,5 Prozent = 15.330,60. Der Alterseinkünfte-Rechner des Bayerischen Landesamts für Steuern weist 15.330 aus; ob und wie das Finanzamt rundet, ist in der kb [nicht verifiziert]."
-bestimmt = "Besteuerungsanteil 83,5 Prozent; steuerfreier Teil rechnerisch 3.029,40."
-kandidaten = ["15330.60", "15330"]
-[fall.gegeben]
-jahr = 2026
-rentenbeginn = "2025-07-01"
-jahresbetrag = "18360.00"
 
 [[fall]]
 id = "est-offen-009"
@@ -180,20 +124,6 @@ land = "Nordrhein-Westfalen"
 person_a_kirchensteuerpflichtig = true
 person_b_kirchensteuerpflichtig = false
 zu_versteuerndes_einkommen = "250000.00"
-
-[[fall]]
-id = "est-offen-013"
-klasse = "Vorauszahlungen für die Folgejahre aus einer festgesetzten Steuer, die nicht durch vier teilbar ist."
-quelle_kb = "kb/einkommensteuer/beispiel-rentnerin-2025.md, Abschnitt „Schritt 7“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Rechenschema nach R 2 EStR“"
-norm = "§ 37 Abs. 1, 3 und 5 EStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die Rundung der vierteljährlichen Vorauszahlungen ist in der kb [nicht verifiziert]."
-bestimmt = "Vorauszahlungen werden festgesetzt (mindestens 400 Euro im Jahr und 100 Euro je Termin); Termine 10. März, 10. Juni, 10. September, 10. Dezember."
-kandidaten = ["255.50", "255", "256"]
-[fall.gegeben]
-jahr = 2025
-festzusetzende_einkommensteuer = "1022.00"
-anrechnungsbetraege = "0.00"
 
 [[fall]]
 id = "est-offen-014"

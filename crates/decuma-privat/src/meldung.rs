@@ -145,7 +145,8 @@ pub struct EstMeldung {
     pub werte: Vec<Formularwert>,
     pub stand: Value,
     pub stand_hash: String,
-    pub schaetzung: Schaetzung,
+    /// None while an open point withholds the estimate.
+    pub schaetzung: Option<Schaetzung>,
     pub offene_punkte: Vec<crate::befehle::Punkt>,
     pub freigabe_fehlt: Option<Schritt>,
     pub freigabe: Option<Freigabe>,
@@ -213,7 +214,12 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
             ),
         ));
     }
-    if let Some(o) = s.e.offen.iter().find(|o| o.sperrt) {
+    let diese = s.e.meldungen.iter().find(|m| m.person == s.fuer);
+    if let Some(o) = s.e.offen.iter().find(|o| {
+        o.sperrt()
+            && diese.is_none_or(|m| m.sperrt.contains(&o.code))
+            && (s.fuer.is_none() || o.person.is_none() || o.person == s.fuer)
+    }) {
         return Some((
             schritt(o.code, o.text_en, o.text, "#/privat/est".into()),
             conflict(
@@ -331,7 +337,11 @@ impl Command for MeldungLesen {
             Some(i) => s.e.einzeln.get(i),
             None => s.e.gewaehlte(),
         };
-        let schaetzung = Schaetzung {
+        let zurueck =
+            s.e.offen
+                .iter()
+                .any(|o| o.haelt_zurueck() && (s.fuer.is_none() || o.person.is_none() || o.person == s.fuer));
+        let schaetzung = (!zurueck).then(|| Schaetzung {
             festzusetzende_einkommensteuer: rechnung.map_or(Decimal::ZERO, |r| r.festzusetzende_einkommensteuer),
             solidaritaetszuschlag: rechnung.map_or(Decimal::ZERO, |r| r.solidaritaetszuschlag),
             kirchensteuer: rechnung.and_then(|r| r.kirchensteuer),
@@ -341,7 +351,7 @@ impl Command for MeldungLesen {
                 "Estimate by the formula of the statute; the Finanzamt computes the tax.",
                 "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt.",
             ),
-        };
+        });
         let abweichungen = match &f.uebermittelt {
             Some((_, alt)) => {
                 let alt = alt["werte"].as_object().cloned().unwrap_or_default();
@@ -500,7 +510,12 @@ impl Command for Freigeben {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        if ctx.heute() >= s.e.pflicht.frist {
+        let frist =
+            s.e.meldungen
+                .iter()
+                .find(|m| m.person == s.fuer)
+                .and_then(|m| m.pflicht.frist);
+        if frist.is_some_and(|f| ctx.heute() >= f) {
             ctx.warn(
                 "frist_abgelaufen",
                 "The deadline has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",

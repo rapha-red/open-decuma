@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-s-g-35.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Gewinneinkünfte in der Einkommensteuer 2025 (Anlage S, Anlage G) und Steuerermäßigung nach § 35 EStG.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -250,3 +250,82 @@ jahr = 2025
 veraeusserungsgewinn = "120000.00"
 alter = 58
 antrag_freibetrag = true
+
+[[fall]]
+id = "est-sg-018"
+klasse = "§ 35 EStG nach den Bescheiden: festgesetzter Messbetrag und festgesetzte Gewerbesteuer ersetzen die eigene Schätzung, auch wenn sie von (Gewinn minus Freibetrag) mal 3,5 Prozent abweichen (Hinzurechnungen)."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Verwaltungsregeln, tatsächlich zu zahlende Gewerbesteuer) und Abschnitt „Vor und nach den Bescheiden“"
+norm = "§ 35 Abs. 1 Satz 1 und 5, Abs. 3 Satz 2 EStG; BMF vom 03.11.2016 Rn. 6"
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+bescheide = { gewerbesteuermessbescheid_messbetrag = "600", gewerbesteuerbescheid_gewerbesteuer = "2700.00" }
+geminderte_tarifliche_einkommensteuer = "22560.00"
+summe_positive_gewerbliche_einkuenfte = "40000.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+grundlage = "Bescheide"
+anrechnungsvolumen = "2400.00"
+ermaessigung_35 = "2400.00"
+kennzeichnung_schaetzung = false
+
+[[fall]]
+id = "est-sg-019"
+klasse = "§ 35 EStG ohne Bescheide, Gewerbeertrag gleich Gewinn vom Nutzer bestätigt: die Ermäßigung wird aus dem selbst gerechneten Messbetrag geschätzt und als Schätzung gekennzeichnet; die Erklärung ist damit nicht gesperrt."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Vor und nach den Bescheiden“"
+norm = "§ 35 Abs. 1 EStG; § 11 GewStG; BMF vom 03.11.2016 Rn. 6"
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+hebesatz_prozent = 450
+bescheide = "keine"
+hinzurechnungen_und_kuerzungen = "keine (vom Nutzer bestätigt)"
+geminderte_tarifliche_einkommensteuer = "22560.00"
+summe_positive_gewerbliche_einkuenfte = "40000.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+grundlage = "Schätzung"
+messbetrag = "542"
+gewerbesteuer = "2439.00"
+ermaessigung_35 = "2168.00"
+kennzeichnung_schaetzung = true
+erklaerung_gesperrt = false
+
+[[fall]]
+id = "est-sg-020"
+klasse = "§ 35 EStG ohne Bescheide und mit Hinzurechnungen oder Kürzungen, deren Höhe nicht erfasst ist: der Gewerbeertrag ist nicht der Gewinn."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Vor und nach den Bescheiden“"
+norm = "§§ 7, 8, 9, 11 GewStG; § 35 Abs. 1 EStG"
+erwartet_ablehnung = "Rückfrage statt Rechnung: Das Programm fragt nach dem Gewerbeertrag laut Gewerbesteuererklärung oder nach Messbetrag und Gewerbesteuer laut Bescheid. Ohne Antwort zeigt es keine Ermäßigung aus dem Gewinn; die übrige Erklärung bleibt möglich."
+[fall.gegeben]
+jahr = 2025
+gewinn = "40000.00"
+hebesatz_prozent = 450
+bescheide = "keine"
+hinzurechnungen_und_kuerzungen = "vorhanden, Höhe nicht erfasst"
+
+[[fall]]
+id = "est-sg-021"
+klasse = "§ 35 EStG mit bindendem Höchstbetrag, wenn die Freibeträge für Kinder abgezogen sind: tarifliche Steuer im Sinne des Höchstbetrags ist die Steuer nach Abzug der Freibeträge (Steuer B); das Kindergeld wird erst nach den Steuerermäßigungen hinzugerechnet und erhöht den Höchstbetrag nicht."
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Tarifliche Steuer bei Freibeträgen für Kinder)"
+norm = "§ 35 Abs. 1 Satz 1 und 2, § 2 Abs. 6 Satz 3, § 31 Satz 4 EStG; R 2 Abs. 2 EStR mit Fußnote zu Zeile 18 (BFH vom 14.04.2021, III R 34/19); BMF vom 03.11.2016 Rn. 4"
+anmerkung = "Das Ergebnis der Günstigerprüfung ist hier in beiden Lesarten gleich (Entlastung 3.542 vor und 3.099,25 nach der Ermäßigung, jeweils über 3.060); der Fall, in dem die Lesarten auseinanderfallen, bleibt offen (est-offen-004)."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+einkommen = "112894.00"
+steuer_ohne_freibetraege = "26102"
+steuer_mit_freibetraegen = "22560"
+ergebnis_guenstigerpruefung = "Freibeträge"
+betriebe = [{ messbetrag = "900", gewerbesteuer = "3600.00" }]
+summe_positive_gewerbliche_einkuenfte = "16733.00"
+summe_aller_positiven_einkuenfte = "133864.00"
+[fall.erwartet]
+tarifliche_einkommensteuer = "22560"
+anrechnungsvolumen = "3600.00"
+ermaessigungshoechstbetrag = "2820.00"
+ermaessigung_35 = "2820.00"
+hinzurechnung_kindergeld = "3060.00"
+festzusetzende_einkommensteuer = "22800.00"
+bemessungsgrundlage_solidaritaetszuschlag = "19740"

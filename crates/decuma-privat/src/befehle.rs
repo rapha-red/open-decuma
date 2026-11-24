@@ -62,6 +62,13 @@ pub struct EinstellenPayload {
     /// The cases outside the scope answered with yes (keys of `ausserhalb_fragen`).
     #[serde(default)]
     pub ausserhalb: Option<Vec<String>>,
+    /// Correction of Person A of the form (a Person id); null: the rule of the form.
+    #[serde(default)]
+    pub person_a: Option<Option<Uuid>>,
+    /// Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
+    /// both notify another split than half each; null: half each.
+    #[serde(default)]
+    pub aufteilung_35a_a: Option<Option<Decimal>>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -114,6 +121,34 @@ impl Command for ErklaerungEinstellen {
             return Err(validation(format!("unknown case {k}"), format!("Unbekannter Fall {k}")));
         }
         let haelftig = p.haelftig.unwrap_or(g.haelftig);
+        if let Some(Some(a)) = p.person_a
+            && !g.personen.iter().any(|x| x.id == a)
+        {
+            return Err(validation(
+                "person_a: no Person of this Mandant",
+                "person_a: keine Person dieses Mandanten",
+            ));
+        }
+        if let Some(a) = p.aufteilung_35a_a {
+            if a.is_some_and(|x| x < Z || x > Decimal::ONE) {
+                return Err(validation(
+                    "aufteilung_35a_a: between 0 and 1",
+                    "aufteilung_35a_a: zwischen 0 und 1",
+                ));
+            }
+            sqlx::query("update est_erklaerung set aufteilung_35a_a = $2 where jahr = $1")
+                .bind(p.jahr)
+                .bind(a)
+                .execute(ctx.db())
+                .await?;
+        }
+        if let Some(a) = p.person_a {
+            sqlx::query("update est_erklaerung set person_a = $2 where jahr = $1")
+                .bind(p.jahr)
+                .bind(a)
+                .execute(ctx.db())
+                .await?;
+        }
         let art_text = art.map(|a| {
             serde_json::to_value(a)
                 .unwrap_or_default()
@@ -392,6 +427,17 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
                 .bind(p.bezug)
                 .fetch_one(ctx.db())
                 .await?;
+            let gw: Gewinn = serde_json::from_value(p.werte.clone()).map_err(internal)?;
+            let min = parameter(ctx, p.jahr)
+                .await?
+                .d("gewerbe", "mindesthebesatz")
+                .map_err(internal)?;
+            if gw.hebesatz.is_some_and(|h| h < min) {
+                return Err(validation(
+                    format!("hebesatz: below the Mindesthebesatz of {min} percent"),
+                    format!("hebesatz: unter dem Mindesthebesatz von {min} Prozent"),
+                ));
+            }
             if gebucht {
                 return Err(Error::new(
                     Code::Conflict,
@@ -589,12 +635,12 @@ async fn warnungen(
             &format!(
                 "With this entry the Erklärung is mandatory ({}); it is due on {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             &format!(
                 "Mit dieser Angabe ist die Erklärung Pflicht ({}); sie ist bis {} abzugeben.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         );
     }
@@ -606,7 +652,7 @@ async fn warnungen(
     for o in neu {
         let code = match o.code {
             "steuerfreier_teil_ersatzweise" => "steuerfreier_teil_ersatzweise",
-            _ if o.sperrt => "fachlich_zu_beurteilen",
+            _ if o.sperrt() => "fachlich_zu_beurteilen",
             _ => continue,
         };
         ctx.warn(code, o.text_en, o.text);
@@ -934,7 +980,8 @@ pub struct Schritt {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Einfach {
     pub satz: String,
-    pub betrag: Decimal,
+    /// None while an open point withholds the estimate (a Rückfrage, a refusal).
+    pub betrag: Option<Decimal>,
     /// erstattung, nachzahlung, null.
     pub richtung: String,
     pub zeilen: Vec<Zeile4>,
@@ -945,11 +992,12 @@ pub struct Einfach {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstFrist")]
 pub struct Frist {
-    pub datum: chrono::NaiveDate,
+    /// None while the duty cannot be determined (an open Rückfrage).
+    pub datum: Option<chrono::NaiveDate>,
     /// pflicht, antrag, nicht_bestimmbar.
     pub art: PflichtArt,
     pub fall: String,
-    /// offen, heute, abgelaufen.
+    /// offen, heute, abgelaufen, unbestimmt.
     pub lage: String,
     pub text: String,
 }
@@ -985,6 +1033,9 @@ pub struct Frage {
 pub struct MeldungName {
     pub meldung: String,
     pub personen: Vec<usize>,
+    /// The duty of this Meldung and its Frist (none while it cannot be determined).
+    pub pflicht: PflichtArt,
+    pub frist: Option<chrono::NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1104,28 +1155,44 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         offene.push(Punkt {
             code: o.code.into(),
             text: offen_text(o, sp),
-            sperrt: o.sperrt,
+            sperrt: o.sperrt(),
             abschnitt: None,
         });
     }
     let f = est_frist(ctx, jahr, &e).await?;
-    let lage = serde_json::to_value(f.lage)
-        .ok()
+    let lage = f
+        .as_ref()
+        .and_then(|f| serde_json::to_value(f.lage).ok())
         .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default();
-    let frist_text = match f.lage {
-        decuma_mandant::fristen::Lage::Offen => tx(
+        .unwrap_or_else(|| "unbestimmt".into());
+    let frist_text = match &f {
+        None => tx(
+            sp,
+            "Whether the Erklärung is mandatory depends on an open question; no deadline is shown until it is answered.",
+            "Ob die Erklärung Pflicht ist, hängt an einer offenen Frage; bis zur Antwort nennt das Programm keine Frist.",
+        ),
+        Some(f) if f.lage == decuma_mandant::fristen::Lage::Offen => tx(
             sp,
             format!("Due on {}.", datum_text(f.abgabe_bis, sp)),
             format!("Abgabe bis {}.", datum_text(f.abgabe_bis, sp)),
         ),
-        _ => f.folge.clone().unwrap_or_default(),
+        Some(f) => f.folge.clone().unwrap_or_default(),
     };
     let meldungen = meldungen(&e, jahr, g.personen.len())
         .into_iter()
-        .map(|(m, f)| MeldungName {
-            meldung: m,
-            personen: f.map_or((0..g.personen.len()).collect(), |i| vec![i]),
+        .map(|(m, f)| {
+            let pf = e
+                .meldungen
+                .iter()
+                .find(|x| x.person == f)
+                .map(|x| &x.pflicht)
+                .unwrap_or(&e.pflicht);
+            MeldungName {
+                meldung: m,
+                personen: f.map_or((0..g.personen.len()).collect(), |i| vec![i]),
+                pflicht: pf.art,
+                frist: pf.frist,
+            }
         })
         .collect();
     let einfach = einfach(&g, &e, &hinweise, &offene, sp);
@@ -1152,7 +1219,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             })
             .collect(),
         frist: Frist {
-            datum: f.abgabe_bis,
+            datum: f.as_ref().map(|f| f.abgabe_bis),
             art: e.pflicht.art,
             fall: e.pflicht.fall.clone(),
             lage,
@@ -1505,33 +1572,27 @@ fn regel_hinweise(
             format!(
                 "An Einkommensteuererklärung is mandatory ({}); it is due on {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             format!(
                 "Eine Einkommensteuererklärung ist abzugeben ({}), bis {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         ),
         PflichtArt::Antrag => (
             format!(
                 "The Erklärung is an Antrag (§ 46 Abs. 2 Nr. 8 EStG); it must arrive by {}.",
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             format!(
                 "Die Erklärung ist ein Antrag (§ 46 Abs. 2 Nr. 8 EStG); sie muss bis {} eingehen.",
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         ),
         PflichtArt::NichtBestimmbar => (
-            format!(
-                "Whether the Erklärung is mandatory cannot be determined from your entries; the earlier deadline {} is shown.",
-                datum_text(e.pflicht.frist, Sprache::En)
-            ),
-            format!(
-                "Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben nicht bestimmen; gezeigt ist die frühere Frist {}.",
-                datum_text(e.pflicht.frist, Sprache::De)
-            ),
+            "Whether the Erklärung is mandatory cannot be determined from your entries yet; answer the open question, then the deadline is shown.".to_string(),
+            "Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben noch nicht bestimmen; beantworte die offene Frage, dann steht hier die Frist.".to_string(),
         ),
     };
     push(
@@ -1547,7 +1608,17 @@ fn regel_hinweise(
 fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp: Sprache) -> Einfach {
     let ihr = g.personen.len() == 2;
     let betrag = v::ausgang(e);
-    let (richtung, satz) = if betrag > Z {
+    let zurueck = e.offen.iter().any(|o| o.haelt_zurueck());
+    let (richtung, satz) = if zurueck {
+        (
+            "offen",
+            tx(
+                sp,
+                "The estimate follows once the open points are settled.",
+                "Die Schätzung folgt, sobald die offenen Punkte geklärt sind.",
+            ),
+        )
+    } else if betrag > Z {
         (
             "erstattung",
             tx(
@@ -1685,7 +1756,7 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
         .map(|h| h.text.clone());
     Einfach {
         satz,
-        betrag,
+        betrag: (!zurueck).then_some(betrag),
         richtung: richtung.into(),
         zeilen,
         naechster_schritt,

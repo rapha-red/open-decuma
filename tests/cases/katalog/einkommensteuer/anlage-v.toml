@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-v.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkünfte aus Vermietung und Verpachtung, Anlage V 2025: Einnahmen, Abschreibung, Erhaltungsaufwand, 15-Prozent-Regel, verbilligte Vermietung.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -137,20 +137,25 @@ anschaffungsnahe_herstellungskosten = false
 
 [[fall]]
 id = "est-v-010"
-klasse = "15-Prozent-Regel, Grenze im dritten Jahr überschritten: alle Aufwendungen des Zeitraums sind Herstellungskosten, auch die der Vorjahre; sie erhöhen die Bemessungsgrundlage der Abschreibung."
-quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“"
-norm = "§ 6 Abs. 1 Nr. 1a EStG; BMF vom 26.01.2026 Rn. 68"
+klasse = "15-Prozent-Regel, Grenze im dritten Jahr überschritten: alle Aufwendungen des Zeitraums sind Herstellungskosten. Die Rechnung des laufenden Jahres ist nicht sofort abziehbar; die Abschreibung des Jahres rechnet mit der erhöhten Bemessungsgrundlage, als wären die Kosten zu Jahresbeginn angefallen; die schon abgezogenen Kosten des Vorjahres ändert das Programm nicht selbst, es weist darauf hin."
+quelle_kb = "kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel“; kb/einkommensteuer/anlage-v-vermietung.md, Abschnitt „Abschreibung des Gebäudes, Zeilen 33 bis 35“"
+norm = "§ 6 Abs. 1 Nr. 1a, § 9 Abs. 5 Satz 2, § 9b Abs. 1 EStG; R 7.4 Abs. 9 Satz 3 EStR; BMF vom 26.01.2026 Rn. 68"
 [fall.gegeben]
+jahr = 2024
+fertigstellung = 1995
 anschaffungskosten_gebaeude = "180000.00"
 uebergang = "2021-07-01"
-massnahmen = [{ leistung = "2022-03-10", netto = "9000.00" }, { leistung = "2024-05-20", netto = "21000.00" }]
+vorsteuerabzug = false
+massnahmen = [{ leistung = "2022-03-10", netto = "9000.00", brutto = "10710.00", im_jahr_2022_sofort_abgezogen = true }, { leistung = "2024-05-20", netto = "21000.00", brutto = "24990.00" }]
 [fall.erwartet]
 grenze = "27000.00"
-summe_im_zeitraum = "30000.00"
+zeitraum_bis = "2024-06-30"
+summe_im_zeitraum_netto = "30000.00"
 anschaffungsnahe_herstellungskosten = true
-sofort_abziehbar = "0.00"
-bemessungsgrundlage_abschreibung = "210000.00"
-bescheide_der_vorjahre_zu_aendern = true
+sofort_abziehbar_2024 = "0.00"
+bemessungsgrundlage_abschreibung = "215700.00"
+abschreibung_2024 = "4314"
+hinweis_vorjahre = "Die 2022 sofort abgezogenen 10.710,00 Euro sind ebenfalls Herstellungskosten; der Bescheid 2022 ist zu ändern. Das ist Sache des Nutzers gegenüber dem Finanzamt, das Programm rechnet 2022 nicht neu."
 
 [[fall]]
 id = "est-v-011"

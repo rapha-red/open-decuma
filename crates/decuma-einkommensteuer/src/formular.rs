@@ -103,7 +103,7 @@ fn person_key(i: usize) -> &'static str {
 /// Shared Mietobjekt under Einzelveranlagung of spouses: how each declares a share is not settled.
 pub const V_GETEILT: crate::Offen = crate::offen(
     "anlage_v_geteilt",
-    true,
+    crate::OffenArt::Freigabe,
     "Die vermietete Wohnung gehört euch beiden, und ihr wählt die Einzelveranlagung. Tragt die Anlage V dann in Mein ELSTER selbst ein.",
     "You own the let flat together and choose separate assessment. Enter the Anlage V in Mein ELSTER yourselves then.",
 );

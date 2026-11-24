@@ -21,24 +21,57 @@ pub mod veranlagung;
 
 pub use rust_decimal::Decimal as Euro;
 
-/// A point the engine does not decide: the case of the household is outside what the rules
-/// settle. `sperrt` true: a value of the form depends on it (the Freigabe is refused); false: only
-/// the estimate depends on it (the figure is labelled an estimate with this text). The texts
-/// describe the household's case and never the state of our sources (ADR 0039).
+/// What an open point withholds (catalog rule: a point that can move an amount by more than one
+/// euro is a refusal or a Rückfrage, never a computed figure; pure rounding points are no open
+/// points but configured rules of the rule data).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OffenArt {
+    /// A value of the form depends on it: the Freigabe is refused.
+    Freigabe,
+    /// The estimate depends on it: no tax figure is shown as a result.
+    Schaetzung,
+    /// A question to the person; until it is answered the part it touches is not computed.
+    Rueckfrage,
+    /// The entry touches a topic that depends on the facts of the case; computed as stated.
+    Fachlich,
+}
+
+/// A point the engine does not decide. The texts describe the household's case and never the
+/// state of our sources (ADR 0039).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Offen {
     pub code: &'static str,
-    pub sperrt: bool,
+    pub art: OffenArt,
     pub text: &'static str,
     pub text_en: &'static str,
+    /// The Person it belongs to (index), where it touches only her Meldung.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<usize>,
 }
 
-pub(crate) const fn offen(code: &'static str, sperrt: bool, text: &'static str, text_en: &'static str) -> Offen {
+impl Offen {
+    pub fn fuer(mut self, person: usize) -> Self {
+        self.person = Some(person);
+        self
+    }
+    /// Refuses the Freigabe.
+    pub fn sperrt(&self) -> bool {
+        self.art == OffenArt::Freigabe
+    }
+    /// Withholds a figure (everything but a plain Fachlich flag).
+    pub fn haelt_zurueck(&self) -> bool {
+        self.art != OffenArt::Fachlich
+    }
+}
+
+pub(crate) const fn offen(code: &'static str, art: OffenArt, text: &'static str, text_en: &'static str) -> Offen {
     Offen {
         code,
-        sperrt,
+        art,
         text,
         text_en,
+        person: None,
     }
 }
 
@@ -110,4 +143,24 @@ pub fn cent(x: Decimal) -> Decimal {
 
 pub(crate) fn dec(n: i64) -> Decimal {
     Decimal::from(n)
+}
+
+/// A rounding the statute leaves open, by the configured rule of the rule data (entry `rundung`,
+/// one named variant of the case catalog per point): `cent`/`centgenau` to the cent,
+/// `volle_euro_abgerundet`/`volle_euro_abgeschnitten` down, `volle_euro_aufgerundet` up.
+pub fn runde(p: &Parameter, punkt: &str, x: Decimal) -> Result<Decimal, Fehlt> {
+    Ok(match regel(p, punkt)?.as_str() {
+        "cent" | "centgenau" => cent_ab(x),
+        "volle_euro_abgerundet" | "volle_euro_abgeschnitten" => euro_ab(x),
+        "volle_euro_aufgerundet" => x.round_dp_with_strategy(0, RoundingStrategy::ToPositiveInfinity),
+        _ => return Err(Fehlt(format!("rundung.{punkt}"))),
+    })
+}
+
+/// The configured rule of a rounding point (its variant name in the case catalog).
+pub fn regel(p: &Parameter, punkt: &str) -> Result<String, Fehlt> {
+    p.wert("rundung", punkt)?
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| Fehlt(format!("rundung.{punkt}")))
 }

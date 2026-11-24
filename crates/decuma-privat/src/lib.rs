@@ -127,6 +127,9 @@ pub(crate) async fn parameter(ctx: &mut Ctx, jahr: i32) -> Result<Parameter, Err
 pub struct PersonStamm {
     #[serde(default)]
     pub geburtsdatum: Option<NaiveDate>,
+    /// männlich, weiblich, divers: decides Person A on the form together with the names.
+    #[serde(default)]
+    pub geschlecht: Option<String>,
     #[serde(default)]
     pub identifikationsnummer: Option<String>,
     /// Two letters of the Land of residence (BY, BW, NW, ...).
@@ -185,6 +188,9 @@ pub struct MietobjektStamm {
     pub anteil_a_prozent: Decimal,
     #[serde(default)]
     pub wohnflaeche: Option<Decimal>,
+    /// Letting subject to Umsatzsteuer with Vorsteuerabzug.
+    #[serde(default)]
+    pub vorsteuerabzug: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -238,6 +244,9 @@ pub struct Arbeit {
     pub kontofuehrung: Decimal,
     #[serde(default)]
     pub weitere_werbungskosten: Decimal,
+    /// Answer: wages from more than one employer at the same time (asked without dates).
+    #[serde(default)]
+    pub zeitgleich_mehrere_arbeitgeber: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -320,6 +329,12 @@ pub struct Gewinn {
     pub gewinn: Decimal,
     #[serde(default)]
     pub hebesatz: Option<Decimal>,
+    /// Without the Bescheide: whether Hinzurechnungen or Kürzungen apply (asked).
+    #[serde(default)]
+    pub hinzurechnungen: Option<bool>,
+    /// With Hinzurechnungen or Kürzungen: the Gewerbeertrag of the Gewerbesteuererklärung.
+    #[serde(default)]
+    pub gewerbeertrag: Option<Decimal>,
     #[serde(default)]
     pub messbetrag_bescheid: Option<Decimal>,
     #[serde(default)]
@@ -479,18 +494,26 @@ pub struct Geladen {
 }
 
 pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
-    type ErklRow = (Option<String>, bool, Vec<String>, Vec<String>, Vec<String>);
+    type ErklRow = (
+        Option<String>,
+        bool,
+        Vec<String>,
+        Vec<String>,
+        Vec<String>,
+        Option<Uuid>,
+        Option<Decimal>,
+    );
     let e: Option<ErklRow> = sqlx::query_as(
-        "select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite from est_erklaerung where jahr = $1",
+        "select veranlagungsart, haelftig, ausserhalb, erledigt, beiseite, person_a, aufteilung_35a_a from est_erklaerung where jahr = $1",
     )
     .bind(jahr)
     .fetch_optional(ctx.db())
     .await?;
-    let Some((art, haelftig, ausserhalb, erledigt, beiseite)) = e else {
+    let Some((art, haelftig, ausserhalb, erledigt, beiseite, person_a, aufteilung_35a_a)) = e else {
         erklaerung_da(ctx, jahr).await?;
         unreachable!()
     };
-    let personen_db: Vec<(Uuid, String, String)> =
+    let mut personen_db: Vec<(Uuid, String, String)> =
         sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
             .fetch_all(ctx.db())
             .await?;
@@ -528,6 +551,31 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         .await?;
 
     let stamm_von = |art: &str, bezug: Uuid| stamm.iter().find(|s| s.art == art && s.bezug == Some(bezug));
+    // Person A by the rule of the form, or as the household corrected it.
+    if personen_db.len() == 2 {
+        let a = match person_a.and_then(|id| personen_db.iter().position(|p| p.0 == id)) {
+            Some(i) => i,
+            None => {
+                let st: Vec<PersonStamm> = personen_db
+                    .iter()
+                    .map(|p| {
+                        stamm_von("person", p.0)
+                            .and_then(|s| serde_json::from_value(s.werte.clone()).ok())
+                            .unwrap_or_default()
+                    })
+                    .collect();
+                let daten: Vec<_> = personen_db
+                    .iter()
+                    .zip(&st)
+                    .map(|(p, s)| (p.1.as_str(), p.2.as_str(), s.geschlecht.as_deref(), s.geburtsdatum))
+                    .collect();
+                v::person_a(&daten)
+            }
+        };
+        if a == 1 {
+            personen_db.swap(0, 1);
+        }
+    }
     let angaben_von =
         |art: &'static str, bezug: Option<Uuid>| angaben.iter().filter(move |a| a.art == art && a.bezug == bezug);
 
@@ -562,6 +610,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
             p.fortbildung += w.fortbildung;
             p.kontofuehrung += w.kontofuehrung;
             p.weitere_werbungskosten += w.weitere_werbungskosten;
+            p.zeitgleich_mehrere_arbeitgeber = p.zeitgleich_mehrere_arbeitgeber.or(w.zeitgleich_mehrere_arbeitgeber);
         }
         for a in angaben_von("vorsorge", Some(*id)) {
             let w: VorsorgeAngabe = parse(&a.art, &a.werte)?;
@@ -613,6 +662,8 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
                 hebesatz: g.hebesatz,
                 messbetrag_bescheid: g.messbetrag_bescheid,
                 gewerbesteuer_bescheid: g.gewerbesteuer_bescheid,
+                hinzurechnungen: g.hinzurechnungen,
+                gewerbeertrag: g.gewerbeertrag,
             });
         }
         hp.push(p);
@@ -658,6 +709,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
             uebergang: m.uebergang,
             vermietung_ende: m.vermietung_ende,
             gebaeudeanteil: m.gebaeudeanteil,
+            vorsteuerabzug: m.vorsteuerabzug,
             anteil_a_prozent: m.anteil_a_prozent,
             miete: j.miete,
             umlagen: j.umlagen,
@@ -688,6 +740,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         kinder,
         aufwendungen,
         haelftig,
+        aufteilung_35a_a,
         mietobjekte,
         ausserhalb,
     };
@@ -745,7 +798,12 @@ pub(crate) fn datum_text(d: NaiveDate, sp: Sprache) -> String {
 
 /// The Frist of the Einkommensteuererklärung of `jahr` from the rule data, by Pflicht or Antrag,
 /// moved like every Frist; the consequence when it is today or passed.
-pub(crate) async fn est_frist(ctx: &mut Ctx, jahr: i32, e: &Ergebnis) -> Result<decuma_mandant::fristen::Frist, Error> {
+/// None while the Pflicht depends on an open question.
+pub(crate) async fn est_frist(
+    ctx: &mut Ctx,
+    jahr: i32,
+    e: &Ergebnis,
+) -> Result<Option<decuma_mandant::fristen::Frist>, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
     let (norm, url): (Option<String>, Option<String>) = sqlx::query_as(
         "select e->>'norm', e->'quelle'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
@@ -758,7 +816,9 @@ pub(crate) async fn est_frist(ctx: &mut Ctx, jahr: i32, e: &Ergebnis) -> Result<
     .unwrap_or_default();
     let sp = ctx.sprache;
     let von = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
-    let roh = e.pflicht.frist;
+    let Some(roh) = e.pflicht.frist else {
+        return Ok(None);
+    };
     decuma_mandant::fristen::feste_frist(
         ctx,
         "einkommensteuer",
@@ -777,6 +837,7 @@ pub(crate) async fn est_frist(ctx: &mut Ctx, jahr: i32, e: &Ergebnis) -> Result<
         },
     )
     .await
+    .map(Some)
 }
 
 /// `fristen.liste` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
@@ -798,8 +859,12 @@ pub fn weitere_fristen(
             return Ok(vec![]);
         }
         let (_, e, _) = berechnen(ctx, jahr).await?;
-        Ok(vec![est_frist(ctx, jahr, &e).await?])
+        Ok(est_frist(ctx, jahr, &e).await?.into_iter().collect())
     })
+}
+
+pub(crate) fn datum_opt(d: Option<NaiveDate>, sp: Sprache) -> String {
+    d.map(|d| datum_text(d, sp)).unwrap_or_default()
 }
 
 /// The Meldungen the household files: one, or one per Person with Einzelveranlagung of spouses.

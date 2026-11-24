@@ -13,6 +13,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import EstHinweise from '../lib/EstHinweise.svelte'
+  import EstZurueck from '../lib/EstZurueck.svelte'
 
   let ms = $state<EstMeldung[]>([])
   laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), () => {}))
@@ -117,7 +118,7 @@
 
   {#if e && n}
     {#if !detail}
-      <p class="satz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.betrag).replace('-', ''))}</strong><br />{e.einfach.satz}</p>
+{#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}      <p class="satz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.betrag).replace('-', ''))}</strong><br />{e.einfach.satz}</p>{/if}
       <p class="small quiet">{e.schaetzung}{e.unvollstaendig ? ' · ' + t('es.unvollstaendig') : ''}</p>
       <ul class="baum kurz">
         {#each e.einfach.zeilen as x (x.label)}

@@ -6,7 +6,7 @@
   import { t } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
-  import { est, laden, eur, meldungenLesen, imDetail, setDetail, vorname, KB, type EstMeldung, type KbDok } from '../lib/est.svelte'
+  import { est, laden, eur, setze, feld, betrag, offen as frage, meldungenLesen, imDetail, setDetail, vorname, KB, type EstMeldung, type KbDok } from '../lib/est.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
@@ -85,6 +85,26 @@
         <h2 class="label">{t('es.punkte')}</h2>
         {#if offen(anlage).length}<ul class="plain liste">{#each offen(anlage) as p (p.code)}<li><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>{:else}<p class="small quiet">{t('es.punkte.keine')}</p>{/if}
       {/if}
+      {#if anlage === 'v' && frage(e, 'fahrten_rhythmus')}
+        {#each e.angaben.filter((a) => a.art === 'mietobjekt_jahr' && (a.werte as { fahrten?: unknown }).fahrten) as a (a.id)}
+          {@const f = (a.werte as { fahrten: Record<string, unknown> }).fahrten}
+          <fieldset class="frage" data-frage="fahrten_rhythmus"><legend><span class="status attn">{t('es.frage')}</span> {e.offene_punkte.find((x) => x.code === 'fahrten_rhythmus')?.text}</legend>
+            <label class="check"><input type="radio" name={'rh-' + a.id} checked={f.regelmaessig === true} onchange={() => setze('mietobjekt_jahr', a.bezug ?? null, { fahrten: { ...f, regelmaessig: true } })} /> {t('es.ja')}</label>
+            <label class="check"><input type="radio" name={'rh-' + a.id} checked={f.regelmaessig === false} onchange={() => setze('mietobjekt_jahr', a.bezug ?? null, { fahrten: { ...f, regelmaessig: false } })} /> {t('es.nein')}</label>
+          </fieldset>
+        {/each}
+      {/if}
+      {#if anlage === 'g' && (frage(e, 'gewerbesteuer_hinzurechnungen') || frage(e, 'gewerbeertrag_fehlt'))}
+        {#each e.angaben.filter((a) => a.art === 'gewinn') as a (a.id)}
+          <fieldset class="frage" data-frage="gewerbesteuer_hinzurechnungen"><legend><span class="status attn">{t('es.frage')}</span> {t('an.g.hinzu')}</legend>
+            <label class="check"><input type="radio" name={'hz-' + a.id} checked={feld(a, 'hinzurechnungen') === 'true'} onchange={() => setze('gewinn', a.bezug ?? null, { hinzurechnungen: true })} /> {t('es.ja')}</label>
+            <label class="check"><input type="radio" name={'hz-' + a.id} checked={feld(a, 'hinzurechnungen') === 'false'} onchange={() => setze('gewinn', a.bezug ?? null, { hinzurechnungen: false })} /> {t('es.nein')}</label>
+          </fieldset>
+          {#if feld(a, 'hinzurechnungen') === 'true'}
+            <label class="field" for={'ge-' + a.id}><span>{t('an.g.ertrag')}</span><input id={'ge-' + a.id} inputmode="decimal" value={feld(a, 'gewerbeertrag')} onchange={(ev) => setze('gewinn', a.bezug ?? null, { gewerbeertrag: betrag(ev.currentTarget.value) })} /></label>
+          {/if}
+        {/each}
+      {/if}
       <p class="small">{t('es.quelle')}: <Quelle kb={KB[KBA[anlage]]} label={false} /></p>
     {/if}
   {/if}
@@ -140,6 +160,14 @@
   }
   .kurz dd {
     margin: 0;
+  }
+  .frage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    border: 0;
+    padding: 0;
+    margin: var(--s4) 0 0;
   }
   .label {
     font-size: var(--fs-md);

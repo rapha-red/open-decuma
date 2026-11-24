@@ -350,7 +350,8 @@
           "nicht_umgelegte_kosten": "360.00",
           "fahrten": {
             "anzahl": 4,
-            "einfache_km": 25
+            "einfache_km": 25,
+            "regelmaessig": false
           }
         }
       },

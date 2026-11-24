@@ -2251,6 +2251,8 @@ export interface components {
         AnlageV: {
             abschreibung_basis: string | number;
             anschaffungsnah: components["schemas"]["Anschaffungsnah"];
+            /** @description Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice. */
+            hinweise: string[];
             nicht_abgezogen: string[];
             /** Format: uint */
             objekt: number;
@@ -2853,7 +2855,8 @@ export interface components {
             zweck: string;
         };
         Einfach: {
-            betrag: string | number;
+            /** @description None while an open point withholds the estimate (a Rückfrage, a refusal). */
+            betrag?: string | number | null;
             naechster_schritt: components["schemas"]["EstSchritt"];
             /** @description erstattung, nachzahlung, null. */
             richtung: string;
@@ -2921,6 +2924,12 @@ export interface components {
         };
         EinstellenPayload: {
             /**
+             * @description Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
+             *     both notify another split than half each; null: half each.
+             * @default null
+             */
+            aufteilung_35a_a?: string | number | null;
+            /**
              * @description The cases outside the scope answered with yes (keys of `ausserhalb_fragen`).
              * @default null
              */
@@ -2932,6 +2941,12 @@ export interface components {
             haelftig?: boolean | null;
             /** Format: int32 */
             jahr: number;
+            /**
+             * Format: uuid
+             * @description Correction of Person A of the form (a Person id); null: the rule of the form.
+             * @default null
+             */
+            person_a?: string | null;
             /**
              * @description einzelveranlagung, zusammenveranlagung or einzelveranlagung_ehegatten; null: the statute's default.
              * @default null
@@ -3010,6 +3025,7 @@ export interface components {
             gewaehlt: components["schemas"]["Veranlagungsart"];
             /** Format: int32 */
             jahr: number;
+            meldungen: components["schemas"]["MeldungStand"][];
             offen: components["schemas"]["Offen"][];
             pflicht: components["schemas"]["Pflicht"];
             renten: components["schemas"]["Renteneinkuenfte"][];
@@ -3135,10 +3151,13 @@ export interface components {
         EstFrist: {
             /** @description pflicht, antrag, nicht_bestimmbar. */
             art: components["schemas"]["PflichtArt"];
-            /** Format: date */
-            datum: string;
+            /**
+             * Format: date
+             * @description None while the duty cannot be determined (an open Rückfrage).
+             */
+            datum?: string | null;
             fall: string;
-            /** @description offen, heute, abgelaufen. */
+            /** @description offen, heute, abgelaufen, unbestimmt. */
             lage: string;
             text: string;
         };
@@ -3181,7 +3200,8 @@ export interface components {
             meldung: string;
             offene_punkte: components["schemas"]["EstPunkt"][];
             personen: string[];
-            schaetzung: components["schemas"]["Schaetzung"];
+            /** @description None while an open point withholds the estimate. */
+            schaetzung?: components["schemas"]["Schaetzung"] | null;
             stand: unknown;
             stand_hash: string;
             weg: string;
@@ -4194,12 +4214,26 @@ export interface components {
             zustand: string;
         };
         MeldungName: {
+            /** Format: date */
+            frist?: string | null;
             meldung: string;
             personen: number[];
+            /** @description The duty of this Meldung and its Frist (none while it cannot be determined). */
+            pflicht: components["schemas"]["PflichtArt"];
         };
         MeldungPayload: {
             /** @description ustva-2026-12 or ustva-2026-Q4. */
             meldung: string;
+        };
+        /**
+         * @description One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes
+         *     of the open points that block its Freigabe, and its duty with the Frist.
+         */
+        MeldungStand: {
+            /** Format: uint */
+            person?: number | null;
+            pflicht: components["schemas"]["Pflicht"];
+            sperrt: string[];
         };
         /** @description One page of a list. */
         MeldungsListe: {
@@ -4255,17 +4289,26 @@ export interface components {
             passwort: string;
         };
         /**
-         * @description A point the engine does not decide: the case of the household is outside what the rules
-         *     settle. `sperrt` true: a value of the form depends on it (the Freigabe is refused); false: only
-         *     the estimate depends on it (the figure is labelled an estimate with this text). The texts
-         *     describe the household's case and never the state of our sources (ADR 0039).
+         * @description A point the engine does not decide. The texts describe the household's case and never the
+         *     state of our sources (ADR 0039).
          */
         Offen: {
+            art: components["schemas"]["OffenArt"];
             code: string;
-            sperrt: boolean;
+            /**
+             * Format: uint
+             * @description The Person it belongs to (index), where it touches only her Meldung.
+             */
+            person?: number | null;
             text: string;
             text_en: string;
         };
+        /**
+         * @description What an open point withholds (catalog rule: a point that can move an amount by more than one
+         *     euro is a refusal or a Rückfrage, never a computed figure; pure rounding points are no open
+         *     points but configured rules of the rule data).
+         */
+        OffenArt: "freigabe" | "schaetzung" | "rueckfrage" | "fachlich";
         OffenerPosten: {
             /** Format: int64 */
             alter_tage: number;
@@ -4354,6 +4397,11 @@ export interface components {
              * @default null
              */
             geburtsdatum?: string | null;
+            /**
+             * @description männlich, weiblich, divers: decides Person A on the form together with the names.
+             * @default null
+             */
+            geschlecht?: string | null;
             /** @default false */
             haushaltsgemeinschaft?: boolean;
             /** @default null */
@@ -4371,8 +4419,12 @@ export interface components {
             elektronisch_pflicht: boolean;
             /** @description The case that triggers it (norm). */
             fall: string;
-            /** Format: date */
-            frist: string;
+            /**
+             * Format: date
+             * @description None while the duty cannot be determined: until the Rückfrage is answered neither a duty nor
+             *     a deadline is shown.
+             */
+            frist?: string | null;
             /** @description Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG). */
             nebeneinkuenfte: string | number;
         };
@@ -4489,6 +4541,8 @@ export interface components {
             guenstigerpruefung?: components["schemas"]["Guenstigerpruefung"] | null;
             haerteausgleich: string | number;
             hinzurechnung_kindergeld: string | number;
+            /** @description Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen. */
+            hoechstbetrag_handwerker?: string | number | null;
             kirchensteuer?: string | number | null;
             kirchensteuer_einbehalten: string | number;
             krankheitskosten: string | number;

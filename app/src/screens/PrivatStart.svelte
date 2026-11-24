@@ -9,6 +9,7 @@
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import EstHinweise from '../lib/EstHinweise.svelte'
+  import EstZurueck from '../lib/EstZurueck.svelte'
 
   let ms = $state<EstMeldung[]>([])
   laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), () => {}))
@@ -33,8 +34,8 @@
     </div>
     <div class="schaetzung">
       <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.richtung === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
-      <p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>
-      <p class="small">{e.einfach.satz} {e.schaetzung}.</p>
+{#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}      <p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>
+      <p class="small">{e.einfach.satz} {e.schaetzung}.</p>{/if}
       <details class="wie">
         <summary class="small">{t('es.wie')}</summary>
         <dl>{#each e.einfach.zeilen as z (z.label)}<div><dt>{z.label}</dt><dd class="num">{eur(z.betrag)}</dd></div>{/each}</dl>

@@ -8,11 +8,12 @@
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, tun, setze, angaben, feld, betrag, eur, zwei, vorname, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { est, laden, tun, setze, angaben, feld, betrag, eur, zwei, vorname, offen, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import EstZurueck from '../lib/EstZurueck.svelte'
 
   laden()
   const e = $derived(est.e)
@@ -96,6 +97,13 @@
     <span class="eingabe"><input id={kid(fid)} type="number" min="0" step="1" value={wert} onchange={(ev) => schreibe(ganz(ev.currentTarget.value))} /><span aria-hidden="true">{einheit}</span></span>
   </label>
 {/snippet}
+{#snippet janein(name: string, frage: string, wert: string, schreibe: (v: boolean) => void)}
+  <fieldset class="frage" data-frage={name}>
+    <legend><span class="status attn">{t('es.frage')}</span> {frage}</legend>
+    <label class="check"><input type="radio" {name} checked={wert === 'true'} onchange={() => schreibe(true)} /> {t('es.ja')}</label>
+    <label class="check"><input type="radio" {name} checked={wert === 'false'} onchange={() => schreibe(false)} /> {t('es.nein')}</label>
+  </fieldset>
+{/snippet}
 {#snippet merke(text: string, fall = false)}
   <p class="merke small">{#if fall}<span class="status attn">{t('es.fall')}</span> {/if}{text}</p>
 {/snippet}
@@ -119,7 +127,7 @@
     <main class="cols">
       <section class="ergebnis" aria-live="polite">
         <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.richtung === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
-        <p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>
+        {#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}<p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>{/if}
         {#if id === 'personen' && e.einfach.vergleich}
           <p class="dieser">{e.einfach.vergleich}</p>
         {:else if wirkung !== null}
@@ -143,6 +151,9 @@
             </ul>
             <p class="small"><a href="#/konto/unternehmen/haushalt">{t('es.pe.konto')}</a></p>
             {#if ihr}
+              <label class="field" for="person-a"><span><span class="term" use:tip={t('es.pe.person_a.tip')}>{t('es.pe.person_a')}</span></span>
+                <select id="person-a" value={e.personen[0].id} onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, person_a: ev.currentTarget.value }))}>{#each e.personen as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+              </label>
               <fieldset>
                 <legend class="label"><span class="term" use:tip={t('es.pe.wahl.tip')}>{t('es.pe.wahl')}</span></legend>
                 {#each [['zusammenveranlagung', e.ergebnis.zusammen], ['einzelveranlagung_ehegatten', null]] as const as [art, z] (art)}
@@ -154,6 +165,12 @@
                 {/each}
               </fieldset>
               <p class="small">{t('es.pe.keine')}</p>
+              {#if e.gewaehlt === 'einzelveranlagung_ehegatten'}
+                <label class="field" for="split-35a"><span><span class="term" use:tip={t('es.pe.35a.tip')}>{t('es.pe.35a', { name: vorname(e.personen[0].name) })}</span></span>
+                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
+                </label>
+                <button type="button" class="link-btn" onclick={() => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
+              {/if}
               {@render merke(t('es.pe.getrennt'), true)}
             {/if}
             <fieldset>
@@ -177,6 +194,9 @@
                     <p class="small quiet">{t('es.ar.oder')}</p>
                   {/if}
                   {#each LSB as [k, n] (k)}{@render geldfeld(`${k}:${p.id}`, 'lsb.' + n, a, (v) => setze('lohnsteuerbescheinigung', p.id, { [k]: v }), p.name)}{/each}
+                  {#if offen(e, 'mehrere_arbeitgeber_zeitgleich') || feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber')}
+                    {@render janein('zeitgleich-' + p.id, e.offene_punkte.find((x) => x.code === 'mehrere_arbeitgeber_zeitgleich')?.text ?? t('es.frage'), feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber'), (v) => setze('arbeit', p.id, { zeitgleich_mehrere_arbeitgeber: v }))}
+                  {/if}
                 </section>
               {/each}
             </div>
@@ -215,6 +235,11 @@
               </tbody>
             </table>
             <p class="small"><a href={pfad('arbeit')}>{t('es.vo.aendern')}</a></p>
+            {#if offen(e, 'vorsorge_zuschuss_frage') || e.personen.some((p) => feld(vorsorge(p.id), 'zuschuss'))}
+              {#each e.personen as p (p.id)}
+                {@render janein('zuschuss-' + p.id, (ihr ? p.name + ': ' : '') + (e.offene_punkte.find((x) => x.code === 'vorsorge_zuschuss_frage')?.text ?? t('es.frage')), feld(vorsorge(p.id), 'zuschuss'), (v) => setze('vorsorge', p.id, { zuschuss: v }))}
+              {/each}
+            {/if}
             {@render geldfeld('betrag:sonstige', 'haftpflicht', aufwand('sonstige_vorsorge'), (v) => setze('aufwand', null, { betrag: v }, 'sonstige_vorsorge'))}
             {@render merke(t('es.vo.nicht'))}
           {:else if id === 'kinder'}
@@ -222,6 +247,7 @@
               {@const w = k.werte as { name: string; monate?: number }}
               <section class="person">
                 <h2>{w.name}</h2>
+                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('privat.stamm_setzen', { id: k.id, art: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
                 {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('privat.stamm_setzen', { id: k.id, art: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
                 <button type="button" class="btn" onclick={() => tun(() => command('privat.stamm_entfernen', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
               </section>
@@ -230,6 +256,12 @@
               <label class="field" for="kind-name"><span>{t('es.ki.name')}</span><input id="kind-name" autocomplete="off" /></label>
               <button type="button" class="btn" onclick={() => { const el = document.getElementById('kind-name') as HTMLInputElement; const name = el.value.trim(); if (name) tun(() => command('privat.stamm_setzen', { art: 'kind', werte: { name } })).then(() => (el.value = '')) }}>{t('es.ki.hinzu')}</button>
             </div>
+            {#each ['kinderbetreuung_ohne_kind', 'kinderbetreuung_alter'] as c (c)}{#if offen(e, c)}<p class="note attn" data-frage={c}><span class="status attn">{t('es.frage')}</span> {e.offene_punkte.find((x) => x.code === c)?.text}</p>{/if}{/each}
+            {#if kinder.length && aufwand('kinderbetreuung')}
+              <label class="field" for="kibe-kind"><span>{t('es.ki.fuer')}</span>
+                <select id="kibe-kind" value={feld(aufwand('kinderbetreuung'), 'kind')} onchange={(ev) => setze('aufwand', null, { kind: ev.currentTarget.value || null }, 'kinderbetreuung')}><option value=""></option>{#each kinder as k (k.id)}<option value={k.id}>{(k.werte as { name: string }).name}</option>{/each}</select>
+              </label>
+            {/if}
             {@render geldfeld('betrag:kibe', 'hort', aufwand('kinderbetreuung'), (v) => setze('aufwand', null, { betrag: v }, 'kinderbetreuung'))}
             <label class="check"><input type="checkbox" checked={feld(aufwand('kinderbetreuung'), 'ueberweisung') !== 'false'} onchange={(ev) => setze('aufwand', null, { ueberweisung: ev.currentTarget.checked }, 'kinderbetreuung')} /> <span>{t('es.f.ueberweisung')}</span></label>
             {@render merke(t('es.ki.vor'))}
@@ -465,6 +497,14 @@
     flex-wrap: wrap;
     gap: var(--s3);
     align-items: end;
+  }
+  .frage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+  }
+  .frage legend {
+    margin-bottom: var(--s2);
   }
   .merke {
     margin: 0;

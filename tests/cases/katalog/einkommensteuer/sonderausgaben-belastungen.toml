@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/sonderausgaben-belastungen.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Sonderausgaben, zumutbare Belastung, Steuerermäßigung nach § 35a EStG, Entlastungsbetrag für Alleinerziehende, 2025.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -362,3 +362,152 @@ erwartet_ablehnung = "Die Wissensbasis führt die Kürzung als StB-Frage und nen
 jahr = 2025
 person = "Gesellschafter-Geschäftsführer mit Pensionszusage, nicht rentenversicherungspflichtig"
 basisrente = "10000.00"
+
+[[fall]]
+id = "est-sa-026"
+klasse = "Rentner mit gesetzlicher Rente, pflichtversichert in der Krankenversicherung der Rentner (der Rentenversicherungsträger zahlt Beiträge an die Krankenkasse): Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, gesetzliche Rente, pflichtversichert"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "800.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-027"
+klasse = "Rentner mit gesetzlicher Rente, freiwillig oder privat krankenversichert, mit steuerfreiem Zuschuss des Rentenversicherungsträgers (§ 106 SGB VI): Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, gesetzliche Rente, privat krankenversichert, Zuschuss der Rentenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "800.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-028"
+klasse = "Person, die nur von einer Basisrente oder privaten Rente lebt, ihre Krankenversicherung ganz selbst zahlt, keinen Zuschuss, keine Beihilfe und keine Familienversicherung hat: Höchstbetrag 2.800 Euro; Rentner sein allein mindert ihn nicht."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "nur Basisrente und private Rente, Krankenversicherung vollständig aus eigenen Mitteln, kein Zuschuss, kein Beihilfeanspruch, nicht familienversichert"
+basisbeitraege = "2000.00"
+sonstige_vorsorge = "1500.00"
+[fall.erwartet]
+hoechstbetrag = "2800"
+abzug = "2800.00"
+
+[[fall]]
+id = "est-sa-029"
+klasse = "Voraussetzungen des niedrigeren Höchstbetrags nur in einem Teil des Jahres (gesetzliche Rente mit Zuschuss ab Oktober): 1.900 Euro für das ganze Jahr."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 2 EStG; BMF vom 24.05.2017 Rz. 126 Satz 2"
+[fall.gegeben]
+jahr = 2025
+person = "bis September selbständig ohne Zuschuss, ab 2025-10-01 gesetzliche Rente mit Zuschuss zur Krankenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "1500.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-030"
+klasse = "In der gesetzlichen Krankenversicherung ohne eigene Beiträge familienversicherte Person: Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 2 EStG; BMF vom 24.05.2017 Rz. 127"
+[fall.gegeben]
+jahr = 2025
+person = "familienversichert ohne eigene Beiträge"
+basisbeitraege = "0.00"
+sonstige_vorsorge = "2500.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-031"
+klasse = "Rentner, zu dessen Krankenversicherung nichts erfasst ist (Art der Rente, Zuschuss, Beihilfe, Familienversicherung unbekannt), mit sonstiger Vorsorge, die zwischen 1.900 und 2.800 Euro wirksam würde."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+erwartet_ablehnung = "Rückfrage statt Annahme: Das Programm fragt, ob eine gesetzliche Rente mit Zuschuss oder Beitragsanteil des Rentenversicherungsträgers, ein Beihilfeanspruch oder eine Familienversicherung besteht. Erst danach setzt es 1.900 oder 2.800 Euro an (hier 1.900,00 oder 2.700,00 Euro Abzug)."
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, keine Angaben zur Krankenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "1200.00"
+
+[[fall]]
+id = "est-sa-032"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, jeder hat eigene Handwerkerkosten getragen und bleibt unter dem halben Höchstbetrag (600 Euro): jeder erhält 20 Prozent seiner eigenen Kosten."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "2000.00"
+handwerker_arbeitskosten_person_b = "1500.00"
+antrag_andere_aufteilung = false
+[fall.erwartet]
+ermaessigung_person_a = "400.00"
+ermaessigung_person_b = "300.00"
+
+[[fall]]
+id = "est-sa-033"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, einer liegt mit eigenen Kosten über dem halben Höchstbetrag, ohne gemeinsame Anzeige einer anderen Aufteilung: jeder nur bis zur Hälfte des Höchstbetrags; keine Aufteilung des Höchstbetrags nach dem Verhältnis der Kosten von Amts wegen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+anmerkung = "Für Ehegatten mit Einzelveranlagung abgeleitet aus dem allgemeinen Satz der Rn. 53 (Höchstbeträge nur haushaltsbezogen; die Beispiele dort nennen Alleinstehende) und dem Hinweis der Anleitung 2025 zum Hauptvordruck, dass auf Antrag nur die Höchstbeträge anders aufgeteilt werden."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_andere_aufteilung = false
+[fall.erwartet]
+hoechstbetrag_je_person = "600.00"
+ermaessigung_person_a = "600.00"
+ermaessigung_person_b = "200.00"
+nicht_genutzt = "400.00"
+
+[[fall]]
+id = "est-sa-034"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, beide zeigen einvernehmlich eine andere Aufteilung des Höchstbetrags an (nach dem Verhältnis der getragenen Kosten, fünf Sechstel und ein Sechstel)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+anmerkung = "Für Ehegatten mit Einzelveranlagung abgeleitet aus dem allgemeinen Satz der Rn. 53 (Höchstbeträge nur haushaltsbezogen; die Beispiele dort nennen Alleinstehende) und dem Hinweis der Anleitung 2025 zum Hauptvordruck, dass auf Antrag nur die Höchstbeträge anders aufgeteilt werden. Rechenweg wie Beispiel 11 des BMF-Schreibens (80 und 20 Prozent von 1.200 Euro)."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_andere_aufteilung = true
+aufteilung_hoechstbetrag = "nach dem Verhältnis der getragenen Kosten"
+[fall.erwartet]
+hoechstbetrag_person_a = "1000.00"
+hoechstbetrag_person_b = "200.00"
+ermaessigung_person_a = "1000.00"
+ermaessigung_person_b = "200.00"
+
+[[fall]]
+id = "est-sa-035"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten mit übereinstimmendem Antrag auf hälftigen Abzug: die Ermäßigung wird je zur Hälfte abgezogen, gleich wer bezahlt hat."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 2, § 35a Abs. 3 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_haelftige_aufteilung = true
+[fall.erwartet]
+ermaessigung_person_a = "600.00"
+ermaessigung_person_b = "600.00"

@@ -147,3 +147,21 @@ export function naechster(e: Erklaerung, ms: EstMeldung[], t: (k: never, v?: Rec
   if (s.code === 'freigeben') return { text: s.text, href: zweite ? `#/steuern/${zweite.meldung}/freigabe` : href, action: tt('es.n.freigeben'), attn: false }
   return { text: s.text, href, action: tt('es.oeffnen'), attn: false }
 }
+
+/** Where a Rückfrage of the instance is answered: the section of the interview or the Anlage. */
+export const ANTWORT: Record<string, string> = {
+  mehrere_arbeitgeber_zeitgleich: pfad('arbeit'),
+  vorsorge_zuschuss_frage: pfad('vorsorge'),
+  kinderbetreuung_alter: pfad('kinder'),
+  kinderbetreuung_ohne_kind: pfad('kinder'),
+  fahrten_rhythmus: '#/privat/est/anlagen/v',
+  gewerbesteuer_hinzurechnungen: '#/privat/est/anlagen/g',
+  gewerbeertrag_fehlt: '#/privat/est/anlagen/g',
+  rente_steuerfreier_teil_fehlt: '#/privat/est/anlagen/r',
+  steuerfreier_teil_ersatzweise: '#/privat/est/anlagen/r',
+}
+/** The points of the engine (not the own to-dos of the interview), each with where to answer it. */
+export const fragen = (e: Erklaerung) =>
+  e.offene_punkte.filter((p) => !['abschnitt_offen', 'beleg_fehlt', 'hinweis_offen'].includes(p.code)).map((p) => ({ ...p, href: ANTWORT[p.code] ?? (p.abschnitt ? pfad(p.abschnitt) : null) }))
+/** Is a point of this code open? */
+export const offen = (e: Erklaerung | null, code: string) => !!e?.offene_punkte.some((p) => p.code === code)
