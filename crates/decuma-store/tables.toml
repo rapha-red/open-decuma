@@ -65,6 +65,7 @@ wiederherstellungscode = "only an Account with a second factor writes it; the re
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
+mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]
