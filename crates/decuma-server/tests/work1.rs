@@ -2515,7 +2515,7 @@ async fn transmitted_periods_are_included_one_by_one() {
 
 /// ustva-ber-008 (requirements session, condition b): a Buchung in a year whose
 /// Umsatzsteuererklärung is filed in the product or recorded as filed elsewhere, or in a locked
-/// year (I-28), is never reversed, even when its period is included.
+/// year (I-28), is never reversed, even when its period is included; with both, `jahr_gesperrt`.
 #[tokio::test]
 async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
     let i = start().await;
@@ -2527,9 +2527,11 @@ async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
         ("im_produkt", "jahreserklaerung_uebermittelt"),
         ("extern", "jahreserklaerung_uebermittelt"),
         ("gesperrt", "jahr_gesperrt"),
+        ("beide", "jahr_gesperrt"),
     ] {
-        let neu: Vec<String> = match fall {
-            "gesperrt" => {
+        let mut neu: Vec<String> = vec![];
+        if fall == "gesperrt" || fall == "beide" {
+            {
                 // Planned Command of Year-end 1 (not built): a direct row of its log entry.
                 let s: String = sqlx::query_scalar(
                     "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
@@ -2541,10 +2543,12 @@ async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
                 .fetch_one(&mut db)
                 .await
                 .unwrap();
-                vec![s]
+                neu.push(s);
             }
-            _ => {
-                let freigabe: Option<String> = if fall == "im_produkt" {
+        }
+        if fall != "gesperrt" {
+            {
+                let freigabe: Option<String> = if fall == "im_produkt" || fall == "beide" {
                     Some(sqlx::query_scalar(
                         "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab, stammdaten, actor, erstellt_am)
                          values ($1::uuid, gen_random_uuid(), 'ust-2026', 1, decode(repeat('00', 32), 'hex'), '{}', '{}', 'ust', '2026-01-01', '{}', '{}', now()) returning id::text",
@@ -2573,9 +2577,9 @@ async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
                 ] {
                     sqlx::query(q).bind(&m).bind(&u).execute(&mut db).await.unwrap();
                 }
-                [Some(u), freigabe].into_iter().flatten().collect()
+                neu.extend([Some(u), freigabe].into_iter().flatten());
             }
-        };
+        }
         let v = i.vorschau(&t, &m, &id, inkl.clone()).await;
         assert_eq!(v["anzahl"], 0, "{fall}: nothing is reversed: {v}");
         assert!(
