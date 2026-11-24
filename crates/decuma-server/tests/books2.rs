@@ -953,6 +953,14 @@ async fn kleinunternehmer_threshold() {
     let (t, m) = i
         .mandant("grenze@example.com", "natuerliche_person", "soll", true)
         .await;
+    // An older business: the stated Beginn rules out the year of foundation.
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2020-01-01", "taetigkeit_beginn": true }),
+    )
+    .await;
     let (_, r) = i
         .erfassen(
             &t,
@@ -1037,6 +1045,63 @@ async fn kleinunternehmer_threshold() {
         )
         .await;
     assert_eq!(codes(&r), ["kleinunternehmer_grenze_ueberschritten"], "{r}");
+    i.ende().await;
+}
+
+/// No year of foundation is assumed without a stated Beginn (orchestrator 2026-11-24): a
+/// Gesamtumsatz between the limit of the year of foundation and the running-year limit asks for
+/// the date, computes nothing on a guess and holds revenue with KLEINUNTERNEHMER; the answer
+/// needs the Beginn entered.
+#[tokio::test]
+async fn kleinunternehmer_without_beginn_asks_for_the_date() {
+    let i = start("2026-05-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("beginn@example.com", "natuerliche_person", "soll", true)
+        .await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-1",
+            "2026-04-02",
+            "erloes_kleinunternehmer",
+            "30000.00",
+            None,
+            "bank",
+        )
+        .await;
+    assert_eq!(codes(&r), ["kleinunternehmer_beginn_fehlt"], "{r}");
+    let (s, _) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-2",
+            "2026-04-03",
+            "erloes_kleinunternehmer",
+            "100.00",
+            None,
+            "bank",
+        )
+        .await;
+    assert_eq!(s, 409, "revenue with KLEINUNTERNEHMER waits");
+    let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
+    let rf = st["rueckfrage"]["rueckfrage_id"].clone();
+    let antwort = json!({ "rueckfrage_id": rf, "antwort": "beginn_eingetragen" });
+    let (s, r) = i.cmd(&t, &m, "rueckfrage.beantworten", antwort.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "no Beginn yet: {r}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2020-01-01", "taetigkeit_beginn": true }),
+    )
+    .await;
+    i.ok(&t, &m, "rueckfrage.beantworten", antwort).await;
+    let st = i.q(&t, &m, "kleinunternehmer.status", json!({})).await;
+    assert_eq!(
+        (st["kleinunternehmer"].as_bool(), st["gruendungsjahr"].as_bool()),
+        (Some(true), Some(false))
+    );
     i.ende().await;
 }
 

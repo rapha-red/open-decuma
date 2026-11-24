@@ -353,6 +353,8 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
 
 test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
   const { h } = await mandant(page, { klein: true })
+  // An older business: without a stated Beginn this turnover would ask for the date first.
+  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2020-01-01', taetigkeit_beginn: true }, h))
   await kasse(page.request, h)
   const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
   ok(nah)
