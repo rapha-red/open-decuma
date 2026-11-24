@@ -21,26 +21,50 @@ fn human(actor: &Actor) -> Result<AccountId, Error> {
     }
 }
 
+/// The words of the team table: "verwaltet" or "arbeitet mit", "gibt frei"; "nur lesen".
 fn rechte_text(r: &Rechte, nur_lesen: bool, s: Sprache) -> String {
     if nur_lesen {
-        return s.pick("Read only", "Nur lesen").into();
+        return s.pick("read only", "nur lesen").into();
     }
-    let mut w = vec![];
-    for (an, en, de) in [
-        (r.belege_buchen, "Belege", "Belege"),
-        (r.rechnungen, "invoices", "Rechnungen"),
-        (r.berichte_exportieren, "exports", "Exporte"),
-        (r.freigabe, "Freigabe", "Freigabe"),
-    ] {
-        if an {
-            w.push(s.pick(en, de));
-        }
-    }
-    if w.is_empty() {
-        s.pick("Read", "Lesen").into()
+    let mut w = vec![if r.verwalten {
+        s.pick("manages", "verwaltet")
     } else {
-        w.join(", ")
+        s.pick("works with the books", "arbeitet mit")
+    }];
+    if r.freigabe {
+        w.push(s.pick("releases", "gibt frei"));
     }
+    w.join(", ")
+}
+
+/// The Account of a team member who acts (None for the Inhaber).
+async fn mitglied(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
+    let a = human(&ctx.actor)?;
+    let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok((inhaber != Some(a.0)).then_some(a.0))
+}
+
+/// What a team member with Verwalten may not do: their own row, and who gives a Freigabe.
+fn legt_der_inhaber_fest(en: &str) -> Error {
+    Error::new(Code::NotAllowed, en)
+        .de("Das legt der Inhaber fest.")
+        .next("The Inhaber decides this.")
+        .next_de("Das legt der Inhaber fest.")
+}
+
+async fn darf_aendern(ctx: &mut Ctx, z: &Zugriff, neu: Option<&Rechte>) -> Result<(), Error> {
+    let Some(ich) = mitglied(ctx).await? else {
+        return Ok(());
+    };
+    if z.account_id == ich {
+        return Err(legt_der_inhaber_fest("a team member does not change their own Zugriff"));
+    }
+    if neu.is_some_and(|n| n.freigabe != z.rechte.freigabe) {
+        return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
+    }
+    Ok(())
 }
 
 /// The ceiling of persons per Mandant (`DECUMA_TEAM_MAX`), unset in the open layer.
@@ -315,6 +339,7 @@ impl Command for RechteSetzen {
     type Output = Zugriff;
     async fn handle(p: RechtePayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
         let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, Some(&p.rechte)).await?;
         sqlx::query("update zugriff set rechte = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(json!(p.rechte))
@@ -348,7 +373,8 @@ impl Command for NurLesen {
     type Payload = NurLesenPayload;
     type Output = Zugriff;
     async fn handle(p: NurLesenPayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
-        erteilter(ctx, p.zugriff_id).await?;
+        let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, None).await?;
         sqlx::query("update zugriff set nur_lesen = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(p.nur_lesen)
@@ -375,6 +401,7 @@ impl Command for Entziehen {
     type Output = Entzogen;
     async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<Entzogen, Error> {
         let z = erteilter(ctx, p.zugriff_id).await?;
+        darf_aendern(ctx, &z, None).await?;
         sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(ctx.now)
@@ -432,15 +459,7 @@ impl Command for ZugriffMeiner {
                 .fetch_one(ctx.db())
                 .await?;
         let (art, rechte) = if inhaber == Some(account.0) {
-            (
-                "inhaber",
-                Rechte {
-                    belege_buchen: true,
-                    rechnungen: true,
-                    berichte_exportieren: true,
-                    freigabe: true,
-                },
-            )
+            ("inhaber", Rechte::ALLE)
         } else {
             (
                 "teammitglied",
@@ -583,12 +602,27 @@ async fn link_erzeugen(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
 }
 
 /// Without SMTP the link is kept, so that "Link kopieren" hands out the same link again.
+/// Encrypted with the instance key; without a key nothing is kept (the result showed it once).
 async fn link_merken(ctx: &mut Ctx, id: Uuid, link: Option<&str>) -> Result<(), Error> {
-    sqlx::query("update einladung set link = $2 where id = $1")
-        .bind(id)
-        .bind(link)
-        .execute(ctx.db())
-        .await?;
+    links_aufraeumen(ctx).await?;
+    decuma_commands::tresor::loeschen(ctx.db(), "einladung_link", id).await?;
+    if let Some(l) = link
+        && decuma_commands::tresor::pruefen(ctx).is_ok()
+    {
+        decuma_commands::tresor::speichern(ctx, "einladung_link", id, l).await?;
+    }
+    Ok(())
+}
+
+/// A kept link goes when its invitation was accepted, withdrawn or expired.
+async fn links_aufraeumen(ctx: &mut Ctx) -> Result<(), Error> {
+    sqlx::query(
+        "delete from geheimnis where art = 'einladung_link' and ref_id in (select id from einladung
+           where angenommen_am is not null or zurueckgezogen_am is not null or laeuft_ab_am <= $1)",
+    )
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
     Ok(())
 }
 
@@ -609,23 +643,36 @@ impl Command for LinkLesen {
     type Output = Link;
     async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Link, Error> {
         offene(ctx, p.einladung_id).await?;
-        let link: Option<String> = sqlx::query_scalar("select link from einladung where id = $1")
+        let bis: DateTime<Utc> = sqlx::query_scalar("select laeuft_ab_am from einladung where id = $1")
             .bind(p.einladung_id)
             .fetch_one(ctx.db())
             .await?;
+        let link = if bis > ctx.now {
+            decuma_commands::tresor::pruefen(ctx)?;
+            decuma_commands::tresor::lesen_ctx(ctx, "einladung_link", p.einladung_id).await?
+        } else {
+            None
+        };
         let link = link.ok_or_else(|| {
-            Error::new(Code::Conflict, "the link of this invitation was mailed and is not kept")
-                .de("Der Link dieser Einladung ging per E-Mail und wird nicht aufbewahrt.")
-                .next("Send the invitation again (einladung.erneut_senden).")
-                .next_de("Sende die Einladung erneut.")
+            Error::new(
+                Code::Conflict,
+                "the link of this invitation was mailed or has expired and is not kept",
+            )
+            .de("Der Link dieser Einladung ging per E-Mail oder ist abgelaufen und wird nicht aufbewahrt.")
+            .next("Send the invitation again (einladung.erneut_senden).")
+            .next_de("Sende die Einladung erneut.")
         })?;
         let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
             .fetch_one(ctx.db())
             .await?;
-        if !matches!(&ctx.actor, Actor::Human { account_id } if Some(account_id.0) == inhaber) {
-            return Err(
-                Error::new(Code::NotAllowed, "only the Inhaber reads the link").de("Den Link liest nur der Inhaber.")
-            );
+        let a = human(&ctx.actor)?;
+        let verwaltet = zugriff_rechte(ctx.db(), a.0).await?.is_some_and(|r| r.hat("verwalten"));
+        if Some(a.0) != inhaber && !verwaltet {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "only the Inhaber or a person with Verwalten reads the link",
+            )
+            .de("Den Link liest nur der Inhaber oder wer verwaltet."));
         }
         Ok(Link {
             einladung_id: p.einladung_id,
@@ -661,6 +708,9 @@ impl Command for Einladen {
     type Payload = EinladenPayload;
     type Output = Eingeladen;
     async fn handle(p: EinladenPayload, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
+        if p.rechte.is_some_and(|r| r.freigabe) && mitglied(ctx).await?.is_some() {
+            return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
+        }
         let email = normalise_email(&p.email);
         if !email.contains('@') {
             return Err(
@@ -774,6 +824,7 @@ impl Command for Zurueckziehen {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
+        links_aufraeumen(ctx).await?;
         Ok(Zurueckgezogen {
             einladung_id: p.einladung_id,
             zustand: "zurueckgezogen".into(),
@@ -1020,6 +1071,7 @@ async fn annehmen(
         .bind(zugriff_id)
         .execute(ctx.db())
         .await?;
+    links_aufraeumen(ctx).await?;
     let out = Angenommen {
         mandant_id: g.mandant,
         zugriff_id,

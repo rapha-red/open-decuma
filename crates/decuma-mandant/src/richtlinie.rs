@@ -30,55 +30,70 @@ fn not_found() -> Error {
     Error::new(Code::NotFound, "no such Mandant or Account")
 }
 
-/// The capabilities of a team member (ADR 0030).
+/// The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
+/// and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
+/// "Nur lesen" switches it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rechte {
+    /// Everything the Inhaber does in bookkeeping and administration (Bankkonten, settings,
+    /// Kategorien, Regeln, webhooks, imports, the team, own API-Schlüssel), except deleting the
+    /// Mandant, transferring it, the Zugriff of the Inhaber and opening the Freigabe to further
+    /// people. Not the Freigabe itself.
     #[serde(default)]
-    pub belege_buchen: bool,
-    #[serde(default)]
-    pub rechnungen: bool,
-    #[serde(default)]
-    pub berichte_exportieren: bool,
+    pub verwalten: bool,
+    /// "Darf Meldungen freigeben": its own explicit switch.
     #[serde(default)]
     pub freigabe: bool,
+    /// "Sieht Lohn".
+    #[serde(default)]
+    pub lohn: bool,
+    /// "Nur lesen" is in effect (not part of the payload).
+    #[serde(skip)]
+    pub nur_lesen: bool,
 }
 
 impl Rechte {
-    /// What an invitation grants unless it says otherwise: everything but the Freigabe.
+    /// What an invitation grants unless it says otherwise: Verwalten on, the Freigabe off.
     pub const STANDARD: Rechte = Rechte {
-        belege_buchen: true,
-        rechnungen: true,
-        berichte_exportieren: true,
+        verwalten: true,
         freigabe: false,
+        lohn: false,
+        nur_lesen: false,
+    };
+    pub const ALLE: Rechte = Rechte {
+        verwalten: true,
+        freigabe: true,
+        lohn: true,
+        nur_lesen: false,
     };
     pub fn hat(&self, recht: &str) -> bool {
-        match recht {
-            "belege_buchen" => self.belege_buchen,
-            "rechnungen" => self.rechnungen,
-            "berichte_exportieren" => self.berichte_exportieren,
-            "freigabe" => self.freigabe,
-            _ => false,
-        }
+        !self.nur_lesen
+            && match recht {
+                "bearbeiten" => true,
+                "verwalten" => self.verwalten,
+                "freigabe" => self.freigabe,
+                "lohn" => self.lohn,
+                _ => false,
+            }
     }
 }
 
-/// The capability an entry needs from a team member: `Ok(None)` for none, `Err(())` when it is
-/// the Inhaber's alone.
-#[allow(clippy::result_unit_err)]
-pub fn recht_fuer(entry: &Entry) -> Result<Option<&'static str>, ()> {
+/// The capability an entry needs from a team member (none for a query): `freigabe` for the
+/// class filing, `verwalten` for administration, `bearbeiten` (the books) for everything else.
+/// What stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
+pub fn recht_fuer(entry: &Entry) -> Option<&'static str> {
     if entry.kind == Kind::Query {
-        return Ok(None);
+        return None;
     }
-    Ok(Some(match entry.freigabeklasse {
+    Some(match entry.freigabeklasse {
         Some(Freigabeklasse::Filing) => "freigabe",
-        _ if entry.name.contains("export") => "berichte_exportieren",
-        Some(Freigabeklasse::ExternalCommunication) => "rechnungen",
-        _ if entry.name.starts_with("rechnung.") || entry.name.starts_with("mahnung.") => "rechnungen",
-        Some(Freigabeklasse::LedgerWrite | Freigabeklasse::Money) => "belege_buchen",
-        None if entry.fuer_team => return Ok(None),
-        None => return Err(()),
-    }))
+        Some(_) => "bearbeiten",
+        // Exports belong to the books.
+        None if entry.name.contains("export") => "bearbeiten",
+        None if entry.fuer_team => return None,
+        None => "verwalten",
+    })
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect).
@@ -88,12 +103,9 @@ pub(crate) async fn zugriff_rechte(db: &mut PgConnection, account: Uuid) -> Resu
             .bind(account)
             .fetch_optional(db)
             .await?;
-    Ok(row.map(|(r, nur_lesen)| {
-        if nur_lesen {
-            Rechte::default()
-        } else {
-            serde_json::from_value(r).unwrap_or_default()
-        }
+    Ok(row.map(|(r, nur_lesen)| Rechte {
+        nur_lesen,
+        ..serde_json::from_value(r).unwrap_or_default()
     }))
 }
 
@@ -129,10 +141,9 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
 /// A team member may run the entry with these rights (`not_allowed` naming the capability).
 fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
     match recht_fuer(entry) {
-        Ok(None) => Ok(()),
-        Ok(Some(r)) if rechte.hat(r) => Ok(()),
-        Ok(Some(r)) => Err(recht_fehlt(entry, Some(r))),
-        Err(()) => Err(recht_fehlt(entry, None)),
+        None => Ok(()),
+        Some(r) if rechte.hat(r) => Ok(()),
+        Some(r) => Err(recht_fehlt(entry, Some(r))),
     }
 }
 
@@ -195,7 +206,10 @@ impl Policy for Richtlinie {
                     // A Zugriff in state erteilt; a revoked one answers like a Mandant that does
                     // not exist.
                     match zugriff_rechte(db, account_id.0).await? {
-                        Some(r) => Ok(Access::Zugriff { freigabe: r.freigabe }),
+                        Some(r) => Ok(Access::Zugriff {
+                            freigabe: r.hat("freigabe"),
+                            verwalten: r.hat("verwalten"),
+                        }),
                         None => Err(not_found()),
                     }
                 }

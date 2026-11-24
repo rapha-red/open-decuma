@@ -66,6 +66,11 @@ Everything comes from the environment.
 | `DECUMA_LISTEN` | `serve` | Address and port, default `127.0.0.1:8080` |
 | `DECUMA_PUBLIC_URL` | `serve` | Address users reach, used in mailed links; default the listen address |
 | `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION` (`starttls` default, `tls`, `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`, `DECUMA_SMTP_FROM` | `serve` | Outgoing mail; `DECUMA_SMTP_FROM` is required with a host. Without a host, links go to the log |
+| `DECUMA_GEHEIMNIS_SCHLUESSEL` | `serve` | 32 random bytes, base64url (`openssl rand -base64 32 \| tr '+/' '-_'`): the key the instance encrypts stored secrets with (webhook signing secrets, invitation links kept without SMTP). Without it, creating a webhook is refused with a FIX message, and "Link kopieren" is not offered. Keep it in the password manager: secrets stored with it cannot be read without it. The Mandant export leaves these secrets out |
+| `DECUMA_WEBHOOK_ERLAUBTE_NETZE` | `serve` | Comma-separated CIDR of internal networks a webhook may reach (default none: only public addresses) |
+| `DECUMA_EMAIL_EMPFANG`, `DECUMA_EMAIL_DOMAIN`, `DECUMA_EMAIL_MAX_MB` | `serve` | The receiver for Belege by e-mail: listen address (such as `0.0.0.0:25`), the receiving domain (an MX record points to this host), size limit (default 30). Off when unset |
+| `DECUMA_VAPID_PRIVATE_KEY`, `DECUMA_VAPID_SUBJECT` | `serve` with the flag `web_push` | Web push through the browser vendor's push service: base64url of a P-256 PKCS#8 key and `mailto:` of the operator |
+| `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |

@@ -5137,16 +5137,30 @@ export interface components {
             abgerufen_am: string;
             url: string;
         };
-        /** @description The capabilities of a team member (ADR 0030). */
+        /**
+         * @description The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
+         *     and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
+         *     "Nur lesen" switches it off.
+         */
         Rechte: {
-            /** @default false */
-            belege_buchen?: boolean;
-            /** @default false */
-            berichte_exportieren?: boolean;
-            /** @default false */
+            /**
+             * @description "Darf Meldungen freigeben": its own explicit switch.
+             * @default false
+             */
             freigabe?: boolean;
-            /** @default false */
-            rechnungen?: boolean;
+            /**
+             * @description "Sieht Lohn".
+             * @default false
+             */
+            lohn?: boolean;
+            /**
+             * @description Everything the Inhaber does in bookkeeping and administration (Bankkonten, settings,
+             *     Kategorien, Regeln, webhooks, imports, the team, own API-Schlüssel), except deleting the
+             *     Mandant, transferring it, the Zugriff of the Inhaber and opening the Freigabe to further
+             *     people. Not the Freigabe itself.
+             * @default false
+             */
+            verwalten?: boolean;
         };
         RechtePayload: {
             rechte: components["schemas"]["Rechte"];

@@ -284,6 +284,7 @@ impl App {
             .with(grenzen)
             .with(netz)
             .with(email)
+            .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);

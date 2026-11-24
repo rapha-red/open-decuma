@@ -77,8 +77,8 @@ impl Command for Anlegen {
         if let Some(r) = mitglied_rechte(ctx, account).await? {
             for k in &p.freigabeklassen {
                 let ok = match k {
-                    Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.belege_buchen,
-                    Freigabeklasse::ExternalCommunication => r.rechnungen,
+                    Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
+                    Freigabeklasse::ExternalCommunication => r.hat("bearbeiten"),
                     Freigabeklasse::Filing => false,
                 };
                 if !ok {
