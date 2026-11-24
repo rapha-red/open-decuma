@@ -19,68 +19,13 @@ struct I {
     http: reqwest::Client,
 }
 
-/// The Konten of the payroll Kategorien, added to the Kontenrahmen of the build as a test version
-/// until the Kontenrahmen ships them (Reports 1).
-fn regeln() -> Vec<decuma_regelwerk::Datei> {
-    let mut d = decuma_regelwerk::eingebaut();
-    let k = d.iter_mut().find(|d| d.name.contains("kontenrahmen-skr04")).unwrap();
-    if !k.text.contains("schluessel = \"3730\"") {
-        for (nr, name, klasse, art, posten) in [
-            (
-                "3720",
-                "Verbindlichkeiten aus Lohn und Gehalt",
-                3,
-                "passiv",
-                "Passiva C. 8.",
-            ),
-            (
-                "3730",
-                "Verbindlichkeiten aus Lohnsteuer und Kirchensteuer",
-                3,
-                "passiv",
-                "Passiva C. 8.",
-            ),
-            (
-                "3740",
-                "Verbindlichkeiten im Rahmen der sozialen Sicherheit",
-                3,
-                "passiv",
-                "Passiva C. 8.",
-            ),
-            ("6020", "Gehälter", 6, "aufwand", "GuV 6. a)"),
-            ("6024", "Geschäftsführergehälter", 6, "aufwand", "GuV 6. a)"),
-            ("6110", "Gesetzliche soziale Aufwendungen", 6, "aufwand", "GuV 6. b)"),
-            ("6035", "Löhne für geringfügig Beschäftigte", 6, "aufwand", "GuV 6. a)"),
-            (
-                "6036",
-                "Pauschale Steuer für geringfügig Beschäftigte",
-                6,
-                "aufwand",
-                "GuV 6. a)",
-            ),
-            (
-                "6171",
-                "Soziale Abgaben für geringfügig Beschäftigte",
-                6,
-                "aufwand",
-                "GuV 6. b)",
-            ),
-        ] {
-            k.text.push_str(&format!(
-                "\n[[eintrag]]\nschluessel = \"{nr}\"\nbezeichnung = \"{name}\"\nklasse = {klasse}\nart = \"{art}\"\nposten = \"{posten}\"\nnorm = \"§ 266, § 275 HGB\"\nnummer_geprueft = true\n"
-            ));
-        }
-    }
-    d
-}
-
 async fn start(zeit: &str) -> I {
     let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
         .await
         .unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &regeln(), decuma_core::Clock::now(&*clock))
+    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
         .await
         .unwrap();
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));

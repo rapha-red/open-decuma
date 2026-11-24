@@ -1265,3 +1265,177 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
+
+# Payroll Konten (Lohn 1): the Konten of kb lohn/lohnkonten-skr03-skr04.md, "Konten je Funktion"
+# (lists 2026, Art.-Nr. 11175 and 11174, PDF pages 13, 21 and 22 / 10 and 22), each with the position
+# both lists print beside it; the Kategorien of regelwerk/lohn-konten_*.toml post to them.
+
+[[eintrag]]
+schluessel = "4100"
+bezeichnung = "Löhne und Gehälter"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6000"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4110"
+bezeichnung = "Löhne der gewerblichen Arbeitnehmer"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6010"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4127"
+bezeichnung = "Gehälter der Geschäftsführer, die nicht Gesellschafter sind"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6027"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4190"
+bezeichnung = "Löhne für Aushilfen"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6030"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4195"
+bezeichnung = "Entgelt geringfügig Beschäftigter"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6035"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4194"
+bezeichnung = "Einheitliche Pauschsteuer für geringfügig Beschäftigte"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6036"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4198"
+bezeichnung = "Pauschale Lohnsteuer für Arbeitnehmer"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6039"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4199"
+bezeichnung = "Pauschale Lohnsteuer für Aushilfen"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6040"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4138"
+bezeichnung = "Beiträge zur gesetzlichen Unfallversicherung"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.b"
+position = "guv.6.b"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
+skr04 = "6120"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4144"
+bezeichnung = "Soziale Abgaben für geringfügig Beschäftigte"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.b"
+position = "guv.6.b"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
+skr04 = "6171"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1740"
+bezeichnung = "Sonstige Verbindlichkeiten, Löhne und Gehälter"
+klasse = 1
+art = "passiv"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3720"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1742"
+bezeichnung = "Sonstige Verbindlichkeiten im Rahmen der sozialen Sicherheit"
+klasse = 1
+art = "passiv"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3740"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
