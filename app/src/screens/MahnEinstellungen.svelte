@@ -39,7 +39,7 @@
     busy = true
     error = null
     try {
-      await command('mahnwesen.einstellen', {
+      const r = await command('mahnwesen.einstellen', {
         stufen: stufen.map((s) => {
           const c = cent(s.gebuehr)
           return { tage: Number(s.tage), betreff: s.betreff, text: s.text, gebuehr: s.gebuehr.trim() ? (c === null ? s.gebuehr : dezimal(c)) : undefined }
@@ -49,7 +49,8 @@
         vor_dem_senden_bestaetigen: f.vor_dem_senden_bestaetigen,
         automatisch_erstellen: f.automatisch_erstellen,
       } as never)
-      toast(t('ma.gespeichert'))
+      // Warnings (a fee before Verzug) come with the confirmation, as they arrived.
+      toast([t('ma.gespeichert'), ...((r as { warnungen?: { text: string }[] }).warnungen ?? []).map((w) => w.text)].join(' '))
       go(close)
     } catch (err) {
       error = err
