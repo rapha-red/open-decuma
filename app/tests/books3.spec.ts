@@ -160,18 +160,34 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   await expect(luecke).toContainText('ALT-0002')
   await expect(luecke).toContainText('ALT-0003')
   expect((await api(page.request, 'queries', 'rechnung.liste', { text: 'ALT-' }, h)).body.gesamt).toBe(3)
+
+  // A Stornorechnung asks why; issuing it closes the Offener Posten, both keep their numbers.
+  const original = page.url().split('/').at(-1)!
+  await dritte.getByRole('button', { name: 'Stornorechnung' }).click()
+  const warum = page.getByRole('dialog', { name: 'Warum wird die Rechnung storniert?' })
+  await warum.getByLabel('Die Rechnung wird unverändert neu ausgestellt').check()
+  await pruefen(page, isMobile)
+  await warum.getByRole('button', { name: 'Stornorechnung' }).click()
+  const storno = page.getByRole('dialog', { name: 'Stornorechnung' })
+  await expect(storno.getByTestId('seite')).toContainText('-476,00 €')
+  await storno.getByRole('button', { name: 'Nur ausstellen' }).click()
+  await page.getByRole('dialog', { name: 'Rechnung ausstellen?' }).getByRole('button', { name: 'Nur ausstellen' }).click()
+  await expect(page.getByRole('dialog').getByTestId('zustand')).toHaveText('ausgestellt')
+  const o = (await api(page.request, 'queries', 'rechnung.lesen', { rechnung_id: original }, h)).body
+  expect([o.zustand, o.nummer, Number(o.offen)]).toEqual(['storniert', 'ALT-0004', 0])
 })
 
 test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bleibt unverändert, dieselbe Datei über die API ergibt dasselbe', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
   const alt = await kunde(page, h)
   const datei = Buffer.from('Firma;Ort;E-Mail\nBeispiel AG;Anderswo;anders@example.com\nNeukunde GmbH;Musterstadt;neu@example.com\n')
-  const ueberApi = await api(page.request, 'commands', 'geschaeftspartner.importieren', { inhalt: datei.toString('base64'), rolle: 'kunde', vorschau: true }, { ...h, 'Accept-Language': 'de' })
+  const ueberApi = await api(page.request, 'commands', 'geschaeftspartner.importieren', { inhalt: datei.toString('base64'), rolle: 'kunde', kundenart: 'unternehmer', vorschau: true }, { ...h, 'Accept-Language': 'de' })
   ok(ueberApi)
 
   await page.goto('/#/einnahmen/kunden/import')
   const s = page.getByRole('dialog', { name: 'Kunden importieren' })
   await s.getByTestId('csv').setInputFiles({ name: 'kunden.csv', mimeType: 'text/csv', buffer: datei })
+  await s.getByLabel('Kunden ohne Angabe in der Datei sind').selectOption('unternehmer')
   await expect(s.getByRole('row').filter({ hasText: 'Neukunde GmbH' })).toContainText('neu')
   await expect(s.getByRole('row').filter({ hasText: 'Beispiel AG' })).toContainText('schon vorhanden')
   await expect(s.getByTestId('imp-ergebnis')).toHaveText(ueberApi.body.ergebnis)

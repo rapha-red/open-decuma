@@ -36,7 +36,7 @@
   })
 
   // ---- the form: empty for "neu", filled for a record ----
-  const leer = () => ({ name: '', nummer: '', strasse: '', plz: '', ort: '', land: 'DE', sitz: 'inland', email_rechnung: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer' })
+  const leer = () => ({ name: '', nummer: '', strasse: '', plz: '', ort: '', land: 'DE', sitz: 'inland', email_rechnung: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '' })
   let f = $state(leer())
   let p = $state<(Partner & { rechnungen?: { rechnung_id: string; nummer?: string | null; zustand: string; brutto: string | number }[]; offene_posten?: { posten_id: string; text: string; rest: string | number }[]; buchungen?: { buchung_id: string; nummer: number; datum: string; text: string; betrag: string | number }[] }) | null>(null)
   let error = $state<unknown>(null)
@@ -78,6 +78,8 @@
       steuernummer: opt(f.steuernummer),
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
       kundenart: rolle === 'kunde' ? f.kundenart : undefined,
+      leitweg_id: rolle === 'kunde' ? opt(f.leitweg_id) : undefined,
+      e_rechnung: rolle === 'kunde' ? f.e_rechnung || undefined : undefined,
     } as Record<string, unknown>
     try {
       const r = p
@@ -94,7 +96,7 @@
       busy = false
     }
   }
-  let pruefung = $state<{ ergebnis: string; folge?: string | null } | null>(null)
+  let pruefung = $state<{ ergebnis: string; folge?: string | null; format_gueltig?: boolean | null } | null>(null)
   async function pruefen() {
     error = null
     try {
@@ -154,13 +156,21 @@
           <input id="gp-ust" class="mono" bind:value={f.ust_idnr} oninput={() => (pruefung = null)} autocomplete="off" />
           <button type="button" class="btn" disabled={!f.ust_idnr.trim()} onclick={pruefen}>{t('gp.pruefen')}</button>
         </div>
-        {#if pruefung}<p class="status" class:an={pruefung.ergebnis === 'bestaetigt'} class:attn={pruefung.ergebnis !== 'bestaetigt'} role="status">{t(`gp.pruefung.${pruefung.ergebnis}` as Key)}{pruefung.folge ? ` ${pruefung.folge}` : ''}</p>{/if}
+        {#if pruefung}<p class="status" class:an={pruefung.ergebnis === 'bestaetigt'} class:attn={pruefung.ergebnis !== 'bestaetigt'} role="status">{t(`gp.pruefung.${pruefung.ergebnis}` as Key)}{pruefung.format_gueltig === false ? ` ${t('gp.pruefung.format')}` : ''}{pruefung.folge ? ` ${pruefung.folge}` : ''}</p>{/if}
       </div>
       <label class="field"><span>{t('gp.steuernummer')}</span><input bind:value={f.steuernummer} autocomplete="off" /></label>
       <div class="paar">
         <label class="field"><span>{t('gp.email')}</span><input type="email" bind:value={f.email_rechnung} autocomplete="off" /></label>
         <label class="field"><span>{t('gp.ziel')}</span><input type="number" min="0" bind:value={f.zahlungsziel_tage} /></label>
       </div>
+      {#if rolle === 'kunde'}
+        <div class="paar">
+          <label class="field"><span>{t('gp.e_rechnung')}</span>
+            <select bind:value={f.e_rechnung}>{#each ['', 'zugferd', 'xrechnung', 'pdf'] as x (x)}<option value={x}>{t(x ? (`re.format.${x}` as Key) : 'gp.e_rechnung.abgeleitet')}</option>{/each}</select>
+          </label>
+          <label class="field"><span>{t('gp.leitweg_id')}</span><input class="mono" bind:value={f.leitweg_id} autocomplete="off" /></label>
+        </div>
+      {/if}
     </form>
     <Warnungen {warnungen} />
     <Refusal {error} />

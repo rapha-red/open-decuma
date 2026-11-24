@@ -46,6 +46,12 @@
     ],
   )
   let leistungsdatum = $state(start?.leistungsdatum ?? (start?.leistungszeitraum ? '' : heute()))
+  // A period instead of one day; with "Teilleistungen" the Entgelt is agreed per month.
+  let zeitraum = $state(!!start?.leistungszeitraum)
+  let von = $state(start?.leistungszeitraum?.von ?? '')
+  let bis = $state(start?.leistungszeitraum?.bis ?? '')
+  let teil = $state(!!start?.teilleistungen)
+  let termin = $state(!!start?.zahlungstermin_vereinbart)
   let ziel = $state(start?.zahlungsziel_tage == null ? '' : String(start.zahlungsziel_tage))
   let text = $state(start?.text ?? '')
   let error = $state<unknown>(null)
@@ -69,7 +75,10 @@
       if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), kategorie: wahl[i] || undefined }
       return { bezeichnung: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), kategorie: z.kategorie || undefined }
     }),
-    leistungsdatum: leistungsdatum || undefined,
+    leistungsdatum: zeitraum ? undefined : leistungsdatum || undefined,
+    leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
+    teilleistungen: zeitraum && teil ? true : undefined,
+    zahlungstermin_vereinbart: termin || undefined,
     zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
     text: text.trim() ? text : undefined,
   })
@@ -152,7 +161,7 @@
       error = err
     }
   }
-  const titel = $derived(r?.art === 'storno' ? t('re.editor.storno') : r?.art === 'korrektur' ? t('re.editor.korrektur') : t('re.neu'))
+  const titel = $derived(r?.art === 'storno' ? t('re.editor.storno') : r?.art === 'korrektur' ? t('re.editor.korrektur') : r?.art === 'berichtigung' ? t('re.editor.berichtigung') : t('re.neu'))
 </script>
 
 <Sheet title={titel} sub={t('re.nummer_spaeter')} {close} {trail} wide>
@@ -197,10 +206,19 @@
         {/each}
         <div><button type="button" class="link-btn" onclick={() => zeilen.push({ produkt_id: FREI, bezeichnung: '', menge: '1', einheit: '', preis: '', kategorie: '' })}>{t('re.zeile.neu')}</button></div>
       </fieldset>
+      <label class="check"><input type="checkbox" bind:checked={zeitraum} /><span>{t('re.zeitraum')}</span></label>
+      {#if zeitraum}
+        <div class="paar">
+          <label class="field"><span>{t('re.von')}</span><input type="date" bind:value={von} /></label>
+          <label class="field"><span>{t('re.bis')}</span><input type="date" bind:value={bis} min={von} /></label>
+        </div>
+        <label class="check"><input type="checkbox" bind:checked={teil} /><span>{t('re.teilleistungen')}</span></label>
+      {/if}
       <div class="paar">
-        <label class="field"><span>{t('re.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>
+        {#if !zeitraum}<label class="field"><span>{t('re.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>{/if}
         <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder={String(kundeJetzt?.zahlungsziel_tage ?? angaben?.zahlungsziel_tage ?? 14)} /></label>
       </div>
+      <label class="check"><input type="checkbox" bind:checked={termin} /><span>{t('re.termin')}</span></label>
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>
       {#if r?.positionen.length}

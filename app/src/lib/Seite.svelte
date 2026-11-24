@@ -11,7 +11,7 @@
   const k = $derived(r.kunde)
   const zeile = $derived([a.name, a.strasse, [a.plz, a.ort].filter(Boolean).join(' ')].filter(Boolean).join(' · '))
   const blocks = $derived(markdown(r.text))
-  const titel = $derived(t(r.art === 'storno' ? 'seite.storno' : r.art === 'korrektur' ? 'seite.korrektur' : 'seite.rechnung'))
+  const titel = $derived(t(r.art === 'storno' ? 'seite.storno' : r.art === 'korrektur' ? 'seite.korrektur' : r.art === 'berichtigung' ? 'seite.berichtigung' : 'seite.rechnung'))
 </script>
 
 {#snippet inline(z: string)}{#each fett(z) as s, i (i)}{#if s.fett}<strong>{s.text}</strong>{:else}{s.text}{/if}{/each}{/snippet}

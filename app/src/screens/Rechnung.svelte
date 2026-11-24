@@ -66,15 +66,24 @@
     toast(t('re.markiert'))
     await laden()
   }
-  async function folge(art: 'storno' | 'korrektur') {
-    error = null
-    try {
-      const n = art === 'storno' ? await command('rechnung.stornieren', { rechnung_id: id }) : await command('rechnung.korrigieren', { rechnung_id: id })
-      toast(t(art === 'storno' ? 're.storno.angelegt' : 're.korrektur.angelegt'))
-      go(`/einnahmen/rechnungen/${n.rechnung_id}`)
-    } catch (e) {
-      error = e
-    }
+  // Storno and Korrektur ask the one question "Warum wird die Rechnung storniert?"; the instance
+  // decides what the reason means and refuses the reasons that need advice, with the next step.
+  const GRUENDE = ['entgelt_geaendert', 'neu_ausstellen', 'angaben_falsch', 'steuer_zu_niedrig', 'steuer_zu_hoch', 'unberechtigter_steuerausweis'] as const
+  type Grund = (typeof GRUENDE)[number]
+  let folgeArt = $state<'storno' | 'korrektur' | null>(null)
+  let fragen = $state(false)
+  const g = $state({ grund: 'entgelt_geaendert' as Grund, datum: heute() })
+  const gruende = $derived(GRUENDE.filter((x) => folgeArt === 'korrektur' || !['angaben_falsch', 'steuer_zu_niedrig'].includes(x)))
+  function folge(art: 'storno' | 'korrektur') {
+    folgeArt = art
+    g.grund = 'entgelt_geaendert'
+    fragen = true
+  }
+  async function folgeJetzt() {
+    const p = { rechnung_id: id, grund: g.grund, datum: g.grund === 'entgelt_geaendert' ? g.datum : undefined }
+    const n = folgeArt === 'storno' ? await command('rechnung.stornieren', p) : await command('rechnung.korrigieren', p)
+    toast(t(folgeArt === 'storno' ? 're.storno.angelegt' : 're.korrektur.angelegt'))
+    go(`/einnahmen/rechnungen/${n.rechnung_id}`)
   }
   const quelle = $derived(r ? (r.eigene_nummer ? (r.quelle && r.quelle !== 'hochgeladen' ? r.quelle : t('re.quelle.hochgeladen')) : t('re.quelle.decuma')) : '')
 </script>
@@ -94,7 +103,8 @@
             {#if r.faellig_am}<div><dt>{t('re.faellig')}</dt><dd>{datum(r.faellig_am)}</dd></div>{/if}
             <div><dt>{t('re.offen')}</dt><dd class="betrag" data-testid="offen">{geld(r.offen)}</dd></div>
             <div><dt>{t('re.quelle')}</dt><dd>{quelle}</dd></div>
-            <div><dt>{t('re.format')}</dt><dd>PDF</dd></div>
+            <div><dt>{t('re.format')}</dt><dd data-testid="format">{t(`re.format.${r.format ?? 'pdf'}` as Key)}</dd></div>
+            {#if r.grund}<div><dt>{t('re.grund')}</dt><dd>{t(`re.grund.${r.grund}` as Key)}{r.wirksam_am ? ` · ${datum(r.wirksam_am)}` : ''}</dd></div>{/if}
             {#if zustellung}
               <div><dt>{t('re.zustellung')}</dt><dd data-testid="zustellung">{t(`re.weg.${zustellung.weg}` as Key)} · <span class="status {punkt(zustellung.zustand)}">{t(`re.zustellung.${zustellung.zustand}` as Key)}</span>{zustellung.grund ? ` · ${zustellung.grund}` : ''}{zustellung.an ? ` · ${zustellung.an}` : ''}</dd></div>
             {/if}
@@ -110,7 +120,7 @@
           <Warnungen {warnungen} />
           <Refusal {error} />
           <div class="actions left">
-            <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t('re.pdf')}</button>
+            <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t(r.format === 'xrechnung' ? 're.dateien' : 're.pdf')}</button>
             {#if r.posten_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.posten_id}>{t('op.erfassen')}</a>{/if}
           </div>
           {#if versendbar}
@@ -142,8 +152,25 @@
   <Confirm bind:open={senden} title={t('re.frage.nur_senden')} action={t('re.senden')} onconfirm={sendenJetzt}>
     <p>{t('re.frage.an', { kunde: r?.kunde.name ?? '', an: r?.kunde.email_rechnung ?? '–', format: 'PDF' })}</p>
   </Confirm>
+  <Confirm bind:open={fragen} title={t('re.grund.frage')} action={t(folgeArt === 'storno' ? 're.storno' : 're.korrektur')} onconfirm={folgeJetzt}>
+    <fieldset class="gruende">
+      <legend class="sr">{t('re.grund.frage')}</legend>
+      {#each gruende as x (x)}<label class="check"><input type="radio" name="grund" value={x} bind:group={g.grund} /><span>{t(`re.grund.${x}` as Key)}</span></label>{/each}
+    </fieldset>
+    {#if g.grund === 'entgelt_geaendert'}<label class="field"><span>{t('re.grund.datum')}</span><input type="date" bind:value={g.datum} required /></label>{/if}
+  </Confirm>
   <Confirm bind:open={markieren} title={t('re.markieren')} action={t('re.markieren')} onconfirm={markierenJetzt}>
     <label class="field"><span>{t('re.markieren.datum')}</span><input type="date" bind:value={m.datum} max={heute()} required /></label>
     <label class="field"><span>{t('re.markieren.weg')}</span><select bind:value={m.weg}>{#each WEGE as w (w)}<option value={w}>{t(`re.weg.${w}` as Key)}</option>{/each}</select></label>
   </Confirm>
 {/if}
+
+<style>
+  .gruende {
+    border: 0;
+    padding: 0;
+    margin: 0 0 var(--s3);
+    display: grid;
+    gap: var(--s2);
+  }
+</style>

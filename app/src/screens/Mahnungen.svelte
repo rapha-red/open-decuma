@@ -160,6 +160,9 @@
         <div><dt>{t('ma.stufe')}</dt><dd>{m.stufe ? t('ma.stufe.n', { n: m.stufe }) : t('ma.stufe.keine')}</dd></div>
         <div><dt>{t('ma.gebuehren')}</dt><dd class="betrag">{geld(m.gebuehren)}</dd></div>
         <div><dt>{t('ma.zinsen')}</dt><dd class="betrag">{m.zinsen.betrag != null ? geld(m.zinsen.betrag) : '–'}</dd></div>
+        {#if m.verzug}<div><dt>{t('ma.verzug')}</dt><dd>{t('ma.ab', { datum: datum(m.verzug.ab) })} · {t(`ma.verzug.${m.verzug.grund}` as Key)}</dd></div>{/if}
+        {#if m.pauschale != null}<div><dt>{t('ma.pauschale')}</dt><dd class="betrag">{geld(m.pauschale)}</dd></div>{/if}
+        {#if Number(m.kosten_offen)}<div><dt>{t('ma.kosten_offen')}</dt><dd class="betrag">{geld(m.kosten_offen)}</dd></div>{/if}
         <div><dt>{t('ma.bankdaten')}</dt><dd data-testid="bankdaten">{m.bankdaten.stand ? datum(m.bankdaten.stand) : t('ma.bankdaten.keine')}</dd></div>
         {#if m.naechste_stufe}<div><dt>{t('ma.naechste')}</dt><dd>{t('ma.stufe.n', { n: m.naechste_stufe.stufe })} · {t('ma.ab', { datum: datum(m.naechste_stufe.faellig_ab) })}</dd></div>{/if}
       </dl>

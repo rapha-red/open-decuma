@@ -20,12 +20,15 @@
   let datei = $state<{ name: string; inhalt: string } | null>(null)
   let vorschau = $state<Schemas['PartnerImport'] | null>(null)
   let zuordnung = $state<Record<string, string>>({})
+  // For Kunden: the kind of every row without a value of its own; no silent default.
+  let kundenart = $state('')
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
   // One key per file and mapping: a repeated click writes once.
   let schluessel = crypto.randomUUID()
 
+  const art = () => (rolle === 'kunde' && kundenart ? (kundenart as 'unternehmer' | 'verbraucher') : undefined)
   const base64 = (f: File) =>
     new Promise<string>((ok, fail) => {
       const r = new FileReader()
@@ -45,7 +48,7 @@
     error = null
     schluessel = crypto.randomUUID()
     try {
-      const r = await command('geschaeftspartner.importieren', { inhalt: datei.inhalt, rolle, vorschau: true, zuordnung: Object.keys(zuordnung).length ? zuordnung : undefined })
+      const r = await command('geschaeftspartner.importieren', { inhalt: datei.inhalt, rolle, vorschau: true, zuordnung: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
       vorschau = r
       warnungen = r.warnungen ?? []
       zuordnung = Object.fromEntries(r.spalten.map((s) => [s.name, s.feld]))
@@ -57,7 +60,7 @@
     busy = true
     error = null
     try {
-      const r = await command('geschaeftspartner.importieren', { inhalt: datei!.inhalt, rolle, vorschau: false, zuordnung }, { idempotencyKey: schluessel })
+      const r = await command('geschaeftspartner.importieren', { inhalt: datei!.inhalt, rolle, vorschau: false, zuordnung, kundenart: art() }, { idempotencyKey: schluessel })
       toast(r.ergebnis)
       go(close)
     } catch (e) {
@@ -74,6 +77,13 @@
     {#if datei}<span class="mono small" data-testid="csv-datei">{datei.name}</span>{/if}
   </div>
   <input bind:this={input} hidden type="file" accept=".csv,.txt,text/csv" data-testid="csv" onchange={(e) => nehmen(e.currentTarget.files)} />
+  {#if rolle === 'kunde'}
+    <label class="field unter"><span>{t('imp.kundenart')}</span>
+      <select value={kundenart} onchange={(e) => ((kundenart = e.currentTarget.value), pruefen())}>
+        <option value="">{t('imp.kundenart.datei')}</option><option value="unternehmer">{t('imp.kundenart.unternehmer')}</option><option value="verbraucher">{t('imp.kundenart.verbraucher')}</option>
+      </select>
+    </label>
+  {/if}
   <Refusal {error} />
   {#if vorschau}
     <h3>{t('imp.zuordnung')}</h3>
