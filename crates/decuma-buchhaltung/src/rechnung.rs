@@ -1966,37 +1966,93 @@ impl ERechnungLage {
     }
 }
 
-pub fn e_rechnung_lage(leistung: NaiveDate, uebermittelt: NaiveDate, elektronisch: bool) -> ERechnungLage {
-    let tag = |j, m, t| NaiveDate::from_ymd_opt(j, m, t).expect("date");
-    if leistung < tag(2027, 1, 1) && uebermittelt <= tag(2026, 12, 31) {
+/// One Nummer of § 27 Abs. 38 UStG as rule data (`e_rechnung uebergang`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Nummer {
+    pub leistung_ab: NaiveDate,
+    pub leistung_bis: NaiveDate,
+    pub uebermittelt_bis: NaiveDate,
+    #[serde(default)]
+    pub umsatz_vorjahr_bis: Option<Betrag>,
+}
+
+/// The transition of the e-invoice duty and the Kleinbetrag limit (rule data `e_rechnung
+/// uebergang`; kb accounting/e-rechnung.md, "Stichtage der Ausstellungspflicht").
+#[derive(Clone, Debug)]
+pub struct Uebergang {
+    pub nr_1: Nummer,
+    pub nr_2: Nummer,
+    pub kleinbetrag: Betrag,
+}
+
+impl Uebergang {
+    pub fn aus(eintraege: &[Value]) -> Result<Self, Error> {
+        let e = |k: &str| {
+            eintraege
+                .iter()
+                .find(|x| x["schluessel"] == k)
+                .cloned()
+                .ok_or_else(|| internal(format!("rule data e_rechnung uebergang has no {k}")))
+        };
+        let kb: Value = e("kleinbetrag")?;
+        Ok(Uebergang {
+            nr_1: serde_json::from_value(e("nr_1")?).map_err(internal)?,
+            nr_2: serde_json::from_value(e("nr_2")?).map_err(internal)?,
+            kleinbetrag: serde_json::from_value(kb["betrag_bis"].clone()).map_err(internal)?,
+        })
+    }
+}
+
+async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
+    let v = regeln::version(ctx, "e_rechnung", "uebergang", tag).await?;
+    Uebergang::aus(&v.eintraege::<Value>()?)
+}
+
+pub fn e_rechnung_lage(
+    u: &Uebergang,
+    leistung: NaiveDate,
+    uebermittelt: NaiveDate,
+    elektronisch: bool,
+) -> ERechnungLage {
+    let gilt = |n: &Nummer| (n.leistung_ab..=n.leistung_bis).contains(&leistung) && uebermittelt <= n.uebermittelt_bis;
+    if gilt(&u.nr_1) {
         if elektronisch {
             ERechnungLage::Zustimmung
         } else {
             ERechnungLage::Zulaessig
         }
-    } else if leistung.year() == 2027 && uebermittelt <= tag(2027, 12, 31) {
+    } else if gilt(&u.nr_2) {
         ERechnungLage::Umsatzgrenze
     } else {
         ERechnungLage::Pflicht
     }
 }
 
-/// The Gesamtumsatz of the previous year up to which § 27 Abs. 38 Nr. 2 UStG allows another
-/// Rechnung for a service of 2027 (kb accounting/e-rechnung.md, "Stichtage der Ausstellungspflicht").
-const UMSATZGRENZE_NR_2: i64 = 800_000;
-
 /// Whether a plain PDF may go to a business at home for a service of 2027 (§ 27 Abs. 38 Nr. 2
 /// UStG; owner decision 2026-11-24): only with the Gesamtumsatz of the previous year recorded and
 /// at most 800,000 euro, and the recipient's consent. The structured Rechnung is always allowed.
-pub fn pdf_pruefen(lage: &ERechnungLage, vorjahr: Option<Betrag>, zustimmung: bool) -> Result<(), Error> {
-    if *lage != ERechnungLage::Umsatzgrenze {
-        return Ok(());
-    }
+pub fn pdf_pruefen(
+    u: &Uebergang,
+    lage: &ERechnungLage,
+    vorjahr: Option<Betrag>,
+    zustimmung: bool,
+) -> Result<(), Error> {
     let strukturiert = |en: &str, de: &str| {
         validation(en.to_string(), de.to_string())
             .next("Issue the structured Rechnung (ZUGFeRD or XRechnung for the Kunde).")
             .next_de("Die strukturierte Rechnung ausstellen")
     };
+    match lage {
+        ERechnungLage::Pflicht => {
+            return Err(strukturiert(
+                "no transition of § 27 Abs. 38 UStG covers this Rechnung (service and day of transmission): a business at home gets the structured Rechnung",
+                "Für diese Rechnung gilt keine Übergangsregel des § 27 Abs. 38 UStG (Leistung und Tag der Übermittlung): ein Unternehmen im Inland bekommt die strukturierte Rechnung.",
+            ));
+        }
+        ERechnungLage::Umsatzgrenze => {}
+        _ => return Ok(()),
+    }
+    let grenze = u.nr_2.umsatz_vorjahr_bis.unwrap_or_default();
     match vorjahr {
         None => Err(validation(
             "for a service of 2027 a Rechnung other than the structured one is allowed only with a Gesamtumsatz of the previous year of at most 800,000 euro (§ 27 Abs. 38 Nr. 2 UStG); it is not recorded",
@@ -2004,7 +2060,7 @@ pub fn pdf_pruefen(lage: &ERechnungLage, vorjahr: Option<Betrag>, zustimmung: bo
         )
         .next("Record the previous year's turnover or issue the structured Rechnung.")
         .next_de("Vorjahresumsatz erfassen oder die strukturierte Rechnung ausstellen")),
-        Some(v) if v > Betrag::from(UMSATZGRENZE_NR_2) => Err(strukturiert(
+        Some(v) if v > grenze => Err(strukturiert(
             "the Gesamtumsatz of the previous year exceeds 800,000 euro: a service of 2027 needs the structured Rechnung (§ 27 Abs. 38 Nr. 2 UStG)",
             "Der Gesamtumsatz des Vorjahres liegt über 800.000 Euro: eine Leistung aus 2027 braucht die strukturierte Rechnung (§ 27 Abs. 38 Nr. 2 UStG).",
         )),
@@ -2062,23 +2118,31 @@ pub fn beschreibung_vage(b: &str) -> bool {
 /// for a Kleinunternehmer (§ 34a Satz 4 UStDV), not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE),
 /// not for turnovers tax-free under § 4 Nr. 8 to 29 UStG (§ 14 Abs. 2 Satz 2 Nr. 1 UStG), and only
 /// for services after 31.12.2024 (§ 27 Abs. 38 UStG).
-pub fn e_pflicht(k: &Geschaeftspartner, pos: &[Position], leistung: NaiveDate, brutto: Betrag, ku: bool) -> bool {
+pub fn e_pflicht(
+    u: &Uebergang,
+    k: &Geschaeftspartner,
+    pos: &[Position],
+    leistung: NaiveDate,
+    brutto: Betrag,
+    ku: bool,
+) -> bool {
     k.sitz == Sitz::Inland
         && k.kundenart == Some(Kundenart::Unternehmer)
         && !ku
-        && brutto > Betrag::from(250)
+        && brutto > u.kleinbetrag
         && !pos.iter().all(|p| p.kategorie == "erloes_steuerfrei")
-        && leistung.year() >= 2025
+        && leistung >= u.nr_1.leistung_ab
 }
 
 /// The hint or warning for a Rechnung that goes out as PDF where an e-invoice may be due.
 fn e_rechnung_warnen(
     ctx: &mut Ctx,
+    u: &Uebergang,
     leistung: NaiveDate,
     uebermittelt: NaiveDate,
     elektronisch: bool,
 ) -> Vec<RechnungHinweis> {
-    match e_rechnung_lage(leistung, uebermittelt, elektronisch) {
+    match e_rechnung_lage(u, leistung, uebermittelt, elektronisch) {
         ERechnungLage::Zulaessig => vec![],
         ERechnungLage::Zustimmung => vec![RechnungHinweis {
             code: "e_rechnung_zustimmung".into(),
@@ -2200,13 +2264,14 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let faellig = datum + Duration::days(ziel.into());
     let format = format_von(ctx, &r, &kunde, tag).await?;
     let brutto = summen(&r.positionen).brutto;
-    if format == EFormat::Pdf && e_pflicht(&kunde, &r.positionen, tag, brutto, ku) {
-        let lage = e_rechnung_lage(tag, datum, true);
-        if lage == ERechnungLage::Umsatzgrenze {
+    let u = uebergang(ctx, tag).await?;
+    if format == EFormat::Pdf && e_pflicht(&u, &kunde, &r.positionen, tag, brutto, ku) {
+        let lage = e_rechnung_lage(&u, tag, datum, true);
+        if matches!(lage, ERechnungLage::Umsatzgrenze | ERechnungLage::Pflicht) {
             let vorjahr = crate::kleinunternehmer::gesamtumsatz_erfasst(ctx, tag.year()).await?;
-            pdf_pruefen(&lage, vorjahr, kunde.e_rechnung == Some(EFormat::Pdf))?;
+            pdf_pruefen(&u, &lage, vorjahr, kunde.e_rechnung == Some(EFormat::Pdf))?;
         } else {
-            hinweise.extend(e_rechnung_warnen(ctx, tag, datum, true));
+            hinweise.extend(e_rechnung_warnen(ctx, &u, tag, datum, true));
         }
     }
     for p in r.positionen.iter().filter(|p| beschreibung_vage(&p.bezeichnung)) {
@@ -3173,8 +3238,15 @@ pub struct Gesendet {
 }
 
 /// § 27 Abs. 38 UStG counts the day of transmission: a PDF to a business at home is judged again
-/// when it goes out (kb accounting/e-rechnung.md). A warning, the Rechnung is sent.
-async fn pdf_uebermittlung(ctx: &mut Ctx, r: &Rechnung, am: NaiveDate, elektronisch: bool) -> Result<(), Error> {
+/// when it goes out (kb accounting/e-rechnung.md). Sending is refused where no transition covers
+/// it (`ablehnen`); a delivery recorded afterwards (marked as sent) only warns.
+async fn pdf_uebermittlung(
+    ctx: &mut Ctx,
+    r: &Rechnung,
+    am: NaiveDate,
+    elektronisch: bool,
+    ablehnen: bool,
+) -> Result<(), Error> {
     let Some(tag) = r.leistungsdatum.or(r.leistungszeitraum.map(|z| z.bis)) else {
         return Ok(());
     };
@@ -3182,8 +3254,15 @@ async fn pdf_uebermittlung(ctx: &mut Ctx, r: &Rechnung, am: NaiveDate, elektroni
         return Ok(());
     }
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
-    if e_pflicht(&r.kunde, &r.positionen, tag, r.summen.brutto, ku) {
-        e_rechnung_warnen(ctx, tag, am, elektronisch);
+    let u = uebergang(ctx, tag).await?;
+    if e_pflicht(&u, &r.kunde, &r.positionen, tag, r.summen.brutto, ku) {
+        let lage = e_rechnung_lage(&u, tag, am, elektronisch);
+        if ablehnen && matches!(lage, ERechnungLage::Umsatzgrenze | ERechnungLage::Pflicht) {
+            let vorjahr = crate::kleinunternehmer::gesamtumsatz_erfasst(ctx, tag.year()).await?;
+            pdf_pruefen(&u, &lage, vorjahr, r.kunde.e_rechnung == Some(EFormat::Pdf))?;
+        } else {
+            e_rechnung_warnen(ctx, &u, tag, am, elektronisch);
+        }
     }
     Ok(())
 }
@@ -3216,7 +3295,7 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet,
         .clone();
     let bytes = datei_lesen(ctx, &hash_hex(&datei.hash)?).await?;
     let heute = ctx.heute();
-    pdf_uebermittlung(ctx, &r, heute, true).await?;
+    pdf_uebermittlung(ctx, &r, heute, true, true).await?;
     let name = r.absender.name.clone().unwrap_or_default();
     let titel = match r.art.as_str() {
         "storno" => "Stornorechnung",
@@ -3324,7 +3403,7 @@ impl Command for AlsGesendetMarkieren {
         let z = anders_gesendet(ctx, p.datum, p.weg, r.rechnungsdatum)?;
         zustellung_schreiben(ctx, (Some(r.id), None), &z).await?;
         let gelesen = lesen(ctx, r.id).await?;
-        pdf_uebermittlung(ctx, &gelesen, p.datum, !papier).await?;
+        pdf_uebermittlung(ctx, &gelesen, p.datum, !papier, false).await?;
         Ok(gelesen)
     }
 }

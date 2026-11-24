@@ -118,16 +118,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible: the product numbers every Rechnung, also of a Kleinunternehmer (the kb: it sets one anyway); whether a number is required is not an output of the product."
 
 [[abweichung]]
-id = "re-pflicht-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not hold the Gesamtumsatz of the previous year; for a service of 2027 it warns with the 800,000 euro condition of § 27 Abs. 38 Nr. 2 UStG (ERechnungLage::Umsatzgrenze) instead of deciding."
-
-[[abweichung]]
-id = "re-pflicht-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not hold the Gesamtumsatz of the previous year; for a service of 2027 it warns with the 800,000 euro condition of § 27 Abs. 38 Nr. 2 UStG (ERechnungLage::Umsatzgrenze) instead of deciding."
-
-[[abweichung]]
 id = "re-pflicht-004"
 urteil = "nicht_gebaut"
 herleitung = "Not built: no EDI procedure (§ 27 Abs. 38 Nr. 3 UStG)."

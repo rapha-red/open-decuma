@@ -208,3 +208,37 @@ zustimmung = false
 [fall.erwartet]
 erlaubt = false
 naechster_schritt = "Die strukturierte Rechnung ausstellen"
+
+# Outside every transition a plain PDF to a business at home is refused (owner decision
+# 2026-11-24): from 2028 regardless of turnover, a service of 2026 transmitted after 31.12.2026.
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2028"
+titel = "PDF für eine Leistung 2028 trotz kleinem Vorjahresumsatz"
+klasse = "No transition from 2028: refused whatever the turnover."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; § 27 Abs. 38 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2028-01-05
+uebermittelt = 2028-01-10
+vorjahr = "50000.00"
+zustimmung = true
+[fall.erwartet]
+erlaubt = false
+naechster_schritt = "Die strukturierte Rechnung ausstellen"
+
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2026_im_januar_2027"
+titel = "PDF für eine Leistung 2026, übermittelt im Januar 2027"
+klasse = "Nr. 1 ends with 31.12.2026 and Nr. 2 covers only services of 2027: refused, also below the limit."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2026-12-15
+uebermittelt = 2027-01-05
+vorjahr = "300000.00"
+zustimmung = true
+[fall.erwartet]
+erlaubt = false
+naechster_schritt = "Die strukturierte Rechnung ausstellen"

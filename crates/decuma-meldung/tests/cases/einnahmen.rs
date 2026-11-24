@@ -51,6 +51,15 @@ pub(crate) fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+pub(crate) fn uebergang(r: &Regeln) -> rechnung::Uebergang {
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::ERechnung && k == "uebergang")
+        .expect("e_rechnung uebergang");
+    rechnung::Uebergang::aus(v.as_array().unwrap()).unwrap()
+}
+
 pub(crate) fn formate(r: &Regeln) -> Vec<erechnung::Format> {
     let (_, _, v) = r
         .roh
@@ -354,8 +363,8 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 naechster_schritt: Option<String>,
             }
             let g: G = gegeben(f)?;
-            let lage = rechnung::e_rechnung_lage(g.leistung, g.uebermittelt, true);
-            let ist = match rechnung::pdf_pruefen(&lage, g.vorjahr, g.zustimmung) {
+            let lage = rechnung::e_rechnung_lage(&uebergang(r), g.leistung, g.uebermittelt, true);
+            let ist = match rechnung::pdf_pruefen(&uebergang(r), &lage, g.vorjahr, g.zustimmung) {
                 Ok(()) => E {
                     erlaubt: true,
                     naechster_schritt: None,
@@ -382,7 +391,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             let g: G = gegeben(f)?;
             let e: E = erwartet(f)?;
             gleich(
-                rechnung::e_rechnung_lage(g.leistung, g.uebermittelt, g.elektronisch).code(),
+                rechnung::e_rechnung_lage(&uebergang(r), g.leistung, g.uebermittelt, g.elektronisch).code(),
                 e.lage.as_str(),
             )
         }

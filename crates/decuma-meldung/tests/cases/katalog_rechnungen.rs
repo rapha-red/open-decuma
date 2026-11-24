@@ -500,6 +500,7 @@ fn code_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let k = schluessel_von("erloes_drittland_unternehmer")?;
             let k_pos = position("erloes_drittland_unternehmer", &k, "0");
             let pflicht = rechnung::e_pflicht(
+                &crate::einnahmen::uebergang(r),
                 &kunde("drittland", "unternehmer", None),
                 &[k_pos],
                 NaiveDate::from_ymd_opt(2026, 11, 20).expect("date"),
@@ -835,12 +836,12 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
     }
 }
 
-fn pflicht_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+fn pflicht_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
     let leistung = tag(g, "leistung_ausgefuehrt")?;
     match id {
         "re-pflicht-001" | "re-pflicht-005" | "re-pflicht-006" | "re-pflicht-007" => {
             let am = tag(g, "rechnung_uebermittelt")?;
-            let papier = rechnung::e_rechnung_lage(leistung, am, false);
+            let papier = rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, am, false);
             let pflicht = papier == rechnung::ERechnungLage::Pflicht;
             soll(
                 "e_rechnung_pflicht",
@@ -851,16 +852,35 @@ fn pflicht_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 // Paper allowed, another electronic format with consent.
                 soll(
                     "paper, electronic",
-                    (papier, rechnung::e_rechnung_lage(leistung, am, true)),
+                    (
+                        papier,
+                        rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, am, true),
+                    ),
                     (rechnung::ERechnungLage::Zulaessig, rechnung::ERechnungLage::Zustimmung),
                 )?;
             }
             Ok(())
         }
+        "re-pflicht-002" | "re-pflicht-003" => {
+            // Nr. 2 with the recorded turnover: within the limit paper, or another electronic
+            // format with consent; above it only the e-invoice.
+            let u = crate::einnahmen::uebergang(r);
+            let am = tag(g, "rechnung_uebermittelt")?;
+            let vorjahr = s(g, "gesamtumsatz_vorjahr").map(betrag);
+            let lage = rechnung::e_rechnung_lage(&u, leistung, am, true);
+            let pdf = rechnung::pdf_pruefen(&u, &lage, vorjahr, true).is_ok();
+            soll(
+                "e_rechnung_pflicht",
+                !pdf,
+                e.get("e_rechnung_pflicht").and_then(Value::as_bool) == Some(true),
+            )?;
+            let ohne_zustimmung = rechnung::pdf_pruefen(&u, &lage, vorjahr, false).is_err();
+            soll("consent needed", ohne_zustimmung, true)
+        }
         "re-pflicht-009" => {
             // No Gesamtumsatz recorded: the PDF is refused, the next step names both ways.
-            let lage = rechnung::e_rechnung_lage(leistung, leistung, true);
-            match rechnung::pdf_pruefen(&lage, None, true) {
+            let lage = rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, leistung, true);
+            match rechnung::pdf_pruefen(&crate::einnahmen::uebergang(r), &lage, None, true) {
                 Err(x)
                     if x.next_step_de
                         .as_deref()
@@ -885,7 +905,14 @@ fn pflicht_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     _ => (kunde("inland", "unternehmer", None), "erloes_steuerfrei"),
                 };
                 let p = position(kat, "", "0");
-                let ist = rechnung::e_pflicht(&k, &[p], leistung, Betrag::from(1190), false);
+                let ist = rechnung::e_pflicht(
+                    &crate::einnahmen::uebergang(r),
+                    &k,
+                    &[p],
+                    leistung,
+                    Betrag::from(1190),
+                    false,
+                );
                 soll(
                     &format!("nr {n}"),
                     ist,
@@ -899,6 +926,7 @@ fn pflicht_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
                 let p = position("erloes_inland_19", "UST_19", "19");
                 let ist = rechnung::e_pflicht(
+                    &crate::einnahmen::uebergang(r),
                     &kunde("inland", "unternehmer", None),
                     &[p],
                     leistung,
@@ -1053,7 +1081,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let gruppe = id.split('-').nth(1).unwrap_or_default();
     match gruppe {
         "ausgang" => ausgang_fall(r, id, &g, e),
-        "pflicht" => pflicht_fall(id, &g, e),
+        "pflicht" => pflicht_fall(r, id, &g, e),
         "summe" if id == "re-summe-011" => {
             let x = cii(
                 r,
