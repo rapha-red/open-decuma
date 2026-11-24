@@ -1,0 +1,314 @@
+# Own cases of the audit of Privat 1 (#130): boundaries the ported catalog does not cover. Each case
+# gives a Haushalt exactly as the engine reads it (crate decuma-einkommensteuer, type Haushalt) and
+# expects values of the serialized Ergebnis by dotted path (array index as a number), plus open
+# points that must or must not be raised. Run by crates/decuma-einkommensteuer/tests/katalog.rs.
+# All data synthetic.
+
+[[fall]]
+id = "est.audit.altersentlastung-geburtstag-1-januar"
+titel = "Geboren am 1. Januar: das 64. Lebensjahr ist vor Beginn des Jahres vollendet"
+klasse = "Altersentlastungsbetrag, Geburtstag am 1. Januar des Jahres, in dem die Person 64 wird"
+quelle_kb = "einkommensteuer/anlage-r-renten.md#Rechtsgrundlagen"
+norm = "§ 24a Satz 3 EStG; § 108 Abs. 1 AO mit § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/estg/__24a.html"
+herleitung = "Ein Lebensjahr ist mit Ablauf des Tages vor dem Geburtstag vollendet: geboren am 01.01.1961, 64. Lebensjahr vollendet mit Ablauf des 31.12.2024, also vor Beginn von 2025."
+erwartet_offen = ["altersentlastungsbetrag"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1961-01-01"
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "30000"
+
+[[fall]]
+id = "est.audit.altersentlastung-geburtstag-2-januar"
+titel = "Geboren am 2. Januar: das 64. Lebensjahr endet erst im Jahr"
+klasse = "Altersentlastungsbetrag, Geburtstag einen Tag nach Jahresbeginn"
+quelle_kb = "einkommensteuer/anlage-r-renten.md#Rechtsgrundlagen"
+norm = "§ 24a Satz 3 EStG; § 187 Abs. 2 Satz 2, § 188 Abs. 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/estg/__24a.html"
+herleitung = "Geboren am 02.01.1961: 64. Lebensjahr vollendet mit Ablauf des 01.01.2025, nicht vor Beginn von 2025."
+nicht_offen = ["altersentlastungsbetrag"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1961-01-02"
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "30000"
+
+[[fall]]
+id = "est.audit.stiefkind-kindergeld-haelftig"
+titel = "Zusammenveranlagung mit dem Kind nur eines Ehegatten: Kindergeld im Umfang des einfachen Kinderfreibetrags"
+klasse = "Günstigerprüfung, Kind nicht zu beiden Ehegatten (einfache Freibeträge), Splitting"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kinder: Kindergeld oder Freibeträge"
+norm = "§ 31 Satz 4 EStG; § 32 Abs. 6 Satz 1 und 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__31.html"
+herleitung = "Eltern des Kindes sind der Ehegatte und der andere Elternteil, nicht zusammen veranlagt: Kindergeld 12 * 255 / 2 = 1.530 gegen Freibeträge 3.336 + 1.464 = 4.800. Gewinn 200.072 minus Sonderausgaben-Pauschbetrag 72 = Einkommen 200.000. Steuer A = 2 * Grundtarif(100.000) = 62.176; B auf 195.200 = 2 * Grundtarif(97.600) = 2 * (0,42 * 97.600 - 10.911,92 = 30.080,08 -> 30.080) = 60.160; Entlastung 2.016 > 1.530, Freibeträge gelten, Hinzurechnung 1.530."
+[fall.erwartet]
+"zusammen.guenstigerpruefung.kindergeld" = "1530"
+"zusammen.guenstigerpruefung.steuer_a" = "62176"
+"zusammen.guenstigerpruefung.steuer_b" = "60160"
+"zusammen.guenstigerpruefung.freibetraege_abgezogen" = true
+"zusammen.hinzurechnung_kindergeld" = "1530"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2020-05-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Praxis"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "200072"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.kinder]]
+zu_beiden = false
+
+[[fall]]
+id = "est.audit.pflicht-nr4-ehegatten-einzeln"
+titel = "Freibetrag beim Lohnsteuerabzug, Ehegatten wählen Einzelveranlagung: doppelte Arbeitslohngrenze"
+klasse = "§ 46 Abs. 2 Nr. 4 EStG, Ehegatten mit den Voraussetzungen des § 26 Abs. 1 EStG, Arbeitslohn zwischen einfacher und doppelter Grenze"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Veranlagung und Erklärungspflicht"
+norm = "§ 46 Abs. 2 Nr. 4 EStG: \"bei Ehegatten, die die Voraussetzungen des § 26 Absatz 1 erfüllen\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__46.html"
+herleitung = "Arbeitslohn 10.000 + 10.000 = 20.000 liegt über 13.362, aber nicht über 25.494; die Grenze hängt an § 26 Abs. 1, nicht an der Wahl. Keine Pflicht: Antrag."
+[fall.erwartet]
+"pflicht.art" = "antrag"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "10000"
+freibetrag = true
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "10000"
+
+[[fall]]
+id = "est.audit.zwei-personen-einzelveranlagung"
+titel = "Zwei Personen mit der Wahl Einzelveranlagung: jede gibt ihre eigene Erklärung ab"
+klasse = "Veranlagungsart Einzelveranlagung bei zwei Personen"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Einzelveranlagung, § 26a EStG"
+norm = "§ 25 Abs. 3, § 26a Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26a.html"
+herleitung = "Bei Einzelveranlagung gibt jeder eine eigene Erklärung ab; mit zwei Personen sind es zwei Rechnungen und zwei Meldungen (ADR 0037 Nr. 5)."
+[fall.erwartet]
+gewaehlt = "einzelveranlagung_ehegatten"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "40000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "20000"
+
+[[fall]]
+id = "est.audit.kirchensteuer-erstattungsueberhang"
+titel = "Mehr Kirchensteuer erstattet als gezahlt: der Überhang erhöht das Einkommen"
+klasse = "Kirchensteuer als Sonderausgabe mit Erstattungsüberhang"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Kirchensteuer"
+norm = "§ 10 Abs. 4b Satz 3 EStG; R 2 Abs. 1 Zeile 12 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+herleitung = "Gewinn 40.000, gezahlt 0, erstattet 500: Überhang 500 wird dem Gesamtbetrag der Einkünfte hinzugerechnet. Sonderausgaben: Pauschbetrag 36. Einkommen 40.000 - 36 + 500 = 40.464."
+[fall.erwartet]
+"einzeln.0.sonderausgaben.summe" = "36"
+"einzeln.0.einkommen" = "40464"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+kirchensteuer_erstattet = "500"
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Atelier"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "40000"
+
+[[fall]]
+id = "est.audit.verbilligt-genau-66"
+titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
+klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung, Zeilen 87 und 88"
+norm = "§ 21 Abs. 2 Satz 2 EStG: \"mindestens 50 Prozent und weniger als 66 Prozent\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
+herleitung = "(500 + 160) / (800 + 200) = 0,66: nicht weniger als 66 Prozent, keine Prognose, keine Kürzung."
+nicht_offen = ["verbilligt_prognose"]
+[fall.erwartet]
+"anlagen_v.0.verbilligt.quote_prozent" = "66"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2010-01-01"
+gebaeudeanteil = "100000"
+anteil_a_prozent = "100"
+miete = "6000"
+umlagen = "1920"
+vergleichsmiete = { miete = "500", umlagen = "160", ortsuebliche_kaltmiete = "800", umlagefaehige_kosten = "200" }
+
+[[fall]]
+id = "est.audit.verbilligt-knapp-unter-50"
+titel = "Miete knapp unter 50 Prozent: Kürzung ohne Prognose"
+klasse = "Verbilligte Vermietung, Quote einen Euro unter der unteren Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Verbilligte Vermietung, Zeilen 87 und 88"
+norm = "§ 21 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__21.html"
+herleitung = "(399 + 100) / (800 + 200) = 0,499: weniger als 50 Prozent, Kürzung um 50,1 Prozent."
+nicht_offen = ["verbilligt_prognose"]
+[fall.erwartet]
+"anlagen_v.0.verbilligt.kuerzung_prozent" = "50.1"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2010-01-01"
+gebaeudeanteil = "100000"
+anteil_a_prozent = "100"
+miete = "4788"
+umlagen = "1200"
+vergleichsmiete = { miete = "399", umlagen = "100", ortsuebliche_kaltmiete = "800", umlagefaehige_kosten = "200" }
+
+[[fall]]
+id = "est.audit.anschaffungsnah-genau-15"
+titel = "Instandsetzung genau 15 Prozent des Gebäudeanteils: Erhaltungsaufwand"
+klasse = "15-Prozent-Regel, Summe gleich der Grenze"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel"
+norm = "§ 6 Abs. 1 Nr. 1a EStG: \"15 Prozent ... übersteigen\""
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "Gebäudeanteil 200.000, Grenze 30.000, Summe 30.000 übersteigt nicht: sofort abziehbar (Zeile 55)."
+[fall.erwartet]
+"anlagen_v.0.anschaffungsnah.ueberschritten" = false
+"anlagen_v.0.zeilen.55" = "30000"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2024-01-01"
+gebaeudeanteil = "200000"
+anteil_a_prozent = "100"
+miete = "40000"
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-03-01"
+netto = "30000"
+bezahlt = 2025
+
+[[fall]]
+id = "est.audit.anschaffungsnah-letzter-tag"
+titel = "Leistung am letzten Tag der drei Jahre zählt, am Folgetag nicht"
+klasse = "15-Prozent-Regel, Leistungsdatum auf dem Ende des Dreijahreszeitraums"
+quelle_kb = "einkommensteuer/anlage-v-vermietung.md#Anschaffungsnahe Herstellungskosten, 15-Prozent-Regel"
+norm = "§ 6 Abs. 1 Nr. 1a EStG; BMF vom 26.01.2026 Rn. 62 (taggenau ab Übergang)"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "Übergang 01.07.2022, Zeitraum bis 30.06.2025. Leistung 30.06.2025 über 31.000 zählt (Grenze 30.000): überschritten; die Leistung vom 01.07.2025 bleibt Erhaltungsaufwand."
+[fall.erwartet]
+"anlagen_v.0.anschaffungsnah.zeitraum_bis" = "2025-06-30"
+"anlagen_v.0.anschaffungsnah.summe_im_zeitraum" = "31000"
+"anlagen_v.0.anschaffungsnah.ueberschritten" = true
+"anlagen_v.0.zeilen.55" = "1000"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2022-07-01"
+gebaeudeanteil = "200000"
+anteil_a_prozent = "100"
+miete = "12000"
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-06-30"
+netto = "31000"
+bezahlt = 2025
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-07-01"
+netto = "1000"
+bezahlt = 2025
+
+[[fall]]
+id = "est.audit.zusammen-trennung-1-januar"
+titel = "Dauernd getrennt seit dem 1. Januar: keine Zusammenveranlagung"
+klasse = "§ 26 Abs. 1 EStG, Trennung am ersten Tag des Jahres"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Voraussetzungen, § 26 Abs. 1 EStG"
+norm = "§ 26 Abs. 1 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26.html"
+herleitung = "Getrennt seit 01.01.2025: an keinem Tag des Jahres nicht dauernd getrennt; eine Trennung am 02.01.2025 ließe sie zu."
+[fall.erwartet]
+gewaehlt = "einzelveranlagung_ehegatten"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2015-01-01", dauernd_getrennt_seit = "2025-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen]]
+
+[[fall]]
+id = "est.audit.verlust-zwischen-ehegatten"
+titel = "Verlust des einen Ehegatten mindert die Einkünfte des anderen bei Zusammenveranlagung"
+klasse = "Verlustausgleich zwischen Einkunftsarten und Ehegatten, Summe positiv"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Wirkung der Zusammenveranlagung"
+norm = "§ 2 Abs. 3, § 26b EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26b.html"
+herleitung = "A Gewerbe -10.000, B Arbeitslohn 50.000 - 1.230 = 48.770: Summe der Einkünfte 38.770; einzeln bleibt A bei -10.000 (Verlust offen)."
+nicht_offen = ["verlust_uebrig"]
+[fall.erwartet]
+"zusammen.summe_der_einkuenfte" = "38770"
+"einzeln.0.summe_der_einkuenfte" = "-10000"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "-10000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "50000"
+
+[[fall]]
+id = "est.audit.35a-einzelveranlagung-hoechstbetrag-geteilt"
+titel = "Einzelveranlagung von Ehegatten, gemeinsame Handwerkerrechnung über dem Höchstbetrag: der Höchstbetrag wird geteilt, nicht verdoppelt"
+klasse = "§ 35a Abs. 3 EStG bei Einzelveranlagung, gemeinsam getragene Arbeitskosten über 6.000 Euro"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Einzelveranlagung, § 26a EStG"
+norm = "§ 26a Abs. 2 Satz 1 und 2, § 35a Abs. 3 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26a.html"
+herleitung = "Arbeitskosten 12.000 gemeinsam: Ermäßigung des Haushalts 20 Prozent, höchstens 1.200; je Ehegatte die Hälfte, 600 (ELSTER-Anleitung 2025 in der kb: \"nur die Höchstbeträge ... aufgeteilt, nicht die Kosten selbst\"). Vorher erhielt jeder 1.200."
+[fall.erwartet]
+"einzeln.0.ermaessigung_35a" = "600"
+"einzeln.1.ermaessigung_35a" = "600"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2015-01-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "60000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "60000"
+[[fall.gegeben.haushalt.aufwendungen]]
+art = "handwerker"
+betrag = "12000"
+
+[[fall]]
+id = "est.audit.gewerbe-ohne-hebesatz"
+titel = "Gewerbebetrieb über dem Freibetrag ohne Hebesatz: Rückfrage statt einer Erklärung ohne Anrechnung"
+klasse = "§ 35 EStG, Gewerbeertrag über 24.500 Euro, Hebesatz und Bescheid fehlen"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Gewerbesteueranrechnung, § 35 EStG"
+norm = "§ 35 Abs. 1 EStG; § 11 Abs. 1, § 16 Abs. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__35.html"
+herleitung = "Gewinn 100.000 über dem Freibetrag 24.500: Messbetrag größer null, die Anrechnung und die Zeilen der Anlage G zur Gewerbesteuer brauchen den Hebesatz. Ohne ihn rechnete die Engine stillschweigend ohne Anrechnung."
+erwartet_offen = ["hebesatz_fehlt"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "100000"

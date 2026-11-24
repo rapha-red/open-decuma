@@ -76,7 +76,12 @@ pub struct Rundungsparameter {
     pub name: String,
     pub wert: String,
     pub quelle: Fundstelle,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifiziert: bool,
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub hinweis: String,
 }
 
@@ -86,6 +91,9 @@ pub struct Formular {
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Value,
     pub rundung: Vec<Rundungsparameter>,
 }
@@ -97,6 +105,9 @@ pub struct RegelVersion {
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Value,
 }
 
@@ -403,10 +414,11 @@ fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     let e = eur(betrag, sp);
     let (bis_en, bis_de) = frist
         .as_ref()
-        .map(|f| {
+        .and_then(|f| f.zahlung_bis)
+        .map(|z| {
             (
-                format!(" by {}", f.zahlung_bis.format("%Y-%m-%d")),
-                format!(" bis zum {}", f.zahlung_bis.format("%d.%m.%Y")),
+                format!(" by {}", z.format("%Y-%m-%d")),
+                format!(" bis zum {}", z.format("%d.%m.%Y")),
             )
         })
         .unwrap_or_default();
@@ -545,12 +557,13 @@ fn hinweis(code: &str, text: String) -> Hinweis {
     }
 }
 
-/// The tax the recipient owes is computed as rate times the exact sum of the Bemessungsgrundlagen
-/// (parameter `steuer_basis`), its Vorsteuer is the booked sum: the two can differ by cents
-/// (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99). The kb states both "Kz 67 equals the
-/// deductible § 13b tax" and "Vorsteuer as booked, never recomputed" (rundung-und-berechnung-
-/// voranmeldung.md, Empfehlungen) and settles neither base [nicht verifiziert], so no rule is
-/// applied: the difference is shown (open point of #114).
+/// Kz 67 and 61 are the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG;
+/// kb rundung-und-berechnung-voranmeldung.md): with full deduction proven from the lines the
+/// Formulardefinition (`abzug_von`) reports the declared tax and the difference is zero. When
+/// the lines of a declared field do not prove it (non-deductible lines that do not cancel out, or
+/// booked Vorsteuer and tax differ), its booked Vorsteuer is reported and the difference is shown
+/// here; how a deductible part is
+/// rounded is not verified (ADR 0039: a rounding item, on the reservation list, not shown).
 fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
     let e = &s.b.ergebnis;
     let wert = |k: &str| e.wert(k).map_or(Betrag::ZERO, |w| w.gemeldet);
@@ -581,8 +594,8 @@ fn rundung_vorsteuer(s: &Stand) -> Vec<Hinweis> {
             code,
             tx(
                 sp,
-                format!("{name_en} ({}) and Kennzahl {vst} ({}) differ by {de}. The tax is computed as rate times the exact sum of the Bemessungsgrundlagen, the Vorsteuer is taken as booked; which rounding is right is not verified [nicht verifiziert]. Check the difference before the Freigabe; with full Vorsteuerabzug it is usually rounding.", eur(summe, sp), eur(wert(vst), sp)),
-                format!("{name_de} ({}) und Kennzahl {vst} ({}) weichen um {de} ab. Die Steuer ist Steuersatz mal centgenaue Summe der Bemessungsgrundlagen, die Vorsteuer ist der gebuchte Betrag; welche Rundung richtig ist, ist nicht verifiziert [nicht verifiziert]. Prüfe die Differenz vor der Freigabe; bei vollem Vorsteuerabzug ist sie meist Rundung.", eur(summe, sp), eur(wert(vst), sp)),
+                format!("{name_en} ({}) and Kennzahl {vst} ({}) differ by {de}. The Buchungen do not show full Vorsteuerabzug (a line is booked as not deductible, or the booked Vorsteuer differs from the booked tax), so the booked Vorsteuer is reported. Check the difference before the Freigabe.", eur(summe, sp), eur(wert(vst), sp)),
+                format!("{name_de} ({}) und Kennzahl {vst} ({}) weichen um {de} ab. Die Buchungen zeigen keinen vollen Vorsteuerabzug (eine Zeile ist als nicht abziehbar gebucht, oder die gebuchte Vorsteuer weicht von der gebuchten Steuer ab), deshalb gilt die gebuchte Vorsteuer. Prüfe die Differenz vor der Freigabe.", eur(summe, sp), eur(wert(vst), sp)),
             ),
         ));
     }
@@ -670,21 +683,14 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             "ohne_buchungen",
             tx(
                 sp,
-                "There is no Buchung in this period; the Meldung reads zero. By the wording of § 18 Abs. 1 Satz 1 UStG the Voranmeldung is due after every Voranmeldungszeitraum, also without turnover; an explicit statement of the administration is missing [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).",
-                "In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach dem Wortlaut des § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz; eine ausdrückliche Aussage der Verwaltung dazu fehlt [nicht verifiziert] (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).",
+                // Wording of § 18 Abs. 1 Satz 1 UStG (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).
+                "There is no Buchung in this period; the Meldung reads zero. By § 18 Abs. 1 Satz 1 UStG the Voranmeldung is due after every Voranmeldungszeitraum, also without turnover.",
+                "In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz.",
             ),
         ));
     }
-    if def.parameter.iter().any(|p| !p.verifiziert) {
-        hinweise.push(hinweis(
-            "rundung_nicht_verifiziert",
-            tx(
-                sp,
-                "The rounding of the Bemessungsgrundlagen and the base of the computed tax are not officially documented [nicht verifiziert]; the values follow the provisional proposal of the kb. Exact and reported value stand side by side per Kennzahl.",
-                "Die Rundung der Bemessungsgrundlagen und die Basis der berechneten Steuer sind nicht amtlich belegt [nicht verifiziert]; die Werte folgen dem vorläufigen Vorschlag des kb. Exakter und gemeldeter Wert stehen je Kennzahl nebeneinander.",
-            ),
-        ));
-    }
+    // The rounding parameters that are not verified are on the reservation list of ADR 0039,
+    // silent to users (their worst case is a rounding difference).
     hinweise.extend(rundung_vorsteuer(s));
     let wege = wege(ctx)
         .into_iter()
@@ -802,6 +808,40 @@ const MELDUNGEN: Spalten = Spalten {
 };
 
 /// Query: every Meldung of the Mandant.
+/// Tax that a Meldung makes due: the one seam every reader of tax payments uses (Liquidität).
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Steuerzahlung {
+    pub meldung: String,
+    pub bezeichnung: String,
+    /// The day the payment is due (the Frist of the payment).
+    pub faellig_am: NaiveDate,
+    pub betrag: Betrag,
+    /// Whether it was paid. Payments of tax are not recorded yet (issue #134 fills this here);
+    /// until then every amount is unpaid.
+    pub bezahlt: bool,
+}
+
+/// The tax to pay that falls due from `von` to `bis` (Kennzahl 83 above zero), with whether it
+/// was paid.
+pub async fn steuerzahlungen(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Vec<Steuerzahlung>, Error> {
+    let ml = <Liste as Command>::handle(Listenabfrage::default(), ctx).await?;
+    Ok(ml
+        .liste
+        .zeilen
+        .into_iter()
+        .filter_map(|m| {
+            let z = m.frist.as_ref()?.zahlung_bis?;
+            (m.betrag > Betrag::ZERO && z >= von && z <= bis).then(|| Steuerzahlung {
+                faellig_am: z,
+                betrag: m.betrag,
+                bezeichnung: m.bezeichnung.clone(),
+                meldung: m.meldung.clone(),
+                bezahlt: false,
+            })
+        })
+        .collect())
+}
+
 pub struct Liste;
 
 impl Command for Liste {
@@ -902,6 +942,10 @@ pub struct Blattzeile {
     pub wert: String,
     pub wert_roh: String,
     pub art: String,
+    /// Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
+    /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
+    /// rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+    pub eingeben: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -945,6 +989,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
                     wert: formatiert(&feld.einheit, roh),
                     wert_roh: roh.clone(),
                     art: feld.art.clone(),
+                    eingeben: feld.kennzahl.is_some(),
                 })
             })
             .collect();
@@ -1031,7 +1076,7 @@ pub struct FormularLesen;
 
 impl Command for FormularLesen {
     const NAME: &'static str = "formulardefinition.lesen";
-    const DESCRIPTION: &'static str = "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.";
+    const DESCRIPTION: &'static str = "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;
@@ -1148,7 +1193,7 @@ impl Command for Einstellungen {
         .fetch_all(ctx.db())
         .await?;
         let rows: Vec<(String, i32, Value, NaiveDate)> = sqlx::query_as(
-            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id order by u.von, u.version",
+            "select u.meldung, u.version, u.stammdaten, u.von from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id where u.meldungsart = 'umsatzsteuer_voranmeldung' order by u.von, u.version",
         )
         .fetch_all(ctx.db())
         .await?;
@@ -1234,6 +1279,7 @@ pub struct Freigeben;
 
 impl Command for Freigeben {
     const NAME: &'static str = "meldung.freigeben";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
@@ -1436,6 +1482,11 @@ async fn ergebnis_speichern(
     .bind(ctx.now)
     .execute(ctx.db())
     .await?;
+    ctx.emit(
+        "uebermittlung.ergebnis",
+        serde_json::json!({ "meldung": s.meldung, "version": s.nummer, "uebermittlung_id": uebermittlung_id,
+            "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
+    );
     if angenommen.is_some() {
         let r = sqlx::query(
             "insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, $3, $4)",
@@ -1491,13 +1542,13 @@ async fn uebermittlung_anlegen(
     Ok(id)
 }
 
-/// Sends the released Meldungsstand on a way: by hand it renders the input sheet and waits for
-/// the Transferticket.
+/// Starts the Übermittlung of the released Meldungsstand on a way: by hand it renders the input
+/// sheet, the person files in the portal, and the Übermittlung waits for the Transferticket.
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
     const NAME: &'static str = "meldung.uebermitteln";
-    const DESCRIPTION: &'static str = "Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.";
+    const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = UebermittelnPayload;
     type Output = Uebermittelt;

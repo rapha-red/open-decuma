@@ -1,0 +1,22 @@
+titel = "An Umsatzsteuer Konto with a Soll balance stands under sonstige Vermögensgegenstände"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Rechenregeln Nr. 6 (Steuer- und Verrechnungskonten wechseln zwischen B.II.4 und C.8)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 266 Abs. 3 C. 8. HGB; § 246 Abs. 2 Satz 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "1000.00"], ["2900", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-01-10"
+zeilen = [["6300", "s", "1000.00"], ["1406", "s", "190.00"], ["1800", "h", "1190.00"]]
+[[buchung]]
+datum = "2026-02-10"
+zeilen = [["1800", "s", "119.00"], ["4400", "h", "100.00"], ["3806", "h", "19.00"]]
+[[buchung]]
+datum = "2026-03-10"
+zeilen = [["3806", "s", "50.00"], ["1800", "h", "50.00"]]
+[erwartet]
+werte = { "aktiva.B.II.4" = "221.00", "passiva.C.2" = "121.00", "passiva.A" = "100.00" }
+fehlt = ["passiva.C.8", "aktiva.B.IV"]
+geprueft = true

@@ -1,10 +1,12 @@
 <script lang="ts">
   // The Freigabe, full screen without the shell, in this order: the values with the hash of the
-  // Meldungsstand, the checks of the Formulardefinition, the Verifikationsstatus of the rules, the
+  // Meldungsstand, the checks of the Formulardefinition, the rules with their sources, the
   // open Vorgänge with their checkbox, the Übermittlungsweg, "Ich habe die Werte geprüft", the
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
+  import { command } from '../lib/api'
+  import { app } from '../lib/app.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -52,7 +54,6 @@
   /** What goes out: every field with a value; the sums of the form stay on the Meldung. */
   const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.art !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
   const zeigen = (k: Meldung['ergebnis']) => (k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
-  const verifiziert = (v: unknown) => (v && typeof v === 'object' ? Object.values(v).every(Boolean) : v === true || v === 'verifiziert')
   const fehlgeschlagen = $derived(m?.pruefungen.filter((p) => !p.ok) ?? [])
   const zurMeldung = `#/steuern/${id}`
 
@@ -70,6 +71,20 @@
       error = e
       // a changed Meldungsstand: show the values as they are now
       m = await meldungLesen(id).catch(() => m)
+    } finally {
+      busy = false
+    }
+  }
+
+  // A team member without the right asks the Inhaber; nothing about the Meldung changes.
+  let angefragt = $state<string | null>(null)
+  async function anfragen() {
+    busy = true
+    error = null
+    try {
+      angefragt = (await command('freigabe.anfragen', { meldung: id })).angefragt_am
+    } catch (e) {
+      error = e
     } finally {
       busy = false
     }
@@ -177,14 +192,13 @@
       </section>
 
       <section>
-        <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('fr.regeln')}</span></h2>
+        <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></h2>
         <ul class="plain regeln">
-          <li><span>{t('meldung.regel.formulardefinition')} {m.formular.kennung}, {datum(m.formular.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(m.formular.verifikation)}>{t(verifiziert(m.formular.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
-          {#each m.regeln.filter((r) => r.art !== 'formulardefinition') as r}
-            <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><span class="mark" class:attn={!verifiziert(r.verifikation)}>{t(verifiziert(r.verifikation) ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+          {#each m.regeln as r}
+            <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
           {#each m.formular.rundung as r}
-            <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+            <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
         </ul>
         {#each m.hinweise.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
@@ -214,6 +228,14 @@
           {/each}
         </fieldset>
 
+        {#if app.meiner?.art === 'teammitglied' && !app.meiner.freigabe_erlaubt}
+        <section class="release">
+          <Refusal {error} />
+          <p>{t('freigabe.anfragen.zeile')}</p>
+          {#if angefragt}<p class="note" role="status">{t('freigabe.angefragt', { datum: datum(angefragt, true) })}</p>
+          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('freigabe.anfragen')}</button></div>{/if}
+        </section>
+        {:else}
         <section class="release">
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
@@ -224,6 +246,7 @@
             </p>
           </div>
         </section>
+        {/if}
       {/if}
     </main>
   {/if}

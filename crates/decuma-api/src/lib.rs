@@ -121,7 +121,7 @@ pub fn status(code: Code) -> StatusCode {
         Code::Validation => StatusCode::UNPROCESSABLE_ENTITY,
         Code::NotAuthenticated => StatusCode::UNAUTHORIZED,
         // Nothing was executed; the code tells a refusal from a confirmation a human can give.
-        Code::NotAllowed | Code::NeedsHuman => StatusCode::FORBIDDEN,
+        Code::NotAllowed | Code::NeedsHuman | Code::SecondFactorRequired => StatusCode::FORBIDDEN,
         Code::UnknownCommand | Code::NotFound => StatusCode::NOT_FOUND,
         Code::IdempotencyConflict | Code::Conflict => StatusCode::CONFLICT,
         Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -305,6 +305,7 @@ pub fn openapi(registry: &Registry) -> Value {
                 "freigabeklasse": e.freigabeklasse,
                 "idempotent": e.idempotent,
                 "humanInhaberOnly": e.human_inhaber_only,
+                "secondFactor": e.zweiter_faktor,
                 "flag": e.flag,
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {
@@ -318,17 +319,33 @@ pub fn openapi(registry: &Registry) -> Value {
         });
         paths.insert(path(e), json!({ "post": op }));
     }
+    let mandant_header = json!({ "name": "Decuma-Mandant", "in": "header", "required": false, "schema": { "type": "string", "format": "uuid" },
+        "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own." });
+    paths.insert(
+        "/v1/dateien".into(),
+        json!({ "post": {
+            "operationId": "dateien.hochladen",
+            "summary": "Store one file unchanged in the Belegablage, the raw bytes as the body and its media type as Content-Type (runs and logs datei.ablegen). Returns its SHA-256 for beleg.einliefern. CLI: decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf",
+            "tags": ["dateien"],
+            "security": [{ "bearer": [] }, { "cookie": [] }],
+            "parameters": [mandant_header],
+            "requestBody": { "required": true, "content": { "*/*": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
+            "responses": {
+                "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "groesse", "medientyp"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.einliefern." }, "groesse": { "type": "integer" }, "medientyp": { "type": "string" } } } } } },
+                "default": { "description": "Problem", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+            }
+        } }),
+    );
     paths.insert(
         "/v1/dateien/{ref}".into(),
         json!({ "get": {
             "operationId": "dateien.laden",
-            "summary": "Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it.",
+            "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path>",
             "tags": ["dateien"],
             "security": [{ "bearer": [] }, { "cookie": [] }],
             "parameters": [
                 { "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } },
-                { "name": "Decuma-Mandant", "in": "header", "required": false, "schema": { "type": "string", "format": "uuid" },
-                  "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own." }
+                mandant_header
             ],
             "responses": {
                 "200": { "description": "The file, streamed", "content": { "application/octet-stream": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
@@ -344,7 +361,7 @@ pub fn openapi(registry: &Registry) -> Value {
             "required": ["type", "title", "status", "code"],
             "properties": {
                 "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
-                "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
+                "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "second_factor_required", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
                 "detail": { "type": "string", "description": "What is wrong." },
                 "next_step": { "type": "string", "description": "What to do next." }
             }

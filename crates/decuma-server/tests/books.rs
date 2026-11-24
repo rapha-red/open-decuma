@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use base64::Engine;
 use decuma_cli::Client;
 use decuma_core::{SettableClock, Uuid};
 use decuma_ports::LesungFake;
@@ -142,7 +141,11 @@ impl I {
             .json()
             .await
             .unwrap();
-        r["token"].as_str().unwrap().into()
+        let t: String = r["token"].as_str().unwrap().into();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
     }
     async fn mandant(&self, t: &str, payload: Value) -> String {
         let (s, r) = self
@@ -307,8 +310,29 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
         );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
-    let inhalt = base64::engine::general_purpose::STANDARD.encode(pdf("Papier Muster KG R-101"));
-    let d = cli(&["datei.ablegen", "--medientyp", "application/pdf", "--inhalt", &inhalt]);
+    // Upload by path (@PATH, base64 on the way) and download to a path.
+    let dir = std::env::temp_dir().join(format!("decuma-cli-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let datei = dir.join("r-101.pdf");
+    std::fs::write(&datei, pdf("Papier Muster KG R-101")).unwrap();
+    let d = cli(&[
+        "datei.ablegen",
+        "--medientyp",
+        "application/pdf",
+        "--inhalt",
+        &format!("@{}", datei.display()),
+    ]);
+    let zurueck = dir.join("zurueck.pdf");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["datei-laden", d["hash"].as_str().unwrap(), "--ziel"])
+        .arg(&zurueck)
+        .env("DECUMA_URL", &i.url)
+        .env("DECUMA_API_KEY", &key)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read(&zurueck).unwrap(), std::fs::read(&datei).unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
     let b2 = cli(&[
         "beleg.einliefern",
         "--payload",
@@ -397,6 +421,12 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
     let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
     let gebucht = r["buchung_id"].clone();
+    // A Kategorie that asks (kb catalog kat-aus-011): no rate is assumed, the Beleg decides.
+    let porto = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
+        "zeilen": [{ "kategorie": "porto", "brutto": "0.95" }] } });
+    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", porto).await;
+    refused(&r, "validation");
+    assert!(r["detail"].as_str().unwrap().contains("Umsatzsteuer"), "{r}");
 
     i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
         .await;
@@ -601,6 +631,17 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
         vorher + 1,
         "one Einlieferung for one key"
     );
+    // A new file under a repeated key: the first result again, with the warning that it is a duplicate.
+    let (_, d2) = i.hochladen(&t, &m, pdf("Neu"), "application/pdf").await;
+    let body = json!({ "payload": { "seiten": [d2["hash"]] } });
+    let (_, a) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-2"))
+        .await;
+    let (_, b) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-2"))
+        .await;
+    assert_eq!((codes(&a).len(), b["beleg_id"].clone()), (0, a["beleg_id"].clone()));
+    assert_eq!(codes(&b), ["dublette"]);
     i.ende().await;
 }
 
@@ -1177,7 +1218,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
-    assert_eq!(codes(&r), ["meldezeitraum_nicht_belegt"]);
+    // Kz 45 by the Leistungsausführung (ADR 0039): booked without a warning.
+    assert!(codes(&r).is_empty(), "{r}");
     i.ok(
         &t,
         &m,
@@ -1200,7 +1242,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         s, 200,
         "Books 2: taxed revenue under Ist is booked, due at payment: {r}"
     );
-    // Tax-free or non-taxable own turnover has no documented period under Ist: refused.
+    // Non-taxable own turnover without a period rule for Ist (Kz 45): refused; Kz 21 and 41 follow
+    // § 18b UStG under Ist too and are booked (cases ustva-ist-007, ustva-ist-008).
     let b = i.beleg(&t, &m, "Ist frei").await;
     let (s, r) = i
         .cmd(
@@ -1209,7 +1252,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "buchung.erfassen",
             json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "erloes_eu_unternehmer", "netto": "100.00" }] } }),
+            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");

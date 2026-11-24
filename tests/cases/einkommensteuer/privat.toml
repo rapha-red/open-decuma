@@ -1,0 +1,177 @@
+# Own cases of Privat 1 (#130), second round: per-Meldung open points and duty under Einzelveranlagung,
+# the Mindesthebesatz, Kinderbetreuung without a child or above the age, and the ceiling of the
+# sonstige Vorsorge of a person without wages. Same format as audit.toml. All data synthetic.
+
+[[fall]]
+id = "est.privat.einzel-sperre-je-person"
+titel = "Einzelveranlagung: ein Verlust von B sperrt nur die Meldung von B"
+klasse = "a blocking open point of one spouse does not block the Meldung of the other"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Einzelveranlagung, § 26a EStG"
+norm = "§ 26a Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__26a.html"
+erwartet_offen = ["verlust_uebrig"]
+[fall.erwartet]
+"meldungen.0.sperrt" = []
+"meldungen.1.sperrt" = ["verlust_uebrig"]
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2010-06-01" }
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+[[fall.gegeben.haushalt.personen]]
+betriebe = [{ bezeichnung = "Atelier", einkunftsart = "selbstaendige_arbeit", gewinn = "-30000" }]
+
+[[fall]]
+id = "est.privat.einzel-pflicht-je-meldung"
+titel = "Einzelveranlagung: Pflicht und Frist je Meldung"
+klasse = "Arbeitnehmer A with the other income of both spouses above 410 Euro, B without wages below the Grundfreibetrag"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Veranlagung und Erklärungspflicht"
+norm = "§ 46 Abs. 2 Nr. 1 EStG; § 56 Satz 1 Nr. 2 Buchst. a EStDV"
+norm_url = "https://www.gesetze-im-internet.de/estg/__46.html"
+herleitung = "A: Arbeitslohn, Einkünfte ohne Lohnsteuerabzug beider Ehegatten 10.000 Euro > 410 Euro: Pflicht, Frist 31.07.2026. B: kein Arbeitslohn, Gesamtbetrag der Einkünfte 10.000 Euro nicht über 12.096 Euro: Antrag, Frist 31.12.2029."
+[fall.erwartet]
+"meldungen.0.pflicht.art" = "pflicht"
+"meldungen.0.pflicht.frist" = "2026-07-31"
+"meldungen.1.pflicht.art" = "antrag"
+"meldungen.1.pflicht.frist" = "2029-12-31"
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "einzelveranlagung_ehegatten"
+ehe = { verheiratet_am = "2010-06-01" }
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "40000" }]
+[[fall.gegeben.haushalt.personen]]
+betriebe = [{ bezeichnung = "Übersetzungen", einkunftsart = "selbstaendige_arbeit", gewinn = "10000" }]
+
+[[fall]]
+id = "est.privat.hebesatz-unter-mindesthebesatz"
+titel = "Hebesatz unter dem Mindesthebesatz"
+klasse = "a Hebesatz below 200 Prozent cannot be right (field rule of the Anlage G 2025)"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Gewerbesteueranrechnung, § 35 EStG"
+norm = "§ 16 Abs. 4 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/gewstg/__16.html"
+erwartet_offen = ["hebesatz_unter_mindesthebesatz"]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+betriebe = [{ bezeichnung = "Handel", einkunftsart = "gewerbebetrieb", gewinn = "40000", hebesatz = "150", hinzurechnungen = false }]
+
+[[fall]]
+id = "est.privat.kinderbetreuung-kind-ueber-14"
+titel = "Kinderbetreuung für ein Kind, das 14 ist"
+klasse = "Kinderbetreuungskosten for a child who completed the 14th year before the year"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Weitere Sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+erwartet_offen = ["kinderbetreuung_alter"]
+[fall.gegeben.haushalt]
+jahr = 2025
+kinder = [{ geburtsdatum = "2009-06-01" }]
+aufwendungen = [{ art = "kinderbetreuung", betrag = "1000.00", kind = 0 }]
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+
+[[fall]]
+id = "est.privat.kinderbetreuung-ohne-kind"
+titel = "Kinderbetreuung ohne Kind"
+klasse = "a Kinderbetreuung without a child is asked, never dropped"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Weitere Sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+erwartet_offen = ["kinderbetreuung_ohne_kind"]
+[fall.gegeben.haushalt]
+jahr = 2025
+aufwendungen = [{ art = "kinderbetreuung", betrag = "1000.00" }]
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+
+[[fall]]
+id = "est.privat.kinderbetreuung-einziges-kind"
+titel = "Kinderbetreuung ohne Zuordnung, ein Kind"
+klasse = "with exactly one child the cost belongs to it"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Weitere Sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+nicht_offen = ["kinderbetreuung_ohne_kind"]
+[fall.erwartet]
+"einzeln.0.sonderausgaben.kinderbetreuung" = "2400.00"
+[fall.gegeben.haushalt]
+jahr = 2025
+kinder = [{ geburtsdatum = "2017-05-01" }]
+aufwendungen = [{ art = "kinderbetreuung", betrag = "3000.00" }]
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+
+[[fall]]
+id = "est.privat.vorsorge-zuschuss-frage"
+titel = "Rentnerin mit privater Rente: Zuschuss zur Krankenversicherung unbekannt"
+klasse = "without wages the ceiling 1.900 or 2.800 Euro depends on a subsidy; asked when it changes the deduction"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kranken- und Pflegeversicherung und sonstige Vorsorge"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+herleitung = "Basisbeiträge 1.200 Euro, sonstige 1.000 Euro: mit 1.900 Euro Höchstbetrag Abzug 1.900, mit 2.800 Euro 2.200."
+erwartet_offen = ["vorsorge_zuschuss_frage"]
+[fall.gegeben.haushalt]
+jahr = 2025
+aufwendungen = [{ art = "sonstige_vorsorge", betrag = "1000.00", getragen = "a" }]
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1955-01-10"
+vorsorge = { kv = "1000.00", pv = "200.00" }
+renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
+
+[[fall]]
+id = "est.privat.vorsorge-zuschuss-frage-je-person"
+titel = "Zusammenveranlagung: nur die Rentnerin ohne Arbeitslohn wird nach dem Zuschuss gefragt"
+klasse = "the question belongs to the Person without wages whose subsidy is unknown, not to the household"
+herleitung = "Basisbeiträge 1.200 Euro, sonstige 3.000 Euro: Höchstbetrag 1.900 Euro mit Arbeitslohn plus 1.900 oder 2.800 Euro der Rentnerin, Abzug 3.800 oder 4.200 Euro."
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kranken- und Pflegeversicherung und sonstige Vorsorge"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+erwartet_offen = ["vorsorge_zuschuss_frage"]
+erwartet_offen_person = { vorsorge_zuschuss_frage = 1 }
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "zusammenveranlagung"
+ehe = { verheiratet_am = "2010-06-01" }
+aufwendungen = [{ art = "sonstige_vorsorge", betrag = "3000.00", getragen = "b" }]
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1955-01-10"
+vorsorge = { kv = "1000.00", pv = "200.00" }
+renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
+
+[[fall]]
+id = "est.privat.vorsorge-zuschuss-ohne-wirkung"
+titel = "Basisbeiträge über beiden Höchstbeträgen: keine Frage"
+klasse = "the answer cannot change the deduction"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kranken- und Pflegeversicherung und sonstige Vorsorge"
+norm = "§ 10 Abs. 4 Satz 4 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+nicht_offen = ["vorsorge_zuschuss_frage"]
+[fall.gegeben.haushalt]
+jahr = 2025
+aufwendungen = [{ art = "sonstige_vorsorge", betrag = "96.00", getragen = "a" }]
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1955-01-10"
+vorsorge = { kv = "2904.00" }
+renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
+
+[[fall]]
+id = "est.privat.vorsorge-zuschuss-beantwortet"
+titel = "Ohne Zuschuss: Höchstbetrag 2.800 Euro"
+klasse = "answered: no subsidy, the ceiling is 2.800 Euro"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kranken- und Pflegeversicherung und sonstige Vorsorge"
+norm = "§ 10 Abs. 4 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+nicht_offen = ["vorsorge_zuschuss_frage"]
+[fall.erwartet]
+"einzeln.0.sonderausgaben.vorsorge" = "2200.00"
+[fall.gegeben.haushalt]
+jahr = 2025
+aufwendungen = [{ art = "sonstige_vorsorge", betrag = "1000.00", getragen = "a" }]
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1955-01-10"
+vorsorge = { kv = "1000.00", pv = "200.00", zuschuss = false }
+renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]

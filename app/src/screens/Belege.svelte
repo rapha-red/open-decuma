@@ -35,7 +35,7 @@
         ]),
     { key: 'belegdatum', label: t('beleg.feld.belegdatum'), sort: true, value: (b: B) => datum(b.belegdatum) },
     { key: 'eingang_am', label: t('belege.eingang'), sort: true, date: true, value: (b: B) => datum(b.eingang_am) },
-    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, value: (b: B) => geld(b.brutto) },
+    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto) },
   ])
   let anzahl = $state<number | null>(null)
   let reload = $state(0)

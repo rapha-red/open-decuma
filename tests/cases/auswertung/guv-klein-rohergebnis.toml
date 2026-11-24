@@ -1,0 +1,17 @@
+titel = "Form of the small company: positions 1 to 5 are one position Rohergebnis, the rest stays"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Welche Ebene wer zeigen muss; Rechtsgrundlagen (§ 276 Satz 1 HGB)"
+norm = "§ 276 Satz 1 HGB; § 275 Abs. 2 HGB"
+bericht = "guv"
+form = "klein"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-03-01"
+zeilen = [["1800", "s", "1000.00"], ["4400", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-03-02"
+zeilen = [["5900", "s", "300.00"], ["6020", "s", "200.00"], ["1800", "h", "500.00"]]
+[erwartet]
+werte = { "guv.rohergebnis" = "700.00", "guv.6" = "-200.00", "guv.6.a" = "-200.00", "guv.15" = "500.00", "guv.17" = "500.00" }
+fehlt = ["guv.1", "guv.5", "guv.5.b"]
+ergebnis = "500.00"

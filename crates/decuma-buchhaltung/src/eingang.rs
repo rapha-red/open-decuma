@@ -130,6 +130,7 @@ fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
 pub struct DateiPayload {
     pub medientyp: String,
     /// The content, base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub inhalt: String,
 }
 
@@ -195,6 +196,20 @@ pub enum Belegart {
     Eigenbeleg,
     /// A bank statement file or an API delivery of Bankumsätze (Books 2).
     Kontoauszug,
+    // The kinds of a household's Belege (Privat 1); `sonstiges` holds the further ones.
+    Lohnsteuerbescheinigung,
+    /// Bescheinigungen der Versicherungen.
+    Versicherungsbescheinigung,
+    /// Zuwendungsbestätigung.
+    Spendenquittung,
+    /// Handwerkerrechnungen and haushaltsnahe Dienstleistungen.
+    Handwerkerrechnung,
+    /// The documents of a Mietobjekt.
+    Mietunterlage,
+    /// Rentenbezugsmitteilung and the other documents of a Rente.
+    Rentenbescheinigung,
+    /// The Gewinnermittlung and the Bescheide of a Betrieb.
+    Betriebsunterlage,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -392,6 +407,10 @@ pub(crate) async fn rueckfrage_anlegen(
     .execute(ctx.db())
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    ctx.emit(
+        "rueckfrage.geoeffnet",
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": art }),
+    );
     Ok(id)
 }
 
@@ -411,6 +430,10 @@ pub(crate) async fn rueckfrage_dublette(ctx: &mut Ctx, vorgang: Uuid, andere: Uu
     .execute(ctx.db())
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+    ctx.emit(
+        "rueckfrage.geoeffnet",
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": "dublette_inhalt" }),
+    );
     Ok(id)
 }
 
@@ -636,6 +659,8 @@ impl Command for Einliefern {
                     zustand_setzen(ctx, v, zustand).await?;
                     if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
                         rueckfrage_dublette(ctx, v, andere).await?;
+                    } else {
+                        ctx.emit("vorgang.bereit", json!({ "vorgang_id": v, "beleg_id": beleg }));
                     }
                 }
                 belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
@@ -694,6 +719,8 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 steuer: z.steuer.as_ref().map(|x| x.wert),
                 brutto: z.brutto.as_ref().map(|x| x.wert),
                 steuerschluessel: None,
+                kostenstelle_id: None,
+                leistungsdatum: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -722,6 +749,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             erstattung: false,
             bezahlt: None,
             text: None,
+            geschaeftspartner_id: None,
         },
     })
 }
@@ -1090,6 +1118,14 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         "zaehlt_nicht" => s.pick(
             "This payment does not count toward the Gesamtumsatz",
             "Dieser Zahlungseingang zählt nicht zum Gesamtumsatz",
+        ),
+        "finanzamt_vierteljaehrlich" => s.pick(
+            "The Finanzamt set quarterly: keep it",
+            "Das Finanzamt hat vierteljährlich festgelegt: so lassen",
+        ),
+        "wird_geaendert" => s.pick(
+            "I change it under Steuern > Einstellungen",
+            "Ich ändere es unter Steuern > Einstellungen",
         ),
         "nicht_ueberschritten" => s.pick(
             "The previous year did not exceed the limit",
@@ -1758,7 +1794,11 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
-        } else if art == "ueberzahlung" {
+        } else if art == "ueberzahlung"
+            || art == "voranmeldungszeitraum"
+            || art == "serie_unvollstaendig"
+            || art == "zahlung_vor_mahnung"
+        {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             erledigen(ctx, vorgang, "doppelt", None).await?;
@@ -1824,4 +1864,83 @@ impl Command for RueckfrageZurueckziehen {
             zustand: "zurueckgezogen".into(),
         })
     }
+}
+
+/// One Einlieferung over a Kanal of Work 1 (`email`, `webhook`): `alle` are the hashes of every
+/// stored file (an e-mail keeps the whole message too), `belege` those that become one Beleg
+/// each, with a Vorgang where the Mandant has a Betrieb. `felder` (records delivered with their
+/// fields) become the Belegdaten of each of these Belege, source `struktur`. A file that is a
+/// Beleg already is not taken twice while the duplicates setting is `ablehnen`.
+pub async fn einliefern_kanal(
+    ctx: &mut Ctx,
+    kanal: &str,
+    schluessel: &str,
+    alle: &[Vec<u8>],
+    belege: &[Vec<u8>],
+    felder: Option<&Felder>,
+) -> Result<(Uuid, Vec<Uuid>), Error> {
+    let einlieferung = Uuid::new_v4();
+    sqlx::query(
+        "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(einlieferung)
+    .bind(kanal)
+    .bind(actor_json(ctx)?)
+    .bind(schluessel)
+    .bind(alle)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    let betrieb = if hat_betrieb(ctx).await? {
+        Some(betrieb(ctx, None).await?)
+    } else {
+        None
+    };
+    let ablehnen = dubletten_einstellung(ctx).await? == "ablehnen";
+    let mut ids = vec![];
+    for seite in belege {
+        let seiten = vec![seite.clone()];
+        let frueher: Option<Uuid> = sqlx::query_scalar(
+            "select id from beleg where identitaet = $1 and dublette_von is null order by nummer limit 1",
+        )
+        .bind(sha256(&seiten.concat()))
+        .fetch_optional(ctx.db())
+        .await?;
+        if let (Some(id), true) = (frueher, ablehnen) {
+            ids.push(id);
+            continue;
+        }
+        let vorgang = match betrieb {
+            Some(b) => Some(vorgang_anlegen(ctx, b).await?),
+            None => None,
+        };
+        let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, frueher, &[], None).await?;
+        if let Some(f) = felder {
+            belegdaten_schreiben(ctx, beleg, "struktur", f, None).await?;
+            if let Some(v) = vorgang {
+                zustand_setzen(ctx, v, "gelesen").await?;
+                ctx.emit("vorgang.bereit", json!({ "vorgang_id": v, "beleg_id": beleg }));
+            }
+        }
+        ids.push(beleg);
+    }
+    Ok((einlieferung, ids))
+}
+
+/// A Vorgang without Beleg with an open Rückfrage (an e-mail that holds an invoice only as a
+/// link); none for a Mandant without Betrieb.
+pub async fn rueckfrage_ohne_beleg(
+    ctx: &mut Ctx,
+    art: &str,
+    antworten: &[&str],
+    bezug: Value,
+) -> Result<Option<Uuid>, Error> {
+    if !hat_betrieb(ctx).await? {
+        return Ok(None);
+    }
+    let b = betrieb(ctx, None).await?;
+    let v = vorgang_anlegen(ctx, b).await?;
+    Ok(Some(rueckfrage_anlegen(ctx, v, art, antworten, bezug).await?))
 }

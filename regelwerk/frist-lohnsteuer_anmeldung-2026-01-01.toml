@@ -1,0 +1,57 @@
+# Frist of the Lohnsteuer-Anmeldung (§ 41a Abs. 1 Satz 1 EStG): filing and payment on the tenth
+# day after the end of the Anmeldungszeitraum, moved by § 108 Abs. 3 AO with the holidays of the
+# Land of the Betriebsstättenfinanzamt. The Dauerfristverlängerung of the Umsatzsteuer does not
+# apply (monate = 0). kb lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, "Anmeldung und
+# Abführung"; read by decuma_mandant::fristen::berechnen like the Voranmeldung's.
+art = "frist"
+kennung = "lohnsteuer_anmeldung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__41a.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # the payment days of the kb's worked example agree
+golden_tests = true
+
+[[eintrag]]
+schluessel = "abgabe"
+tage_nach_ablauf = 10
+norm = "§ 41a Abs. 1 Satz 1 EStG"
+
+[[eintrag]]
+schluessel = "zahlung"
+tage_nach_ablauf = 10
+norm = "§ 41a Abs. 1 Satz 1 EStG"
+
+[[eintrag]]
+schluessel = "dauerfristverlaengerung"
+monate = 0
+norm = "§ 41a EStG (no extension)"
+
+[[eintrag]]
+schluessel = "verschiebung"
+norm = "§ 108 Abs. 3 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "folge_heute"
+norm = "§ 41a Abs. 1 EStG, § 152 Abs. 1 AO, § 240 Abs. 1 AO"
+de = "Heute endet die Frist für Abgabe und Zahlung der Lohnsteuer-Anmeldung. Danach ist sie verspätet: Das Finanzamt kann einen Verspätungszuschlag festsetzen, und nicht gezahlte Lohnsteuer kostet Säumniszuschläge."
+en = "Today is the last day for filing and paying the Lohnsteuer-Anmeldung. After it the Anmeldung is late: the Finanzamt may set a Verspätungszuschlag, and unpaid Lohnsteuer costs Säumniszuschläge."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "folge_abgelaufen"
+norm = "§ 240 Abs. 1 AO, § 152 Abs. 1 AO"
+de = "Die Frist ist abgelaufen: Übermittle die Lohnsteuer-Anmeldung sofort und zahle die Lohnsteuer sofort; Säumniszuschläge laufen, ein Verspätungszuschlag liegt im Ermessen des Finanzamts."
+en = "The Frist has passed: file the Lohnsteuer-Anmeldung now and pay the Lohnsteuer now; Säumniszuschläge run, a Verspätungszuschlag is at the Finanzamt's discretion."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__240.html"
+abgerufen_am = 2026-11-23

@@ -1,0 +1,21 @@
+titel = "Erhaltene Anzahlungen openly deducted from stocks (1190) reduce B.I; on 3250 they stand in C.3"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md (decuma-plugin 75337b3): Bilanz, Aktivseite (eigene Zeilen der Listen, Anzahlungen), SKR03: Kontenbereiche je Posten, Konten mit wechselnder Bilanzseite"
+norm = "§ 268 Abs. 5 Satz 2 HGB; § 266 Abs. 3 C. 3. HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "10000.00"], ["2900", "h", "10000.00"]]
+[[buchung]]
+datum = "2026-02-05"
+zeilen = [["1040", "s", "4000.00"], ["1800", "h", "4000.00"]]
+[[buchung]]
+datum = "2026-03-05"
+zeilen = [["1800", "s", "1000.00"], ["1190", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-03-06"
+zeilen = [["1800", "s", "500.00"], ["3250", "h", "500.00"]]
+[erwartet]
+werte = { "aktiva.B.I" = "3000.00", "aktiva.B.I.2" = "4000.00", "passiva.C.3" = "500.00" }
+geprueft = true

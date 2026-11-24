@@ -1,0 +1,74 @@
+# Values of the Einkommensteuer 2026 that the kb states as law (kb einkommensteuer/
+# ueberblick-und-veranlagung.md, anlage-n-arbeitnehmer.md, sonderausgaben-vorsorge-kinder.md).
+# No Erklärung 2026 is offered until its forms are documented (issue #130); the engine reads
+# these values for the tariff, the Solidaritätszuschlag, the Entfernungspauschale and the
+# Günstigerprüfung only. Same schema as einkommensteuer-veranlagung-2025-01-01.toml.
+art = "einkommensteuer"
+kennung = "veranlagung"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32a.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # the case catalog testfaelle/einkommensteuer, tariff confirmed by the BMF calculator
+golden_tests = true
+
+[[eintrag]]
+schluessel = "tarif"
+norm = "§ 32a Abs. 1 EStG (Steuerfortentwicklungsgesetz Art. 2)"
+wert = { grundfreibetrag = "12348", zone2_bis = "17799", zone2_a = "914.51", zone2_b = "1400", zone3_bis = "69878", zone3_a = "173.10", zone3_b = "2397", zone3_c = "1034.87", zone4_bis = "277825", zone4_satz = "0.42", zone4_abzug = "11135.63", zone5_satz = "0.45", zone5_abzug = "19470.38" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "solz"
+norm = "§ 3 Abs. 3, § 4 SolZG; § 6 Abs. 27 SolZG"
+wert = { freigrenze = "20350", freigrenze_splitting = "40700", satz = "0.055", milderung = "0.119" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__3.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "arbeitnehmer"
+norm = "§ 9a Satz 1 Nr. 1 Buchst. a, § 9 Abs. 1 Satz 3 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6c EStG"
+wert = { pauschbetrag = "1230", km_bis_20 = "0.38", km_ab_21 = "0.38", hoechstbetrag_ohne_kraftwagen = "4500", tagespauschale = "6", tagespauschale_hoechstens = "1260" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__9.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kinder"
+norm = "§ 32 Abs. 6 Satz 1 und 2, § 66 Abs. 1 EStG"
+wert = { kinderfreibetrag = "3414", bea_freibetrag = "1464", kindergeld_monat = "259" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32.html"
+abgerufen_am = 2026-11-23
+
+# Anlage R: both tables of § 22 EStG are law for every year (kb anlage-r-renten.md, 2026: 84,0 Prozent, 102 Euro).
+[[eintrag]]
+schluessel = "renten"
+norm = "§ 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa und bb, § 9a Satz 1 Nr. 3 EStG"
+# besteuerungsanteil: from 2005 (50,0, also for every earlier start); ertragsanteil: [from age, percent].
+wert = { pauschbetrag = "102", besteuerungsanteil_ab = 2005, besteuerungsanteil = ["50.0", "52.0", "54.0", "56.0", "58.0", "60.0", "62.0", "64.0", "66.0", "68.0", "70.0", "72.0", "74.0", "76.0", "78.0", "80.0", "81.0", "82.0", "82.5", "83.0", "83.5", "84.0", "84.5", "85.0", "85.5", "86.0", "86.5", "87.0", "87.5", "88.0", "88.5", "89.0", "89.5", "90.0", "90.5", "91.0", "91.5", "92.0", "92.5", "93.0", "93.5", "94.0", "94.5", "95.0", "95.5", "96.0", "96.5", "97.0", "97.5", "98.0", "98.5", "99.0", "99.5", "100.0"], ertragsanteil = [[0, 59], [2, 58], [4, 57], [6, 56], [9, 55], [11, 54], [13, 53], [15, 52], [17, 51], [19, 50], [21, 49], [23, 48], [25, 47], [27, 46], [28, 45], [30, 44], [32, 43], [33, 42], [35, 41], [36, 40], [38, 39], [39, 38], [41, 37], [42, 36], [43, 35], [45, 34], [46, 33], [48, 32], [49, 31], [50, 30], [51, 29], [53, 28], [54, 27], [55, 26], [57, 25], [58, 24], [59, 23], [60, 22], [62, 21], [63, 20], [64, 19], [65, 18], [67, 17], [68, 16], [69, 15], [71, 14], [72, 13], [74, 12], [75, 11], [76, 10], [78, 9], [80, 8], [81, 7], [83, 6], [85, 5], [88, 4], [92, 3], [94, 2], [97, 1]] }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__22.html"
+abgerufen_am = 2026-11-23
+
+
+# Roundings the statutes leave open: the configured rule is one named variant of the case catalog
+# (testfaelle/einkommensteuer/rundung.toml); worst case a difference of one euro per amount.
+[[eintrag]]
+schluessel = "rundung"
+norm = "§ 82b EStDV; § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 4 EStG; § 35 Abs. 1 EStG; § 37 EStG"
+# internal (ADR 0039, not shown): no source settles these roundings; centgenau follows the wording
+# of the statutes (difference, quotient without rounding).
+verifiziert = false
+wert = { verteilung = "centgenau", steuerfreier_teil = "centgenau", hoechstbetrag_35 = "cent", vorauszahlung = "centgenau" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estdv_1955/__82b.html"
+abgerufen_am = 2026-11-24

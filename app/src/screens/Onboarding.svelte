@@ -2,7 +2,7 @@
   // Full-screen interview, one question per step. Earlier answers stand above with "Ändern".
   // Nothing is created before the last step, so leaving early leaves nothing behind.
   import { tick } from 'svelte'
-  import { command, mandantHeader } from '../lib/api'
+  import { command, query, mandantHeader } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { heute } from '../lib/mandant'
@@ -12,7 +12,9 @@
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'fertig'
+  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
+  let rahmen = $state('skr04')
   const a = $state({
     art: null as Art | null,
     vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
@@ -24,7 +26,13 @@
     ust: null as 'ja' | 'klein' | null,
     vaz: null as 'monat' | 'quartal' | 'befreit' | null,
     beginn: '',
+    /** "Weiß ich noch nicht": the tax that decides, and the proposal taken (D-274). */
+    unbekannt: false,
+    steuer: '',
   })
+  let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; grund: string } | null>(null)
+  const jahr = Number(heute().slice(0, 4))
+  const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
   let schritt = $state<Schritt>('art')
   let angelegt = $state(false)
   let error = $state<unknown>(null)
@@ -37,6 +45,7 @@
     if (a.art !== 'privat') s.push('name', 'ust')
     if (a.art !== 'privat' && a.ust === 'klein') s.push('beginn')
     if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
+    if (a.art !== 'privat' && a.ust !== 'klein' && a.unbekannt) s.push('vorschlag')
     return [...s, 'fertig']
   })
   const index = $derived(folge.indexOf(schritt))
@@ -53,7 +62,7 @@
   function aendern(s: Schritt) {
     const i = folge.indexOf(s)
     if (i < folge.indexOf('ust')) a.ust = null
-    if (i < folge.indexOf('vaz') || s === 'ust') a.vaz = null
+    if (i < folge.indexOf('vaz') || s === 'ust' || s === 'vaz') ((a.vaz = null), (a.unbekannt = false), (vorschlag = null))
     zu(s)
   }
 
@@ -63,7 +72,8 @@
     if (s === 'name') return a.name
     if (s === 'ust') return t(a.ust === 'klein' ? 'antwort.ust.klein' : 'antwort.ust.ja')
     if (s === 'beginn') return datum(a.beginn)
-    if (s === 'vaz') return t(`wert.vaz.${a.vaz}` as Key)
+    if (s === 'vaz') return t(a.unbekannt ? 'wert.vaz.unbekannt' : (`wert.vaz.${a.vaz}` as Key))
+    if (s === 'vorschlag') return t(`wert.vaz.${a.vaz}` as Key)
     return ''
   }
 
@@ -77,14 +87,17 @@
       const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
       const r = await command(
         'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen },
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0] })
+      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
-      if (a.ust === 'klein' && a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
+      if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
+      // The stated period holds for the calendar year; the backend dates it (D-274).
       if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
+      if (a.unbekannt && !neu && a.steuer) await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
+      if (a.vaz) await command('voranmeldungszeitraum.pruefen', {})
       await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
@@ -98,6 +111,16 @@
     }
   }
   const key = crypto.randomUUID()
+
+  async function vorschlagen(e: SubmitEvent) {
+    e.preventDefault()
+    error = null
+    try {
+      vorschlag = await query('voranmeldungszeitraum.vorschlag', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
+    } catch (err) {
+      error = err
+    }
+  }
 
   const hilfe = $derived((['erkennen', 'steht', 'warum'] as const).map((h) => [h, `ob.${schritt}.${h}`] as const).filter(([, k]) => k in S))
 </script>
@@ -169,15 +192,31 @@
         </form>
       {:else if schritt === 'vaz'}
         <div class="cards">
-          {#each ['quartal', 'monat', 'befreit'] as const as k (k)}
-            <button type="button" class="card-btn" onclick={() => ((a.vaz = k), weiter())}>
+          {#each ['quartal', 'monat', 'befreit', 'unbekannt'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => (k === 'unbekannt' ? ((a.unbekannt = true), (a.vaz = null)) : ((a.unbekannt = false), (a.vaz = k)), queueMicrotask(weiter))}>
               <span><span class="card-title">{t(`wert.vaz.${k}`)}</span><span class="quiet">{t(`folge.vaz.${k}`)}</span></span>
               <Icon name="right" />
             </button>
           {/each}
         </div>
+      {:else if schritt === 'vorschlag'}
+        <form onsubmit={vorschlagen}>
+          <div class="field"><label for="ob-vbeginn">{t('feld.taetigkeit_beginn')}</label><input id="ob-vbeginn" type="date" bind:value={a.beginn} required /></div>
+          <div class="field"><label for="ob-steuer">{t(neu ? 'ob.vorschlag.steuer.neu' : 'ob.vorschlag.steuer.vorjahr', { jahr: neu ? jahr : jahr - 1 })}</label><input id="ob-steuer" inputmode="decimal" bind:value={a.steuer} required /></div>
+          <Refusal {error} />
+          <button class="btn">{t('ob.vorschlag.aktion')}</button>
+        </form>
+        {#if vorschlag}
+          <p role="status"><strong>{t('ob.vorschlag.ergebnis', { wert: t(`wert.vaz.${vorschlag.voranmeldungszeitraum}` as Key) })}</strong></p>
+          <p>{vorschlag.grund}</p>
+          <button type="button" class="btn primary" onclick={() => ((a.vaz = vorschlag!.voranmeldungszeitraum), weiter())}>{t('ob.vorschlag.uebernehmen')}</button>
+        {/if}
       {:else if schritt === 'fertig'}
         <p>{t('ob.abschluss.text')}</p>
+        {#if app.profi && a.art !== 'privat'}
+          <label class="field"><span>{t('feld.kontenrahmen')}</span><select bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></label>
+          <p class="quiet small">{t('feld.kontenrahmen.fest')}</p>
+        {/if}
         <Refusal {error} />
         <button type="button" class="btn primary big" disabled={busy} onclick={anlegen}>{t('mandant.anlegen')}</button>
       {/if}

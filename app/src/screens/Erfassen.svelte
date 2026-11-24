@@ -12,6 +12,7 @@
   import { toast } from '../lib/toast.svelte'
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
+  import { liste as laden } from '../lib/liste'
   import { kategorien, fragtErhalten, zurueck, BEZAHLT, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -32,6 +33,18 @@
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
 
+  // The Geschäftspartner of the Beleg: a known one, or one created from the Belegdaten on request.
+  const NEU = 'neu'
+  let partner = $state<{ geschaeftspartner_id: string; name: string }[]>([])
+  let partnerId = $state('')
+  laden<{ geschaeftspartner_id: string; name: string }>('geschaeftspartner.liste', { filter: { archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
+  async function partnerVon(): Promise<string | undefined> {
+    if (partnerId !== NEU) return partnerId || undefined
+    const p = await command('geschaeftspartner.anlegen', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
+    partnerId = p.geschaeftspartner_id
+    return partnerId
+  }
+
   if (belegId) query('beleg.lesen', { beleg_id: belegId }).then((b) => (beleg = b), (e) => (error = e))
   $effect(() => {
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), (e) => (error = e))
@@ -44,6 +57,7 @@
     warnungen = []
     try {
       const erfassung = {
+        geschaeftspartner_id: await partnerVon(),
         beleg_id: belegId,
         vorgang_id: vorgangId,
         eigenbeleg: belegId ? undefined : { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
@@ -100,6 +114,16 @@
     {/if}
     <div class:breit={!belegId}>
       <label class="field"><span>{t('beleg.feld.aussteller')}</span><input bind:value={f.aussteller} autocomplete="off" /></label>
+      {#if partner.length || f.aussteller.trim()}
+        <label class="field">
+          <span>{t('erfassen.partner')}</span>
+          <select bind:value={partnerId}>
+            <option value="">{t('erfassen.partner.keiner')}</option>
+            {#each partner as p (p.geschaeftspartner_id)}<option value={p.geschaeftspartner_id}>{p.name}</option>{/each}
+            {#if f.aussteller.trim()}<option value={NEU}>{t('erfassen.partner.neu', { name: f.aussteller.trim() })}</option>{/if}
+          </select>
+        </label>
+      {/if}
       <div class="satz zwei">
         <label class="field"><span>{t('beleg.feld.belegdatum')}</span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={f.leistungsdatum} /></label>

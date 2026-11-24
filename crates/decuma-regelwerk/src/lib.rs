@@ -26,6 +26,17 @@ pub enum Art {
     Formulardefinition,
     Frist,
     Grenze,
+    Gliederung,
+    Bwa,
+    /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
+    Lohn,
+    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    Zins,
+    /// Versions and identifiers of the e-invoice formats (Books 3).
+    ERechnung,
+    /// Formats of the USt-IdNr. per member state (Books 3).
+    Ustid,
+    Einkommensteuer,
 }
 
 impl Art {
@@ -37,6 +48,13 @@ impl Art {
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
             Art::Grenze => "grenze",
+            Art::Gliederung => "gliederung",
+            Art::Bwa => "bwa",
+            Art::Lohn => "lohn",
+            Art::Zins => "zins",
+            Art::ERechnung => "e_rechnung",
+            Art::Ustid => "ustid",
+            Art::Einkommensteuer => "einkommensteuer",
         }
     }
 }
@@ -256,7 +274,95 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
             }
         }
     }
+    zuordnung(&versionen, &mut out);
     (versionen, out)
+}
+
+/// A number range of rule data: "0500-0699" or "1950", optionally with ":soll" or ":haben".
+pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
+    let b = bereich.split(':').next().unwrap_or(bereich);
+    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+    // Sachkonten have four digits, Personenkonten five; a range holds numbers of its own length.
+    nummer.len() == von.len() && von <= nummer && nummer <= bis
+}
+
+/// Every Konto of a Kontenrahmen names a position of a Gliederung (and its other-side position, if
+/// any), and its number lies in a range of that position for its Kontenrahmen. The ranges of one
+/// Kontenrahmen never overlap, so a number lies in exactly one position; a role names one Konto.
+fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
+    let positionen: BTreeMap<&str, &Value> = versionen
+        .iter()
+        .filter(|v| v.art == Art::Gliederung)
+        .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
+        .filter_map(|e| Some((e["schluessel"].as_str()?, e)))
+        .collect();
+    for g in versionen.iter().filter(|v| v.art == Art::Gliederung) {
+        // (kennung, from, to, position) of every range.
+        let mut r: Vec<(&str, &str, &str, &str)> = vec![];
+        for e in g.inhalt.as_array().into_iter().flatten() {
+            let pos = e["schluessel"].as_str().unwrap_or_default();
+            for (kennung, bs) in e["bereiche"].as_object().into_iter().flatten() {
+                for b in bs.as_array().into_iter().flatten() {
+                    let b = b.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
+                    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+                    r.push((kennung, von, bis, pos));
+                }
+            }
+        }
+        r.sort();
+        for (i, a) in r.iter().enumerate() {
+            for b in r[i + 1..]
+                .iter()
+                .filter(|b| b.1.len() == a.1.len())
+                .take_while(|b| b.0 == a.0 && b.1 <= a.2)
+            {
+                // A range read once for a Soll and once for a Haben balance is one position.
+                if a.3 != b.3 {
+                    out.push(format!(
+                        "{} {}: the ranges of {} and {} overlap",
+                        g.datei,
+                        a.0,
+                        a.3.min(b.3),
+                        a.3.max(b.3)
+                    ));
+                }
+            }
+        }
+    }
+    for v in versionen.iter().filter(|v| v.art == Art::Kontenrahmen) {
+        let mut rollen: BTreeMap<&str, &str> = BTreeMap::new();
+        for k in v.inhalt.as_array().into_iter().flatten() {
+            let nr = k["schluessel"].as_str().unwrap_or_default();
+            if let Some(r) = k["rolle"].as_str()
+                && let Some(erst) = rollen.insert(r, nr)
+            {
+                out.push(format!("{}: role {r} names {erst} and {nr}", v.datei));
+            }
+        }
+        for k in v.inhalt.as_array().into_iter().flatten() {
+            let nr = k["schluessel"].as_str().unwrap_or_default();
+            let Some(pos) = k["position"].as_str() else {
+                out.push(format!("{}: Konto {nr} has no position", v.datei));
+                continue;
+            };
+            let Some(p) = positionen.get(pos) else {
+                out.push(format!("{}: Konto {nr}: no position {pos} in a Gliederung", v.datei));
+                continue;
+            };
+            let bereiche = p["bereiche"][v.kennung.as_str()]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if !bereiche.iter().any(|b| im_bereich(b.as_str().unwrap_or_default(), nr)) {
+                out.push(format!("{}: Konto {nr} lies in no range of position {pos}", v.datei));
+            }
+            if let Some(g) = k["position_gegenseite"].as_str()
+                && !positionen.contains_key(g)
+            {
+                out.push(format!("{}: Konto {nr}: no position {g} in a Gliederung", v.datei));
+            }
+        }
+    }
 }
 
 /// The versions of rule files as they would be loaded: (art, kennung, gueltig_ab, entries), for
@@ -326,7 +432,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     Ok(neu)
 }
 
-/// A loaded version with its source and Verifikationsstatus.
+/// A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
@@ -338,6 +444,9 @@ pub struct VersionInfo {
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     #[sqlx(json)]
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Verifikation,
     pub geladen_am: DateTime<Utc>,
 }
@@ -347,8 +456,25 @@ pub struct GueltigeVersion {
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub version: VersionInfo,
-    /// The entries, each with its `schluessel`.
+    /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
+    #[serde(serialize_with = "ohne_interne")]
     pub inhalt: Value,
+}
+
+/// Fields of an entry that stay inside the installation (ADR 0039): the verification state of a
+/// parameter, whether a Konto number was checked, and the pointer into the knowledge base.
+const INTERN: [&str; 3] = ["verifiziert", "kb", "nummer_geprueft"];
+
+fn ohne_interne<S: serde::Serializer>(v: &Value, s: S) -> Result<S::Ok, S::Error> {
+    let mut v = v.clone();
+    if let Some(a) = v.as_array_mut() {
+        for e in a.iter_mut().filter_map(Value::as_object_mut) {
+            for k in INTERN {
+                e.remove(k);
+            }
+        }
+    }
+    v.serialize(s)
 }
 
 const SPALTEN: &str =
@@ -367,8 +493,7 @@ pub struct Gueltig;
 
 impl Command for Gueltig {
     const NAME: &'static str = "regelwerk.gueltig";
-    const DESCRIPTION: &'static str =
-        "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.";
+    const DESCRIPTION: &'static str = "The version of a rule set valid on a date, with its content and source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;
@@ -407,7 +532,7 @@ pub struct Versionen;
 
 impl Command for Versionen {
     const NAME: &'static str = "regelwerk.versionen";
-    const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with source and Verifikationsstatus.";
+    const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with their source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;

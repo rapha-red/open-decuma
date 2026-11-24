@@ -24,7 +24,16 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 | `tests/` | Tests with synthetic data only |
 | `.claude/skills/` | Agent skills: `port-knowledge` |
 
-## Run it locally
+## Run it on your own machine
+
+```sh
+git clone https://github.com/rapha-red/open-decuma decuma && cd decuma
+sh deploy/setup.sh      # checks the machine, asks four questions, starts Decuma, prints the link for the first account
+```
+
+Needs Docker with Compose; no account anywhere and no service of the maintainer. `docs/self-hosting.md` covers the setup, the manual way, backups, TLS and upgrades.
+
+## Run it locally for development
 
 Needs Rust and a local PostgreSQL 16 whose superuser URL is in `DECUMA_DEV_POSTGRES_URL`, for example a container: `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres postgres:16` with `DECUMA_DEV_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`.
 
@@ -33,7 +42,11 @@ cargo run -- dev --seed muster-gmbh      # throwaway instance on a free port; pr
 cargo test --workspace                   # every test runs against throwaway local databases
 ```
 
-A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (Docker Compose or the binary, configuration, backups, TLS, upgrades).
+A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (the setup script, Docker Compose by hand or the binary, configuration, backups, TLS, upgrades).
+
+## Verification
+
+How results are checked (primary sources, case catalogs with a coverage matrix, an independent second derivation, official validators as oracles) and what is not externally verified yet: `docs/verification.md`. Run the checks locally with `scripts/gate.sh`.
 
 ## Contributing
 

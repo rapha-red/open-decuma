@@ -604,6 +604,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-arbeit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "decuma-api",
+ "decuma-belege",
+ "decuma-buchhaltung",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-ports",
+ "decuma-store",
+ "hex",
+ "hmac",
+ "quoted_printable",
+ "reqwest",
+ "ring",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_jcs",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "decuma-auswertung"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-buchhaltung",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-meldung",
+ "decuma-regelwerk",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "toml",
+]
+
+[[package]]
 name = "decuma-belege"
 version = "0.1.0"
 dependencies = [
@@ -635,6 +685,7 @@ dependencies = [
  "decuma-core",
  "decuma-ports",
  "decuma-regelwerk",
+ "flate2",
  "hex",
  "quick-xml",
  "rust_decimal",
@@ -650,6 +701,7 @@ name = "decuma-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "clap",
  "decuma-commands",
  "dirs",
@@ -665,11 +717,13 @@ name = "decuma-commands"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "decuma-core",
  "decuma-store",
  "hex",
+ "ring",
  "rust_decimal",
  "schemars",
  "serde",
@@ -680,6 +734,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zip",
 ]
 
 [[package]]
@@ -691,6 +746,35 @@ dependencies = [
  "schemars",
  "serde",
  "uuid",
+]
+
+[[package]]
+name = "decuma-einkommensteuer"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "decuma-lohn"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-buchhaltung",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-regelwerk",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
 ]
 
 [[package]]
@@ -715,6 +799,7 @@ dependencies = [
  "sha1",
  "sha2",
  "sqlx",
+ "toml",
  "tracing",
 ]
 
@@ -737,6 +822,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-lohn",
  "decuma-mandant",
  "decuma-ports",
  "decuma-regelwerk",
@@ -748,6 +834,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "toml",
 ]
 
 [[package]]
@@ -758,6 +845,24 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "decuma-privat"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-einkommensteuer",
+ "decuma-mandant",
+ "decuma-meldung",
+ "hex",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
 ]
 
 [[package]]
@@ -803,15 +908,19 @@ dependencies = [
  "chrono",
  "clap",
  "decuma-api",
+ "decuma-arbeit",
+ "decuma-auswertung",
  "decuma-belege",
  "decuma-buchhaltung",
  "decuma-cli",
  "decuma-commands",
  "decuma-core",
+ "decuma-lohn",
  "decuma-mandant",
  "decuma-mcp",
  "decuma-meldung",
  "decuma-ports",
+ "decuma-privat",
  "decuma-regelwerk",
  "decuma-store",
  "futures-util",

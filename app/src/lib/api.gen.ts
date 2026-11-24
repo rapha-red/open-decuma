@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password with your e-mail address and an unused recovery code; ends every session. */
+        post: operations["account.passwort_mit_wiederherstellungscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.passwort_vergessen": {
         parameters: {
             query?: never;
@@ -174,6 +191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server). */
+        post: operations["account.zugang_zuruecksetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.zweiter_faktor.ausschalten": {
         parameters: {
             query?: never;
@@ -225,6 +259,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/angabe.entfernen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes an Angabe; the Command-Log keeps its old value. */
+        post: operations["angabe.entfernen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/angabe.setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case. */
+        post: operations["angabe.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/angebot.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change an Angebot (angebot_id and the fields sent). */
+        post: operations["angebot.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/angebot.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books. */
+        post: operations["angebot.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/angebot.in_rechnung_umwandeln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position). */
+        post: operations["angebot.in_rechnung_umwandeln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/angebot.status_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set an Angebot offen, angenommen or abgelehnt. */
+        post: operations["angebot.status_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/api_schluessel.anlegen": {
         parameters: {
             query?: never;
@@ -251,8 +387,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke an API-Schlüssel; it is refused from now on. */
+        /** Revoke an API-Schlüssel; it is refused from now on (a team member: only their own). */
         post: operations["api_schluessel.widerrufen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/arbeitnehmer.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with. */
+        post: operations["arbeitnehmer.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/arbeitnehmer.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day. */
+        post: operations["arbeitnehmer.anlegen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,7 +472,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date. */
+        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto. */
         post: operations["bankkonto.anlegen"];
         delete?: never;
         options?: never;
@@ -404,7 +574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking). */
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bankumsatz.klaeren"];
         delete?: never;
         options?: never;
@@ -531,6 +701,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/benachrichtigung.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change your notification preferences. */
+        post: operations["benachrichtigung.einstellungen_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/benachrichtigung.fristen_pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation). */
+        post: operations["benachrichtigung.fristen_pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/benachrichtigung.gelesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark your notifications read (the given ones, or all). */
+        post: operations["benachrichtigung.gelesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bestaetigung.ablehnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a Command of a Regel; nothing runs. */
+        post: operations["bestaetigung.ablehnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bestaetigung.annehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin. */
+        post: operations["bestaetigung.annehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bestaetigung.vormerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a Command of a Regel that needs a person's confirmation (the Regel engine only). */
+        post: operations["bestaetigung.vormerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/betrieb.anlegen": {
         parameters: {
             query?: never;
@@ -650,6 +922,295 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/eingang.webhook_einliefern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A request of the inbound webhook becomes an Einlieferung (the route of the installation only). */
+        post: operations["eingang.webhook_einliefern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/eingang_webhook.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or rotate the inbound webhook of the Mandant; the secret is shown once. */
+        post: operations["eingang_webhook.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einladung.annehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation. */
+        post: operations["einladung.annehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einladung.erneut_senden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an open invitation again with a new link and expiry; the earlier link stops working. */
+        post: operations["einladung.erneut_senden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einladung.link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working. */
+        post: operations["einladung.link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einladung.registrieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed. */
+        post: operations["einladung.registrieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einladung.zurueckziehen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw an open invitation; its link stops working. */
+        post: operations["einladung.zurueckziehen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/email.empfangen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason. */
+        post: operations["email.empfangen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/email_empfang.absender_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the senders whose mail the address accepts (addresses or @domain); empty means everyone. */
+        post: operations["email_empfang.absender_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/email_empfang.adresse_anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on. */
+        post: operations["email_empfang.adresse_anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/erklaerung.abschnitt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks a section of the interview as done, or reopens it. */
+        post: operations["erklaerung.abschnitt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/erklaerung.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person. */
+        post: operations["erklaerung.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/erklaerung.einstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope. */
+        post: operations["erklaerung.einstellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/est.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe. */
+        post: operations["est.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/est.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen. */
+        post: operations["est.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/est.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket. */
+        post: operations["est.uebermitteln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/freigabe.anfragen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else. */
+        post: operations["freigabe.anfragen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/freigaberichtlinie.setzen": {
         parameters: {
             query?: never;
@@ -659,8 +1220,178 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only). */
+        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. */
         post: operations["freigaberichtlinie.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/freigaberichtlinie.zelle_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. */
+        post: operations["freigaberichtlinie.zelle_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/geschaeftspartner.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with. */
+        post: operations["geschaeftspartner.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/geschaeftspartner.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer. */
+        post: operations["geschaeftspartner.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/geschaeftspartner.archivieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay. */
+        post: operations["geschaeftspartner.archivieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/geschaeftspartner.importieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged. */
+        post: operations["geschaeftspartner.importieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/hinweis.beiseite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets a Hinweis aside ("Nicht relevant"), or takes that back. */
+        post: operations["hinweis.beiseite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/hinweis.erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without). */
+        post: operations["hinweis.erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/hinweis.uebernehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes over a Hinweis: writes its proposed Angabe with the origin hinweis. */
+        post: operations["hinweis.uebernehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server). */
+        post: operations["installation.einrichtungscode_erzeugen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kontenrahmen.waehlen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change. */
+        post: operations["kontenrahmen.waehlen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -678,6 +1409,244 @@ export interface paths {
         put?: never;
         /** Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen. */
         post: operations["konto.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kostenstelle.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Kostenstelle (number and label) that Buchungszeilen may name. */
+        post: operations["kostenstelle.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kostenstelle.archivieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a Kostenstelle: new lines can no longer name it; it stays in the reports. */
+        post: operations["kostenstelle.archivieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kostenstelle.loeschen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived. */
+        post: operations["kostenstelle.loeschen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/krankenkasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used. */
+        post: operations["krankenkasse.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohn.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1. */
+        post: operations["lohn.einstellungen_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnlauf.abrechnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren. */
+        post: operations["lohnlauf.abrechnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnlauf.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one. */
+        post: operations["lohnlauf.korrigieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnfall.aussetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend the Mahnung case of a Rechnung, with a required reason. */
+        post: operations["mahnfall.aussetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnfall.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a suspended Mahnung case. */
+        post: operations["mahnfall.fortsetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnung.als_gesendet_markieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a Mahnung as sent outside the product, with day and way. */
+        post: operations["mahnung.als_gesendet_markieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnung.erstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date. */
+        post: operations["mahnung.erstellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnung.senden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt. */
+        post: operations["mahnung.senden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnung.verwerfen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drop the draft of a Mahnung. */
+        post: operations["mahnung.verwerfen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnwesen.einstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts. */
+        post: operations["mahnwesen.einstellen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -795,7 +1764,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket. */
+        /** Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket. */
         post: operations["meldung.uebermitteln"];
         delete?: never;
         options?: never;
@@ -837,6 +1806,363 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/privat.stamm_entfernen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes a master record (for example a Kind) and the Angaben of every year that belong to it. */
+        post: operations["privat.stamm_entfernen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/privat.stamm_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb. */
+        post: operations["privat.stamm_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/produkt.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung. */
+        post: operations["produkt.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/produkt.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate. */
+        post: operations["produkt.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/produkt.archivieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a Produkt: no longer offered in the editor. */
+        post: operations["produkt.archivieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/push.abbestellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a push subscription. */
+        post: operations["push.abbestellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/push.abonnieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register this browser's push subscription for your notifications. */
+        post: operations["push.abonnieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.als_gesendet_markieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person). */
+        post: operations["rechnung.als_gesendet_markieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.ausstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden). */
+        post: operations["rechnung.ausstellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.einliefern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block. */
+        post: operations["rechnung.einliefern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.entwurf_aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung. */
+        post: operations["rechnung.entwurf_aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.entwurf_anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule. */
+        post: operations["rechnung.entwurf_anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.entwurf_loeschen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict. */
+        post: operations["rechnung.entwurf_loeschen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step. */
+        post: operations["rechnung.korrigieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.senden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt. */
+        post: operations["rechnung.senden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnung.stornieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten. */
+        post: operations["rechnung.stornieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnungsangaben.setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term. */
+        post: operations["rechnungsangaben.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a Regel; one paused by the loop limit may be switched on again afterwards. */
+        post: operations["regel.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.aktivieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch a Regel on; warns regel_ungetestet without a test run of its current definition. */
+        post: operations["regel.aktivieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Regel (trigger, condition, action); it is off until regel.aktivieren. */
+        post: operations["regel.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.pausieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause a Regel: it issues nothing until switched on again. */
+        post: operations["regel.pausieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/rueckfrage.beantworten": {
         parameters: {
             query?: never;
@@ -865,6 +2191,91 @@ export interface paths {
         put?: never;
         /** Withdraw an open Rückfrage; the Vorgang returns to the state before it. */
         post: operations["rueckfrage.zurueckziehen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/serie.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change a series (serie_id and the fields sent); applies from the next run. */
+        post: operations["serie.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/serie.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it. */
+        post: operations["serie.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/serie.ausfuehren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made. */
+        post: operations["serie.ausfuehren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/serie.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a paused series; the runs missed while paused are not caught up. */
+        post: operations["serie.fortsetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/serie.pausieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause a series: it creates nothing until it is resumed. */
+        post: operations["serie.pausieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -990,6 +2401,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/ustidnr.pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer. */
+        post: operations["ustidnr.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays. */
+        post: operations["voranmeldungszeitraum.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/vorgang.ohne_buchung_erledigen": {
         parameters: {
             query?: never;
@@ -1001,6 +2446,125 @@ export interface paths {
         put?: never;
         /** Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere. */
         post: operations["vorgang.ohne_buchung_erledigen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change the URL, the event types or the description of a webhook. */
+        post: operations["webhook.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.aktivieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch a paused webhook on again. */
+        post: operations["webhook.aktivieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe a URL to event types; every delivery is signed with the secret shown once. */
+        post: operations["webhook.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.geheimnis_rotieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the signing secret of a webhook; the new one is shown once. */
+        post: operations["webhook.geheimnis_rotieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.loeschen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a webhook; its deliveries stay recorded. */
+        post: operations["webhook.loeschen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.pausieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause a webhook: nothing is delivered to it until it is switched on. */
+        post: operations["webhook.pausieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/webhook.senden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht. */
+        post: operations["webhook.senden"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1024,6 +2588,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/zugriff.einladen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once. */
+        post: operations["zugriff.einladen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zugriff.entziehen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf. */
+        post: operations["zugriff.entziehen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zugriff.nur_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch every capability of a Zugriff off in one step (true), or restore them as they were (false). */
+        post: operations["zugriff.nur_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zugriff.rechte_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change the capabilities of a Zugriff; they apply from the next request. */
+        post: operations["zugriff.rechte_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dateien": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store one file unchanged in the Belegablage, the raw bytes as the body and its media type as Content-Type (runs and logs datei.ablegen). Returns its SHA-256 for beleg.einliefern. CLI: decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf */
+        post: operations["dateien.hochladen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dateien/{ref}": {
         parameters: {
             query?: never;
@@ -1031,7 +2680,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download a file reference returned by a Command (the export of a Mandant). Valid for a short time and only for the session or API-Schlüssel that asked for it. */
+        /** Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path> */
         get: operations["dateien.laden"];
         put?: never;
         post?: never;
@@ -1069,6 +2718,40 @@ export interface paths {
         put?: never;
         /** Verify the hash chain of the Account's Command-Log and report the first broken link. */
         post: operations["account.verlauf.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/angebot.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Angebot with its state and the Rechnung made from it. */
+        post: operations["angebot.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/angebot.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Angebote with search, filter by state, sorting and CSV. */
+        post: operations["angebot.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1194,6 +2877,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/benachrichtigung.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Your notification preferences per occasion and channel, and the lead time of Fristen. */
+        post: operations["benachrichtigung.einstellungen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/benachrichtigung.fristen_faellig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many reminder Events of the Fristen are due (the job of the installation). */
+        post: operations["benachrichtigung.fristen_faellig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/benachrichtigung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Your notifications in this Mandant (the notification centre behind the bell). */
+        post: operations["benachrichtigung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/benachrichtigung.zaehler": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The number of your unread notifications in this Mandant (the count on the bell). */
+        post: operations["benachrichtigung.zaehler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.bilanz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva. */
+        post: operations["bericht.bilanz"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.bwa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten. */
+        post: operations["bericht.bwa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.guv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison. */
+        post: operations["bericht.guv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.kostenstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten. */
+        post: operations["bericht.kostenstellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.liquiditaet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data. */
+        post: operations["bericht.liquiditaet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.susa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums. */
+        post: operations["bericht.susa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bericht.uebersicht": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum. */
+        post: operations["bericht.uebersicht"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bestaetigung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen). */
+        post: operations["bestaetigung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/buchung.lesen": {
         parameters: {
             query?: never;
@@ -1279,6 +3166,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/eingang_webhook.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The inbound webhook of the Mandant (without its secret) and the last refused requests. */
+        post: operations["eingang_webhook.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/einladung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights. */
+        post: operations["einladung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/einnahmen.faellig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on. */
+        post: operations["einnahmen.faellig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/email_empfang.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result. */
+        post: operations["email_empfang.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/ereignis.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time. */
+        post: operations["ereignis.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/ereignis.typen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The event types of the outbox with their fields: what a Regel or a webhook can react to. */
+        post: operations["ereignis.typen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/erklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen. */
+        post: operations["erklaerung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/erklaerung.wirkung": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations). */
+        post: operations["erklaerung.wirkung"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/est.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER. */
+        post: operations["est.eingabeblatt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/est.meldung_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values. */
+        post: operations["est.meldung_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/events.unzustellbar": {
         parameters: {
             query?: never;
@@ -1296,6 +3353,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/formulardefinition.est": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover. */
+        post: operations["formulardefinition.est"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/formulardefinition.lesen": {
         parameters: {
             query?: never;
@@ -1305,7 +3379,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover. */
+        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover. */
         post: operations["formulardefinition.lesen"];
         delete?: never;
         options?: never;
@@ -1330,6 +3404,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/freigaberichtlinie.tabelle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel. */
+        post: operations["freigaberichtlinie.tabelle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/fristen.liste": {
         parameters: {
             query?: never;
@@ -1339,8 +3430,59 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today. */
         post: operations["fristen.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/geschaeftspartner.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen. */
+        post: operations["geschaeftspartner.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/geschaeftspartner.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV. */
+        post: operations["geschaeftspartner.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones. */
+        post: operations["installation.einrichtungscode_lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1373,7 +3515,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The links to terms, privacy notice and legal notice of this installation; null where unset. */
+        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists. */
         post: operations["installation.links"];
         delete?: never;
         options?: never;
@@ -1424,7 +3566,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base. */
+        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences. */
         post: operations["kleinunternehmer.status"];
         delete?: never;
         options?: never;
@@ -1460,6 +3602,159 @@ export interface paths {
         put?: never;
         /** The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance. */
         post: operations["konto.blatt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/kostenstelle.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kostenstellen of the Mandant. */
+        post: operations["kostenstelle.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The runs of a month as stored, the replaced ones included. */
+        post: operations["lohnlauf.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnlauf.vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way. */
+        post: operations["lohnlauf.vorschau"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer.berechnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values. */
+        post: operations["lohnsteuer.berechnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal. */
+        post: operations["lohnsteuer_anmeldung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer_anmeldung.zeitraum_vorschlag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen. */
+        post: operations["lohnsteuer_anmeldung.zeitraum_vorschlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/mahnfall.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage. */
+        post: operations["mahnfall.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/mahnung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows. */
+        post: operations["mahnung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/mahnwesen.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today. */
+        post: operations["mahnwesen.einstellungen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1602,6 +3897,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/produkt.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Produkte and Leistungen with search, filters, sorting and CSV. */
+        post: operations["produkt.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/push.schluessel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The VAPID public key the browser subscribes with. */
+        post: operations["push.schluessel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnung.ausgeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF. */
+        post: operations["rechnung.ausgeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step. */
+        post: operations["rechnung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows. */
+        post: operations["rechnung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnung.vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file. */
+        post: operations["rechnung.vorschau"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnungsangaben.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent. */
+        post: operations["rechnungsangaben.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.entwurf_aus_vorgang": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen. */
+        post: operations["regel.entwurf_aus_vorgang"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Regel with its sentence, state and JSON definition. */
+        post: operations["regel.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Regeln of the Mandant. */
+        post: operations["regel.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.testen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing. */
+        post: operations["regel.testen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.verlauf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren. */
+        post: operations["regel.verlauf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.vorlagen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The shipped Regeln, to create with regel.anlegen; each off until switched on. */
+        post: operations["regel.vorlagen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/regelwerk.gueltig": {
         parameters: {
             query?: never;
@@ -1611,7 +4127,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The version of a rule set valid on a date, with its content, source and Verifikationsstatus. */
+        /** The version of a rule set valid on a date, with its content and source. */
         post: operations["regelwerk.gueltig"];
         delete?: never;
         options?: never;
@@ -1628,8 +4144,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the loaded Regelwerk versions with source and Verifikationsstatus. */
+        /** List the loaded Regelwerk versions with their source. */
         post: operations["regelwerk.versionen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/serie.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One series with its state, the next run with its amount, the next three dates and the runs so far. */
+        post: operations["serie.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/serie.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The series of recurring Rechnungen. */
+        post: operations["serie.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1721,6 +4271,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/suche": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
+        post: operations["suche"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/team.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity. */
+        post: operations["team.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/verlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value. */
+        post: operations["verlauf.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/verlauf.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object. */
+        post: operations["verlauf.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -1732,6 +4350,23 @@ export interface paths {
         put?: never;
         /** Verify the hash chain of the Mandant's Command-Log and report the first broken link. */
         post: operations["verlauf.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption. */
+        post: operations["voranmeldungszeitraum.vorschlag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1755,6 +4390,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/webhook.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The webhooks of the Mandant (without secrets). */
+        post: operations["webhook.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/webhook.zustellungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries. */
+        post: operations["webhook.zustellungen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/zugang.befehle": {
         parameters: {
             query?: never;
@@ -1766,6 +4435,40 @@ export interface paths {
         put?: never;
         /** List the Commands and queries you can use on this Mandant (MCP tools follow it). */
         post: operations["zugang.befehle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zugriff.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Zugriff with its rights and what the person did in the Mandant. */
+        post: operations["zugriff.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zugriff.meiner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Your own access to this Mandant: Inhaber or team member, with the capabilities in effect. */
+        post: operations["zugriff.meiner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1793,6 +4496,12 @@ export interface components {
              * @default null
              */
             finanzamt_land?: components["schemas"]["Land"] | null;
+            /**
+             * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
+             *     (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
+             * @default null
+             */
+            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             /** Format: date */
             gueltig_ab: string;
             /** @default null */
@@ -1804,6 +4513,13 @@ export interface components {
              * @default null
              */
             kleinunternehmer_verzicht?: boolean | null;
+            /**
+             * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
+             *     activity began in it), valid from 1 January of the year it decides the period of
+             *     (§ 18 Abs. 2 UStG).
+             * @default null
+             */
+            steuer_vorjahr?: string | number | null;
             /**
              * @description The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
              *     Abs. 3 UStAE).
@@ -1826,6 +4542,14 @@ export interface components {
             hash: string;
             medientyp: string;
         };
+        Abgerechnet: {
+            /** Format: uuid */
+            beleg_id: string;
+            buchungen: string[];
+            ergebnis: components["schemas"]["Monat2"];
+            /** Format: uuid */
+            lohnlauf_id: string;
+        };
         Abgleich: {
             bankkonto: components["schemas"]["KontoKurz"];
             kandidaten: components["schemas"]["Kandidat"][];
@@ -1838,6 +4562,99 @@ export interface components {
             zugeordnet: string | number;
             zuordnungen: components["schemas"]["Zuordnung"][];
             zustand: string;
+        };
+        AboPayload: {
+            auth: string;
+            endpoint: string;
+            p256dh: string;
+        };
+        AbrechnenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @description The day of the Lohnzahlung, inside the month it settles; never assumed.
+             */
+            lohnzahlung: string;
+            /** @description YYYY-MM */
+            monat: string;
+        };
+        Abrechnung: {
+            arbeitgeberanteil: string | number;
+            arbeitnehmeranteil: string | number;
+            beitraege: components["schemas"]["Beitraege"];
+            bemessungsgrundlage_kirchensteuer: string | number;
+            brutto: string | number;
+            gesamtkosten: string | number;
+            kirchensteuer: string | number;
+            konfession?: components["schemas"]["Konfession"] | null;
+            lohnsteuer: string | number;
+            /** @description Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale). */
+            minijob?: components["schemas"]["MinijobErgebnis"] | null;
+            nettolohn: string | number;
+            /** Format: uint32 */
+            nr: number;
+            pap: components["schemas"]["Ausgabe"];
+            solidaritaetszuschlag: string | number;
+            umlagen: string | number;
+        };
+        Abschnitt: {
+            aufschlag: string | number;
+            basiszins?: string | number | null;
+            betrag?: string | number | null;
+            /** Format: date */
+            bis: string;
+            grundlage: string | number;
+            satz?: string | number | null;
+            /** Format: int64 */
+            tage: number;
+            /** Format: date */
+            von: string;
+        };
+        AbschnittOut: {
+            abschnitt: string;
+            erledigt: boolean;
+        };
+        AbschnittPayload: {
+            abschnitt: string;
+            erledigt: boolean;
+            /** Format: int32 */
+            jahr: number;
+        };
+        AbschnittStand: {
+            abschnitt: string;
+            erledigt: boolean;
+        };
+        Absender: {
+            /** @default null */
+            bic?: string | null;
+            /** @default null */
+            email?: string | null;
+            /** @default null */
+            iban?: string | null;
+            /** @default null */
+            land?: string | null;
+            /** @default null */
+            name?: string | null;
+            /** @default null */
+            ort?: string | null;
+            /** @default null */
+            plz?: string | null;
+            /** @default null */
+            steuernummer?: string | null;
+            /** @default null */
+            strasse?: string | null;
+            /** @default null */
+            telefon?: string | null;
+            /** @default null */
+            ust_idnr?: string | null;
+        };
+        AbsenderPayload: {
+            /** @description Addresses or `@domain`; empty means everyone. */
+            absender: string[];
         };
         Abweichung: {
             berechnet?: string | null;
@@ -1858,6 +4675,57 @@ export interface components {
         AccountRef: {
             /** Format: uuid */
             account_id: string;
+        };
+        ActorInfo: {
+            /** @description human, api_schluessel, regel, agent, system, anonymous. */
+            art: string;
+            id?: string | null;
+            name: string;
+        };
+        Adresse: {
+            adresse: string;
+        };
+        AdressePayload: {
+            /**
+             * @description The readable part before the random one (default: from the Mandant's name).
+             * @default null
+             */
+            name?: string | null;
+        };
+        AendernPayload: {
+            regel: components["schemas"]["RegelDaten"];
+            /** Format: uuid */
+            regel_id: string;
+        };
+        AendernPayload2: {
+            /** @default null */
+            beschreibung?: string | null;
+            /** @default null */
+            ereignisse?: string[] | null;
+            /** @default null */
+            url?: string | null;
+            /** Format: uuid */
+            webhook_id: string;
+        };
+        Aenderung: {
+            alt: unknown;
+            feld: string;
+            neu: unknown;
+        };
+        Aktion: {
+            /** @description A Mandant Command of the registry. */
+            command: string;
+            /** @description A template: `"{{feld}}"` becomes the field's value, `{{feld}}` inside a text its text. */
+            payload: unknown;
+        };
+        AktivierenPayload: {
+            /**
+             * @description The `pruefsumme` regel.testen returned for the definition as it stands.
+             * @default null
+             */
+            pruefsumme?: string | null;
+            /** Format: uuid */
+            regel_id: string;
         };
         AlleBeendet: {
             /**
@@ -1880,12 +4748,178 @@ export interface components {
             klasse: string;
             summe: string | number;
         };
+        /** @enum {string} */
+        AndererWeg: "post" | "eigenes_mailprogramm" | "persoenlich";
+        AnfragePayload: {
+            /** @description The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`). */
+            meldung: string;
+            /** @default null */
+            notiz?: string | null;
+        };
+        AngabeInfo: {
+            art: string;
+            beleg_ids: string[];
+            /** Format: uuid */
+            bezug?: string | null;
+            herkunft: string;
+            /** Format: uuid */
+            id: string;
+            werte: unknown;
+        };
+        AngabeOut: {
+            /** Format: uuid */
+            id: string;
+        };
+        AngabePayload: {
+            /** @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn. */
+            art: string;
+            /** @default [] */
+            beleg_ids?: string[];
+            /**
+             * Format: uuid
+             * @description The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,
+             *     rente_jahr) or the Betrieb (gewinn).
+             * @default null
+             */
+            bezug?: string | null;
+            /**
+             * @description getippt (default), beleg, hinweis, api.
+             * @default null
+             */
+            herkunft?: string | null;
+            /**
+             * Format: uuid
+             * @description The Angabe to replace; absent: a new one.
+             * @default null
+             */
+            id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            werte: unknown;
+        };
+        AngabenSetzen: {
+            /** @default null */
+            absender?: components["schemas"]["Absender"] | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * @description A stored file (POST /v1/dateien); null removes the logo.
+             * @default null
+             */
+            logo?: string | null;
+            /** @default null */
+            muster?: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            naechste_nummer?: number | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            zahlungsziel_tage?: number | null;
+        };
+        Angebot: {
+            /** Format: uuid */
+            angebot_id: string;
+            bezeichnung?: string | null;
+            brutto: string | number;
+            /** Format: date */
+            datum: string;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: date */
+            gueltig_bis?: string | null;
+            kunde: string;
+            /** Format: uuid */
+            kunde_id: string;
+            netto: string | number;
+            nummer?: string | null;
+            /** Format: uuid */
+            rechnung_id?: string | null;
+            seiten: string[];
+            steuersatz: string | number;
+            zustand: string;
+        };
+        AngebotEingabe: {
+            /**
+             * Format: uuid
+             * @description Only for angebot.aendern.
+             * @default null
+             */
+            angebot_id?: string | null;
+            /** @default null */
+            bezeichnung?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            datum?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            gueltig_bis?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            kunde_id?: string | null;
+            /** @default null */
+            netto?: string | number | null;
+            /** @default null */
+            nummer?: string | null;
+            /**
+             * @description Files stored through POST /v1/dateien.
+             * @default null
+             */
+            seiten?: string[] | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+        };
+        AngebotId: {
+            /** Format: uuid */
+            angebot_id: string;
+        };
+        /** @enum {string} */
+        AngebotZustand: "offen" | "angenommen" | "abgelehnt";
+        Angefragt: {
+            /** Format: date-time */
+            angefragt_am: string;
+            meldung: string;
+        };
         Angelegt: {
             /** Format: uuid */
             betrieb_id?: string | null;
             /** Format: uuid */
             mandant_id: string;
             personen: string[];
+        };
+        Angenommen: {
+            /** Format: uuid */
+            mandant_id: string;
+            /** Format: uuid */
+            zugriff_id: string;
+        };
+        AnlageV: {
+            abschreibung_basis: string | number;
+            anschaffungsnah: components["schemas"]["Anschaffungsnah"];
+            /** @description Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice. */
+            hinweise: string[];
+            nicht_abgezogen: string[];
+            /** Format: uint */
+            objekt: number;
+            offen: components["schemas"]["Offen"][];
+            ueberschuss: string | number;
+            verbilligt?: components["schemas"]["Verbilligt"] | null;
+            zeilen: {
+                [key: string]: string | number;
+            };
+            zurechnung: (string | number)[];
         };
         AnlegenPayload: {
             bezeichnung: string;
@@ -1904,6 +4938,11 @@ export interface components {
              * @default null
              */
             betrieb?: string | null;
+            /**
+             * @description The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
+             * @default null
+             */
+            kontenrahmen?: string | null;
             /** @description Fixed at creation. */
             mandantenart: components["schemas"]["Mandantenart"];
             /**
@@ -1911,6 +4950,15 @@ export interface components {
              * @default []
              */
             personen?: components["schemas"]["PersonNeu"][];
+        };
+        AnlegenPayload3: {
+            regel: components["schemas"]["RegelDaten"];
+        };
+        AnlegenPayload4: {
+            /** @default null */
+            beschreibung?: string | null;
+            ereignisse: string[];
+            url: string;
         };
         AnmeldenPayload: {
             /**
@@ -1921,6 +4969,32 @@ export interface components {
             email: string;
             passwort: string;
         };
+        Anmeldung: {
+            /** Format: date */
+            frist?: string | null;
+            /** @description Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer. */
+            journal_stimmt: boolean;
+            kennzahlen: components["schemas"]["Kennzahl2"][];
+            monat: string;
+        };
+        /** @enum {string} */
+        Anmeldungszeitraum: "monat" | "vierteljahr" | "jahr";
+        /** @description One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim. */
+        Anrechnung: {
+            /** Format: date */
+            datum: string;
+            hauptforderung: string | number;
+            kosten: string | number;
+            zahlung: string | number;
+            zinsen: string | number;
+        };
+        Anschaffungsnah: {
+            grenze: string | number;
+            summe_im_zeitraum: string | number;
+            ueberschritten: boolean;
+            /** Format: date */
+            zeitraum_bis: string;
+        };
         /** @enum {string} */
         Antwort: "beleg_folgt" | "kein_beleg" | "privat";
         AntwortPayload: {
@@ -1929,10 +5003,120 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
         };
+        ArbeitnehmerAenderung: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: date */
+            gueltig_ab: string;
+            stand: components["schemas"]["Stand"];
+        };
+        ArbeitnehmerId: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: int32 */
+            personalnummer: number;
+        };
+        ArbeitnehmerNeu: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            gueltig_ab: string;
+            name: string;
+            stand: components["schemas"]["Stand"];
+        };
+        Art: ("angestellte" | "geschaeftsfuehrer") | "minijob";
         /** @enum {string} */
-        Art: "forderung" | "verbindlichkeit";
+        Art2: "forderung" | "verbindlichkeit";
         /** @enum {string} */
-        Art2: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze";
+        Art3: "kontierungsregel" | "automatisierung" | "webhook_aktion";
+        Art4: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid";
+        AusfuehrenPayload: {
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            serie_id: string;
+        };
+        /**
+         * @description The outputs of PAP section 3.2 (cent), plus the intermediate values a person needs to follow
+         *     the result.
+         */
+        Ausgabe: {
+            BK: string | number;
+            BKS: string | number;
+            JBMG: string | number;
+            LSTJAHR: string | number;
+            LSTLZZ: string | number;
+            SOLZLZZ: string | number;
+            SOLZS: string | number;
+            STS: string | number;
+            VSP: string | number;
+            /**
+             * @description Rechenweg (euro): Jahresarbeitslohn, Vorsorgepauschale, zu versteuernder Jahresbetrag,
+             *     Jahreslohnsteuer, Bemessungsgrundlage mit Freibeträgen für Kinder.
+             */
+            ZRE4J: string | number;
+            ZTABFB: string | number;
+            ZVE: string | number;
+        };
+        Ausgefuehrt: {
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            rechnung_id?: string | null;
+            /** Format: uuid */
+            rueckfrage_id?: string | null;
+            /** Format: uuid */
+            serie_id: string;
+        };
+        AussetzenPayload: {
+            /** @default null */
+            grund?: string | null;
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        Aussetzung: {
+            /** Format: date-time */
+            am: string;
+            grund: string;
+            von: unknown;
+        };
+        AusstellenPayload: {
+            /** Format: uuid */
+            rechnung_id: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            rechnungsdatum?: string | null;
+        };
+        Automatisierungsregel: {
+            aktion: components["schemas"]["Aktion"];
+            aktiv: boolean;
+            art: components["schemas"]["Art3"];
+            /** @description An event type of `ereignis.typen`. */
+            ausloeser: string;
+            /** @default null */
+            bedingung?: components["schemas"]["Bedingung"] | null;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: date-time */
+            geaendert_am: string;
+            name: string;
+            /** @description null, von_hand or schleife. */
+            pausiert_grund?: string | null;
+            pruefsumme: string;
+            /** Format: uuid */
+            regel_id: string;
+            satz: string;
+        };
+        Bankdaten: {
+            alt: boolean;
+            /** Format: date */
+            stand?: string | null;
+        };
         Bankkonten: {
             bankkonten: components["schemas"]["Bankkonto"][];
             /** @description The ways bank data arrives in this build; nothing else is offered. */
@@ -1988,17 +5172,26 @@ export interface components {
             profil_id?: string | null;
         };
         BankkontoNeu: {
+            /**
+             * @description The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
+             *     the day before).
+             */
             anfangssaldo: string | number;
             /**
              * Format: uuid
              * @default null
              */
             betrieb_id?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The first day Decuma holds the statements of this account for: Bankumsätze start on it and
+             *     none before it can be imported. Not the day the bank opened the account; when the books start
+             *     mid-year, the day of the first statement line kept here.
+             */
             eroeffnet_am: string;
             iban: string;
             /**
-             * @description Default 1800.
+             * @description Default: the bank Konto of the Kontenplan.
              * @default null
              */
             konto?: string | null;
@@ -2039,6 +5232,14 @@ export interface components {
             valuta?: string | null;
             verwendungszweck: string;
         };
+        Basiszins: {
+            /** Format: date */
+            abgerufen_am: string;
+            /** Format: date */
+            gueltig_ab: string;
+            quelle_url: string;
+            satz: string | number;
+        };
         Beantwortet: {
             /**
              * Format: uuid
@@ -2051,9 +5252,60 @@ export interface components {
             vorgang_id: string;
             zustand: string;
         };
+        Bedingung: {
+            alle: components["schemas"]["Bedingung"][];
+        } | {
+            eines: components["schemas"]["Bedingung"][];
+        } | {
+            nicht: components["schemas"]["Bedingung"];
+        } | {
+            feld: string;
+            op: components["schemas"]["Op"];
+            wert: unknown;
+        };
         Beendet: {
             /** Format: uuid */
             sitzung_id: string;
+        };
+        Begonnen: {
+            eingabeblatt: components["schemas"]["EstEingabeblatt"];
+            /** Format: uuid */
+            uebermittlung_id: string;
+        };
+        BeiseitePayload: {
+            /** @default null */
+            code?: string | null;
+            /**
+             * Format: uuid
+             * @description A stored Hinweis, or `code` for a rule Hinweis.
+             * @default null
+             */
+            id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * @description true: take "Nicht relevant" back.
+             * @default false
+             */
+            zurueck?: boolean;
+        };
+        Beispiele: {
+            gebuehr: string;
+            text: string;
+        };
+        Beitraege: {
+            beitragsgruppe: string;
+            zeilen: components["schemas"]["Zeile2"][];
+            zuschuss?: components["schemas"]["Zuschuss"] | null;
+            /**
+             * @description Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
+             *     under pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the
+             *     contribution).
+             */
+            zuschuss_versorgung?: [
+                string | number,
+                string | number
+            ] | null;
         };
         Beitrag: {
             beleg_ids: string[];
@@ -2097,6 +5349,21 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
         };
+        BelegErwartet: {
+            /** Format: uuid */
+            angabe_id: string;
+            /** @description The Beleg in words, in the caller's language. */
+            art: string;
+            /** @description The Belege linked to the Angabe. */
+            beleg_ids: string[];
+            /**
+             * @description Its kind in the Belegablage (`Belegart`): lohnsteuerbescheinigung, versicherungsbescheinigung,
+             *     spendenquittung, handwerkerrechnung, mietunterlage, rentenbescheinigung, betriebsunterlage,
+             *     sonstiges.
+             */
+            belegart: string;
+            da: boolean;
+        };
         BelegId: {
             /** Format: uuid */
             beleg_id: string;
@@ -2123,7 +5390,7 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
-        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg") | "kontoauszug";
+        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage";
         /** @description One record of Belegdaten. */
         Belegdaten: {
             begruendung?: string | null;
@@ -2200,6 +5467,42 @@ export interface components {
             /** @description For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet. */
             warum_offen?: string | null;
         };
+        Benachrichtigung: {
+            anlass: string;
+            /** Format: uuid */
+            benachrichtigung_id: string;
+            /** Format: date-time */
+            erstellt_am: string;
+            gelesen: boolean;
+            link?: string | null;
+            text: string;
+        };
+        BerechnenPayload: {
+            arbeitslohn: string | number;
+            /**
+             * Format: date
+             * @default null
+             */
+            geburtsdatum?: string | null;
+            /**
+             * @description Land of the Betriebsstätte (two letters) for the Kirchensteuer rate.
+             * @default null
+             */
+            land?: string | null;
+            lohnsteuer: components["schemas"]["Merkmale"];
+            /** @description The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan. */
+            monat: string;
+            sv: components["schemas"]["Merkmale2"];
+        };
+        Berechnet: {
+            bemessungsgrundlage_kirchensteuer: string | number;
+            /** @description Eingaben und Rechenweg: the PAP inputs (cent) and its intermediate values (euro). */
+            eingaben: components["schemas"]["Eingabe"];
+            kirchensteuer?: string | number | null;
+            lohnsteuer: string | number;
+            rechenweg: components["schemas"]["Ausgabe"];
+            solidaritaetszuschlag: string | number;
+        };
         Bereitschaft: {
             /** @description Whether the Mandant files it at all. */
             abzugeben: boolean;
@@ -2211,6 +5514,81 @@ export interface components {
             meldung: string;
             /** @description One sentence: the first missing value, or that nothing is missing. */
             naechster_schritt: string;
+        };
+        /** @description One query shape for every report. */
+        Berichtsabfrage: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @description Also the Stichtag of balance-sheet figures.
+             * @default null
+             */
+            bis?: string | null;
+            /** @default gross */
+            form?: components["schemas"]["Form"];
+            format?: components["schemas"]["Format"];
+            /**
+             * Format: uuid
+             * @default null
+             */
+            kostenstelle_id?: string | null;
+            /** @default false */
+            ohne_vergleich?: boolean;
+            /**
+             * Format: date
+             * @default null
+             */
+            vergleich_bis?: string | null;
+            /**
+             * Format: date
+             * @description The comparison (both or neither); default the same range one year earlier.
+             * @default null
+             */
+            vergleich_von?: string | null;
+            /**
+             * Format: date
+             * @description Default: the Voranmeldungszeitraum that contains today (else the running Wirtschaftsjahr).
+             * @default null
+             */
+            von?: string | null;
+        };
+        Bestaetigung: {
+            /** Format: uuid */
+            bestaetigung_id: string;
+            command: string;
+            /** Format: date-time */
+            entschieden_am?: string | null;
+            /** Format: date-time */
+            erstellt_am: string;
+            payload: unknown;
+            /** Format: uuid */
+            regel_id: string;
+            regel_name: string;
+            satz: string;
+            zustand: string;
+        };
+        BestaetigungId: {
+            /** Format: uuid */
+            bestaetigung_id?: string | null;
+        };
+        BestaetigungPayload: {
+            /** Format: uuid */
+            bestaetigung_id: string;
+        };
+        Bestand: {
+            betrag: string | number;
+            konten: components["schemas"]["Bestandskonto"][];
+        };
+        Bestandskonto: {
+            /** Format: uuid */
+            bankkonto_id?: string | null;
+            bezeichnung: string;
+            konto: string;
+            saldo: string | number;
         };
         /**
          * @description Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
@@ -2226,6 +5604,16 @@ export interface components {
             bezeichnung: string;
             exakt: string | number;
         };
+        BetriebErgebnis: {
+            /** @description Messbetrag and Gewerbesteuer come from the Bescheide. */
+            aus_bescheid: boolean;
+            bezeichnung: string;
+            einkunftsart?: components["schemas"]["Einkunftsart"] | null;
+            gewerbesteuer?: components["schemas"]["Gewerbesteuer"] | null;
+            gewinn: string | number;
+            /** Format: uint */
+            person: number;
+        };
         BetriebInfo: {
             bezeichnung: string;
             /** Format: uuid */
@@ -2236,13 +5624,54 @@ export interface components {
         BetriebNeu: {
             bezeichnung: string;
             /**
+             * @description The Kontenrahmen (a loaded kennung; default skr04); fixed at creation.
+             * @default null
+             */
+            kontenrahmen?: string | null;
+            /**
              * Format: uuid
              * @description The Person the Betrieb belongs to.
              */
             person_id: string;
         };
+        BetriebPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
         Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
+        /** @description The fields every report result carries. */
+        BilanzAusgabe: {
+            aktiva: components["schemas"]["Knoten"][];
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            differenz: string | number;
+            ergebnis: components["schemas"]["Ergebnis"];
+            form: components["schemas"]["Form"];
+            /** @description Aktiva equal Passiva to the cent. */
+            geprueft: boolean;
+            hinweise: components["schemas"]["Hinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            passiva: components["schemas"]["Knoten"][];
+            /** Format: date */
+            stichtag: string;
+            summe_aktiva: string | number;
+            summe_aktiva_vergleich: string | number;
+            summe_passiva: string | number;
+            summe_passiva_vergleich: string | number;
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            /** Format: date */
+            vergleich_stichtag?: string | null;
+            zeitraum: components["schemas"]["Zeitraum"];
+        };
         Blatt: {
             anfangssaldo: string | number;
             endsaldo: string | number;
@@ -2285,6 +5714,12 @@ export interface components {
         Blattzeile: {
             art: string;
             bezeichnung: string;
+            /**
+             * @description Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
+             *     lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
+             *     rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+             */
+            eingeben: boolean;
             kennzahl?: string | null;
             label: string;
             wert: string;
@@ -2341,6 +5776,8 @@ export interface components {
             betrag: string | number;
             konto: string;
             konto_bezeichnung?: string | null;
+            /** Format: uuid */
+            kostenstelle_id?: string | null;
             /**
              * Format: date
              * @description For a line posted at payment: the deciding day of the Rechnung under Soll.
@@ -2359,12 +5796,56 @@ export interface components {
             /** Format: date */
             steuerschluessel_version?: string | null;
         };
+        /** @description The fields every report result carries. */
+        BwaAusgabe: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            /** @description The last row. */
+            ergebnis: string | number;
+            /** @description The result of the GuV of the same period: equal to `ergebnis` to the cent. */
+            ergebnis_guv: string | number;
+            hinweise: components["schemas"]["Hinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            schema: components["schemas"]["KontenrahmenKurz"];
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            zeilen: components["schemas"]["BwaZeile"][];
+            zeitraum: components["schemas"]["Zeitraum"];
+        };
+        BwaZeile: {
+            /** @description Percent of the first interim sum (Gesamtleistung), null when it is zero. */
+            anteil?: string | number | null;
+            art: string;
+            bezeichnung: string;
+            konten: components["schemas"]["KontoWert"][];
+            kumuliert: string | number;
+            vergleich: string | number;
+            wert: string | number;
+            zeile: string;
+        };
         Code6: {
             code: string;
+        };
+        CodePayload: {
+            code: string;
+        };
+        CodeStand: {
+            /** @description offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one). */
+            zustand: string;
         };
         Codes: {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
+        };
+        /** @description An exported file in a query result: name, media type and the bytes in base64. */
+        Datei: {
+            dateiname: string;
+            inhalt: string;
+            medientyp: string;
         };
         DateiImport: {
             /** Format: uuid */
@@ -2382,6 +5863,9 @@ export interface components {
             /** @description The content, base64. Not written to the Command-Log. */
             inhalt: string;
             medientyp: string;
+        };
+        Dateien: {
+            dateien: components["schemas"]["RechnungDatei"][];
         };
         DatenPayload: {
             /** @default null */
@@ -2401,7 +5885,7 @@ export interface components {
             datum: string;
         };
         /** @enum {string} */
-        Datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ";
+        Datumsformat: "TT.MM.JJJJ" | "JJJJ-MM-TT" | "TT.MM.JJ" | "TT-MM-JJJJ" | "TT-MM-JJ" | "TT/MM/JJJJ" | "TT/MM/JJ" | "JJJJ/MM/TT" | "JJJJ.MM.TT" | "MM/TT/JJJJ";
         DeadLetter: {
             /** Format: date-time */
             at: string;
@@ -2415,6 +5899,12 @@ export interface components {
         Differenz: "rest_offen" | "bankgebuehr";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
+        Durchsucht: {
+            art: string;
+            felder: string[];
+        };
+        /** @enum {string} */
+        EFormat: "zugferd" | "xrechnung" | "pdf";
         EigenbelegEingabe: {
             /** @description Why no document from outside exists. */
             begruendung: string;
@@ -2422,6 +5912,128 @@ export interface components {
             empfaenger: string;
             /** @description What it was for. */
             zweck: string;
+        };
+        Einfach: {
+            /** @description None while an open point withholds the estimate (a Rückfrage, a refusal). */
+            betrag?: string | number | null;
+            naechster_schritt: components["schemas"]["EstSchritt"];
+            /** @description erstattung, nachzahlung, null. */
+            richtung: string;
+            satz: string;
+            vergleich?: string | null;
+            zeilen: components["schemas"]["Zeile4"][];
+        };
+        /** @description The input parameters of PAP section 3.1 (amounts in cent). */
+        Eingabe: {
+            /**
+             * Format: int32
+             * @default 0
+             */
+            AJAHR?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ALTER1?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ALV?: number;
+            /** @default 0 */
+            JFREIB?: string | number;
+            /** @default 0 */
+            JHINZU?: string | number;
+            /** @default 0 */
+            JRE4?: string | number;
+            /** @default 0 */
+            JRE4ENT?: string | number;
+            /** @default 0 */
+            JVBEZ?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            KRV?: number;
+            /** @default 0 */
+            KVZ?: string | number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            LZZ?: number;
+            /** @default 0 */
+            LZZFREIB?: string | number;
+            /** @default 0 */
+            LZZHINZU?: string | number;
+            /** @default 0 */
+            MBV?: string | number;
+            /** @default 0 */
+            PKPV?: string | number;
+            /** @default 0 */
+            PKPVAGZ?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PKV?: number;
+            /** @default 0 */
+            PVA?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PVS?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            PVZ?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            R?: number;
+            /** @default 0 */
+            RE4?: string | number;
+            /** @default 0 */
+            SONSTB?: string | number;
+            /** @default 0 */
+            SONSTENT?: string | number;
+            /** @default 0 */
+            STERBE?: string | number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            STKL?: number;
+            /** @default 0 */
+            VBEZ?: string | number;
+            /** @default 0 */
+            VBEZM?: string | number;
+            /** @default 0 */
+            VBEZS?: string | number;
+            /** @default 0 */
+            VBS?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            VJAHR?: number;
+            /** @default 0 */
+            ZKF?: string | number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ZMVB?: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            af?: number;
+            /** @default 1 */
+            f?: string | number;
         };
         EingabeblattAusgabe: {
             berichtigte_anmeldung: boolean;
@@ -2440,6 +6052,29 @@ export interface components {
             /** @description The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked). */
             dubletten: components["schemas"]["Dubletten"];
         };
+        EingangInfo: {
+            /** Format: date-time */
+            erstellt_am: string;
+            fehlversuche: components["schemas"]["Fehlversuch"][];
+            /** Format: date-time */
+            rotiert_am?: string | null;
+            url: string;
+        };
+        EingangNeu: {
+            /** @description The secret, shown once: `Authorization: Bearer <geheimnis>`. */
+            geheimnis: string;
+            url: string;
+        };
+        Eingeladen: {
+            /** Format: uuid */
+            einladung_id: string;
+            /** Format: date-time */
+            laeuft_ab_am: string;
+            /** @description The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log. */
+            link: string;
+            /** @description False on an installation without SMTP: the Inhaber passes the link on. */
+            per_mail: boolean;
+        };
         Eingeliefert: {
             /** Format: uuid */
             beleg_id: string;
@@ -2452,6 +6087,60 @@ export interface components {
             vorgang_id?: string | null;
             zustand?: string | null;
         };
+        Eingeliefert2: {
+            /** @description The result of bankumsaetze.einliefern for a delivery of Bankumsätze. */
+            bankumsaetze?: unknown;
+            beleg_ids: string[];
+            /** Format: uuid */
+            einlieferung_id?: string | null;
+        };
+        Eingestellt: {
+            ausserhalb: string[];
+            haelftig: boolean;
+            /** Format: int32 */
+            jahr: number;
+            veranlagungsart?: components["schemas"]["Veranlagungsart"] | null;
+        };
+        Einkuenfte: {
+            gewerbe: string | number;
+            nichtselbstaendig: string | number;
+            selbstaendig: string | number;
+            sonstige: string | number;
+            summe: string | number;
+            vermietung: string | number;
+            werbungskosten_n: string | number;
+        };
+        /** @enum {string} */
+        Einkunftsart: "gewerbebetrieb" | "selbstaendige_arbeit" | "nichtselbstaendige_arbeit" | "vermietung_und_verpachtung" | "sonstige_einkuenfte";
+        EinladenPayload: {
+            email: string;
+            /**
+             * Format: int64
+             * @description How long the link works, 1 to 30 days (default 7).
+             * @default null
+             */
+            gueltig_tage?: number | null;
+            /**
+             * @description Default: everything but the Freigabe.
+             * @default null
+             */
+            rechte?: components["schemas"]["Rechte"] | null;
+        };
+        EinladungId: {
+            /** Format: uuid */
+            einladung_id: string;
+        };
+        EinladungInfo: {
+            eingeladen_von: string;
+            /** @description The invited address, prefilled and fixed in sign-in and registration. */
+            email: string;
+            /** Format: date-time */
+            laeuft_ab_am: string;
+            mandant_anzeigename: string;
+            rechte: components["schemas"]["Rechte"];
+            /** @description offen, abgelaufen, angenommen or zurueckgezogen. */
+            zustand: string;
+        };
         EinliefernPayload: {
             /**
              * Format: uuid
@@ -2462,6 +6151,62 @@ export interface components {
             kanal?: components["schemas"]["Kanal"];
             /** @description The SHA-256 of the stored files (`datei.ablegen`), in page order. */
             seiten: string[];
+        };
+        Einmallink: {
+            /** @description The code inside the link, in groups of four (Einrichtungscode only). */
+            code?: string | null;
+            /** Format: date-time */
+            gueltig_bis: string;
+            /** @description The link; shown once, never logged. */
+            link: string;
+        };
+        EinstellenPayload: {
+            /**
+             * @description Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
+             *     both notify another split than half each; null: half each.
+             * @default null
+             */
+            aufteilung_35a_a?: string | number | null;
+            /**
+             * @description The cases outside the scope answered with yes (keys of `ausserhalb_fragen`).
+             * @default null
+             */
+            ausserhalb?: string[] | null;
+            /**
+             * @description Übereinstimmender Antrag: joint costs half each under Einzelveranlagung (§ 26a Abs. 2 Satz 2 EStG).
+             * @default null
+             */
+            haelftig?: boolean | null;
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * Format: uuid
+             * @description Correction of Person A of the form (a Person id); null: the rule of the form.
+             * @default null
+             */
+            person_a?: string | null;
+            /**
+             * @description einzelveranlagung, zusammenveranlagung or einzelveranlagung_ehegatten; null: the statute's default.
+             * @default null
+             */
+            veranlagungsart?: components["schemas"]["Veranlagungsart"] | null;
+        };
+        Einstellungen: {
+            anlaesse: components["schemas"]["Kanaele"][];
+            /** Format: int32 */
+            frist_vorlauf_tage: number;
+        };
+        Einstellungen2: {
+            /**
+             * @description Lohnsteuer-Anmeldungszeitraum confirmed by the person (§ 41a Abs. 2 EStG): monat,
+             *     vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
+             * @default null
+             */
+            anmeldungszeitraum?: components["schemas"]["Anmeldungszeitraum"] | null;
+            /** @description Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen. */
+            land: string;
+            /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
+            u1_pflichtig: boolean;
         };
         EinstellungenAusgabe: {
             besteuerungsart?: string | null;
@@ -2474,8 +6219,103 @@ export interface components {
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             weg: string;
         };
+        EinstellungenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            einstellungen: components["schemas"]["Einstellungen2"];
+            /** Format: date */
+            gueltig_ab: string;
+        };
+        EmailEinstellungen: {
+            absender: string[];
+            adresse?: string | null;
+            /** @description For a self-hosted installation: what the domain entry needs. */
+            betreiber_hinweis: string;
+            nachrichten: components["schemas"]["EmailNachricht"][];
+        };
+        EmailNachricht: {
+            beleg_ids: string[];
+            betreff?: string | null;
+            /** Format: uuid */
+            einlieferung_id?: string | null;
+            /** Format: date-time */
+            empfangen_am: string;
+            /** @description angenommen or abgelehnt. */
+            ergebnis: string;
+            /** @description absender_nicht_erlaubt, ohne_anhang or zu_gross. */
+            grund?: string | null;
+            message_id: string;
+            /** Format: uuid */
+            nachricht_id: string;
+            /** Format: uuid */
+            rueckfrage_id?: string | null;
+            von: string;
+            warnungen: components["schemas"]["Warnung"][];
+        };
         EmailPayload: {
             email: string;
+        };
+        EmailPayload2: {
+            email: string;
+        };
+        Empfangen: {
+            beleg_ids: string[];
+            /** Format: uuid */
+            einlieferung_id?: string | null;
+            /** @description angenommen, abgelehnt or bekannt (the same Message-ID was accepted before). */
+            ergebnis: string;
+            grund?: string | null;
+            /** Format: uuid */
+            nachricht_id?: string | null;
+        };
+        EmpfangenPayload: {
+            /** @description The local part of the recipient address. */
+            an: string;
+            /**
+             * @description The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
+             * @default
+             */
+            nachricht?: string;
+            von: string;
+            /**
+             * @description The receiver stopped reading at the limit.
+             * @default false
+             */
+            zu_gross?: boolean;
+        };
+        /** @enum {string} */
+        Entscheidung: "darf_allein" | "fragt_nach";
+        Entschieden: {
+            /** Format: uuid */
+            bestaetigung_id: string;
+            /** @description The result of the confirmed Command. */
+            ergebnis?: unknown;
+            zustand: string;
+        };
+        Entwurf: {
+            regel: components["schemas"]["RegelDaten"];
+            satz: string;
+        };
+        Entzogen: {
+            /** Format: uint64 */
+            schluessel_widerrufen: number;
+            /** Format: uuid */
+            zugriff_id: string;
+            zustand: string;
+        };
+        Ereigniszeile: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            event_id: string;
+            /** Format: int64 */
+            seq: number;
+            /** @description Over the webhook deliveries: zugestellt, fehlgeschlagen, offen, ohne_webhook. */
+            status: string;
+            typ: string;
         };
         Erfasst: {
             /** Format: uuid */
@@ -2519,6 +6359,12 @@ export interface components {
              * @default false
              */
             erstattung?: boolean;
+            /**
+             * Format: uuid
+             * @description The Kunde or Lieferant of the Buchung (Books 3), optional.
+             * @default null
+             */
+            geschaeftspartner_id?: string | null;
             /** @default null */
             text?: string | null;
             /**
@@ -2527,12 +6373,68 @@ export interface components {
              */
             vorgang_id?: string | null;
         };
+        Ergebnis: {
+            /** @description The GuV of the range that makes the result of the year: the link to bericht.guv. */
+            guv: components["schemas"]["Zeitraum"];
+            vergleich: string | number;
+            wert: string | number;
+        };
+        Ergebnis2: {
+            anlagen_v: components["schemas"]["AnlageV"][];
+            betriebe: components["schemas"]["BetriebErgebnis"][];
+            /** @description Each Person alone (Einzelveranlagung of spouses, or the one Person). */
+            einzeln: components["schemas"]["EstRechnung"][];
+            gewaehlt: components["schemas"]["Veranlagungsart"];
+            /** Format: int32 */
+            jahr: number;
+            meldungen: components["schemas"]["MeldungStand"][];
+            offen: components["schemas"]["Offen"][];
+            pflicht: components["schemas"]["Pflicht"];
+            renten: components["schemas"]["Renteneinkuenfte"][];
+            /** @description Sum of the separate assessments minus the joint one (positive: joint is lower). */
+            unterschied?: string | number | null;
+            /** @description The Zusammenveranlagung, when two Personen may be assessed together. */
+            zusammen?: components["schemas"]["EstRechnung"] | null;
+        };
+        Erklaerung: {
+            abschnitte: components["schemas"]["AbschnittStand"][];
+            angaben: components["schemas"]["AngabeInfo"][];
+            /**
+             * @description Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings (0 to 1) both
+             *     notified; none for the half each.
+             */
+            aufteilung_35a_a?: string | number | null;
+            /** @description The keys of `ausserhalb_fragen` answered with yes. */
+            ausserhalb: string[];
+            ausserhalb_fragen: components["schemas"]["EstFrage"][];
+            belege: components["schemas"]["BelegErwartet"][];
+            /** @description Belege are kept and handed in only on request. */
+            belege_hinweis: string;
+            einfach: components["schemas"]["Einfach"];
+            ergebnis: components["schemas"]["Ergebnis2"];
+            frist: components["schemas"]["EstFrist"];
+            gewaehlt: components["schemas"]["Veranlagungsart"];
+            haelftig: boolean;
+            hinweise: components["schemas"]["EstHinweis"][];
+            /** Format: int32 */
+            jahr: number;
+            meldungen: components["schemas"]["MeldungName"][];
+            offene_punkte: components["schemas"]["EstPunkt"][];
+            personen: components["schemas"]["EstPersonInfo"][];
+            /** @description "Schätzung nach der Formel des Gesetzes". */
+            schaetzung: string;
+            stamm: components["schemas"]["EstSatz"][];
+            /** @description A case outside the scope was answered yes: the estimate is incomplete. */
+            unvollstaendig: boolean;
+            veranlagungsart?: components["schemas"]["Veranlagungsart"] | null;
+            zusammen_moeglich: boolean;
+        };
         ErledigenPayload: {
             /**
              * @description Why it is closed without a Buchung; required.
              * @default null
              */
-            grund?: components["schemas"]["Grund2"] | null;
+            grund?: components["schemas"]["Grund3"] | null;
             /**
              * @description Required with grund sonstiges.
              * @default null
@@ -2545,10 +6447,241 @@ export interface components {
             grund: string;
             notiz?: string | null;
         };
+        Ermaessigung35: {
+            anrechnungsvolumen: string | number;
+            ermaessigung: string | number;
+            /** @description The Ermäßigungshöchstbetrag, to the cent. */
+            hoechstbetrag: string | number;
+            vermerke: components["schemas"]["Offen"][];
+        };
         Ersatz: {
             buchung: components["schemas"]["ManuelleBuchung"];
         } | {
             erfassung: components["schemas"]["Erfassung"];
+        };
+        EstAbweichung: {
+            berechnet?: string | null;
+            schluessel: string;
+            uebermittelt?: string | null;
+        };
+        EstBlattzeile: {
+            anlage: string;
+            bezeichnung: string;
+            /** Format: uint */
+            objekt?: number | null;
+            person?: string | null;
+            wert: string;
+            /** Format: uint32 */
+            zeile?: number | null;
+        };
+        EstEingabeblatt: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            hinweise: string[];
+            meldung: string;
+            veraltet: boolean;
+            zeilen: components["schemas"]["EstBlattzeile"][];
+        };
+        EstFrage: {
+            frage: string;
+            key: string;
+        };
+        EstFreigabe: {
+            /** Format: date-time */
+            am: string;
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            personen: string[];
+            /** @description gueltig, verbraucht, verfallen. */
+            zustand: string;
+        };
+        EstFreigebenPayload: {
+            /**
+             * @description The confirmation for both Personen of a Zusammenveranlagung.
+             * @default false
+             */
+            fuer_beide?: boolean;
+            /** @description `stand_hash` of the Meldung the person saw. */
+            hash: string;
+            meldung: string;
+            /** @description "Ich habe die offenen Punkte gelesen und gebe trotzdem frei." */
+            offene_punkte_gelesen: boolean;
+        };
+        EstFreigegeben: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+        };
+        EstFrist: {
+            /** @description pflicht, antrag, nicht_bestimmbar. */
+            art: components["schemas"]["PflichtArt"];
+            /**
+             * Format: date
+             * @description None while the duty cannot be determined (an open Rückfrage).
+             */
+            datum?: string | null;
+            fall: string;
+            /** @description offen, heute, abgelaufen, unbestimmt. */
+            lage: string;
+            text: string;
+        };
+        EstHinweis: {
+            code?: string | null;
+            /**
+             * Format: uuid
+             * @description A stored Hinweis has an id, a rule Hinweis a code.
+             */
+            id?: string | null;
+            norm: string;
+            /** @description regel, port, api. */
+            quelle: string;
+            text: string;
+            titel: string;
+            wirkung: string | number;
+            zustand: string;
+        };
+        EstIdOut: {
+            /** Format: uuid */
+            id: string;
+        };
+        EstIdPayload: {
+            /** Format: uuid */
+            id: string;
+        };
+        EstJahr: {
+            /** Format: int32 */
+            jahr: number;
+        };
+        EstMeldung: {
+            abweichungen: components["schemas"]["EstAbweichung"][];
+            anlage_euer: string[];
+            bezeichnung: string;
+            freigabe?: components["schemas"]["EstFreigabe"] | null;
+            freigabe_fehlt?: components["schemas"]["EstMeldungSchritt"] | null;
+            haftung?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            meldung: string;
+            offene_punkte: components["schemas"]["EstPunkt"][];
+            personen: string[];
+            /** @description None while an open point withholds the estimate. */
+            schaetzung?: components["schemas"]["Schaetzung"] | null;
+            stand: unknown;
+            stand_hash: string;
+            /** @description After filing: the Transferticket, its day and what happens next, as recorded. */
+            uebermittelt?: components["schemas"]["EstVermerkt"] | null;
+            weg: string;
+            werte: components["schemas"]["Formularwert"][];
+            /** @description entwurf, freigegeben, uebermittelt. */
+            zustand: string;
+        };
+        EstMeldungPayload: {
+            meldung: string;
+        };
+        EstMeldungSchritt: {
+            code: string;
+            href: string;
+            text: string;
+        };
+        EstNichtUnterstuetzt: {
+            anlage: string;
+            grund: string;
+            zeilen: string;
+        };
+        EstPersonInfo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            stamm: components["schemas"]["PersonStamm"];
+        };
+        EstPunkt: {
+            abschnitt?: string | null;
+            code: string;
+            /**
+             * Format: uuid
+             * @description The Person (id) the point belongs to where it touches one Person only.
+             */
+            person?: string | null;
+            sperrt: boolean;
+            text: string;
+        };
+        EstRechnung: {
+            aussergewoehnliche_belastungen: string | number;
+            bemessungsgrundlage_solz: string | number;
+            einkommen: string | number;
+            einkuenfte: components["schemas"]["Einkuenfte"][];
+            entlastungsbetrag: string | number;
+            ermaessigung_35?: components["schemas"]["Ermaessigung35"] | null;
+            ermaessigung_35a: string | number;
+            /** @description Credited minus assessed: positive is an Erstattung, negative a Nachzahlung. */
+            erstattung: string | number;
+            festzusetzende_einkommensteuer: string | number;
+            gesamtbetrag_der_einkuenfte: string | number;
+            guenstigerpruefung?: components["schemas"]["Guenstigerpruefung"] | null;
+            haerteausgleich: string | number;
+            hinzurechnung_kindergeld: string | number;
+            /** @description Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen. */
+            hoechstbetrag_handwerker?: string | number | null;
+            kirchensteuer?: string | number | null;
+            kirchensteuer_einbehalten: string | number;
+            krankheitskosten: string | number;
+            lohnsteuer: string | number;
+            offen: components["schemas"]["Offen"][];
+            /** @description Indices of the Personen in this computation. */
+            personen: number[];
+            solidaritaetszuschlag: string | number;
+            solz_einbehalten: string | number;
+            sonderausgaben: components["schemas"]["Sonderausgaben"];
+            splitting: boolean;
+            summe_der_einkuenfte: string | number;
+            tarifliche_einkommensteuer: string | number;
+            zu_versteuerndes_einkommen: string | number;
+            zumutbare_belastung: string | number;
+        };
+        EstSatz: {
+            art: string;
+            /** Format: uuid */
+            bezug?: string | null;
+            /** Format: uuid */
+            id: string;
+            werte: unknown;
+        };
+        EstSchritt: {
+            code: string;
+            href: string;
+            text: string;
+        };
+        EstTeil: {
+            betrag: string | number;
+            label: string;
+        };
+        EstVermerkenPayload: {
+            meldung: string;
+            transferticket: string;
+        };
+        EstVermerkt: {
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** Format: uuid */
+            uebermittlung_id: string;
+            /** @description What happens next, as the kb states it. */
+            wie_es_weitergeht: string;
+        };
+        EstVorschlag: {
+            art: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            bezug?: string | null;
+            werte: unknown;
+        };
+        EstZustand: {
+            zustand: string;
         };
         Export: {
             /** @description Path of the download on this instance (`GET`), with the same credentials and headers. */
@@ -2579,6 +6712,31 @@ export interface components {
                 [key: string]: string;
             };
         };
+        Faellig: {
+            /** Format: uint */
+            anzahl: number;
+        };
+        Faellig2: {
+            laeufe: components["schemas"]["FaelligerLauf"][];
+            mahnungen: string[];
+            mahnungen_senden: boolean;
+        };
+        FaelligerLauf: {
+            ausstellen: boolean;
+            /** Format: date */
+            datum: string;
+            senden: boolean;
+            /** Format: uuid */
+            serie_id: string;
+        };
+        Fall: {
+            aktion: components["schemas"]["Aktion"];
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            event_id: string;
+            typ: string;
+        };
         Fault: {
             kind: components["schemas"]["FaultKind"];
             /** Format: int64 */
@@ -2590,6 +6748,15 @@ export interface components {
             feld: string;
             /** @description What is missing and why the filing needs it, in the caller's language. */
             text: string;
+        };
+        FehlendeAngabe: {
+            feld: string;
+            text: string;
+        };
+        Fehlversuch: {
+            /** Format: date-time */
+            at: string;
+            grund: string;
         };
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung";
         Feld: {
@@ -2609,6 +6776,10 @@ export interface components {
             wert: string | number;
             zustand: components["schemas"]["Zustand"];
         };
+        Feld5: {
+            name: string;
+            typ: components["schemas"]["Feldtyp"];
+        };
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
             aussteller?: components["schemas"]["Feld2"] | null;
@@ -2619,6 +6790,8 @@ export interface components {
             rechnungsnummer?: components["schemas"]["Feld2"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];
         };
+        /** @enum {string} */
+        Feldtyp: "text" | "betrag" | "datum" | "id";
         FlagState: {
             description: string;
             name: string;
@@ -2628,8 +6801,8 @@ export interface components {
             norm: string;
             text: string;
         };
-        /** @enum {string} */
-        Format: "json" | "csv";
+        Form: "gross" | "klein" | "kleinst";
+        Format: ("json" | "csv" | "pdf") | "xlsx";
         Formular: {
             /** Format: date */
             abgerufen_am: string;
@@ -2638,7 +6811,6 @@ export interface components {
             kennung: string;
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularAusgabe: {
             /** Format: date */
@@ -2652,7 +6824,6 @@ export interface components {
             nicht_unterstuetzt: components["schemas"]["NichtUnterstuetzt"][];
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularKennzahl: {
             art: string;
@@ -2666,10 +6837,40 @@ export interface components {
             /** Format: uint32 */
             zeile: number;
         };
+        FormularOut: {
+            /** Format: date */
+            gueltig_ab: string;
+            kennung: string;
+            nicht_unterstuetzt: components["schemas"]["EstNichtUnterstuetzt"][];
+        };
         FormularPayload: {
             /** Format: date */
             datum: string;
             meldungsart: string;
+        };
+        Formularwert: {
+            /**
+             * @description Hauptvordruck, N, Vorsorgeaufwand, Sonderausgaben, Kind, Außergewöhnliche Belastungen,
+             *     Haushaltsnahe Aufwendungen, V, R, S, G.
+             */
+            anlage: string;
+            /** @description The official wording of the line, or the heading of the section where no line is documented. */
+            bezeichnung: string;
+            /** Format: uint */
+            objekt?: number | null;
+            /**
+             * Format: uint
+             * @description 0 Person A, 1 Person B; none for a joint form.
+             */
+            person?: number | null;
+            /** @description kb document the line is read from. */
+            quelle: string;
+            /** @description Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`. */
+            schluessel: string;
+            /** @description As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text. */
+            wert: string;
+            /** Format: uint32 */
+            zeile?: number | null;
         };
         Freigabe: {
             /** Format: date-time */
@@ -2739,9 +6940,10 @@ export interface components {
             verschoben: components["schemas"]["Verschiebung"][];
             /**
              * Format: date
-             * @description Last day for payment, after the shift.
+             * @description Last day for payment, after the shift; none where the payment follows a Bescheid
+             *     (Einkommensteuererklärung).
              */
-            zahlung_bis: string;
+            zahlung_bis?: string | null;
             zeitraum: components["schemas"]["ZeitraumInfo"];
         };
         FristenListe: {
@@ -2755,11 +6957,23 @@ export interface components {
             text: string;
             url: string;
         };
+        /**
+         * @description The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the
+         *     Kategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).
+         * @enum {string}
+         */
+        Funktion: "gehaelter" | "geschaeftsfuehrergehalt" | "gesetzliche_soziale_aufwendungen" | "verbindlichkeiten_lohnsteuer" | "verbindlichkeiten_soziale_sicherheit" | "verbindlichkeiten_lohn_gehalt" | "loehne_geringfuegig" | "pauschsteuer_geringfuegig" | "soziale_abgaben_geringfuegig" | "bank";
         Gebucht: {
             /** Format: uuid */
             buchung_id: string;
             /** Format: int64 */
             nummer: number;
+        };
+        Geheimnis: {
+            /** @description The signing secret, shown once. */
+            geheimnis: string;
+            /** Format: uuid */
+            webhook_id: string;
         };
         Geklaert: {
             /** Format: uuid */
@@ -2770,6 +6984,17 @@ export interface components {
             rueckfrage_id: string;
             /** Format: uuid */
             umsatz_id: string;
+        };
+        Gelesen: {
+            /** Format: uint64 */
+            gelesen: number;
+        };
+        GelesenPayload: {
+            /**
+             * @description None: all.
+             * @default null
+             */
+            ids?: string[] | null;
         };
         Geloescht: {
             mandanten: string[];
@@ -2782,10 +7007,113 @@ export interface components {
             /** Format: uuid */
             umsatz_id: string;
         };
+        Geprueft: {
+            /**
+             * Format: uuid
+             * @description The Rückfrage raised now, if the stated period disagrees with the rule and none was asked
+             *     for that year yet.
+             */
+            rueckfrage_id?: string | null;
+        };
+        Geschaeftspartner: {
+            /** Format: date-time */
+            archiviert_am?: string | null;
+            /**
+             * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+             * @default null
+             */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
+            email_rechnung?: string | null;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: uuid */
+            geschaeftspartner_id: string;
+            kundenart?: components["schemas"]["Kundenart"] | null;
+            land: string;
+            /**
+             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @default null
+             */
+            leitweg_id?: string | null;
+            name: string;
+            nummer?: string | null;
+            ort?: string | null;
+            plz?: string | null;
+            rollen: components["schemas"]["PartnerRolle"][];
+            sitz: components["schemas"]["Sitz"];
+            steuernummer?: string | null;
+            strasse?: string | null;
+            ust_idnr?: string | null;
+            ustid_pruefung?: components["schemas"]["UstIdErgebnis"] | null;
+            /** Format: int32 */
+            zahlungsziel_tage?: number | null;
+        };
+        GeschaeftspartnerEingabe: {
+            /** @default null */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
+            /** @default null */
+            email_rechnung?: string | null;
+            /**
+             * Format: uuid
+             * @description Only for geschaeftspartner.aendern.
+             * @default null
+             */
+            geschaeftspartner_id?: string | null;
+            /** @default null */
+            kundenart?: components["schemas"]["Kundenart"] | null;
+            /**
+             * @description ISO 3166 alpha-2, default DE.
+             * @default null
+             */
+            land?: string | null;
+            /** @default null */
+            leitweg_id?: string | null;
+            /** @default null */
+            name?: string | null;
+            /** @default null */
+            nummer?: string | null;
+            /** @default null */
+            ort?: string | null;
+            /** @default null */
+            plz?: string | null;
+            /** @default null */
+            rollen?: components["schemas"]["PartnerRolle"][] | null;
+            /**
+             * @description Stated, not derived: the product keeps no list of member states. Default inland for DE.
+             * @default null
+             */
+            sitz?: components["schemas"]["Sitz"] | null;
+            /** @default null */
+            steuernummer?: string | null;
+            /** @default null */
+            strasse?: string | null;
+            /** @default null */
+            ust_idnr?: string | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            zahlungsziel_tage?: number | null;
+        };
+        Gesendet: {
+            /** Format: uuid */
+            rechnung_id: string;
+            zustand: string;
+            zustellung: components["schemas"]["Zustellung"];
+        };
         Gesetzt: {
             /** Format: uint */
             regeln: number;
         };
+        Gewerbesteuer: {
+            freibetrag: string | number;
+            gewerbeertrag: string | number;
+            gewerbesteuer: string | number;
+            hebesatz: string | number;
+            messbetrag: string | number;
+        };
+        /** @enum {string} */
+        Gewinnermittlung: "bilanz" | "einnahmenueberschuss";
         GrenzenQuelle: {
             /** Format: date */
             abgerufen_am: string;
@@ -2793,13 +7121,45 @@ export interface components {
             gueltig_ab: string;
             quelle_url: string;
         };
+        Groesste: {
+            bezeichnung: string;
+            kategorie?: string | null;
+            konto: string;
+            wert: string | number;
+        };
         Grund: {
             /** @description betrag, rechnungsnummer, name, iban, datum. */
             code: string;
             text: string;
         };
+        /**
+         * @description Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
+         *     "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
+         */
+        Grund2: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
-        Grund2: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        Grund3: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        /** @description What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG). */
+        Grundlage: {
+            vorjahr: {
+                lohnsteuer: string | number;
+                /** Format: uint32 */
+                monate: number;
+            };
+        } | {
+            neu: {
+                lohnsteuer_erster_voller_monat?: string | number | null;
+            };
+        };
+        Gruppe: {
+            /**
+             * Format: int64
+             * @description Every hit of the kind; `treffer` holds at most `je_art`.
+             */
+            anzahl: number;
+            art: string;
+            treffer: components["schemas"]["Treffer"][];
+        };
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -2809,16 +7169,16 @@ export interface components {
             version: components["schemas"]["Version"];
         };
         GueltigPayload: {
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art4"];
             /** Format: date */
             datum: string;
             kennung: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -2828,19 +7188,77 @@ export interface components {
              * @description Inclusive; none means open-ended.
              */
             gueltig_bis?: string | null;
-            /** @description The entries, each with its `schluessel`. */
+            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
             inhalt: unknown;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
+        };
+        Guenstigerpruefung: {
+            entlastung: string | number;
+            freibetraege: string | number;
+            /** @description true: the Freibeträge are deducted and the Kindergeld added to the tax. */
+            freibetraege_abgezogen: boolean;
+            /** @description The Kindergeld held against the Entlastung (half for parents not assessed together). */
+            kindergeld: string | number;
+            /** @description Steuer A, without Freibeträge. */
+            steuer_a: string | number;
+            /** @description Steuer B, with Freibeträge. */
+            steuer_b: string | number;
+        };
+        /** @description The fields every report result carries. */
+        GuvAusgabe: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            ergebnis: string | number;
+            ergebnis_vergleich: string | number;
+            form: components["schemas"]["Form"];
+            hinweise: components["schemas"]["Hinweis"][];
+            knoten: components["schemas"]["Knoten"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            /** @description Booked Erfolgskonten without a position (also in `hinweise`). */
+            nicht_zugeordnet: components["schemas"]["KontoWert"][];
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            zeitraum: components["schemas"]["Zeitraum"];
         };
         HashPayload: {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
         Hinweis: {
+            /** Format: int64 */
+            anzahl?: number | null;
+            betrag?: string | number | null;
+            code: string;
+            /** Format: date */
+            datum?: string | null;
+            text: string;
+        };
+        Hinweis2: {
             code: string;
             text: string;
+        };
+        HinweisNorm: {
+            norm: string;
+            quelle_url: string;
+            text: string;
+        };
+        HinweisOut: {
+            /** Format: uuid */
+            id: string;
+            /** @description Outcome with the proposal minus without (positive: more refund), computed by the engine. */
+            wirkung: string | number;
+        };
+        HinweisPayload: {
+            /** Format: int32 */
+            jahr: number;
+            norm: string;
+            titel: string;
+            vorschlag: components["schemas"]["EstVorschlag"];
         };
         Id: {
             /** Format: uuid */
@@ -2871,6 +7289,42 @@ export interface components {
             /** Format: uint */
             zeilen_neu: number;
         };
+        ImportPayload: {
+            /** @description The CSV file, base64 (not written to the Command-Log). */
+            inhalt: string;
+            /**
+             * @description For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
+             *     an error (no silent default).
+             * @default null
+             */
+            kundenart?: components["schemas"]["Kundenart"] | null;
+            rolle: components["schemas"]["PartnerRolle"];
+            vorschau: boolean;
+            /**
+             * @description Column name to field or nicht_uebernehmen; absent: proposed from the column names.
+             * @default null
+             */
+            zuordnung?: {
+                [key: string]: string;
+            } | null;
+        };
+        ImportSpalte: {
+            erster_wert: string;
+            feld: string;
+            name: string;
+            /** Format: uint */
+            spalte: number;
+        };
+        ImportZeile: {
+            fehler?: string | null;
+            /** Format: uuid */
+            geschaeftspartner_id?: string | null;
+            name: string;
+            /** @description neu, schon_vorhanden or fehler. */
+            status: string;
+            /** Format: uint */
+            zeile: number;
+        };
         Info: {
             bezeichnung: string;
             /** Format: date-time */
@@ -2884,6 +7338,27 @@ export interface components {
             status: string;
             /** Format: date-time */
             widerrufen_am?: string | null;
+        };
+        Inhalt: {
+            /** @description base64. */
+            inhalt: string;
+            medientyp: string;
+        };
+        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
+        Installation: {
+            agb?: string | null;
+            datenschutz?: string | null;
+            /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
+            eingerichtet: boolean;
+            impressum?: string | null;
+            registrierung: components["schemas"]["Registrierung"];
+            zustellung: components["schemas"]["Zustellung2"];
+        };
+        /** @enum {string} */
+        Intervall: "monat" | "quartal" | "jahr";
+        JahrOut: {
+            /** Format: int32 */
+            jahr: number;
         };
         JahrPayload: {
             /**
@@ -2901,6 +7376,8 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -2952,6 +7429,11 @@ export interface components {
             vorgang_id?: string | null;
             zeilen: components["schemas"]["Buchungszeile"][];
         };
+        Kanaele: {
+            anlass: string;
+            email: boolean;
+            push: boolean;
+        };
         /** @enum {string} */
         Kanal: "app" | "api";
         Kandidat: {
@@ -2974,9 +7456,13 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
-            /** @description The knowledge base document the tax treatment rests on. */
-            kb: string;
             konto: string;
+            /**
+             * @description The question a capture must answer before it books (whether and what tax the Beleg
+             *     shows): no rate is taken by default, not even the only one.
+             * @default null
+             */
+            nachfrage?: string | null;
             quelle?: components["schemas"]["Quelle"] | null;
             quelle_url: string;
             /** @description ausgabe or einnahme. */
@@ -2987,6 +7473,11 @@ export interface components {
             steuerschluessel: {
                 [key: string]: string;
             };
+            /**
+             * @description The rate a capture form preselects for such a Kategorie (never booked without the answer).
+             * @default null
+             */
+            vorschlag?: string | null;
         };
         KategorienPayload: {
             /** Format: date */
@@ -2996,6 +7487,26 @@ export interface components {
              * @default null
              */
             richtung?: string | null;
+        };
+        Kennzahl: {
+            veraenderung: string | number;
+            vergleich: string | number;
+            wert: string | number;
+        };
+        Kennzahl2: {
+            /** @description The Abrechnungen behind it: Personalnummer and amount. */
+            abrechnungen: [
+                number,
+                string | number
+            ][];
+            kz: string;
+            wert: string | number;
+        };
+        Kennzahlen: {
+            ergebnis: components["schemas"]["Kennzahl"];
+            liquiditaet: components["schemas"]["Kennzahl"];
+            offene_forderungen: components["schemas"]["Kennzahl"];
+            umsatz: components["schemas"]["Kennzahl"];
         };
         Kennzahlwert: {
             art: string;
@@ -3052,8 +7563,25 @@ export interface components {
             vorjahr: components["schemas"]["Vorjahr"];
             wechsel?: components["schemas"]["Wechsel"] | null;
         };
+        Knoten: {
+            bezeichnung: string;
+            /** Format: uint8 */
+            ebene: number;
+            kinder: components["schemas"]["Knoten"][];
+            konten: components["schemas"]["KontoWert"][];
+            norm: string;
+            position: string;
+            summe: boolean;
+            vergleich: string | number;
+            wert: string | number;
+        };
         /** @enum {string} */
         Kodierung: "utf-8" | "iso-8859-1";
+        /**
+         * @description The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.
+         * @enum {string}
+         */
+        Konfession: "ev" | "rk";
         Kontenplan: {
             klassen: components["schemas"]["Klasse"][];
             kontenrahmen: components["schemas"]["Version"];
@@ -3071,6 +7599,25 @@ export interface components {
              */
             bis?: string | null;
         };
+        KontenrahmenGewaehlt: {
+            /** Format: uuid */
+            betrieb_id: string;
+            kontenrahmen: string;
+        };
+        KontenrahmenKurz: {
+            /** Format: date */
+            gueltig_ab: string;
+            kennung: string;
+        };
+        KontenrahmenWahl: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @description The kennung of a loaded Kontenrahmen (today only `skr04`). */
+            kontenrahmen: string;
+        };
         /** @description A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own. */
         Konto: {
             /** Format: date */
@@ -3080,16 +7627,33 @@ export interface components {
             bezeichnung: string;
             /** @description An own Konto of the Betrieb. */
             eigenes: boolean;
+            /** @description The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme. */
+            eigenkapital?: string | null;
             /** Format: uint8 */
             klasse: number;
             norm?: string | null;
             nummer: string;
-            /** @description The number was checked against the publisher's list of the standard chart. */
-            nummer_geprueft: boolean;
+            /** @description The key of the Gliederung position (§§ 266, 275 HGB); none outside every range. */
+            position?: string | null;
+            position_bezeichnung?: string | null;
+            /** @description The position for a balance on the other side. */
+            position_gegenseite?: string | null;
             posten?: string | null;
             quelle_url?: string | null;
+            /**
+             * @description The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+             *     gesellschafter, privateinlage.
+             */
+            rolle?: string | null;
             /** @description Soll minus Haben, where a query computes it. */
             saldo?: string | number | null;
+            /** @description Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt. */
+            seitenwechsel?: string | null;
+            /**
+             * @description The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
+             *     Kategorien name.
+             */
+            skr04?: string | null;
             /** @description Default Steuerschlüssel. */
             steuerschluessel?: string | null;
         };
@@ -3108,8 +7672,22 @@ export interface components {
              */
             betrieb_id?: string | null;
             bezeichnung: string;
-            /** @description Four digits; the first is the Kontenklasse. */
+            /**
+             * @description Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren
+             *     10000-69999, aktiv; Kreditoren 70000-99999, passiv).
+             */
             nummer: string;
+        };
+        KontoWert: {
+            bezeichnung: string;
+            konto?: string | null;
+            vergleich: string | number;
+            /**
+             * @description null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward), "ergebnis", or for
+             *     an Einzelunternehmen "anfangskapital", "einlagen", "entnahmen".
+             */
+            virtuell?: string | null;
+            wert: string | number;
         };
         KorrekturPayload: {
             /** Format: uuid */
@@ -3142,6 +7720,82 @@ export interface components {
             /** Format: uuid */
             storno_id: string;
         };
+        Korrigiert3: {
+            /** Format: uuid */
+            lohnlauf_id: string;
+            storno: string[];
+        };
+        Kostenstelle: {
+            /** Format: date-time */
+            angelegt_am: string;
+            /** Format: date-time */
+            archiviert_am?: string | null;
+            bezeichnung: string;
+            /** Format: uuid */
+            kostenstelle_id: string;
+            nummer: string;
+        };
+        KostenstelleId: {
+            /** Format: uuid */
+            kostenstelle_id: string;
+        };
+        KostenstelleNeu: {
+            bezeichnung: string;
+            nummer: string;
+        };
+        /** @description The fields every report result carries. */
+        KostenstellenAusgabe: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            hinweise: components["schemas"]["Hinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            kostenstellen: components["schemas"]["KostenstellenZeile"][];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            zeitraum: components["schemas"]["Zeitraum"];
+        };
+        KostenstellenZeile: {
+            archiviert: boolean;
+            aufwand: string | number;
+            bezeichnung: string;
+            ergebnis: string | number;
+            ergebnis_vergleich: string | number;
+            /** @description Signed as they enter the result: revenue positive, cost negative. */
+            ertrag: string | number;
+            konten: components["schemas"]["KontoWert"][];
+            /** Format: uuid */
+            kostenstelle_id?: string | null;
+            nummer?: string | null;
+        };
+        KrankenkasseId: {
+            /** Format: uuid */
+            krankenkasse_id: string;
+        };
+        KrankenkasseNeu: {
+            /** @description Its number as Einzugsstelle. */
+            betriebsnummer: string;
+            /** Format: date */
+            gueltig_ab: string;
+            /**
+             * Format: uuid
+             * @description An existing Krankenkasse gets a new state from `gueltig_ab`.
+             * @default null
+             */
+            krankenkasse_id?: string | null;
+            name: string;
+            /** @description Land of the seat of its Hauptverwaltung (two letters): it decides the Bankarbeitstage. */
+            sitz_land: string;
+            umlagesatz_u1: string | number;
+            umlagesatz_u2: string | number;
+            zusatzbeitragssatz: string | number;
+        };
+        Krankenversicherung: "privat" | "pflicht" | "freiwillig_firmenzahler" | "freiwillig_selbstzahler" | "keine";
+        /** @enum {string} */
+        Kundenart: "unternehmer" | "verbraucher";
         /** @enum {string} */
         Lage: "offen" | "heute" | "abgelaufen";
         /**
@@ -3149,7 +7803,34 @@ export interface components {
          * @enum {string}
          */
         Land: "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
+        Lauf: {
+            /** Format: uuid */
+            beleg_id: string;
+            buchungen: string[];
+            ergebnis: unknown;
+            ersetzt: boolean;
+            /** Format: uuid */
+            lohnlauf_id: string;
+            /** Format: date */
+            lohnzahlung: string;
+            monat: string;
+        };
+        Lauf2: {
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            rechnung_id?: string | null;
+            /** Format: uuid */
+            rueckfrage_id?: string | null;
+        };
         Leer: Record<string, never>;
+        Leer10: Record<string, never>;
+        Leer11: Record<string, never>;
+        Leer12: Record<string, never>;
+        Leer13: Record<string, never>;
+        Leer14: Record<string, never>;
+        Leer15: Record<string, never>;
+        Leer16: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
@@ -3157,6 +7838,13 @@ export interface components {
         Leer6: Record<string, never>;
         Leer7: Record<string, never>;
         Leer8: Record<string, never>;
+        Leer9: Record<string, never>;
+        Leistungszeitraum: {
+            /** Format: date */
+            bis: string;
+            /** Format: date */
+            von: string;
+        };
         Lieferung: {
             anfangssaldo: components["schemas"]["Saldo"];
             /** Format: uuid */
@@ -3164,13 +7852,32 @@ export interface components {
             endsaldo: components["schemas"]["Saldo"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
-        /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
-        Links: {
-            agb?: string | null;
-            datenschutz?: string | null;
-            impressum?: string | null;
+        Link: {
+            /** Format: uuid */
+            einladung_id: string;
+            link: string;
         };
-        LinksPayload: Record<string, never>;
+        /** @description The fields every report result carries. */
+        LiquiditaetAusgabe: {
+            bestand: components["schemas"]["Bestand"];
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            /** Format: date */
+            heute: string;
+            hinweise: components["schemas"]["Hinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_bankdaten?: string | null;
+            /** Format: date */
+            letzte_buchung?: string | null;
+            posten: components["schemas"]["Zahlungsposten"][];
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            wochen: components["schemas"]["Woche"][];
+            zeitraum: components["schemas"]["Zeitraum"];
+        };
         /** @description One page of a list. */
         Liste: {
             /**
@@ -3180,6 +7887,8 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3189,10 +7898,10 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Info"][];
+            zeilen: components["schemas"]["Angebot"][];
         };
         /** @description One page of a list. */
-        Liste2: {
+        Liste10: {
             /**
              * Format: uint
              * @description Rows before the filters.
@@ -3200,46 +7909,8 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /**
-             * Format: uint
-             * @description Rows after the filters.
-             */
-            gesamt: number;
-            /** Format: uint32 */
-            pro_seite: number;
-            /** Format: uint32 */
-            seite: number;
-            zeilen: components["schemas"]["Belegzeile"][];
-        };
-        /** @description One page of a list. */
-        Liste3: {
-            /**
-             * Format: uint
-             * @description Rows before the filters.
-             */
-            alle: number;
-            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
-            csv?: string | null;
-            /**
-             * Format: uint
-             * @description Rows after the filters.
-             */
-            gesamt: number;
-            /** Format: uint32 */
-            pro_seite: number;
-            /** Format: uint32 */
-            seite: number;
-            zeilen: components["schemas"]["Vorgangszeile"][];
-        };
-        /** @description One page of a list. */
-        Liste4: {
-            /**
-             * Format: uint
-             * @description Rows before the filters.
-             */
-            alle: number;
-            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
-            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3252,7 +7923,7 @@ export interface components {
             zeilen: components["schemas"]["MandantKurz"][];
         };
         /** @description One page of a list. */
-        Liste5: {
+        Liste11: {
             /**
              * Format: uint
              * @description Rows before the filters.
@@ -3260,6 +7931,52 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Automatisierungsregel"][];
+        };
+        /** @description One page of a list. */
+        Liste12: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Serie"][];
+        };
+        /** @description One page of a list. */
+        Liste13: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3270,6 +7987,248 @@ export interface components {
             /** Format: uint32 */
             seite: number;
             zeilen: components["schemas"]["SitzungInfo"][];
+        };
+        /** @description One page of a list. */
+        Liste14: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Teamzeile"][];
+        };
+        /** @description One page of a list. */
+        Liste15: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Verlaufseintrag2"][];
+        };
+        /** @description One page of a list. */
+        Liste16: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["WebhookZustellung"][];
+        };
+        /** @description One page of a list. */
+        Liste2: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Info"][];
+        };
+        /** @description One page of a list. */
+        Liste3: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Belegzeile"][];
+        };
+        /** @description One page of a list. */
+        Liste4: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Benachrichtigung"][];
+        };
+        /** @description One page of a list. */
+        Liste5: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Bestaetigung"][];
+        };
+        /** @description One page of a list. */
+        Liste6: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Vorgangszeile"][];
+        };
+        /** @description One page of a list. */
+        Liste7: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Ereigniszeile"][];
+        };
+        /** @description One page of a list. */
+        Liste8: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: unknown[];
+        };
+        /** @description One page of a list. */
+        Liste9: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            zeilen: components["schemas"]["Zeile"][];
         };
         ListePayload: {
             /**
@@ -3294,7 +8253,10 @@ export interface components {
             filter?: {
                 [key: string]: string[];
             };
-            /** @description json, or csv for every filtered row as CSV in `csv`. */
+            /**
+             * @description json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
+             *     in `datei`.
+             */
             format?: components["schemas"]["Format"];
             /**
              * Format: uint32
@@ -3325,6 +8287,196 @@ export interface components {
              */
             von?: string | null;
         };
+        MahnEinstellungen: {
+            /** @default null */
+            absender_email?: string | null;
+            automatisch_erstellen: boolean;
+            /**
+             * @description Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).
+             * @default false
+             */
+            hinweis_30_tage?: boolean;
+            /**
+             * @description 365 days also in a leap year (default: 366 in a leap year).
+             * @default false
+             */
+            jahr_365?: boolean;
+            /**
+             * @description The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.
+             * @default true
+             */
+            pauschale_als_kosten?: boolean;
+            /**
+             * @description Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
+             * @default false
+             */
+            pauschale_fordern?: boolean;
+            stufen: components["schemas"]["Stufe"][];
+            verzugszinsen: boolean;
+            vor_dem_senden_bestaetigen: boolean;
+            /**
+             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
+             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @default false
+             */
+            zinsbeginn_am_zugangstag?: boolean;
+        };
+        /** @description One page of a list. */
+        MahnListe: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            summe: string | number;
+            summe_gebuehren: string | number;
+            summe_offen: string | number;
+            summe_zinsen: string | number;
+            zeilen: components["schemas"]["Mahnzeile"][];
+        };
+        MahnSchritt: {
+            code: string;
+            /** Format: date */
+            datum?: string | null;
+            text: string;
+        };
+        Mahnfall: {
+            aussetzung?: components["schemas"]["Aussetzung"] | null;
+            bankdaten: components["schemas"]["Bankdaten"];
+            entwurf?: components["schemas"]["Mahnung"] | null;
+            gebuehren: string | number;
+            /** @description Costs still open after the allocation (fees, the lump sum where claimed as costs). */
+            kosten_offen: string | number;
+            mahnungen: components["schemas"]["Mahnung"][];
+            naechste_stufe?: components["schemas"]["NaechsteStufe"] | null;
+            offen: string | number;
+            /** @description § 288 Abs. 5 BGB for a debtor who is no consumer, once in Verzug: a proposal. */
+            pauschale?: string | number | null;
+            rechnung: components["schemas"]["Rechnungszeile"];
+            rueckfrage?: components["schemas"]["Rueckfrage"] | null;
+            /** Format: int32 */
+            stufe: number;
+            /** @description Since when and why the Kunde is in Verzug; null while not. */
+            verzug?: components["schemas"]["Verzug"] | null;
+            zinsen: components["schemas"]["Zinsaufstellung"];
+            zustand: string;
+        };
+        MahnfallId: {
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        Mahnung: {
+            betreff: string;
+            datei: components["schemas"]["RechnungDatei"];
+            /** Format: date-time */
+            erstellt_am: string;
+            erstellt_von: unknown;
+            gebuehr: string | number;
+            gebuehren_bisher: string | number;
+            /** Format: date */
+            gesendet_am?: string | null;
+            /** Format: uuid */
+            mahnung_id: string;
+            offen: string | number;
+            /** Format: uuid */
+            rechnung_id: string;
+            /** Format: int32 */
+            stufe: number;
+            summe: string | number;
+            text: string;
+            zinsen: components["schemas"]["Zinsaufstellung"];
+            zustand: string;
+            zustellung?: components["schemas"]["Zustellung"] | null;
+        };
+        MahnungId: {
+            /** Format: uuid */
+            mahnung_id: string;
+        };
+        MahnungMarkieren: {
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            mahnung_id: string;
+            weg: components["schemas"]["AndererWeg"];
+        };
+        MahnungSenden: {
+            /**
+             * @description The second confirmation when the last bank data is older than the due date.
+             * @default false
+             */
+            bankdaten_alt_bestaetigt?: boolean;
+            /** Format: uuid */
+            mahnung_id: string;
+        };
+        Mahnwesen: {
+            /** @default null */
+            absender_email?: string | null;
+            automatisch_erstellen: boolean;
+            basiszins?: components["schemas"]["Basiszins"] | null;
+            beispiele: components["schemas"]["Beispiele"];
+            /**
+             * @description Rechnungen to consumers name the 30-day rule (§ 286 Abs. 3 Satz 1 BGB).
+             * @default false
+             */
+            hinweis_30_tage?: boolean;
+            hinweise: components["schemas"]["HinweisNorm"][];
+            /**
+             * @description 365 days also in a leap year (default: 366 in a leap year).
+             * @default false
+             */
+            jahr_365?: boolean;
+            /**
+             * @description The lump sum of § 288 Abs. 5 BGB counts as costs in the allocation of § 367 BGB.
+             * @default true
+             */
+            pauschale_als_kosten?: boolean;
+            /**
+             * @description Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
+             * @default false
+             */
+            pauschale_fordern?: boolean;
+            platzhalter: string[];
+            stufen: components["schemas"]["Stufe"][];
+            verzugszinsen: boolean;
+            vor_dem_senden_bestaetigen: boolean;
+            /**
+             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
+             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @default false
+             */
+            zinsbeginn_am_zugangstag?: boolean;
+        };
+        Mahnzeile: {
+            /** Format: date */
+            faellig_am?: string | null;
+            gebuehren: string | number;
+            kunde: string;
+            /** Format: uuid */
+            kunde_id: string;
+            naechster_schritt: components["schemas"]["MahnSchritt"];
+            nummer?: string | null;
+            offen: string | number;
+            /** Format: uuid */
+            rechnung_id: string;
+            stufe: string;
+            /** Format: int64 */
+            tage_ueberfaellig: number;
+            zinsen: string | number;
+            zustand: string;
+        };
         MandantGeloescht: {
             /** Format: uuid */
             mandant_id: string;
@@ -3334,6 +8486,8 @@ export interface components {
         MandantInfo: {
             anzeigename: string;
             betriebe: components["schemas"]["BetriebInfo"][];
+            /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1). */
+            bilanz: boolean;
             finanzamt?: string | null;
             /** Format: uuid */
             mandant_id: string;
@@ -3393,6 +8547,14 @@ export interface components {
             vorgang_id?: string | null;
             zeilen: components["schemas"]["ZeileEingabe"][];
         };
+        Meiner: {
+            /** @description inhaber or teammitglied. */
+            art: string;
+            freigabe_erlaubt: boolean;
+            mandant_anzeigename: string;
+            /** @description The capabilities in effect (all for the Inhaber). */
+            rechte: components["schemas"]["Rechte"];
+        };
         Meldung: {
             abweichungen: components["schemas"]["Abweichung"][];
             berichtigte_anmeldung: boolean;
@@ -3403,7 +8565,7 @@ export interface components {
             freigabe?: components["schemas"]["Freigabe"] | null;
             freigabe_fehlt?: components["schemas"]["Schritt2"] | null;
             frist?: components["schemas"]["Frist"] | null;
-            hinweise: components["schemas"]["Hinweis"][];
+            hinweise: components["schemas"]["Hinweis2"][];
             kennzahlen: components["schemas"]["Kennzahlwert"][];
             kleinunternehmer: boolean;
             meldung: string;
@@ -3425,9 +8587,27 @@ export interface components {
             zeitraum: components["schemas"]["ZeitraumAusgabe"];
             zustand: string;
         };
+        MeldungName: {
+            /** Format: date */
+            frist?: string | null;
+            meldung: string;
+            personen: number[];
+            /** @description The duty of this Meldung and its Frist (none while it cannot be determined). */
+            pflicht: components["schemas"]["PflichtArt"];
+        };
         MeldungPayload: {
             /** @description ustva-2026-12 or ustva-2026-Q4. */
             meldung: string;
+        };
+        /**
+         * @description One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes
+         *     of the open points that block its Freigabe, and its duty with the Frist.
+         */
+        MeldungStand: {
+            /** Format: uint */
+            person?: number | null;
+            pflicht: components["schemas"]["Pflicht"];
+            sperrt: string[];
         };
         /** @description One page of a list. */
         MeldungsListe: {
@@ -3438,6 +8618,8 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3468,6 +8650,169 @@ export interface components {
             von: string;
             zustand: string;
         };
+        /** @description Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG). */
+        Merkmale: {
+            /**
+             * @description Another denomination than the two offered (refused).
+             * @default false
+             */
+            andere_konfession?: boolean;
+            /**
+             * @description Faktor with three decimals (Steuerklasse IV only).
+             * @default null
+             */
+            faktor?: string | number | null;
+            /** @default 0 */
+            freibetrag_monat?: string | number;
+            /** @default 0 */
+            hinzurechnungsbetrag_monat?: string | number;
+            /** @default 0 */
+            kinderfreibetraege?: string | number;
+            /**
+             * @description A Kappung or Mindestkirchensteuer is to be applied (refused while it is an open point).
+             * @default false
+             */
+            kirchensteuer_kappung?: boolean;
+            /**
+             * @description None: no Kirchensteuermerkmal.
+             * @default null
+             */
+            konfession?: components["schemas"]["Konfession"] | null;
+            /**
+             * @description Monthly Beiträge zur privaten Basiskranken- und Pflege-Pflichtversicherung (§ 39 Abs. 4 Nr. 4 Buchst. b EStG).
+             * @default 0
+             */
+            private_basisbeitraege_monat?: string | number;
+            /** Format: uint8 */
+            steuerklasse: number;
+        };
+        Merkmale2: {
+            arbeitslosenversicherung: boolean;
+            /**
+             * @description Monthly premiums of a private insurance (Zuschuss: half, at most the Höchstbetrag).
+             * @default 0
+             */
+            beitrag_private_kv?: string | number;
+            /** @default 0 */
+            beitrag_private_pv?: string | number;
+            /**
+             * @description Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).
+             * @default 0
+             */
+            beitrag_versorgungseinrichtung?: string | number;
+            /**
+             * @description Member of a berufsständische Versorgungseinrichtung instead of the gesetzliche
+             *     Rentenversicherung (the Vorsorgepauschale counts it like the Rentenversicherung, KRV = 0).
+             * @default false
+             */
+            berufsstaendisch?: boolean;
+            /**
+             * @description Beschäftigter im Sinne des § 7 Abs. 1 SGB IV; asked for a Geschäftsführer.
+             * @default null
+             */
+            beschaeftigter?: boolean | null;
+            /**
+             * @description The person is a Geschäftsführer (set by the run from the Art).
+             * @default false
+             */
+            geschaeftsfuehrer?: boolean;
+            /**
+             * Format: uint32
+             * @default 0
+             */
+            kinder_unter_25?: number;
+            /** @default false */
+            kinderlos_ueber_23?: boolean;
+            krankenversicherung: components["schemas"]["Krankenversicherung"];
+            rentenversicherung: boolean;
+            /**
+             * @description Beschäftigungsort in Sachsen.
+             * @default false
+             */
+            sachsen?: boolean;
+            /**
+             * @description Kassenindividueller Zusatzbeitragssatz in percent.
+             * @default 0
+             */
+            zusatzbeitragssatz?: string | number;
+        };
+        MinijobErgebnis: {
+            an_die_minijob_zentrale: string | number;
+            auszahlung: string | number;
+            beitragsgruppe: string;
+            gesamtkosten: string | number;
+            insolvenzgeldumlage: string | number;
+            krankenversicherung_pauschal: string | number;
+            pauschsteuer: string | number;
+            personengruppe: string;
+            rentenversicherung_arbeitgeber: string | number;
+            rentenversicherung_arbeitnehmer: string | number;
+            rentenversicherung_gesamt: string | number;
+            summe_arbeitgeber: string | number;
+            umlage_u1: string | number;
+            umlage_u2: string | number;
+        };
+        MitCodePayload: {
+            /** @description An unused recovery code of the second factor. */
+            code: string;
+            email: string;
+            neues_passwort: string;
+        };
+        Mitglied: {
+            gesamt: string | number;
+            krankenversicherung: string | number;
+            pflegeversicherung_mit_zuschlag: string | number;
+            zusatzbeitrag: string | number;
+        };
+        Monat: {
+            aufwand: string | number;
+            ergebnis: string | number;
+            ertrag: string | number;
+            liquiditaet: string | number;
+            monat: string;
+        };
+        Monat2: {
+            abrechnungen: components["schemas"]["Abrechnung"][];
+            /** @description Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb. */
+            beitragsnachweise: {
+                [key: string]: [
+                    string,
+                    string | number
+                ][];
+            };
+            buchungen: components["schemas"]["Zeile3"][];
+            /** @description Lohnsteuer-Anmeldung: Kennzahl and value. */
+            lohnsteuer_anmeldung: [
+                string,
+                string | number
+            ][];
+            /**
+             * @description Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
+             *     gesetzlich pflichtversichert (warning; the status is not changed).
+             */
+            ueber_versicherungspflichtgrenze: number[];
+        };
+        MonatPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @description YYYY-MM */
+            monat: string;
+        };
+        NaechsteStufe: {
+            /** Format: date */
+            faellig_ab: string;
+            /** Format: int32 */
+            stufe: number;
+        };
+        NaechsterLauf: {
+            brutto?: string | number | null;
+            /** Format: date */
+            datum: string;
+            netto?: string | number | null;
+        };
         Neu: {
             /** Format: uuid */
             id: string;
@@ -3479,15 +8824,58 @@ export interface components {
             kennzahl: string;
             zeilen: string;
         };
+        NurLesenPayload: {
+            nur_lesen: boolean;
+            /** Format: uuid */
+            zugriff_id: string;
+        };
         NurPasswort: {
             passwort: string;
+        };
+        Objekt: {
+            /** Format: uuid */
+            beleg_id?: string | null;
+            /** Format: uuid */
+            buchung_id?: string | null;
+            /** Format: uuid */
+            vorgang_id?: string | null;
+        };
+        Objekt2: {
+            art: string;
+            id: string;
+        };
+        /**
+         * @description A point the engine does not decide. The texts describe the household's case and never the
+         *     state of our sources (ADR 0039).
+         */
+        Offen: {
+            art: components["schemas"]["OffenArt"];
+            code: string;
+            /**
+             * Format: uint
+             * @description The Person it belongs to (index), where it touches only her Meldung.
+             */
+            person?: number | null;
+            text: string;
+            text_en: string;
+        };
+        /**
+         * @description What an open point withholds (catalog rule: a point that can move an amount by more than one
+         *     euro is a refusal or a Rückfrage, never a computed figure; pure rounding points are no open
+         *     points but configured rules of the rule data).
+         */
+        OffenArt: "freigabe" | "schaetzung" | "rueckfrage" | "fachlich";
+        OffenePostenKurz: {
+            altersklassen: unknown;
+            summe_forderungen: string | number;
+            summe_verbindlichkeiten: string | number;
         };
         OffenerPosten: {
             /** Format: int64 */
             alter_tage: number;
             /** @description bis_30, 31_60, 61_90, ueber_90 (a classification of the product). */
             altersklasse: string;
-            art: components["schemas"]["Art"];
+            art: components["schemas"]["Art2"];
             beleg_ids: string[];
             betrag: string | number;
             buchung?: components["schemas"]["Buchung"] | null;
@@ -3529,6 +8917,11 @@ export interface components {
         Ok_: {
             ok: boolean;
         };
+        Ok_2: {
+            ok: boolean;
+        };
+        /** @enum {string} */
+        Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
         OrgankreisAntwort: {
             antwort: string;
             /** Format: date-time */
@@ -3538,6 +8931,69 @@ export interface components {
             /** @description ja or nein. */
             antwort: string;
         };
+        PartnerAkte: {
+            /** Format: date-time */
+            archiviert_am?: string | null;
+            buchungen: components["schemas"]["PartnerBuchung"][];
+            /**
+             * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
+             * @default null
+             */
+            e_rechnung?: components["schemas"]["EFormat"] | null;
+            email_rechnung?: string | null;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: uuid */
+            geschaeftspartner_id: string;
+            kundenart?: components["schemas"]["Kundenart"] | null;
+            land: string;
+            /**
+             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @default null
+             */
+            leitweg_id?: string | null;
+            name: string;
+            nummer?: string | null;
+            offene_posten: components["schemas"]["OffenerPosten"][];
+            ort?: string | null;
+            plz?: string | null;
+            rechnungen: components["schemas"]["Rechnungszeile"][];
+            rollen: components["schemas"]["PartnerRolle"][];
+            sitz: components["schemas"]["Sitz"];
+            steuernummer?: string | null;
+            strasse?: string | null;
+            ust_idnr?: string | null;
+            ustid_pruefung?: components["schemas"]["UstIdErgebnis"] | null;
+            /** Format: int32 */
+            zahlungsziel_tage?: number | null;
+        };
+        PartnerBuchung: {
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /** Format: int64 */
+            nummer: number;
+            text: string;
+        };
+        PartnerId: {
+            /** Format: uuid */
+            geschaeftspartner_id: string;
+        };
+        PartnerImport: {
+            ergebnis: string;
+            /** Format: uint */
+            fehler: number;
+            /** Format: uint */
+            neu: number;
+            /** Format: uint */
+            schon_vorhanden: number;
+            spalten: components["schemas"]["ImportSpalte"][];
+            zeilen: components["schemas"]["ImportZeile"][];
+        };
+        /** @enum {string} */
+        PartnerRolle: "kunde" | "lieferant";
         Passende: {
             /** Format: uint */
             anzahl: number;
@@ -3554,6 +9010,24 @@ export interface components {
             neues_passwort: string;
             passwort: string;
         };
+        PausierenPayload: {
+            /** Format: uuid */
+            regel_id: string;
+            /**
+             * @description Set by the engine (the installation) when the Regel reached the loop limit.
+             * @default false
+             */
+            schleife?: boolean;
+        };
+        PausierenPayload2: {
+            /**
+             * @description Set by the delivery (the installation) after repeated failures.
+             * @default false
+             */
+            fehler?: boolean;
+            /** Format: uuid */
+            webhook_id: string;
+        };
         PersonInfo: {
             /** Format: uuid */
             id: string;
@@ -3563,6 +9037,79 @@ export interface components {
         PersonNeu: {
             nachname: string;
             vorname: string;
+        };
+        PersonStamm: {
+            /**
+             * Format: date
+             * @default null
+             */
+            geburtsdatum?: string | null;
+            /**
+             * @description männlich, weiblich, divers: decides Person A on the form together with the names.
+             * @default null
+             */
+            geschlecht?: string | null;
+            /** @default false */
+            haushaltsgemeinschaft?: boolean;
+            /** @default null */
+            identifikationsnummer?: string | null;
+            /** @default false */
+            kirchensteuerpflichtig?: boolean;
+            /**
+             * @description Two letters of the Land of residence (BY, BW, NW, ...).
+             * @default null
+             */
+            land?: string | null;
+        };
+        Pflicht: {
+            art: components["schemas"]["PflichtArt"];
+            elektronisch_pflicht: boolean;
+            /** @description The case that triggers it (norm). */
+            fall: string;
+            /**
+             * Format: date
+             * @description None while the duty cannot be determined: until the Rückfrage is answered neither a duty nor
+             *     a deadline is shown.
+             */
+            frist?: string | null;
+            /** @description Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG). */
+            nebeneinkuenfte: string | number;
+        };
+        /** @enum {string} */
+        PflichtArt: "pflicht" | "antrag" | "nicht_bestimmbar";
+        Position: {
+            behandlung: string;
+            bezeichnung: string;
+            einheit: string;
+            kategorie: string;
+            menge: string | number;
+            netto: string | number;
+            /** Format: uint32 */
+            pos: number;
+            preis_netto: string | number;
+            /** Format: uuid */
+            produkt_id?: string | null;
+            steuersatz: string | number;
+            steuerschluessel: string;
+        };
+        PositionEingabe: {
+            /** @default null */
+            bezeichnung?: string | null;
+            /** @default null */
+            einheit?: string | null;
+            /** @default null */
+            kategorie?: string | null;
+            /** @default 1 */
+            menge?: string | number;
+            /** @default null */
+            preis_netto?: string | number | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            produkt_id?: string | null;
+            /** @default null */
+            steuersatz?: string | number | null;
         };
         PostenBetrag: {
             /**
@@ -3587,6 +9134,8 @@ export interface components {
             altersklassen: components["schemas"]["Altersklasse"][];
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3608,7 +9157,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
+            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "second_factor_required" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
             /** @description What is wrong. */
             detail?: string;
             /** @description What to do next. */
@@ -3616,6 +9165,49 @@ export interface components {
             status: number;
             title: string;
             type: string;
+        };
+        Produkt: {
+            /** Format: date-time */
+            archiviert_am?: string | null;
+            art: components["schemas"]["ProduktArt"];
+            beschreibung?: string | null;
+            einheit: string;
+            /** Format: date-time */
+            erstellt_am: string;
+            kategorie: string;
+            name: string;
+            preis_netto: string | number;
+            /** Format: uuid */
+            produkt_id: string;
+            steuersatz?: string | number | null;
+        };
+        /** @enum {string} */
+        ProduktArt: "leistung" | "lieferung";
+        ProduktEingabe: {
+            /** @default null */
+            art?: components["schemas"]["ProduktArt"] | null;
+            /** @default null */
+            beschreibung?: string | null;
+            /** @default null */
+            einheit?: string | null;
+            /** @default null */
+            kategorie?: string | null;
+            /** @default null */
+            name?: string | null;
+            /** @default null */
+            preis_netto?: string | number | null;
+            /**
+             * Format: uuid
+             * @description Only for produkt.aendern.
+             * @default null
+             */
+            produkt_id?: string | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+        };
+        ProduktId: {
+            /** Format: uuid */
+            produkt_id: string;
         };
         /**
          * @description Which column holds which field, date and number format, sign convention, lines to skip and
@@ -3649,16 +9241,309 @@ export interface components {
             name: string;
             profil: components["schemas"]["Profil"];
         };
+        PruefenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            geschaeftspartner_id?: string | null;
+            ust_idnr: string;
+        };
         Pruefung: {
             code: string;
             kennzahl?: string | null;
             ok: boolean;
             text: string;
         };
+        PushId: {
+            /** Format: uuid */
+            push_id: string;
+        };
+        PushSchluessel: {
+            vapid_public_key: string;
+        };
         Quelle: {
             /** Format: date */
             abgerufen_am: string;
             url: string;
+        };
+        Rechnung: {
+            absender: components["schemas"]["Absender"];
+            /** Format: uuid */
+            angebot_id?: string | null;
+            art: string;
+            /** Format: date-time */
+            ausgestellt_am?: string | null;
+            ausgestellt_von?: unknown;
+            /** Format: uuid */
+            betrieb_id: string;
+            /** Format: uuid */
+            buchung_id?: string | null;
+            dateien: components["schemas"]["RechnungDatei"][];
+            eigene_nummer: boolean;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: date */
+            faellig_am?: string | null;
+            fehlend: components["schemas"]["FehlendeAngabe"][];
+            /** @description pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get). */
+            format: components["schemas"]["EFormat"];
+            gezahlt: string | number;
+            /** @description Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day. */
+            grund?: string | null;
+            hinweise: components["schemas"]["RechnungHinweis"][];
+            /** Format: uuid */
+            korrektur_von?: string | null;
+            /** Format: uuid */
+            korrigiert_durch?: string | null;
+            kunde: components["schemas"]["Geschaeftspartner"];
+            /** Format: date */
+            leistungsdatum?: string | null;
+            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
+            naechster_schritt: components["schemas"]["RechnungSchritt"];
+            nummer?: string | null;
+            offen: string | number;
+            positionen: components["schemas"]["Position"][];
+            /** Format: uuid */
+            posten_id?: string | null;
+            quelle?: string | null;
+            /** Format: uuid */
+            rechnung_id: string;
+            /** Format: date */
+            rechnungsdatum?: string | null;
+            /** Format: uuid */
+            serie_id?: string | null;
+            /** Format: uuid */
+            storniert_durch?: string | null;
+            /** Format: uuid */
+            storno_von?: string | null;
+            summen: components["schemas"]["Summen"];
+            teilleistungen: boolean;
+            text?: string | null;
+            /** Format: date */
+            wirksam_am?: string | null;
+            zahlungstermin_vereinbart: boolean;
+            /** Format: int32 */
+            zahlungsziel_tage?: number | null;
+            zustand: string;
+            zustellungen: components["schemas"]["Zustellung"][];
+        };
+        RechnungDatei: {
+            art: string;
+            hash: string;
+            medientyp: string;
+            name: string;
+        };
+        RechnungEingabe: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            angebot_id?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: uuid */
+            kunde_id: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            leistungsdatum?: string | null;
+            /** @default null */
+            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
+            positionen: components["schemas"]["PositionEingabe"][];
+            /**
+             * Format: uuid
+             * @description Only for rechnung.entwurf_aendern.
+             * @default null
+             */
+            rechnung_id?: string | null;
+            /**
+             * @description The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
+             *     executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
+             * @default false
+             */
+            teilleistungen?: boolean;
+            /**
+             * @description Markdown: paragraphs, # headings, - lists, **bold**; no HTML, nothing fetched.
+             * @default null
+             */
+            text?: string | null;
+            /**
+             * @description The due date is agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB): Verzug from the day after.
+             * @default false
+             */
+            zahlungstermin_vereinbart?: boolean;
+            /**
+             * Format: int32
+             * @default null
+             */
+            zahlungsziel_tage?: number | null;
+        };
+        RechnungEinliefern: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            faellig_am?: string | null;
+            /** @default null */
+            kategorie?: string | null;
+            /** Format: uuid */
+            kunde_id: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            leistungsdatum?: string | null;
+            /** @default null */
+            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
+            /** @default null */
+            netto?: string | number | null;
+            nummer: string;
+            /** @default null */
+            positionen?: components["schemas"]["PositionEingabe"][] | null;
+            /**
+             * @description The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
+             * @default null
+             */
+            quelle?: string | null;
+            /** Format: date */
+            rechnungsdatum: string;
+            /**
+             * @description The document's files (POST /v1/dateien); without them the PDF is rendered from the fields.
+             * @default null
+             */
+            seiten?: string[] | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+            /** @default null */
+            text?: string | null;
+        };
+        RechnungGeloescht: {
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        RechnungHinweis: {
+            code: string;
+            norm: string;
+            text: string;
+        };
+        RechnungId: {
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        /** @description One page of a list. */
+        RechnungListe: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            alle: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            gesamt: number;
+            /** Format: uint32 */
+            pro_seite: number;
+            /** Format: uint32 */
+            seite: number;
+            summe_offen: string | number;
+            summe_ueberfaellig: string | number;
+            zeilen: components["schemas"]["Rechnungszeile"][];
+        };
+        RechnungMarkieren: {
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            rechnung_id: string;
+            weg: components["schemas"]["AndererWeg"];
+        };
+        RechnungSchritt: {
+            code: string;
+            text: string;
+        };
+        RechnungSenden: {
+            /**
+             * @description Default: the Kunde's e-mail for invoices.
+             * @default null
+             */
+            an?: string | null;
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        Rechnungsangaben: {
+            absender: components["schemas"]["Absender"];
+            beispiel: string;
+            /** Format: uuid */
+            betrieb_id: string;
+            logo?: string | null;
+            mail_konfiguriert: boolean;
+            muster: string;
+            /** Format: int64 */
+            naechste_nummer: number;
+            /** Format: int32 */
+            zahlungsziel_tage?: number | null;
+        };
+        Rechnungszeile: {
+            art: string;
+            brutto: string | number;
+            /** Format: date */
+            faellig_am?: string | null;
+            kunde: string;
+            /** Format: uuid */
+            kunde_id: string;
+            netto: string | number;
+            nummer?: string | null;
+            offen: string | number;
+            quelle?: string | null;
+            /** Format: uuid */
+            rechnung_id: string;
+            /** Format: date */
+            rechnungsdatum?: string | null;
+            zustand: string;
+        };
+        /**
+         * @description The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
+         *     and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
+         *     "Nur lesen" switches it off.
+         */
+        Rechte: {
+            /**
+             * @description "Darf Meldungen freigeben": its own explicit switch.
+             * @default false
+             */
+            freigabe?: boolean;
+            /**
+             * @description "Sieht Lohn".
+             * @default false
+             */
+            lohn?: boolean;
+            /**
+             * @description Everything the Inhaber does in bookkeeping and administration (Bankkonten, settings,
+             *     Kategorien, Regeln, webhooks, imports, the team, own API-Schlüssel), except deleting the
+             *     Mandant, transferring it, the Zugriff of the Inhaber and opening the Freigabe to further
+             *     people. Not the Freigabe itself.
+             * @default false
+             */
+            verwalten?: boolean;
+        };
+        RechtePayload: {
+            rechte: components["schemas"]["Rechte"];
+            /** Format: uuid */
+            zugriff_id: string;
         };
         Regel: {
             /**
@@ -3667,16 +9552,29 @@ export interface components {
              * @default null
              */
             actor_id?: string | null;
-            /** @description api_schluessel, regel or agent; a human Inhaber is always allowed. */
+            /** @description api_schluessel, regel, agent or teammitglied; a human Inhaber is always allowed. */
             actor_kind: string;
             /**
-             * @description Conditions come with the Regel engine; until then only unconditional rows.
+             * @description The row decides only when this holds (fields `betrag`, `command`); otherwise it asks.
              * @default null
              */
-            bedingung?: unknown;
+            bedingung?: components["schemas"]["Bedingung"] | null;
             /** @description allow or ask. */
             entscheidung: string;
             freigabeklasse: components["schemas"]["Freigabeklasse"];
+        };
+        RegelDaten: {
+            aktion: components["schemas"]["Aktion"];
+            art: components["schemas"]["Art3"];
+            /** @description An event type of `ereignis.typen`. */
+            ausloeser: string;
+            /** @default null */
+            bedingung?: components["schemas"]["Bedingung"] | null;
+            name: string;
+        };
+        RegelId: {
+            /** Format: uuid */
+            regel_id: string;
         };
         RegelVersion: {
             /** Format: date */
@@ -3686,14 +9584,54 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         RegistrierenPayload: {
             /** @default null */
             anzeigename?: string | null;
+            /**
+             * @description The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+             *     registration is closed, with the address counted as confirmed.
+             * @default null
+             */
+            einrichtungscode?: string | null;
             email: string;
-            /** @description At least 10 characters. */
+            /** @description At least 12 characters with one that is neither letter nor digit. */
             passwort: string;
+        };
+        RegistrierenPayload2: {
+            /** @default null */
+            anzeigename?: string | null;
+            passwort: string;
+            token: string;
+        };
+        Registriert: {
+            /** Format: uuid */
+            account_id: string;
+            /** @description Always true: the invitation link proved the address (D-257). */
+            email_bestaetigt: boolean;
+            /** Format: uuid */
+            mandant_id: string;
+            /** Format: uuid */
+            zugriff_id: string;
+        };
+        /**
+         * @description Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+         *     Einrichtungscode work under both.
+         * @enum {string}
+         */
+        Registrierung: "offen" | "geschlossen";
+        Renteneinkuenfte: {
+            einkuenfte: string | number;
+            einnahmen: string | number;
+            pauschbetrag: string | number;
+            renten: components["schemas"]["Rentenergebnis"][];
+        };
+        Rentenergebnis: {
+            besteuerungsanteil_prozent: string | number;
+            /** @description The tax-free part as fixed (from the year after the start on). */
+            steuerfreier_teil?: string | number | null;
+            steuerpflichtig: string | number;
+            vermerke: components["schemas"]["Offen"][];
         };
         /**
          * @description What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
@@ -3718,16 +9656,21 @@ export interface components {
             rueckfrage_id: string;
         };
         Rundungsparameter: {
-            hinweis: string;
             name: string;
             quelle: components["schemas"]["Fundstelle"];
-            verifiziert: boolean;
             wert: string;
         };
         Saldo: {
             betrag: string | number;
             /** Format: date */
             datum: string;
+        };
+        Schaetzung: {
+            erstattung: string | number;
+            festzusetzende_einkommensteuer: string | number;
+            hinweis: string;
+            kirchensteuer?: string | number | null;
+            solidaritaetszuschlag: string | number;
         };
         Schliessung: {
             /** Format: uuid */
@@ -3753,10 +9696,105 @@ export interface components {
             hash: string;
             medientyp: string;
         };
+        SendenPayload: {
+            /** @description The body's `daten`. */
+            daten: unknown;
+            /** Format: uuid */
+            webhook_id: string;
+        };
+        SeqPayload: {
+            /** Format: int64 */
+            seq: number;
+        };
+        Serie: {
+            ausstellen: boolean;
+            /** Format: uuid */
+            betrieb_id: string;
+            /** Format: date */
+            erster_lauf: string;
+            intervall: components["schemas"]["Intervall"];
+            kunde: string;
+            /** Format: uuid */
+            kunde_id: string;
+            laeufe: components["schemas"]["Lauf2"][];
+            /** Format: date */
+            letzter_tag?: string | null;
+            naechste_termine: string[];
+            naechster_lauf?: components["schemas"]["NaechsterLauf"] | null;
+            positionen: components["schemas"]["PositionEingabe"][];
+            senden: boolean;
+            /** Format: uuid */
+            serie_id: string;
+            text?: string | null;
+            /** Format: int32 */
+            zahlungsziel_tage?: number | null;
+            zustand: string;
+        };
+        SerieEingabe: {
+            /** @default null */
+            ausstellen?: boolean | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            erster_lauf?: string | null;
+            /** @default null */
+            intervall?: components["schemas"]["Intervall"] | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            kunde_id?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            letzter_tag?: string | null;
+            /** @default null */
+            positionen?: components["schemas"]["PositionEingabe"][] | null;
+            /** @default null */
+            senden?: boolean | null;
+            /**
+             * Format: uuid
+             * @description Only for serie.aendern.
+             * @default null
+             */
+            serie_id?: string | null;
+            /** @default null */
+            text?: string | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            zahlungsziel_tage?: number | null;
+        };
+        SerieId: {
+            /** Format: uuid */
+            serie_id: string;
+        };
         SetzenPayload: {
-            /** @description The complete new policy; it replaces the rows. */
+            /** @default null */
+            anlaesse?: components["schemas"]["Kanaele"][] | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            frist_vorlauf_tage?: number | null;
+        };
+        SetzenPayload2: {
+            /**
+             * @description The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
+             *     with a human of the Mandant whatever a row of filing says).
+             */
             regeln: components["schemas"]["Regel"][];
         };
+        /** @enum {string} */
+        Sitz: "inland" | "eu" | "drittland";
         SitzungId: {
             /** Format: uuid */
             sitzung_id: string;
@@ -3781,6 +9819,20 @@ export interface components {
             /** @description Bearer token for REST, CLI and the browser cookie. Shown once. */
             token: string;
         };
+        Sonderausgaben: {
+            altersvorsorge: string | number;
+            kinderbetreuung: string | number;
+            kirchensteuer: string | number;
+            pauschbetrag: string | number;
+            sonstige_vorsorge: string | number;
+            /** @description Part of the sonstige Vorsorge that has an effect (0: it has none). */
+            sonstige_vorsorge_wirkung: string | number;
+            spenden: string | number;
+            summe: string | number;
+            vorsorge: string | number;
+        };
+        /** @enum {string} */
+        Spalte: "teammitglied" | "regel" | "agent" | "api_schluessel";
         Spalten: {
             /** Format: uint */
             bankreferenz?: number | null;
@@ -3807,14 +9859,33 @@ export interface components {
          * @enum {string}
          */
         Sprache: "de" | "en";
+        StammPayload: {
+            /** @description person, ehe, kind, mietobjekt, rente, betrieb. */
+            art: string;
+            /**
+             * Format: uuid
+             * @description The Person (person, rente) or the Betrieb (betrieb) it belongs to.
+             * @default null
+             */
+            bezug?: string | null;
+            /**
+             * Format: uuid
+             * @description The record to replace; absent: a new one.
+             * @default null
+             */
+            id?: string | null;
+            werte: unknown;
+        };
         StammdatenAmTag: {
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /** Format: date */
             datum: string;
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
+            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
+            steuer_vorjahr?: string | number | null;
             taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
@@ -3839,6 +9910,58 @@ export interface components {
             /** @default null */
             ust_idnr?: string | null;
         };
+        /** @description The state of an Arbeitnehmer from a day: Beschäftigung, Lohnsteuerabzugsmerkmale, Sozialversicherung. */
+        Stand: {
+            /** @description Fixed monthly Arbeitsentgelt. */
+            arbeitslohn: string | number;
+            art: components["schemas"]["Art"];
+            /** Format: date */
+            beginn: string;
+            /**
+             * Format: date
+             * @description The day the Merkmale were read in the official portal.
+             */
+            elstam_abgerufen_am: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            ende?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            geburtsdatum?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            krankenkasse_id?: string | null;
+            lohnsteuer: components["schemas"]["Merkmale"];
+            /**
+             * @description For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
+             * @default null
+             */
+            status_herkunft?: string | null;
+            sv: components["schemas"]["Merkmale2"];
+            /**
+             * @description Minijob: exempt from the pension insurance on application.
+             * @default false
+             */
+            von_rv_befreit?: boolean;
+            /** @default null */
+            wohnsitz_land?: string | null;
+        };
+        StatusPayload: {
+            /** Format: uuid */
+            angebot_id: string;
+            zustand: components["schemas"]["AngebotZustand"];
+        };
+        SteuerZeile: {
+            netto: string | number;
+            satz: string | number;
+            steuer: string | number;
+        };
         /** @description A Steuerschlüssel as the queries show it, with its source. */
         Steuerschluessel: {
             /** Format: date */
@@ -3849,6 +9972,12 @@ export interface components {
              * @default false
              */
             anzahlung_bei_zahlung?: boolean;
+            /**
+             * @description Whether a payment before the performance decides the period is open in the sources: such a
+             *     payment is refused (ADR 0039 gate).
+             * @default false
+             */
+            anzahlung_offen?: boolean;
             behandlung: string;
             bezeichnung: string;
             /** @description Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg). */
@@ -3868,7 +9997,7 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
@@ -3889,6 +10018,12 @@ export interface components {
              */
             steuer_schuldet?: string | null;
             vorsteuer: boolean;
+            /**
+             * @description The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
+             *     from Ist); without it an own tax-free or non-taxable turnover is refused under Ist.
+             * @default false
+             */
+            zeitraum_auch_bei_ist?: boolean;
             zusammenfassende_meldung: boolean;
         };
         Storniert: {
@@ -3899,6 +10034,93 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
             vorgang_zustand?: string | null;
+        };
+        StornoPayload: {
+            /**
+             * Format: date
+             * @description entgelt_geaendert: the day of the change (or of the repayment).
+             * @default null
+             */
+            datum?: string | null;
+            /** @description Warum wird die Rechnung storniert? Required. */
+            grund: components["schemas"]["Grund2"];
+            /** Format: uuid */
+            rechnung_id: string;
+        };
+        Stufe: {
+            betreff: string;
+            /**
+             * @description The Mandant's own amount; the law names none, so there is no default.
+             * @default null
+             */
+            gebuehr?: string | number | null;
+            /**
+             * Format: int32
+             * @description Days after the due date.
+             */
+            tage: number;
+            text: string;
+        };
+        SucheAusgabe: {
+            durchsucht: components["schemas"]["Durchsucht"][];
+            gruppen: components["schemas"]["Gruppe"][];
+            text: string;
+        };
+        SuchePayload: {
+            /**
+             * @description Only this kind (vorgang, beleg, buchung): "Alle n anzeigen".
+             * @default null
+             */
+            art?: string | null;
+            /**
+             * Format: int64
+             * @description Hits per kind, default 5, at most 100.
+             * @default null
+             */
+            je_art?: number | null;
+            /** @description At least two characters. */
+            text: string;
+        };
+        Summen: {
+            brutto: string | number;
+            netto: string | number;
+            steuer: components["schemas"]["SteuerZeile"][];
+        };
+        /** @description The fields every report result carries. */
+        SusaAusgabe: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            hinweise: components["schemas"]["Hinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            summe: components["schemas"]["SusaSumme"];
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            /**
+             * @description Soll minus Haben of the Erfolgskonten of earlier Wirtschaftsjahre that no Buchung carried
+             *     forward (no SuSa row); with it the opening values add up to zero.
+             */
+            vortrag: string | number;
+            zeilen: components["schemas"]["SusaZeile"][];
+            zeitraum: components["schemas"]["Zeitraum"];
+        };
+        SusaSumme: {
+            anfangswert: string | number;
+            haben: string | number;
+            saldo: string | number;
+            soll: string | number;
+        };
+        SusaZeile: {
+            anfangswert: string | number;
+            bezeichnung: string;
+            haben: string | number;
+            konto: string;
+            position?: string | null;
+            saldo: string | number;
+            soll: string | number;
         };
         SvzErfasst: {
             abzug_in: string;
@@ -3931,9 +10153,83 @@ export interface components {
             /** Format: int32 */
             jahr: number;
         };
+        Tabelle: {
+            zeilen: components["schemas"]["Tabellenzeile"][];
+        };
+        Tabellenzeile: {
+            freigabeklasse: components["schemas"]["Freigabeklasse"];
+            zellen: {
+                [key: string]: components["schemas"]["Zelle"];
+            };
+        };
+        Tat: {
+            /** Format: date-time */
+            at: string;
+            command: string;
+            detail?: string | null;
+            /** @description ok, or the code of the refusal. */
+            ergebnis: string;
+            objekt: components["schemas"]["Objekt"];
+            /**
+             * Format: int64
+             * @description The entry in the Command-Log (null for a refused attempt).
+             */
+            seq?: number | null;
+        };
+        Teamzeile: {
+            /** @description inhaber, teammitglied or einladung. */
+            art: string;
+            email: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            laeuft_ab_am?: string | null;
+            name: string;
+            nur_lesen: boolean;
+            rechte?: components["schemas"]["Rechte"] | null;
+            rechte_text: string;
+            /** Format: date-time */
+            zuletzt_aktiv?: string | null;
+            /** @description erteilt, widerrufen; for an invitation offen or abgelaufen. */
+            zustand: string;
+        };
+        TestenPayload: {
+            regel: components["schemas"]["RegelDaten"];
+        };
+        Testlauf: {
+            /**
+             * Format: uint
+             * @description Events of the trigger type in the last 90 days.
+             */
+            ereignisse: number;
+            /** @description At most 20. */
+            faelle: components["schemas"]["Fall"][];
+            pruefsumme: string;
+            /** Format: uint */
+            treffer: number;
+            warnungen: components["schemas"]["Warnung"][];
+        };
         TokenPayload: {
             /** @description The token from the link. */
             token: string;
+        };
+        TokenPayload2: {
+            token: string;
+        };
+        Treffer: {
+            art: string;
+            betrag?: string | number | null;
+            /** Format: date */
+            datum?: string | null;
+            href: string;
+            /** Format: uuid */
+            id: string;
+            zeile: string;
+        };
+        TypInfo: {
+            beschreibung: string;
+            felder: components["schemas"]["Feld5"][];
+            typ: string;
         };
         UebermittelnPayload: {
             meldung: string;
@@ -3961,6 +10257,30 @@ export interface components {
             weg: string;
             /** @description begonnen, angenommen or abgelehnt. */
             zustand: string;
+        };
+        Uebernommen: {
+            /** Format: uuid */
+            angabe_id: string;
+        };
+        /** @description The fields every report result carries. */
+        UebersichtAusgabe: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["Datei"] | null;
+            groesste_aufwendungen: components["schemas"]["Groesste"][];
+            groesste_ertraege: components["schemas"]["Groesste"][];
+            hinweise: components["schemas"]["Hinweis"][];
+            kennzahlen: components["schemas"]["Kennzahlen"];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            monate: components["schemas"]["Monat"][];
+            offene_posten: components["schemas"]["OffenePostenKurz"];
+            umsatzsteuer: components["schemas"]["UmsatzsteuerZeitraum"][];
+            vergleich?: components["schemas"]["Zeitraum"] | null;
+            zeitraum: components["schemas"]["Zeitraum"];
         };
         Umsatz: {
             betrag: string | number;
@@ -4007,6 +10327,8 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -4020,6 +10342,17 @@ export interface components {
             summe_eingang: string | number;
             summe_offen: string | number;
             zeilen: components["schemas"]["Umsatzzeile"][];
+        };
+        UmsatzsteuerZeitraum: {
+            /** Format: date */
+            bis: string;
+            meldung: string;
+            /** @description The running Voranmeldungszeitraum: "Stand heute". */
+            stand_heute: boolean;
+            /** Format: date */
+            von: string;
+            zahllast: string | number;
+            zustand: string;
         };
         Umsatzzeile: {
             /** Format: uuid */
@@ -4054,20 +10387,86 @@ export interface components {
             /** @description offen, zugeordnet, rueckfrage. */
             zustand: string;
         };
+        UstIdErgebnis: {
+            /**
+             * @description Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
+             *     asked, D not given by the member state.
+             * @default {}
+             */
+            abgleich?: {
+                [key: string]: string;
+            };
+            /**
+             * @description einfach, qualifiziert or format.
+             * @default null
+             */
+            art?: string | null;
+            /** @description bestaetigt, ungueltig or nicht_moeglich. */
+            ergebnis: string;
+            folge?: string | null;
+            /**
+             * @description The offline format check against the table per member state (no check digit exists).
+             * @default null
+             */
+            format_gueltig?: boolean | null;
+            /** Format: date-time */
+            geprueft_am: string;
+            /** @default null */
+            id?: string | null;
+            /**
+             * @description fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
+             *     own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
+             */
+            quelle: string;
+            /**
+             * @description The service's status code (evatr-0000 ...) and its record id.
+             * @default null
+             */
+            status?: string | null;
+            ust_idnr: string;
+        };
+        Veranlagungsart: "zusammenveranlagung" | "einzelveranlagung" | "einzelveranlagung_ehegatten";
+        Verbilligt: {
+            abziehbare_werbungskosten?: string | number | null;
+            /** @description Line 87: the reduction in percent, when below the lower limit. */
+            kuerzung_prozent?: string | number | null;
+            /** @description Agreed rent with Umlagen over the local rent with umlagefähige Kosten, in percent (2 places). */
+            quote_prozent: string | number;
+        };
         Verification: {
             /** Format: int64 */
             entries: number;
             /** @description The first broken link, if any. */
             fault?: components["schemas"]["Fault"] | null;
         };
-        /** @description Verifikationsstatus of a version. */
-        Verifikation: {
-            /** @description Golden tests cover the content. */
-            golden_tests: boolean;
-            /** @description The primary source was checked against the content. */
-            quelle: boolean;
-            /** @description A second, independent derivation agrees. */
-            zweite_ableitung: boolean;
+        VerlaufDetail: {
+            actor: components["schemas"]["ActorInfo"];
+            /** @description For the filters: the kind and id of the Actor. */
+            actor_art: string;
+            actor_id?: string | null;
+            aenderung?: components["schemas"]["Aenderung"][] | null;
+            begruendung?: string | null;
+            command: string;
+            objekt?: components["schemas"]["Objekt2"] | null;
+            objekt_art?: string | null;
+            /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
+            objekt_id: string[];
+            payload: unknown;
+            result: unknown;
+            satz: string;
+            /** Format: int64 */
+            seq: number;
+            warnungen: components["schemas"]["Warnung"][];
+            /** Format: date-time */
+            zeit: string;
+        };
+        VerlaufEintrag: {
+            /** Format: date-time */
+            at: string;
+            begruendung?: string | null;
+            command: string;
+            /** Format: int64 */
+            seq: number;
         };
         Verlaufseintrag: {
             /** Format: date-time */
@@ -4076,6 +10475,24 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
             wert: unknown;
+        };
+        Verlaufseintrag2: {
+            actor: components["schemas"]["ActorInfo"];
+            /** @description For the filters: the kind and id of the Actor. */
+            actor_art: string;
+            actor_id?: string | null;
+            begruendung?: string | null;
+            command: string;
+            objekt?: components["schemas"]["Objekt2"] | null;
+            objekt_art?: string | null;
+            /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
+            objekt_id: string[];
+            satz: string;
+            /** Format: int64 */
+            seq: number;
+            warnungen: components["schemas"]["Warnung"][];
+            /** Format: date-time */
+            zeit: string;
         };
         VermerkenPayload: {
             meldung: string;
@@ -4107,7 +10524,6 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         Version2: {
             protokoll?: string | null;
@@ -4123,11 +10539,11 @@ export interface components {
             /** @description uebermittelt or berichtigt. */
             zustand: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -4139,11 +10555,10 @@ export interface components {
             gueltig_bis?: string | null;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
         };
         VersionenPayload: {
             /** @default null */
-            art?: components["schemas"]["Art2"] | null;
+            art?: components["schemas"]["Art4"] | null;
             /** @default null */
             kennung?: string | null;
         };
@@ -4152,6 +10567,15 @@ export interface components {
             ab_jahr: number;
             /** Format: int32 */
             widerruf_ab_jahr: number;
+        };
+        Verzug: {
+            /**
+             * Format: date
+             * @description The first day of Verzug and interest.
+             */
+            ab: string;
+            /** @description kalendertermin, dreissig_tage or mahnung (§ 286 Abs. 2 Nr. 1, Abs. 3, Abs. 1 BGB). */
+            grund: string;
         };
         /**
          * @description Kalendermonat or Kalendervierteljahr, or befreit by the Finanzamt, § 18 Abs. 2 UStG
@@ -4180,10 +10604,14 @@ export interface components {
             umsatz_id?: string | null;
             /** Format: uuid */
             vorgang_id: string;
-            vorschlag?: components["schemas"]["Vorschlag"] | null;
+            vorschlag?: components["schemas"]["Vorschlag3"] | null;
             zustand: string;
         };
         VorgangId: {
+            /** Format: uuid */
+            vorgang_id: string;
+        };
+        VorgangId2: {
             /** Format: uuid */
             vorgang_id: string;
         };
@@ -4212,10 +10640,73 @@ export interface components {
             /** Format: int32 */
             jahr: number;
         };
-        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
+        Vorlage: {
+            regel: components["schemas"]["RegelDaten"];
+            satz: string;
+            vorlage: string;
+        };
+        VormerkenPayload: {
+            begruendung: string;
+            command: string;
+            payload: unknown;
+            /** Format: uuid */
+            regel_id: string;
+        };
+        VorschauAusgabe: {
+            ergebnis: components["schemas"]["Monat2"];
+            /** @description Konto per Funktion as the run would post. */
+            konten: [
+                components["schemas"]["Funktion"],
+                string
+            ][];
+            monat: string;
+            personen: [
+                string,
+                string
+            ][];
+        };
         Vorschlag: {
+            massgebende_lohnsteuer: string | number;
+            vorschlag: components["schemas"]["Anmeldungszeitraum"];
+        };
+        Vorschlag2: {
+            /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
+            grund: string;
+            /** Format: int32 */
+            jahr: number;
+            voranmeldungszeitraum: components["schemas"]["Voranmeldungszeitraum"];
+        };
+        /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
+        Vorschlag3: {
             erfassung: components["schemas"]["Erfassung"];
             satz: string;
+        };
+        VorschlagPayload: {
+            grundlage: components["schemas"]["Grundlage"];
+            /**
+             * Format: int32
+             * @description The calendar year the Anmeldungszeitraum is for.
+             */
+            jahr: number;
+        };
+        VorschlagPayload2: {
+            /**
+             * Format: int32
+             * @description The year the period is for; default this year.
+             * @default null
+             */
+            jahr?: number | null;
+            /**
+             * @description The expected tax of `jahr` when the activity began in it, else the tax of the previous
+             *     year (converted to a full year when the activity began in it), in Euro.
+             */
+            steuer: string | number;
+            /**
+             * Format: date
+             * @description The day the activity began, if known.
+             * @default null
+             */
+            taetigkeit_beginn?: string | null;
         };
         Vorzeichen: {
             /** @constant */
@@ -4227,6 +10718,59 @@ export interface components {
             soll: string;
             /** Format: uint */
             spalte: number;
+        };
+        /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
+        Warnung: {
+            /** @description Stable code, named in the ticket that introduces the warning. */
+            code: string;
+            text: string;
+        };
+        Webhook: {
+            aktiv: boolean;
+            beschreibung?: string | null;
+            ereignisse: string[];
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: int32 */
+            fehlschlaege_in_folge: number;
+            /** @description null, von_hand or fehler. */
+            pausiert_grund?: string | null;
+            url: string;
+            /** Format: uuid */
+            webhook_id: string;
+        };
+        WebhookId: {
+            /** Format: uuid */
+            webhook_id: string;
+        };
+        WebhookPayload: {
+            /** @description The body, base64; kept out of the Command-Log. */
+            inhalt: string;
+            medientyp: string;
+            /** @description SHA-256 of the body, hex: the same key with another body is an idempotency conflict. */
+            sha256: string;
+        };
+        WebhookZustellung: {
+            /** Format: int64 */
+            dauer_ms?: number | null;
+            ereignis_typ: string;
+            /** Format: date-time */
+            erstellt_am: string;
+            /** Format: uuid */
+            event_id: string;
+            fehler?: string | null;
+            /** Format: int32 */
+            http_code?: number | null;
+            /** Format: date-time */
+            letzter_versuch_am?: string | null;
+            /** @description offen, zugestellt or fehlgeschlagen. */
+            status: string;
+            /** Format: int32 */
+            versuche: number;
+            /** Format: uuid */
+            webhook_id: string;
+            /** Format: uuid */
+            zustellung_id: string;
         };
         Wechsel: {
             /** Format: date */
@@ -4247,6 +10791,33 @@ export interface components {
         Weg3: "bank" | "bar" | "privat_ausgelegt";
         Wirkung: {
             zahllast: string | number;
+        };
+        WirkungOut: {
+            abschnitt: string;
+            /** @description Outcome (Erstattung positive) with the Angaben of the section. */
+            mit: string | number;
+            ohne: string | number;
+            wirkung: string | number;
+        };
+        WirkungPayload: {
+            abschnitt: string;
+            /** Format: int32 */
+            jahr: number;
+        };
+        Woche: {
+            ausgaenge: string | number;
+            /** @description The balance at the end of the week. */
+            bestand: string | number;
+            /** Format: date */
+            bis: string;
+            eingaenge: string | number;
+            steuern: string | number;
+            /** Format: date */
+            von: string;
+        };
+        Zaehler: {
+            /** Format: int64 */
+            ungelesen: number;
         };
         Zahlen: {
             /**
@@ -4305,6 +10876,51 @@ export interface components {
             nummer: number;
             posten: components["schemas"]["PostenStand"][];
         };
+        Zahlungsposten: {
+            /** @description forderung, verbindlichkeit or meldung. */
+            art: string;
+            betrag: string | number;
+            /** Format: date */
+            datum: string;
+            meldung?: string | null;
+            /** Format: uuid */
+            posten_id?: string | null;
+            text: string;
+        };
+        Zeile: {
+            /** Format: date-time */
+            angelegt_am: string;
+            /** Format: date-time */
+            archiviert_am?: string | null;
+            bezeichnung: string;
+            /** Format: uuid */
+            kostenstelle_id: string;
+            nummer: string;
+            /** @description aktiv or archiviert. */
+            zustand: string;
+        };
+        Zeile2: {
+            arbeitgeber: string | number;
+            arbeitnehmer: string | number;
+            bemessungsgrundlage: string | number;
+            gekappt: boolean;
+            satz: string | number;
+            zweig: components["schemas"]["Zweig"];
+        };
+        /** @description One line of a Buchungssatz: Soll or Haben of one Funktion. */
+        Zeile3: {
+            betrag: string | number;
+            funktion: components["schemas"]["Funktion"];
+            /** Format: uint32 */
+            nr: number;
+            soll: boolean;
+            text: string;
+        };
+        Zeile4: {
+            betrag: string | number;
+            label: string;
+            teile: components["schemas"]["EstTeil"][];
+        };
         ZeileEingabe: {
             betrag: string | number;
             /**
@@ -4313,6 +10929,12 @@ export interface components {
              */
             betrag_ist?: components["schemas"]["BetragIst"];
             konto: string;
+            /**
+             * Format: uuid
+             * @description The Kostenstelle of the line (Reports 1).
+             * @default null
+             */
+            kostenstelle_id?: string | null;
             seite: components["schemas"]["Seite"];
             /**
              * @description The tax as the invoice states it; computed when absent.
@@ -4335,6 +10957,19 @@ export interface components {
             brutto?: string | number | null;
             /** @default null */
             kategorie?: string | null;
+            /**
+             * Format: uuid
+             * @description The Kostenstelle of the line (Reports 1).
+             * @default null
+             */
+            kostenstelle_id?: string | null;
+            /**
+             * Format: date
+             * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+             *     Leistungsdatum of the Beleg.
+             * @default null
+             */
+            leistungsdatum?: string | null;
             /** @default null */
             netto?: string | number | null;
             /**
@@ -4360,6 +10995,12 @@ export interface components {
             steuer?: components["schemas"]["Feld4"] | null;
             steuersatz?: components["schemas"]["Feld4"] | null;
         };
+        Zeitraum: {
+            /** Format: date */
+            bis: string;
+            /** Format: date */
+            von: string;
+        };
         ZeitraumAusgabe: {
             /** @description monat or quartal. */
             art: string;
@@ -4375,6 +11016,47 @@ export interface components {
             /** Format: date */
             von: string;
         };
+        Zelle: {
+            /** @description "darf allein bis": above it the Actor asks. */
+            bis_betrag?: string | number | null;
+            entscheidung: components["schemas"]["Entscheidung"];
+            /** @description The row Übermittlung: "nur ein Mensch des Mandanten", not changeable. */
+            fest: boolean;
+            text?: string | null;
+        };
+        ZellePayload: {
+            /**
+             * @description With darf_allein: up to this amount; above it the Actor asks.
+             * @default null
+             */
+            bis_betrag?: string | number | null;
+            entscheidung: components["schemas"]["Entscheidung"];
+            freigabeklasse: components["schemas"]["Freigabeklasse"];
+            spalte: components["schemas"]["Spalte"];
+        };
+        Zinsaufstellung: {
+            /** Format: date */
+            ab?: string | null;
+            abschnitte: components["schemas"]["Abschnitt"][];
+            /**
+             * @description The payments in Verzug as allocated (a proposal; § 366 Abs. 1 BGB: a payment the payer
+             *     assigned to this Rechnung).
+             * @default []
+             */
+            anrechnung?: components["schemas"]["Anrechnung"][];
+            /** @description None when a section has no Basiszinssatz in the rule data. */
+            betrag?: string | number | null;
+            /**
+             * @description What remains open after the allocation: main claim, interest, costs.
+             * @default null
+             */
+            hauptforderung?: string | number | null;
+            hinweis: string;
+            /** @default 0 */
+            kosten_offen?: string | number;
+            /** @default null */
+            zinsen_offen?: string | number | null;
+        };
         Zugeordnet: {
             /** Format: uuid */
             buchung_id: string;
@@ -4387,6 +11069,48 @@ export interface components {
             beleg_id: string;
             /** Format: uuid */
             buchung_id: string;
+        };
+        Zugriff: {
+            /** Format: uuid */
+            account_id: string;
+            email: string;
+            /** Format: date-time */
+            erteilt_am: string;
+            name: string;
+            nur_lesen: boolean;
+            rechte: components["schemas"]["Rechte"];
+            /** Format: date-time */
+            widerrufen_am?: string | null;
+            /** Format: uuid */
+            zugriff_id: string;
+            /** Format: date-time */
+            zuletzt_aktiv?: string | null;
+            /** @description erteilt or widerrufen. */
+            zustand: string;
+        };
+        ZugriffDetail: {
+            /** Format: uuid */
+            account_id: string;
+            email: string;
+            /** Format: date-time */
+            erteilt_am: string;
+            name: string;
+            nur_lesen: boolean;
+            rechte: components["schemas"]["Rechte"];
+            /** @description What the person did in the Mandant (newest first, at most 100). */
+            verlauf: components["schemas"]["VerlaufEintrag"][];
+            /** Format: date-time */
+            widerrufen_am?: string | null;
+            /** Format: uuid */
+            zugriff_id: string;
+            /** Format: date-time */
+            zuletzt_aktiv?: string | null;
+            /** @description erteilt or widerrufen. */
+            zustand: string;
+        };
+        ZugriffId: {
+            /** Format: uuid */
+            zugriff_id: string;
         };
         ZuordnenPayload: {
             /** @default null */
@@ -4433,6 +11157,11 @@ export interface components {
         };
         Zurueckgezogen: {
             /** Format: uuid */
+            einladung_id: string;
+            zustand: string;
+        };
+        Zurueckgezogen2: {
+            /** Format: uuid */
             rueckfrage_id: string;
             /** Format: uuid */
             vorgang_id: string;
@@ -4453,8 +11182,36 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
         };
+        Zuschuss: {
+            gesamt: string | number;
+            /** @description The Höchstbeträge for a privately insured person. */
+            hoechst_kv: string | number;
+            hoechst_pv: string | number;
+            krankenversicherung: string | number;
+            /** @description The member's own contribution (voluntarily insured). */
+            mitglied?: components["schemas"]["Mitglied"] | null;
+            pflegeversicherung: string | number;
+            zusatzbeitrag: string | number;
+        };
         /** @enum {string} */
         Zustand: "gelesen" | "bitte_pruefen";
+        Zustellung: {
+            /** Format: date-time */
+            am: string;
+            an?: string | null;
+            /** Format: date */
+            datum: string;
+            grund?: string | null;
+            von: unknown;
+            weg: string;
+            zustand: string;
+            /** Format: uuid */
+            zustellung_id: string;
+        };
+        /** @description How mail leaves this installation. */
+        Zustellung2: "smtp" | "dev_post" | "protokoll";
+        /** @enum {string} */
+        Zweig: "Krankenversicherung" | "Zusatzbeitrag" | "Rentenversicherung" | "Arbeitslosenversicherung" | "Pflegeversicherung" | "ZuschlagKinderlose" | "UmlageU1" | "UmlageU2" | "Insolvenzgeldumlage";
         ZweiterFaktor: {
             /** @description Base32 secret for the authenticator app. Shown once. */
             geheimnis: string;
@@ -4691,6 +11448,43 @@ export interface operations {
             };
         };
     };
+    "account.passwort_mit_wiederherstellungscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MitCodePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.passwort_vergessen": {
         parameters: {
             query?: never;
@@ -4839,6 +11633,43 @@ export interface operations {
             };
         };
     };
+    "account.zugang_zuruecksetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmailPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.zweiter_faktor.ausschalten": {
         parameters: {
             query?: never;
@@ -4950,6 +11781,248 @@ export interface operations {
             };
         };
     };
+    "angabe.entfernen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstIdPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstIdOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angabe.setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngabePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AngabeOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angebot.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngebotEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angebot"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angebot.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngebotEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angebot"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angebot.in_rechnung_umwandeln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngebotId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angebot.status_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["StatusPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angebot"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "api_schluessel.anlegen": {
         parameters: {
             query?: never;
@@ -5017,6 +12090,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "arbeitnehmer.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ArbeitnehmerAenderung"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "arbeitnehmer.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ArbeitnehmerNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
                 };
             };
             /** @description Problem */
@@ -5686,6 +12839,243 @@ export interface operations {
             };
         };
     };
+    "benachrichtigung.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SetzenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einstellungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.fristen_pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Faellig"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.gelesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GelesenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gelesen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bestaetigung.ablehnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BestaetigungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bestaetigung.annehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BestaetigungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bestaetigung.vormerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VormerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BestaetigungId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "betrieb.anlegen": {
         parameters: {
             query?: never;
@@ -5974,6 +13364,684 @@ export interface operations {
             };
         };
     };
+    "eingang.webhook_einliefern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["WebhookPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingeliefert2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "eingang_webhook.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer7"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EingangNeu"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.annehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["TokenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angenommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.erneut_senden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinladungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingeladen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.link": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinladungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.registrieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RegistrierenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registriert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.zurueckziehen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinladungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zurueckgezogen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "email.empfangen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EmpfangenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empfangen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "email_empfang.absender_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AbsenderPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenderPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "email_empfang.adresse_anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AdressePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adresse"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "erklaerung.abschnitt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AbschnittPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbschnittOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "erklaerung.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstJahr"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JahrOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "erklaerung.einstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinstellenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingestellt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstVermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstFreigebenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstMeldungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Begonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "freigabe.anfragen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnfragePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angefragt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "freigaberichtlinie.setzen": {
         parameters: {
             query?: never;
@@ -5989,7 +14057,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["SetzenPayload"];
+                    payload?: components["schemas"]["SetzenPayload2"];
                 };
             };
         };
@@ -6001,6 +14069,405 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gesetzt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "freigaberichtlinie.zelle_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZellePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tabelle"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GeschaeftspartnerEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geschaeftspartner"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GeschaeftspartnerEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geschaeftspartner"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.archivieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PartnerId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geschaeftspartner"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.importieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ImportPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerImport"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "hinweis.beiseite": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BeiseitePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstZustand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "hinweis.erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["HinweisPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HinweisOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "hinweis.uebernehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstIdPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uebernommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "installation.einrichtungscode_erzeugen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer10"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einmallink"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kontenrahmen.waehlen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KontenrahmenWahl"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KontenrahmenGewaehlt"];
                 };
             };
             /** @description Problem */
@@ -6041,6 +14508,566 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Konto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kostenstelle.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KostenstelleNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kostenstelle"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kostenstelle.archivieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KostenstelleId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kostenstelle"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kostenstelle.loeschen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KostenstelleId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KostenstelleId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "krankenkasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KrankenkasseNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KrankenkasseId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.einstellungen_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinstellungenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.abrechnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AbrechnenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Abgerechnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Korrigiert3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnfall.aussetzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AussetzenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnfall"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnfall.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnfallId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnfall"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnung.als_gesendet_markieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnungMarkieren"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnung.erstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnfallId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnung.senden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnungSenden"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnung.verwerfen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnwesen.einstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnEinstellungen"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnwesen"];
                 };
             };
             /** @description Problem */
@@ -6414,6 +15441,846 @@ export interface operations {
             };
         };
     };
+    "privat.stamm_entfernen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstIdPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstIdOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "privat.stamm_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["StammPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstIdOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "produkt.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ProduktEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Produkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "produkt.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ProduktEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Produkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "produkt.archivieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ProduktId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Produkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "push.abbestellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PushId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "push.abonnieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AboPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.als_gesendet_markieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungMarkieren"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.ausstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AusstellenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.einliefern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungEinliefern"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.entwurf_aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.entwurf_anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.entwurf_loeschen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RechnungGeloescht"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.korrigieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["StornoPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.senden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungSenden"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gesendet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.stornieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["StornoPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnungsangaben.setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngabenSetzen"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnungsangaben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AendernPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.aktivieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AktivierenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnlegenPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.pausieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PausierenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "rueckfrage.beantworten": {
         parameters: {
             query?: never;
@@ -6480,7 +16347,207 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Zurueckgezogen"];
+                    "application/json": components["schemas"]["Zurueckgezogen2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SerieEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Serie"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SerieEingabe"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Serie"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.ausfuehren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AusfuehrenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ausgefuehrt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SerieId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Serie"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.pausieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SerieId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Serie"];
                 };
             };
             /** @description Problem */
@@ -6762,6 +16829,86 @@ export interface operations {
             };
         };
     };
+    "ustidnr.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PruefenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UstIdErgebnis"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer14"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geprueft"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "vorgang.ohne_buchung_erledigen": {
         parameters: {
             query?: never;
@@ -6789,6 +16936,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VorgangZustand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AendernPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.aktivieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["WebhookId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnlegenPayload4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geheimnis"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.geheimnis_rotieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["WebhookId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geheimnis"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.loeschen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["WebhookId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.pausieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PausierenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.senden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SendenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookId"];
                 };
             };
             /** @description Problem */
@@ -6831,6 +17258,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.einladen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinladenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingeladen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.entziehen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZugriffId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entzogen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.nur_lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["NurLesenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugriff"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.rechte_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechtePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugriff"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dateien.hochladen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groesse: number;
+                        /** @description SHA-256 of the content, hex: the page reference of beleg.einliefern. */
+                        hash: string;
+                        medientyp: string;
+                    };
                 };
             };
             /** @description Problem */
@@ -6952,7 +17580,47 @@ export interface operations {
             };
         };
     };
-    "api_schluessel.liste": {
+    "angebot.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngebotId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angebot"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "angebot.liste": {
         parameters: {
             query?: never;
             header?: {
@@ -6979,6 +17647,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Liste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "api_schluessel.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste2"];
                 };
             };
             /** @description Problem */
@@ -7218,7 +17926,484 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste2"];
+                    "application/json": components["schemas"]["Liste3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einstellungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.fristen_faellig": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Faellig"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste4"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "benachrichtigung.zaehler": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zaehler"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.bilanz": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilanzAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.bwa": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BwaAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.guv": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuvAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.kostenstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KostenstellenAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.liquiditaet": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiquiditaetAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.susa": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SusaAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bericht.uebersicht": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Berichtsabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UebersichtAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bestaetigung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste5"];
                 };
             };
             /** @description Problem */
@@ -7378,7 +18563,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste3"];
+                    "application/json": components["schemas"]["Liste6"];
                 };
             };
             /** @description Problem */
@@ -7432,6 +18617,400 @@ export interface operations {
             };
         };
     };
+    "eingang_webhook.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer7"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EingangInfo"] | null;
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einladung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["TokenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinladungInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einnahmen.faellig": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Faellig2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "email_empfang.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer7"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailEinstellungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ereignis.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste7"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ereignis.typen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer8"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypInfo"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "erklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstJahr"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erklaerung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "erklaerung.wirkung": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["WirkungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WirkungOut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstMeldungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstEingabeblatt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.meldung_lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstMeldungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstMeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "events.unzustellbar": {
         parameters: {
             query?: never;
@@ -7459,6 +19038,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeadLetter"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "formulardefinition.est": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EstJahr"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormularOut"];
                 };
             };
             /** @description Problem */
@@ -7524,7 +19140,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };
@@ -7536,6 +19152,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Regel"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "freigaberichtlinie.tabelle": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer9"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tabelle"];
                 };
             };
             /** @description Problem */
@@ -7576,6 +19232,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FristenListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PartnerId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerAkte"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste8"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "installation.einrichtungscode_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["CodePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeStand"];
                 };
             };
             /** @description Problem */
@@ -7638,7 +19411,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["LinksPayload"];
+                    payload?: components["schemas"]["Leer10"];
                 };
             };
         };
@@ -7649,7 +19422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Links"];
+                    "application/json": components["schemas"]["Installation"];
                 };
             };
             /** @description Problem */
@@ -7860,6 +19633,366 @@ export interface operations {
             };
         };
     };
+    "kostenstelle.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste9"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lauf"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnlauf.vorschau": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VorschauAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer.berechnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BerechnenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Berechnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.zeitraum_vorschlag": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschlagPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschlag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnfall.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MahnfallId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnfall"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MahnListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnwesen.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnwesen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "mandant.bereitschaft": {
         parameters: {
             query?: never;
@@ -7875,7 +20008,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -7915,7 +20048,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -7963,7 +20096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste4"];
+                    "application/json": components["schemas"]["Liste10"];
                 };
             };
             /** @description Problem */
@@ -8177,6 +20310,523 @@ export interface operations {
             };
         };
     };
+    "produkt.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste8"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "push.schluessel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer6"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSchluessel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.ausgeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dateien"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RechnungListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnung.vorschau": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inhalt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnungsangaben.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BetriebPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnungsangaben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.entwurf_aus_vorgang": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorgangId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entwurf"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RegelId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste11"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.testen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["TestenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Testlauf"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.verlauf": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RegelId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tat"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.vorlagen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer12"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorlage"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "regelwerk.gueltig": {
         parameters: {
             query?: never;
@@ -8251,6 +20901,86 @@ export interface operations {
             };
         };
     };
+    "serie.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SerieId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Serie"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "serie.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste12"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "sitzung.liste": {
         parameters: {
             query?: never;
@@ -8274,7 +21004,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste5"];
+                    "application/json": components["schemas"]["Liste13"];
                 };
             };
             /** @description Problem */
@@ -8343,7 +21073,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -8383,7 +21113,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -8445,6 +21175,166 @@ export interface operations {
             };
         };
     };
+    suche: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SuchePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SucheAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "team.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste14"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "verlauf.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SeqPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerlaufDetail"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "verlauf.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste15"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -8485,6 +21375,46 @@ export interface operations {
             };
         };
     };
+    "voranmeldungszeitraum.vorschlag": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschlagPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschlag2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "vorgang.lesen": {
         parameters: {
             query?: never;
@@ -8500,7 +21430,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VorgangId"];
+                    payload?: components["schemas"]["VorgangId2"];
                 };
             };
         };
@@ -8512,6 +21442,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Vorgang"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer15"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "webhook.zustellungen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Listenabfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liste16"];
                 };
             };
             /** @description Problem */
@@ -8552,6 +21562,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZugriffId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZugriffDetail"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugriff.meiner": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer16"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meiner"];
                 };
             };
             /** @description Problem */

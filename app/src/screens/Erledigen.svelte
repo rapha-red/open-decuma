@@ -29,6 +29,23 @@
   }
   laden()
 
+  // Commands of a Regel the Freigaberichtlinie did not let it run alone: a person accepts or declines.
+  let bestaetigungen = $state<Schemas['Bestaetigung'][]>([])
+  const bestLaden = () => query('bestaetigung.liste', { filter: { zustand: ['offen'] }, pro_seite: 100 }).then((r) => (bestaetigungen = r.zeilen), (e) => (error = e))
+  bestLaden()
+  async function entscheiden(b: Schemas['Bestaetigung'], ja: boolean) {
+    error = null
+    try {
+      if (ja) await command('bestaetigung.annehmen', { bestaetigung_id: b.bestaetigung_id })
+      else await command('bestaetigung.ablehnen', { bestaetigung_id: b.bestaetigung_id })
+      toast(t(ja ? 'bestaetigung.angenommen' : 'bestaetigung.abgelehnt'))
+    } catch (e) {
+      error = e
+    }
+    zaehlen()
+    await Promise.all([bestLaden(), laden()])
+  }
+
   async function antworten(rueckfrageId: string, code: string) {
     error = null
     try {
@@ -50,7 +67,22 @@
 
 <h1 class="sr">{t('start.tab.erledigen')}</h1>
 <Refusal {error} />
-{#if zeilen && !zeilen.length}
+{#if bestaetigungen.length}
+  <ul class="rows queue">
+    {#each bestaetigungen as b (b.bestaetigung_id)}
+      <li class="karte attn" data-testid="bestaetigung">
+        <p><strong>{t('bestaetigung.titel', { regel: b.regel_name })}</strong></p>
+        <p>{b.satz}</p>
+        <p class="quiet"><code>{b.command}</code> · <a href={`#/konto/automatisierung/regeln/${b.regel_id}`}>{t('bestaetigung.zur_regel')}</a></p>
+        <div class="actions left">
+          <button type="button" class="btn primary" onclick={() => entscheiden(b, true)}>{t('bestaetigung.annehmen')}</button>
+          <button type="button" class="btn" onclick={() => entscheiden(b, false)}>{t('bestaetigung.ablehnen')}</button>
+        </div>
+      </li>
+    {/each}
+  </ul>
+{/if}
+{#if zeilen && !zeilen.length && !bestaetigungen.length}
   <Empty title={t('erledigen.leer.titel')} text={t('erledigen.leer.text')}><a class="btn" href="#/startseite/scannen">{t('eingang.hochladen')}</a></Empty>
 {:else if zeilen}
   <ul class="rows queue">

@@ -1,0 +1,74 @@
+# Verification
+
+How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing files are right, what runs on every change, what is a release gate, and what is not externally verified yet. Written for users, contributors and auditors. Product texts (screens, API and CLI answers) do not repeat any of this; this page is the one place for it.
+
+## Principles
+
+- **A primary source for every rule.** Each rule (Steuerschlüssel, Kennzahl mapping, Frist, limit, rounding parameter) rests on a statute, administrative guidance or an official form or format description, documented in the knowledge base with URL and retrieval date. Rule data in `regelwerk/` carry their source per entry; the Regelwerk check fails without it.
+- **Cases before code.** Domain logic is built test-first: the case comes from the knowledge base document and the norm, then the code. One case per equivalence class, each naming its source.
+- **Two independent derivations.** Expected values are derived a second time from the sources by people who do not read the implementation; these case catalogs are ported unchanged (`tests/cases/katalog/`). Where an engine result and a catalog disagree, the source decides; an expected value is never adjusted to what the code does. Open disagreements are recorded with our derivation (`tests/cases/katalog/abweichungen.toml`).
+- **External checks where they exist.** An official calculator, test table, validator or schema that can check a result is an oracle and part of the definition of done of that calculation or file writer. An oracle that accepts proves what it checks and nothing more.
+- **Audits.** Changes to tax logic are audited against the sources; every audit finding becomes a case.
+- **Unknown means refused.** Where the sources do not settle a value, the product refuses or asks with a next step instead of guessing; such points are cases too (`erwartet_status = "nicht_berechenbar"`, `erwartet_ablehnung`).
+
+## What is tested, and where
+
+| What | Where | Proves |
+|---|---|---|
+| Case files, one per equivalence class, with source and norm | `tests/cases/<domain>/*.toml` | Kennzahlen, periods, refusals, Fristen and limits for the given events |
+| Ported case catalogs of the knowledge base (Voranmeldung, Fristen, Offene Posten) | `tests/cases/katalog*/` | The same, by an independent derivation; cases of rules the product does not have are listed as not expressible |
+| Invariants over generated inputs | `crates/decuma-meldung/tests/cases/invarianten.rs` | Every Buchung balances; a Storno cancels across every Kennzahl; values and hash do not depend on line order; Soll and Ist give the same year when every invoice is paid within it; reported value = rounding of the exact value; the ratio band of the interface holds; a missing holiday never moves a Frist later (for ends moved forward under § 108 Abs. 3 AO; a due day counted back, such as the social insurance contributions, needs complete holiday data instead) |
+| Coverage of the rule data | `docs/testing/coverage.md` (generated), `tests/cases/abdeckung-ausnahmen.toml` | Every Steuerschlüssel and treatment, form field, check, Frist rule, holiday entry and limit has a case, or an entry with a reason; form lines without a rule are listed as refused |
+| Record check of the Voranmeldung (level 1) | `crates/decuma-meldung/tests/cases/struktur.rs`, format cases in `tests/cases/ustva/format.toml` | Field formats (whole euros, two decimals with a point, no leading zeros or plus sign), element order, required Kennzahl 83, written from the documented format of the data type; runs on the Meldungsstand of every computed case |
+| Golden files of format writers | `tests/cases/golden/` | The exact bytes and hash of the Meldungsstand |
+| Engine mechanics, the full Fristen table | unit tests in `decuma-meldung`, `decuma-mandant` | Interpretation of a synthetic form definition; every Frist of 2026 and 2027 for every Land |
+| Commands against the database | `crates/decuma-server/tests/` | One test per acceptance criterion, security guards (tenant isolation, access) |
+| Browser paths | `app/tests/` | The screens over the same commands |
+
+Design: `docs/adr/0038-domain-test-kit.md`. How to write and run cases: skill `.claude/skills/domain-tests`.
+
+## What runs when
+
+Everything runs on the developer's machine; there is no hosted CI and no scheduled run.
+
+| Level | Command | When | Takes |
+|---|---|---|---|
+| quick | `scripts/test.sh quick` | in the loop of every change to domain logic or rule data | seconds once built, no database |
+| full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | before every merge | minutes, needs PostgreSQL and Node |
+| oracles | `scripts/test.sh oracles` | when a format writer changed | the first file 15 to 30 s, cached pinned artefacts |
+
+quick runs the unit tests of the pure crates, the case files and catalogs, the coverage matrix, the invariants and the record check. The catalogs of the knowledge base are ported by `scripts/katalog-port.sh <commit>` (checkout in `DECUMA_KATALOG_REPO`); the commit is recorded in `tests/cases/katalog/QUELLE`, so a bump is one change whose diff shows the changed cases. Every recorded disagreement carries a verdict (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and a reason; quick fails on one without.
+
+The case run prints its own summary lines (`domain cases: ...`, `oracle cases: ...`, `format cases: ...`, `invariants: ...`, `coverage: ...`); those lines, not an exit code, are the evidence in a report or pull request. `UPDATE_SNAPSHOTS=1` rewrites generated files.
+
+## Oracles
+
+| Domain | Oracle | Proves | Does not prove | Runs |
+|---|---|---|---|---|
+| Umsatzsteuer-Voranmeldung, values | None public; the official form, its instructions and the administrative guidance, as case catalogs | Kennzahl and period per rule, by two derivations | That the tax office's systems accept the result | every change |
+| Voranmeldung record | Own structure check from the documented field formats (level 1); the official schema and rule list, fetched in a local run and never committed (level 2); the official ELSTER library's validation without sending, then a test transmission (level 3) | Structure; plausibility rules; acceptance | Level 1 alone does not prove the plausibility rules or acceptance | level 1 every change; level 2 locally; level 3 release gate |
+| E-Rechnung (XRechnung, ZUGFeRD) | KoSIT validator with the XRechnung configuration; Mustang with veraPDF (`scripts/orakel/e-rechnung-pruefen.sh`) | Schema and business rules of the standard; PDF/A conformance and the embedded XML | The tax treatment; acceptance by the buyer's system | locally (`DECUMA_ORAKEL=1`, set by the gate when java or docker is there); today on a worked example and one mutation, as no writer exists yet |
+| E-Bilanz | An open-source XBRL validator with the official taxonomy, plus own checks (required fields, Aktiva = Passiva) | Schema, XBRL calculation | The official plausibility rules (only the ELSTER library) | locally, once a writer exists |
+| USt-IdNr. | The official confirmation services, with synthetic or own numbers only | Validity at the time of the query | Anything about the business | by hand |
+| Fristen | The holiday laws of the Länder and the Fristen rules of the AO, as cases | Dates by derivation | Holidays of single municipalities and one-off holidays (not applied; leaving one out can only make the shown Frist earlier, which an invariant proves) | every change |
+
+Rules for oracles: synthetic data only; nothing of the official ELSTER library enters this repository or an image; certificates and access data are never stored, printed or logged; an oracle result is recorded with its inputs, tool, version and date so that it can be re-run, and re-run when the tool, the form year or the rule data change. A validator that is not available locally is skipped with a line naming it (`validator not configured`), never treated as passed.
+
+Release gate for every Meldungsart: validation by the official library without sending, then a test transmission with the test marker, on a machine with the library and the publisher's own credentials; repeated each year with the new forms.
+
+How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 cargo test -p decuma-meldung --test cases` runs the case suite with them.
+
+## Not externally verified yet
+
+- **No Meldung has passed the official check.** Validation by the official library and test transmission need the registration as software publisher, which is pending. Filing by hand in the official portal does not depend on it.
+- **Rounding of full-euro fields.** The direction (commercial rounding or cutting the cents) and whether the tax is computed from the exact sum or from the full-euro base are not stated by the sources. The rule data use commercial rounding and the exact sum as named, versioned parameters; the worst case is a few cents, inside the interface's ratio band of 10 euros per pair. Pending the first official validation.
+- **Record order and formats** are checked by our own reading of the documentation (level 1); the official schema check runs only in local runs so far.
+- **Events the product does not take yet**, refused rather than guessed: changes of the base under § 17 UStG (Skonto, repayment, uncollectibility), Anzahlungen, tax shown without right (§ 14c), partly deductible input tax, Einfuhrumsatzsteuer, and the form lines listed in `docs/ustva-2026-nicht-unterstuetzt.md`. Their cases are in the catalog and listed as disagreements.
+- **Periods the sources leave open** (for example whether a payment before the performance moves a Kennzahl 60 turnover, or the date of Kennzahl 70 when supply and receipt of the crossing turnover differ): the Buchung is refused or the Meldung is blocked, with the next step.
+- **E-Bilanz, E-Rechnung, payroll**: no writer in this repository yet, so no oracle has run on one.
+
+The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.
+
+## Payroll: the Programmablaufplan against the official pseudocode
+
+Recorded oracle run (2026-11-24, commit `bcd93d4`): the Rust translation of the PAP 2026 (`crates/decuma-lohn/src/pap2026.rs`) was compared with an independent interpreter of the official BMF pseudocode `Lohnsteuer2026.xml` (`scripts/orakel/pap-pruefen.py`) on 40,000 random inputs covering every Lohnzahlungszeitraum, Steuerklasse I to VI, Faktor, Versorgungsbezüge, sonstige Bezüge, Freibetrag, Hinzurechnungsbetrag, Altersentlastungsbetrag and private Kranken- und Pflegeversicherung, plus the 91 recorded answers of the BMF test interface: 0 differences in LSTLZZ, SOLZLZZ, BK, STS, SOLZS and BKS. The recorded answers themselves run in the case suite (`tests/cases/katalog-lohn`); the interface is never called by a test or the product. To repeat: generate inputs, run the script on them and `pap2026::berechnen` on the same inputs, compare line by line.

@@ -14,6 +14,8 @@
     hidden?: boolean
     /** The naming cell of the row (first line on the phone); default the first column. */
     main?: boolean
+    /** An amount: right aligned, head and cells. */
+    num?: boolean
     value: (row: T) => string
   }
   /** The one parameter schema of list queries: text, time range, categorical filters, sorting, paging. */
@@ -38,7 +40,8 @@
   import { route, setQuery } from './router.svelte'
   import { tip } from './tip'
   import Refusal from './Refusal.svelte'
-  import { liste as laden, csv as exportieren, type ListName } from './liste'
+  import Icon from './Icon.svelte'
+  import { liste as laden, csv as exportieren, datei, type ListName } from './liste'
 
   let {
     label,
@@ -77,6 +80,8 @@
   const q = $derived(route.query)
   const dateCol = $derived(columns.find((c) => c.date))
   const shown = $derived(columns.filter((c) => !c.hidden))
+  /** The amount that stands right of the name on the phone: the last amount column. */
+  const amount = $derived(shown.filter((c) => c.num).at(-1)?.key)
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   function range(zeit: string | undefined): [string?, string?] {
     const now = new Date()
@@ -127,7 +132,7 @@
 {#snippet filters(prefix: string)}
   {#if dateCol}
     <label class="field inline">
-      <span>{t('tabelle.zeitraum')}</span>
+      <span class:sr={prefix === 'd'}>{t('tabelle.zeitraum')}</span>
       <select value={q.zeit ?? ''} onchange={(e) => filter({ zeit: e.currentTarget.value || undefined })}>
         <option value="">{t('tabelle.zeit.alle')}</option>
         <option value="monat">{t('tabelle.zeit.monat')}</option>
@@ -143,13 +148,13 @@
   {/if}
   {#each columns.filter((c) => c.options) as c (c.key)}
     <label class="field inline">
-      <span>{c.label}</span>
+      <span class:sr={prefix === 'd'}>{c.label}</span>
       {#if c.combo}
-        <input id={`${prefix}-f-${c.key}`} list={`${prefix}-l-${c.key}`} placeholder={t('tabelle.alle')} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value.split(' ')[0] || undefined })} />
+        <input id={`${prefix}-f-${c.key}`} list={`${prefix}-l-${c.key}`} placeholder={`${c.label}: ${t('tabelle.alle')}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value.split(' ')[0] || undefined })} />
         <datalist id={`${prefix}-l-${c.key}`}>{#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}</datalist>
       {:else}
         <select id={`${prefix}-f-${c.key}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value || undefined })}>
-          <option value="">{t('tabelle.alle')}</option>
+          <option value="">{c.label}: {t('tabelle.alle')}</option>
           {#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}
         </select>
       {/if}
@@ -162,16 +167,16 @@
     <input class="search" type="search" aria-label={t('tabelle.suchen', { liste: label })} placeholder={t('tabelle.suchen.platzhalter')} value={q.q ?? ''} oninput={(e) => filter({ q: e.currentTarget.value || undefined })} />
     <div class="filters-inline">{@render filters('d')}</div>
     <button type="button" class="btn filter-btn" onclick={() => filterSheet.showModal()}>{t('tabelle.filter')}{active ? ` (${active})` : ''}</button>
-    {#if active && page}
-      <button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>
-      <span class="quiet count">{t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt })}</span>
-    {/if}
+    {#if active && page}<button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>{/if}
+    {#if page}<span class="quiet treffer" aria-live="polite">{active ? t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt }) : t('tabelle.n', { n: page.gesamt })}</span>{/if}
     {#if csv}
       <div class="menu">
         <button type="button" class="btn" aria-expanded={menu} onclick={() => (menu = !menu)}>{t('tabelle.export')}</button>
         {#if menu}
           <div class="menu-items">
             <button type="button" onclick={() => ((menu = false), exportieren(liste, params, csv!).catch((e) => (error = e)))}>CSV</button>
+            <button type="button" onclick={() => ((menu = false), datei(liste, params, 'xlsx').catch((e) => (error = e)))}>Excel</button>
+            <button type="button" onclick={() => ((menu = false), datei(liste, params, 'pdf').catch((e) => (error = e)))}>PDF</button>
             {#each exporte as [label, fn] (label)}<button type="button" onclick={() => ((menu = false), fn().catch((e) => (error = e)))}>{label}</button>{/each}
           </div>
         {/if}
@@ -186,10 +191,10 @@
       <thead>
         <tr>
           {#each shown as c (c.key)}
-            <th scope="col" aria-sort={ariaSort(c.key)}>
+            <th scope="col" class:num={c.num} aria-sort={ariaSort(c.key)}>
               {#if c.sort}
                 <button type="button" class="th-btn" onclick={() => sortBy(c.key)} use:tip={c.tip}>
-                  {c.label}<span aria-hidden="true">{ariaSort(c.key) === 'ascending' ? ' ↑' : ariaSort(c.key) === 'descending' ? ' ↓' : ''}</span>
+                  {c.label}<span class="sort" class:on={!!ariaSort(c.key)}><Icon name={ariaSort(c.key) === 'descending' ? 'down' : 'up'} size={14} /></span>
                 </button>
               {:else}<span use:tip={c.tip}>{c.label}</span>{/if}
             </th>
@@ -201,7 +206,7 @@
         {#each page.rows as row, i (i)}
           <tr>
             {#each shown as c, j (c.key)}
-              <td data-label={c.label} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+              <td data-label={c.label} class:num={c.num} class:amount={c.key === amount} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>
@@ -212,7 +217,7 @@
     {#if page.gefiltert > 25}
       <div class="pager">
         <span class="quiet">{t('tabelle.bereich', { a: (params.seite - 1) * params.pro + 1, b: Math.min(params.seite * params.pro, page.gefiltert), n: page.gefiltert })}</span>
-        <label class="field inline"><span>{t('tabelle.pro')}</span>
+        <label class="field inline"><span class="sr">{t('tabelle.pro')}</span>
           <select value={String(params.pro)} onchange={(e) => setQuery({ pro: e.currentTarget.value, seite: undefined })}>
             <option>25</option><option>50</option><option>100</option>
           </select>

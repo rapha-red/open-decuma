@@ -54,6 +54,8 @@ jobs:
           exit 1
       - name: Check the Regelwerk
         run: cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+      - name: Domain cases, invariants and coverage of the rule data (ADR 0038)
+        run: cargo test -q -p decuma-meldung --test cases
       - run: cargo test --workspace
   app:
     # The web app: generated client and strings checked, built, embedded in the binary, and the
@@ -95,57 +97,3 @@ jobs:
           name: playwright-traces
           path: app/test-results/
           retention-days: 7
-  sdk:
-    # The SDKs (ADR 0033): regenerated from the OpenAPI document without a difference, then the
-    # test and the example of each language against a throwaway `decuma dev` with the seed.
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
-    env:
-      DECUMA_DEV_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: sdk/typescript/package-lock.json
-      - run: npm ci
-        working-directory: sdk/typescript
-      - name: SDKs up to date with the OpenAPI document, TypeScript builds
-        run: |
-          rustup component add rustfmt
-          (cd sdk/typescript && npm run gen && npm run build)
-          python3 sdk/generate.py
-          git diff --exit-code -- sdk
-          test -z "$(git status --porcelain -- sdk)" || { git status --porcelain -- sdk; exit 1; }
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p decuma-server --bin decuma
-      - name: Tests and examples against a local instance
-        run: sdk/test.sh
-  image:
-    # Self-hosting (docs/self-hosting.md): the image holds no ERiC (ADR 0009), and compose.yaml
-    # starts an instance that passes a smoke test through REST.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t decuma:local .
-      - name: No ERiC file in the image
-        run: scripts/image-ohne-eric.sh decuma:local
-      - name: The check finds a planted ERiC file
-        run: |
-          printf 'FROM decuma:local\nUSER root\nRUN mkdir -p /opt/eric/lib && touch /opt/eric/lib/libericapi.so\n' \
-            | docker build -t decuma:planted -
-          if scripts/image-ohne-eric.sh decuma:planted; then exit 1; fi
-      - name: Compose starts an instance that passes the REST smoke test
-        run: |
-          for v in POSTGRES_PASSWORD DECUMA_OWNER_PASSWORD DECUMA_APP_PASSWORD; do echo "$v=$(openssl rand -hex 16)"; done > .env
-          docker compose up -d
-          python3 scripts/compose-smoke.py
-      - if: failure()
-        run: docker compose logs

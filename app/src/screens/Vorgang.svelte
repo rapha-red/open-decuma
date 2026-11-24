@@ -3,7 +3,7 @@
   // as fields ("gelesen", "bitte prüfen", "korrigiert" with who, when and the earlier value), the
   // Vorschlag as a sentence, the Rückfrage with its typed answers, and "Nächster Schritt" per state.
   // A Mandant without a Betrieb sees the Beleg and its original only.
-  import { command, query, type Warnung } from '../lib/api'
+  import { command, query, type Warnung, type Schemas } from '../lib/api'
   import { app, privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { go, href } from '../lib/router.svelte'
@@ -66,12 +66,56 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
-    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))) }))
+    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
     if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
   }
 
   const gebucht = $derived(v?.zustand === 'gebucht')
+
+  // "Immer so behandeln": after a person booked it, the Kontierungsregel this Vorgang suggests; a
+  // Regel that booked it is named with its link.
+  const von = $derived((v?.gebucht_von ?? null) as { kind: string; id?: string } | null)
+  let durchRegel = $state<{ id: string; name: string } | null>(null)
+  let vorschlagRegel = $state<{ regel: Schemas['RegelDaten']; satz: string } | null>(null)
+  let regelNeu = $state<string | null>(null)
+  const weg = (id: string) => `decuma.immer_so.${id}`
+  $effect(() => {
+    durchRegel = null
+    vorschlagRegel = null
+    if (!gebucht || !v || privat()) return
+    const vid = v.vorgang_id
+    if (von?.kind === 'regel' && von.id) {
+      const rid = von.id
+      query('regel.lesen', { regel_id: rid }).then((r) => (durchRegel = { id: rid, name: r.name }), () => (durchRegel = { id: rid, name: '' }))
+    } else if (von?.kind === 'human') {
+      let aus = false
+      try {
+        aus = localStorage.getItem(weg(vid)) === '1'
+      } catch {
+        /* shown */
+      }
+      if (!aus) query('regel.entwurf_aus_vorgang', { vorgang_id: vid }).then((x) => (vorschlagRegel = x), () => {})
+    }
+  })
+  function nurDiesesMal() {
+    try {
+      localStorage.setItem(weg(v!.vorgang_id), '1')
+    } catch {
+      /* for this page only */
+    }
+    vorschlagRegel = null
+  }
+  const immerSo = () =>
+    tun(async () => {
+      const regel = vorschlagRegel!.regel
+      const probe = await query('regel.testen', { regel })
+      const r = await command('regel.anlegen', { regel })
+      await command('regel.aktivieren', { regel_id: r.regel_id, pruefsumme: probe.pruefsumme })
+      regelNeu = r.regel_id
+      nurDiesesMal()
+      toast(t('regel.immer_so.ok'))
+    })
   const offen = $derived(v?.rueckfragen.find((r) => r.zustand === 'offen') ?? null)
   const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.zustand !== 'erledigt_ohne_buchung')
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
@@ -211,6 +255,17 @@
           {/if}
         {/if}
 
+        {#if gebucht && durchRegel}
+          <p>{t('regel.gebucht_durch')} <a href={`#/konto/automatisierung/regeln/${durchRegel.id}`}>{durchRegel.name || t('actor.regel')}</a></p>
+        {/if}
+        {#if vorschlagRegel}
+          <div class="naechster" data-testid="immer-so">
+            <p class="label">{t('regel.immer_so.frage')}</p>
+            <p>{vorschlagRegel.satz}</p>
+            <div class="actions left"><button type="button" class="btn primary" disabled={busy} onclick={immerSo}>{t('regel.immer_so')}</button><button type="button" class="btn" onclick={nurDiesesMal}>{t('regel.nur_dieses_mal')}</button></div>
+          </div>
+        {/if}
+        {#if regelNeu}<p class="note" role="status">{t('regel.immer_so.ok')} <a href={`#/konto/automatisierung/regeln/${regelNeu}`}>{t('regel.zur_regel')}</a></p>{/if}
         {#if gebucht}
           <p>{t('vorgang.gebucht_von', { wer: v.gebucht_von ? wer(v.gebucht_von) : '', datum: datum(v.gebucht_am ?? '', true) })}</p>
           <ul class="plain">
@@ -274,6 +329,7 @@
   </div>
 
   {#snippet foot()}
+    {#if beleg && !privat()}<a class="link-btn" href={`#/verlauf?f.objekt_id=${beleg.beleg_id}`}>{t('log.dieses')}</a>{/if}
     {#if v && !privat()}
       {#if gebucht && !korrigieren}
         <button type="button" class="btn" onclick={() => (korrigieren = true)}>{t('vorgang.korrigieren')}</button>

@@ -105,6 +105,18 @@
     {
       "als": "account",
       "auf": "mandant",
+      "command": "kostenstelle.anlegen",
+      "payload": {
+        "nummer": "100",
+        "bezeichnung": "Beratung"
+      },
+      "merke": {
+        "ks": "kostenstelle_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
       "command": "datei.ablegen",
       "payload": {
         "medientyp": "application/pdf",
@@ -726,7 +738,7 @@
         "text": "Waren aus der EU, 19 Prozent",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "1000.00",
             "steuerschluessel": "IGE_19"
@@ -782,7 +794,7 @@
         "text": "Waren aus der EU, 7 Prozent",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "200.00",
             "steuerschluessel": "IGE_7"
@@ -1085,7 +1097,7 @@
         "text": "Waren aus der EU, steuerfrei",
         "zeilen": [
           {
-            "konto": "5000",
+            "konto": "5200",
             "seite": "soll",
             "betrag": "300.00",
             "steuerschluessel": "IGE_FREI"
@@ -1141,7 +1153,8 @@
             "konto": "5900",
             "seite": "soll",
             "betrag": "1000.00",
-            "steuerschluessel": "RC_INLAND_SONST"
+            "steuerschluessel": "RC_INLAND_SONST",
+            "kostenstelle_id": "$ks"
           },
           {
             "konto": "3300",
@@ -1979,6 +1992,68 @@
         },
         "bezahlt": "bank"
       }
-    }
+    },
+    {"als": "account", "auf": "mandant", "command": "eingang.einstellungen", "payload": {}, "abfrage": true, "zustellen": true, "zeit": "2026-07-15T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "webhook.anlegen", "payload": {"url": "http://hooks.example.com:9/decuma", "ereignisse": ["buchung.gebucht"], "beschreibung": "Export an die Buchhaltungsablage"}, "merke": {"webhook": "webhook_id"}},
+    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Kontierung Telefon Muster AG", "art": "kontierungsregel", "ausloeser": "vorgang.bereit", "bedingung": {"alle": [{"feld": "aussteller", "op": "enthaelt", "wert": "Telefon Muster AG"}, {"feld": "brutto", "op": "kleiner_gleich", "wert": "119.00"}]}, "aktion": {"command": "buchung.erfassen", "payload": {"vorgang_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "bezahlt": "bank", "belegdaten": {"aussteller": "{{aussteller}}", "belegdatum": "{{belegdatum}}", "leistungsdatum": "{{leistungsdatum}}", "rechnungsnummer": "{{rechnungsnummer}}", "brutto": "{{brutto}}", "zeilen": [{"kategorie": "telefon_internet", "brutto": "{{brutto}}", "steuersatz": "19"}]}}}}}, "merke": {"r1": "regel_id"}},
+    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r1"}},
+    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Buchung an den Export melden", "art": "webhook_aktion", "ausloeser": "buchung.gebucht", "bedingung": null, "aktion": {"command": "webhook.senden", "payload": {"webhook_id": "$webhook", "daten": {"buchung_id": "{{buchung_id}}", "nummer": "{{nummer}}"}}}}}, "merke": {"r3": "regel_id"}},
+    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Passende Bankumsätze zuordnen", "art": "automatisierung", "ausloeser": "bankumsaetze.eingegangen", "bedingung": null, "aktion": {"command": "bankumsaetze.passende_zuordnen", "payload": {"bankkonto_id": "{{bankkonto_id}}"}}}}, "merke": {"r2": "regel_id"}},
+    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "regel.pausieren", "payload": {"regel_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "eingang_webhook.anlegen", "payload": {}},
+    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTYiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNiIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0xIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "7c4c1eb3e4cb8739a7f41e0feffaf16aad33188b1d43903be40d5a95ef3f8aa9"}, "zeit": "2026-07-16T09:00:00Z", "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTciLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNyIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0yIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "26157469ae91d212db8f7d29c94c4cbb0d6b38c761dee64233c20b527149491e"}, "zeit": "2026-07-17T09:00:00Z", "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTgiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xOCIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0zIiwgImJydXR0byI6ICI3MS40MCJ9fQ==", "sha256": "116eda10c89e83a8954c32b378a953656fff7b20e8397cd843af73e8ebc9c23e"}, "zeit": "2026-07-18T09:00:00Z", "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "zugriff.einladen", "payload": {"email": "jonas.beispiel@example.com", "rechte": {"verwalten": true, "freigabe": false, "lohn": false}}, "merke": {"einladungslink": "link"}, "zeit": "2026-07-19T09:00:00Z"},
+    {"command": "einladung.registrieren", "payload": {"token": "$einladungslink", "passwort": "muster-passwort-2026", "anzeigename": "Jonas Beispiel"}, "merke": {"jonas": "account_id"}},
+    {"als": "jonas", "command": "benachrichtigung.einstellungen_setzen", "payload": {"frist_vorlauf_tage": 5}},
+    {"als": "jonas", "auf": "mandant", "command": "freigabe.anfragen", "payload": {"meldung": "ustva-2026-06"}, "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "email_empfang.adresse_anlegen", "payload": {}, "merke": {"adresse": "adresse"}},
+    {"als": "account", "auf": "mandant", "command": "email_empfang.absender_setzen", "payload": {"absender": ["@example.com"]}},
+    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "nachricht": "TWVzc2FnZS1JRDogPGp1bmktMUBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGY7IG5hbWU9InJlY2hudW5nLnBkZiINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpKVkJFUmkweExqUUtKU0JOZFhOMFpYSWdSMjFpU0N3Z2MzbHVkR2hsZEdselkyaGxJRkpsWTJodWRXNW5JSEJsY2lCRkxVMWhhV3dLSlNWRlQwWUsNCi0tYi0tDQo="}, "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "nachricht": "TWVzc2FnZS1JRDogPGp1bmktMkBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYi0tDQo="}, "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "werbung@example.org", "nachricht": "TWVzc2FnZS1JRDogPHdlcmJ1bmctMUBleGFtcGxlLm9yZz4NCkZyb206IHdlcmJ1bmdAZXhhbXBsZS5vcmcNClN1YmplY3Q6IFJlY2hudW5nIEp1bmkNCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L21peGVkOyBib3VuZGFyeT0iYiINCg0KLS1iDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW4NCg0KQW5iZWkgZGllIFJlY2hudW5nLg0KLS1iDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3BkZjsgbmFtZT0icmVjaG51bmcucGRmIg0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNCkpWQkVSaTB4TGpRS0pTQk5kWE4wWlhJZ1IyMWlTQ3dnYzNsdWRHaGxkR2x6WTJobElGSmxZMmh1ZFc1bklIQmxjaUJGTFUxaGFXd0tKU1ZGVDBZSw0KLS1iLS0NCg=="}, "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "rechnungsangaben.setzen", "payload": {"absender": {"strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung.muster-gmbh@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "hinweis": "erfundene USt-IdNr.; leakguard: allow", "zeit": "2026-07-01T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Beispiel AG", "nummer": "K-001", "strasse": "Beispielweg 2", "plz": "54321", "ort": "Beispielstadt", "kundenart": "unternehmer", "email_rechnung": "buchhaltung.beispiel-ag@example.com"}, "merke": {"k_inland": "geschaeftspartner_id"}},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Exemple SARL", "nummer": "K-002", "strasse": "1 Rue Exemple", "plz": "75000", "ort": "Paris", "land": "FR", "sitz": "eu", "kundenart": "unternehmer", "ust_idnr": "FR00000000001", "email_rechnung": "compta.exemple-sarl@example.com"}, "merke": {"k_eu": "geschaeftspartner_id"}, "hinweis": "erfundene USt-IdNr.; leakguard: allow"},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Example Inc.", "nummer": "K-003", "strasse": "1 Example Street", "plz": "10001", "ort": "New York", "land": "US", "sitz": "drittland", "kundenart": "unternehmer", "email_rechnung": "billing.example-inc@example.com"}, "merke": {"k_dritt": "geschaeftspartner_id"}},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["lieferant"], "name": "Büro Muster KG", "strasse": "Lieferweg 3", "plz": "12345", "ort": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "produkt.anlegen", "payload": {"name": "Beratung", "einheit": "Stunde", "preis_netto": "100.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_beratung": "produkt_id"}},
+    {"als": "account", "auf": "mandant", "command": "produkt.anlegen", "payload": {"name": "Software-Lizenz", "einheit": "Monat", "preis_netto": "50.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_lizenz": "produkt_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "10"}]}, "merke": {"r1": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r1"}, "merke": {"r1_posten": "posten_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r1"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_eu", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "8"}]}, "zeit": "2026-07-01T09:00:00Z", "merke": {"r2": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_dritt", "leistungsdatum": "2026-07-02", "positionen": [{"produkt_id": "$p_beratung", "menge": "5"}]}, "zeit": "2026-07-02T09:00:00Z", "merke": {"r3": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-07-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "1"}]}, "zeit": "2026-07-03T09:00:00Z", "merke": {"r4": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.stornieren", "payload": {"rechnung_id": "$r4", "grund": "neu_ausstellen"}, "merke": {"r4s": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4s"}},
+    {"als": "account", "auf": "mandant", "command": "zahlung.erfassen", "payload": {"posten": [{"posten_id": "$r1_posten"}], "datum": "2026-07-05", "weg": "bank", "bankkonto_id": "$bank"}, "zeit": "2026-07-05T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlIGVpZ2VuZSBSZWNobnVuZyBBTFQtMDAwMQolJUVPRgo="}, "zeit": "2026-07-05T09:00:00Z", "merke": {"alt_datei": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.einliefern", "payload": {"kunde_id": "$k_inland", "nummer": "ALT-0001", "rechnungsdatum": "2026-07-05", "leistungsdatum": "2026-07-05", "netto": "200.00", "steuersatz": "19", "seiten": ["$alt_datei"]}},
+    {"als": "account", "auf": "mandant", "command": "angebot.anlegen", "payload": {"kunde_id": "$k_inland", "nummer": "AN-001", "datum": "2026-07-06", "netto": "1200.00", "steuersatz": "19", "gueltig_bis": "2026-08-06"}, "zeit": "2026-07-06T09:00:00Z", "merke": {"angebot": "angebot_id"}},
+    {"als": "account", "auf": "mandant", "command": "angebot.status_setzen", "payload": {"angebot_id": "$angebot", "zustand": "angenommen"}},
+    {"als": "account", "auf": "mandant", "command": "serie.anlegen", "payload": {"kunde_id": "$k_inland", "positionen": [{"produkt_id": "$p_lizenz", "menge": "1"}], "intervall": "monat", "erster_lauf": "2026-07-01"}, "merke": {"serie": "serie_id"}},
+    {"als": "system", "auf": "mandant", "command": "serie.ausfuehren", "payload": {"serie_id": "$serie", "datum": "2026-07-01"}},
+    {"als": "account", "auf": "mandant", "command": "mahnwesen.einstellen", "payload": {"stufen": [{"tage": 14, "betreff": "Zahlungserinnerung zur Rechnung {nummer}", "text": "Guten Tag,\n\nunsere Rechnung {nummer} vom {rechnungsdatum} war am {faellig_am} fällig. Offen sind {offen} EUR.\n\nMit freundlichen Grüßen"}, {"tage": 28, "betreff": "1. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR bis in sieben Tagen.\n\nMit freundlichen Grüßen"}, {"tage": 42, "betreff": "2. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR umgehend.\n\nMit freundlichen Grüßen"}], "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": false}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "4"}]}, "zeit": "2026-08-03T09:00:00Z", "merke": {"r5": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r5"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r5"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-04", "positionen": [{"produkt_id": "$p_beratung", "menge": "2"}]}, "merke": {"r6": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r6"}},
+    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-05", "positionen": [{"produkt_id": "$p_beratung", "menge": "3"}]}, "merke": {"r7": "rechnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r2"}, "zeit": "2026-07-30T09:00:00Z", "merke": {"m21": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m21", "datum": "2026-07-30", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r3"}, "merke": {"m31": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m31", "datum": "2026-07-30", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r2"}, "zeit": "2026-08-13T09:00:00Z", "merke": {"m22": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m22", "datum": "2026-08-13", "weg": "post"}}
   ]
 }

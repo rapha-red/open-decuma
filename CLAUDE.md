@@ -24,13 +24,20 @@ Everything committed here is world-readable forever, including git history. A le
 - API first: every capability is a command before it gets a screen. Agents act only through the same command layer as the UI; every write is logged with its rationale (GoBD evidence).
 - Nothing is shown that does not exist: a capability that depends on an outside grant sits behind a feature flag of the installation (ADR 0015).
 - The Mandant is always the declarant. A filing is transmitted only after a human of the Mandant released exactly the values shown (release bound to their hash, one release per transmission). Ways in this repository: by hand in the official portal, and ERiC with the user's own certificate. ERiC is never in the repository or an image.
-- Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed from Buchungen.
+- Buchungen are immutable; a correction is a Storno plus a new Buchung. Every Buchung cites a Beleg or an Eigenbeleg. Every filing figure is computed by a versioned Formulardefinition from recorded facts: Buchungen, or typed records changed only by Commands (ADR 0037); nobody types a Kennzahl.
 - Wording: never "Steuerberater", "KI-Steuerberater" or "Steuer-Coach" for the software or any part of it; "Hinweis", never "Beratung"; address the user with "du". General information only; judgment topics (vGA, Rückstellungen, Organschaft, Betriebsaufspaltung) are flagged to the user, never decided.
 
 ## Knowledge and sources
 
 - The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository, not public yet; `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced in CI.
 - No German tax law, deadline, threshold, ELSTER Kennzahl or portal behaviour from memory: cite the primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) with URL and retrieval date. Unverified statements carry "[nicht verifiziert]"; judgment calls carry "StB-Frage".
+
+## Tests
+
+- Test-driven for logic that matters (bookkeeping, tax calculation, filings, Fristen, payroll, money): the case first, from the kb document and the norm, then the code.
+- Thought-out tests instead of many: one case per equivalence class with its source, a coverage matrix of the rule data; the suite fails when a rule has no case. No tests for trivia.
+- Every audit finding becomes a case. A disagreement between a case catalog and the engine is settled at the source, never by adjusting the expected value to the code.
+- Run locally before any merge (`scripts/gate.sh`) and report the summary lines. How: skill `.claude/skills/domain-tests`, `docs/verification.md`.
 
 ## Conventions
 

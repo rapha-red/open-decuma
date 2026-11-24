@@ -1,0 +1,513 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/sonderausgaben-belastungen.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Sonderausgaben, zumutbare Belastung, Steuerermäßigung nach § 35a EStG, Entlastungsbetrag für Alleinerziehende, 2025.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Die zumutbare Belastung wird wie im amtlichen Rechner auf volle Euro abgerundet.
+
+[[fall]]
+id = "est-sa-001"
+klasse = "Altersvorsorge des Arbeitnehmers unter dem Höchstbetrag: abziehbar bleibt der Arbeitnehmeranteil (Zusammenveranlagung, doppelter Höchstbetrag 58.688)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Altersvorsorgeaufwendungen, § 10 Abs. 1 Nr. 2, Abs. 3 EStG“"
+norm = "§ 10 Abs. 1 Nr. 2, Abs. 3 Satz 1, 2, 5, 6 EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24 (nur der Höchstbetrag 29.344 und 58.688 Euro, Erläuterung im Formular)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+arbeitnehmeranteile = "8928.00"
+arbeitgeberanteile = "8928.00"
+[fall.erwartet]
+beitraege_gesamt = "17856.00"
+hoechstbetrag = "58688"
+abzug = "8928.00"
+
+[[fall]]
+id = "est-sa-002"
+klasse = "Altersvorsorge über dem Höchstbetrag 29.344 Euro: erst begrenzen, dann den steuerfreien Arbeitgeberanteil abziehen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Altersvorsorgeaufwendungen, § 10 Abs. 1 Nr. 2, Abs. 3 EStG“"
+norm = "§ 10 Abs. 3 Satz 1 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+arbeitnehmeranteile = "10000.00"
+arbeitgeberanteile = "10000.00"
+basisrente = "12000.00"
+[fall.erwartet]
+beitraege_gesamt = "32000.00"
+hoechstbetrag = "29344"
+abzug = "19344.00"
+
+[[fall]]
+id = "est-sa-003"
+klasse = "Basisbeiträge des Arbeitnehmers: Krankenversicherung mit Krankengeldanspruch um 4 Prozent gekürzt, Pflegeversicherung voll; sie übersteigen 1.900 Euro, sonstige Vorsorge wirkt sich nicht aus."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“"
+norm = "§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4, Abs. 4 Satz 2 und 4 EStG"
+[fall.gegeben]
+jahr = 2025
+krankenversicherung = "4800.00"
+krankengeldanspruch = true
+pflegeversicherung = "1100.00"
+sonstige_vorsorge = "1080.00"
+hoechstbetrag = "1900"
+[fall.erwartet]
+basisbeitraege = "5708.00"
+abzug = "5708.00"
+wirkung_sonstige_vorsorge = "0.00"
+
+[[fall]]
+id = "est-sa-004"
+klasse = "Basisbeiträge unter dem Höchstbetrag 1.900 Euro: sonstige Vorsorge füllt bis zum Höchstbetrag auf."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Rechenregel)"
+norm = "§ 10 Abs. 4 Satz 1, 2 und 4 EStG"
+[fall.gegeben]
+jahr = 2025
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "800.00"
+hoechstbetrag = "1900"
+[fall.erwartet]
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-005"
+klasse = "Höchstbetrag 2.800 Euro ohne Arbeitgeberbeitrag und Beihilfe (Selbständige): Basisbeiträge und sonstige Vorsorge zusammen darüber."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Rechenregel)"
+norm = "§ 10 Abs. 4 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+basisbeitraege = "2000.00"
+sonstige_vorsorge = "1500.00"
+hoechstbetrag = "2800"
+[fall.erwartet]
+abzug = "2800.00"
+
+[[fall]]
+id = "est-sa-006"
+klasse = "Zusammenveranlagung: Summe der Höchstbeträge beider (2 * 1.900); Basisbeiträge beider darüber, voll abziehbar."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“"
+norm = "§ 10 Abs. 4 Satz 3 und 4 EStG"
+[fall.gegeben]
+jahr = 2025
+basisbeitraege_person_a = "5708.00"
+basisbeitraege_person_b = "3434.00"
+sonstige_vorsorge = "1658.00"
+hoechstbetrag = "3800"
+[fall.erwartet]
+abzug = "9142.00"
+wirkung_sonstige_vorsorge = "0.00"
+
+[[fall]]
+id = "est-sa-007"
+klasse = "Kinderbetreuungskosten: 80 Prozent der Aufwendungen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Weitere Sonderausgaben“"
+norm = "§ 10 Abs. 1 Nr. 5 EStG"
+[fall.gegeben]
+jahr = 2025
+aufwendungen = "3000.00"
+kinder = 1
+rechnung_und_ueberweisung = true
+[fall.erwartet]
+abzug = "2400.00"
+
+[[fall]]
+id = "est-sa-008"
+klasse = "Kinderbetreuungskosten über 6.000 Euro: Höchstbetrag 4.800 Euro je Kind."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Weitere Sonderausgaben“"
+norm = "§ 10 Abs. 1 Nr. 5 EStG"
+[fall.gegeben]
+jahr = 2025
+aufwendungen = "7000.00"
+kinder = 1
+rechnung_und_ueberweisung = true
+[fall.erwartet]
+abzug = "4800.00"
+
+[[fall]]
+id = "est-sa-009"
+klasse = "Kinderbetreuungskosten bar bezahlt: kein Abzug."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Weitere Sonderausgaben“ und „Folgen für die Software“ (Hinweise mit Betrag)"
+norm = "§ 10 Abs. 1 Nr. 5 Satz 4 EStG"
+[fall.gegeben]
+jahr = 2025
+aufwendungen = "3000.00"
+kinder = 1
+rechnung_und_ueberweisung = false
+[fall.erwartet]
+abzug = "0.00"
+
+[[fall]]
+id = "est-sa-010"
+klasse = "Spenden über 20 Prozent des Gesamtbetrags der Einkünfte: Abzug bis zur Grenze, der Rest wird vorgetragen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Weitere Sonderausgaben“"
+norm = "§ 10b Abs. 1 Satz 1, 9 und 10 EStG"
+[fall.gegeben]
+jahr = 2025
+gesamtbetrag_der_einkuenfte = "20000.00"
+spenden = "5000.00"
+[fall.erwartet]
+abzug = "4000.00"
+vortrag = "1000.00"
+
+[[fall]]
+id = "est-sa-011"
+klasse = "Keine Sonderausgaben außer Vorsorgeaufwendungen: Sonderausgaben-Pauschbetrag 36 Euro, bei Zusammenveranlagung 72 Euro; er gilt nicht für Vorsorgeaufwendungen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Weitere Sonderausgaben“"
+norm = "§ 10c EStG"
+amtlich = "Bayerisches Landesamt für Steuern, Alterseinkünfte-Rechner 2025, Abruf 2026-11-24 (36 Euro für Alleinstehende)"
+[fall.gegeben]
+jahr = 2025
+vorsorgeaufwendungen = "2904.00"
+andere_sonderausgaben = "0.00"
+[fall.erwartet]
+pauschbetrag_einzeln = "36"
+pauschbetrag_zusammenveranlagung = "72"
+sonderausgaben_einzeln = "2940.00"
+
+[[fall]]
+id = "est-sa-012"
+klasse = "Zumutbare Belastung ohne Kind, Grundtarif (5, 6 und 7 Prozent), gestaffelt über alle drei Stufen, auf volle Euro abgerundet; Aufwendungen darüber."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kinder = 0
+aufwendungen = "5000.00"
+gesamtbetrag_der_einkuenfte = "60000.00"
+[fall.erwartet]
+stufenbetraege = ["767.00", "2147.40", "620.90"]
+zumutbare_belastung = "3535"
+abzug = "1465.00"
+
+[[fall]]
+id = "est-sa-013"
+klasse = "Zumutbare Belastung ohne Kind, Splitting-Verfahren (4, 5 und 6 Prozent)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 0
+aufwendungen = "5000.00"
+gesamtbetrag_der_einkuenfte = "60000.00"
+[fall.erwartet]
+stufenbetraege = ["613.60", "1789.50", "532.20"]
+zumutbare_belastung = "2935"
+abzug = "2065.00"
+
+[[fall]]
+id = "est-sa-014"
+klasse = "Zumutbare Belastung mit einem oder zwei Kindern (2, 3 und 4 Prozent): Summe der Stufen 3.021,86, abgerundet 3.021."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+aufwendungen = "5000.00"
+gesamtbetrag_der_einkuenfte = "92164.00"
+[fall.erwartet]
+stufenbetraege = ["306.80", "1073.70", "1641.36"]
+zumutbare_belastung = "3021"
+abzug = "1979.00"
+
+[[fall]]
+id = "est-sa-015"
+klasse = "Zumutbare Belastung mit drei oder mehr Kindern (1, 1 und 2 Prozent)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 3
+aufwendungen = "5000.00"
+gesamtbetrag_der_einkuenfte = "60000.00"
+[fall.erwartet]
+stufenbetraege = ["153.40", "357.90", "177.40"]
+zumutbare_belastung = "688"
+abzug = "4312.00"
+
+[[fall]]
+id = "est-sa-016"
+klasse = "Aufwendungen unter der zumutbaren Belastung: Abzug 0."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kinder = 1
+aufwendungen = "1500.00"
+gesamtbetrag_der_einkuenfte = "92164.00"
+[fall.erwartet]
+stufenbetraege = ["306.80", "1073.70", "1641.36"]
+zumutbare_belastung = "3021"
+abzug = "0.00"
+
+[[fall]]
+id = "est-sa-017"
+klasse = "Gesamtbetrag der Einkünfte nur in den ersten beiden Stufen (Einzelveranlagung, ein Kind)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Außergewöhnliche Belastungen in Grundzügen“"
+norm = "§ 33 Abs. 1 und 3 EStG; BFH vom 19.01.2017, VI R 75/14"
+amtlich = "Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kinder = 1
+aufwendungen = "750.00"
+gesamtbetrag_der_einkuenfte = "34770.00"
+[fall.erwartet]
+stufenbetraege = ["306.80", "582.90"]
+zumutbare_belastung = "889"
+abzug = "0.00"
+
+[[fall]]
+id = "est-sa-018"
+klasse = "§ 35a EStG: 20 Prozent der Arbeitskosten für Handwerker und für haushaltsnahe Dienstleistungen, beide unter den Höchstbeträgen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“"
+norm = "§ 35a Abs. 2 und 3, Abs. 5 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+handwerker_arbeitskosten = "1000.00"
+haushaltsnahe_dienstleistungen_arbeitskosten = "500.00"
+rechnung_und_ueberweisung = true
+[fall.erwartet]
+ermaessigung_handwerker = "200.00"
+ermaessigung_dienstleistungen = "100.00"
+ermaessigung = "300.00"
+
+[[fall]]
+id = "est-sa-019"
+klasse = "§ 35a Abs. 3 EStG über 6.000 Euro Arbeitskosten: Höchstbetrag 1.200 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“"
+norm = "§ 35a Abs. 3 EStG"
+[fall.gegeben]
+jahr = 2025
+handwerker_arbeitskosten = "7000.00"
+rechnung_und_ueberweisung = true
+[fall.erwartet]
+ermaessigung_handwerker = "1200.00"
+
+[[fall]]
+id = "est-sa-020"
+klasse = "§ 35a Abs. 1 EStG, haushaltsnaher Minijob über 2.550 Euro: Höchstbetrag 510 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“"
+norm = "§ 35a Abs. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+aufwendungen_haushaltsnaher_minijob = "3000.00"
+[fall.erwartet]
+ermaessigung_minijob = "510.00"
+
+[[fall]]
+id = "est-sa-021"
+klasse = "§ 35a EStG höher als die Steuer: die Ermäßigung mindert nur bis null, der Überhang verfällt."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“"
+norm = "§ 35a Abs. 1 bis 3 EStG"
+[fall.gegeben]
+jahr = 2025
+tarifliche_einkommensteuer = "150.00"
+ermaessigung_35a_rechnerisch = "300.00"
+[fall.erwartet]
+ermaessigung = "150.00"
+festzusetzende_einkommensteuer = "0.00"
+verfallen = "150.00"
+
+[[fall]]
+id = "est-sa-022"
+klasse = "§ 35a EStG bei Barzahlung: keine Ermäßigung für Handwerker und Dienstleistungen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“"
+norm = "§ 35a Abs. 5 Satz 3 EStG"
+[fall.gegeben]
+jahr = 2025
+handwerker_arbeitskosten = "1000.00"
+rechnung_und_ueberweisung = false
+[fall.erwartet]
+ermaessigung_handwerker = "0.00"
+
+[[fall]]
+id = "est-sa-023"
+klasse = "Entlastungsbetrag für Alleinerziehende, zwei Kinder, ganzes Jahr: 4.260 plus 240 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Entlastungsbetrag für Alleinerziehende, § 24b EStG“"
+norm = "§ 24b Abs. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+kinder_im_haushalt = 2
+monate_mit_voraussetzungen = 12
+[fall.erwartet]
+entlastungsbetrag = "4500.00"
+
+[[fall]]
+id = "est-sa-024"
+klasse = "Entlastungsbetrag für Alleinerziehende, Voraussetzungen nur in sieben Monaten: je vollem Monat ohne Voraussetzungen ein Zwölftel weniger."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Entlastungsbetrag für Alleinerziehende, § 24b EStG“"
+norm = "§ 24b Abs. 4 EStG"
+[fall.gegeben]
+jahr = 2025
+kinder_im_haushalt = 1
+monate_mit_voraussetzungen = 7
+[fall.erwartet]
+entlastungsbetrag = "2485.00"
+
+[[fall]]
+id = "est-sa-025"
+klasse = "Kürzung des Höchstbetrags der Altersvorsorge bei Altersversorgung ohne eigene Beiträge (Beamte, Gesellschafter-Geschäftsführer mit Pensionszusage)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Altersvorsorgeaufwendungen, § 10 Abs. 1 Nr. 2, Abs. 3 EStG“"
+norm = "§ 10 Abs. 3 Satz 3 EStG"
+erwartet_ablehnung = "Die Wissensbasis führt die Kürzung als StB-Frage und nennt keinen Rechenweg. Das Programm rechnet den Abzug nicht aus, sondern markiert den Fall zur fachlichen Beurteilung."
+[fall.gegeben]
+jahr = 2025
+person = "Gesellschafter-Geschäftsführer mit Pensionszusage, nicht rentenversicherungspflichtig"
+basisrente = "10000.00"
+
+[[fall]]
+id = "est-sa-026"
+klasse = "Rentner mit gesetzlicher Rente, pflichtversichert in der Krankenversicherung der Rentner (der Rentenversicherungsträger zahlt Beiträge an die Krankenkasse): Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, gesetzliche Rente, pflichtversichert"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "800.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-027"
+klasse = "Rentner mit gesetzlicher Rente, freiwillig oder privat krankenversichert, mit steuerfreiem Zuschuss des Rentenversicherungsträgers (§ 106 SGB VI): Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, gesetzliche Rente, privat krankenversichert, Zuschuss der Rentenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "800.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-028"
+klasse = "Person, die nur von einer Basisrente oder privaten Rente lebt, ihre Krankenversicherung ganz selbst zahlt, keinen Zuschuss, keine Beihilfe und keine Familienversicherung hat: Höchstbetrag 2.800 Euro; Rentner sein allein mindert ihn nicht."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+[fall.gegeben]
+jahr = 2025
+person = "nur Basisrente und private Rente, Krankenversicherung vollständig aus eigenen Mitteln, kein Zuschuss, kein Beihilfeanspruch, nicht familienversichert"
+basisbeitraege = "2000.00"
+sonstige_vorsorge = "1500.00"
+[fall.erwartet]
+hoechstbetrag = "2800"
+abzug = "2800.00"
+
+[[fall]]
+id = "est-sa-029"
+klasse = "Voraussetzungen des niedrigeren Höchstbetrags nur in einem Teil des Jahres (gesetzliche Rente mit Zuschuss ab Oktober): 1.900 Euro für das ganze Jahr."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 2 EStG; BMF vom 24.05.2017 Rz. 126 Satz 2"
+[fall.gegeben]
+jahr = 2025
+person = "bis September selbständig ohne Zuschuss, ab 2025-10-01 gesetzliche Rente mit Zuschuss zur Krankenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "1500.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-030"
+klasse = "In der gesetzlichen Krankenversicherung ohne eigene Beiträge familienversicherte Person: Höchstbetrag 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 2 EStG; BMF vom 24.05.2017 Rz. 127"
+[fall.gegeben]
+jahr = 2025
+person = "familienversichert ohne eigene Beiträge"
+basisbeitraege = "0.00"
+sonstige_vorsorge = "2500.00"
+[fall.erwartet]
+hoechstbetrag = "1900"
+abzug = "1900.00"
+
+[[fall]]
+id = "est-sa-031"
+klasse = "Rentner, zu dessen Krankenversicherung nichts erfasst ist (Art der Rente, Zuschuss, Beihilfe, Familienversicherung unbekannt), mit sonstiger Vorsorge, die zwischen 1.900 und 2.800 Euro wirksam würde."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kranken- und Pflegeversicherung und sonstige Vorsorge, § 10 Abs. 1 Nr. 3 und 3a, Abs. 4 EStG“ (Welcher Höchstbetrag: Personengruppen)"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG; § 3 Nr. 14 EStG; BMF vom 24.05.2017 Rz. 125 bis 127"
+erwartet_ablehnung = "Rückfrage statt Annahme: Das Programm fragt, ob eine gesetzliche Rente mit Zuschuss oder Beitragsanteil des Rentenversicherungsträgers, ein Beihilfeanspruch oder eine Familienversicherung besteht. Erst danach setzt es 1.900 oder 2.800 Euro an (hier 1.900,00 oder 2.700,00 Euro Abzug)."
+[fall.gegeben]
+jahr = 2025
+person = "Rentner, keine Angaben zur Krankenversicherung"
+basisbeitraege = "1500.00"
+sonstige_vorsorge = "1200.00"
+
+[[fall]]
+id = "est-sa-032"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, jeder hat eigene Handwerkerkosten getragen und bleibt unter dem halben Höchstbetrag (600 Euro): jeder erhält 20 Prozent seiner eigenen Kosten."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "2000.00"
+handwerker_arbeitskosten_person_b = "1500.00"
+antrag_andere_aufteilung = false
+[fall.erwartet]
+ermaessigung_person_a = "400.00"
+ermaessigung_person_b = "300.00"
+
+[[fall]]
+id = "est-sa-033"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, einer liegt mit eigenen Kosten über dem halben Höchstbetrag, ohne gemeinsame Anzeige einer anderen Aufteilung: jeder nur bis zur Hälfte des Höchstbetrags; keine Aufteilung des Höchstbetrags nach dem Verhältnis der Kosten von Amts wegen."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+anmerkung = "Für Ehegatten mit Einzelveranlagung abgeleitet aus dem allgemeinen Satz der Rn. 53 (Höchstbeträge nur haushaltsbezogen; die Beispiele dort nennen Alleinstehende) und dem Hinweis der Anleitung 2025 zum Hauptvordruck, dass auf Antrag nur die Höchstbeträge anders aufgeteilt werden."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_andere_aufteilung = false
+[fall.erwartet]
+hoechstbetrag_je_person = "600.00"
+ermaessigung_person_a = "600.00"
+ermaessigung_person_b = "200.00"
+nicht_genutzt = "400.00"
+
+[[fall]]
+id = "est-sa-034"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten, beide zeigen einvernehmlich eine andere Aufteilung des Höchstbetrags an (nach dem Verhältnis der getragenen Kosten, fünf Sechstel und ein Sechstel)."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 1, § 35a Abs. 3 und 5 EStG; BMF vom 09.11.2016 Rn. 53"
+anmerkung = "Für Ehegatten mit Einzelveranlagung abgeleitet aus dem allgemeinen Satz der Rn. 53 (Höchstbeträge nur haushaltsbezogen; die Beispiele dort nennen Alleinstehende) und dem Hinweis der Anleitung 2025 zum Hauptvordruck, dass auf Antrag nur die Höchstbeträge anders aufgeteilt werden. Rechenweg wie Beispiel 11 des BMF-Schreibens (80 und 20 Prozent von 1.200 Euro)."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_andere_aufteilung = true
+aufteilung_hoechstbetrag = "nach dem Verhältnis der getragenen Kosten"
+[fall.erwartet]
+hoechstbetrag_person_a = "1000.00"
+hoechstbetrag_person_b = "200.00"
+ermaessigung_person_a = "1000.00"
+ermaessigung_person_b = "200.00"
+
+[[fall]]
+id = "est-sa-035"
+klasse = "§ 35a EStG bei Einzelveranlagung von Ehegatten mit übereinstimmendem Antrag auf hälftigen Abzug: die Ermäßigung wird je zur Hälfte abgezogen, gleich wer bezahlt hat."
+quelle_kb = "kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Haushaltsnahe Leistungen, § 35a EStG“ (Mehrere Personen in einem Haushalt, Einzelveranlagung von Ehegatten)"
+norm = "§ 26a Abs. 2 Satz 2, § 35a Abs. 3 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung von Ehegatten"
+handwerker_arbeitskosten_person_a = "5000.00"
+handwerker_arbeitskosten_person_b = "1000.00"
+antrag_haelftige_aufteilung = true
+[fall.erwartet]
+ermaessigung_person_a = "600.00"
+ermaessigung_person_b = "600.00"

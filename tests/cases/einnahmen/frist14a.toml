@@ -1,0 +1,30 @@
+# The issue limit of § 14a Abs. 1 Satz 2 and Abs. 3 Satz 1 UStG: the 15th day of the month after
+# the one in which the turnover was performed (rechnung::frist_14a, warning rechnung_nach_frist_14a).
+
+[[fall]]
+id = "einnahmen.frist14a.rechtzeitig"
+titel = "EU-Dienstleistung, Rechnung am 15. des Folgemonats"
+klasse = "Issued on the last day of the limit: in time."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 14a Abs. 1 Satz 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+[fall.gegeben]
+leistung = 2026-12-31
+rechnungsdatum = 2027-01-15
+[fall.erwartet]
+spaetestens = 2027-01-15
+verspaetet = false
+
+[[fall]]
+id = "einnahmen.frist14a.verspaetet"
+titel = "Innergemeinschaftliche Lieferung, Rechnung am 16. des Folgemonats"
+klasse = "One day after the limit: the warning, never a refusal (the turnover stays where it is)."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Pflichthinweise auf Ausgangsrechnungen je Fall"
+norm = "§ 14a Abs. 3 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+[fall.gegeben]
+leistung = 2026-02-03
+rechnungsdatum = 2026-03-16
+[fall.erwartet]
+spaetestens = 2026-03-15
+verspaetet = true

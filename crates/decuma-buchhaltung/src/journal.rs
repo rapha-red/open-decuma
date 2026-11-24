@@ -78,6 +78,8 @@ pub struct Zeile {
     /// For a line posted at payment: the deciding day of the Rechnung under Soll; the
     /// Besteuerungsart valid on it decides whether the line counts.
     pub leistung_meldedatum: Option<NaiveDate>,
+    /// The Kostenstelle of the line (a base line or a cost line), if any.
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 /// A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.
@@ -89,13 +91,31 @@ pub struct Konto {
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
     pub art: String,
     pub posten: Option<String>,
+    /// The key of the Gliederung position (§§ 266, 275 HGB); none outside every range.
+    pub position: Option<String>,
+    /// The position for a balance on the other side.
+    pub position_gegenseite: Option<String>,
+    pub position_bezeichnung: Option<String>,
     pub norm: Option<String>,
     /// Default Steuerschlüssel.
     pub steuerschluessel: Option<String>,
     /// An own Konto of the Betrieb.
     pub eigenes: bool,
-    /// The number was checked against the publisher's list of the standard chart.
+    /// The number was checked against the publisher's list of the standard chart. Internal (ADR
+    /// 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub nummer_geprueft: bool,
+    /// The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+    /// gesellschafter, privateinlage.
+    pub rolle: Option<String>,
+    /// The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
+    /// Kategorien name.
+    pub skr04: Option<String>,
+    /// Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt.
+    pub seitenwechsel: Option<String>,
+    /// The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme.
+    pub eigenkapital: Option<String>,
     pub quelle_url: Option<String>,
     pub abgerufen_am: Option<NaiveDate>,
     /// Soll minus Haben, where a query computes it.
@@ -106,12 +126,57 @@ pub struct Konto {
 pub struct Plan {
     pub betrieb: Uuid,
     pub version: Version,
+    pub gliederung: Vec<regeln::PositionRegel>,
     pub konten: BTreeMap<String, Konto>,
     pub schluessel_ab: NaiveDate,
     pub schluessel: Vec<SchluesselRegel>,
 }
 
 impl Plan {
+    /// The Konto of a role (forderungen, verbindlichkeiten, bank, kasse, gesellschafter,
+    /// privateinlage) in this Kontenplan.
+    pub fn konto_der_rolle(&self, rolle: &str) -> Result<String, Error> {
+        self.konten
+            .values()
+            .find(|k| k.rolle.as_deref() == Some(rolle))
+            .map(|k| k.nummer.clone())
+            .ok_or_else(|| {
+                let (en, de) = rolle_text(rolle);
+                validation(
+                    format!("the Kontenplan ({}) has no Konto for {en}", self.version.kennung),
+                    format!("Dein Kontenplan ({}) hat kein Konto für {de}.", self.version.kennung),
+                )
+                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+            })
+    }
+
+    /// The Konto of this Kontenplan for a Konto that a Steuerschlüssel or a Kategorie names (in
+    /// SKR04): the same number in SKR04, else the Konto whose `skr04` names it.
+    pub fn konto_der_regel(&self, skr04: &str) -> Result<String, Error> {
+        if self.version.kennung == KONTENRAHMEN {
+            return Ok(skr04.to_string());
+        }
+        self.konten
+            .values()
+            .find(|k| k.skr04.as_deref() == Some(skr04))
+            .map(|k| k.nummer.clone())
+            .ok_or_else(|| {
+                validation(
+                    format!(
+                        "the Kontenplan ({}) has no Konto for this treatment (SKR04 {skr04})",
+                        self.version.kennung
+                    ),
+                    format!(
+                        "Dein Kontenplan ({}) hat für diese Behandlung kein Konto (SKR04 {skr04}).",
+                        self.version.kennung
+                    ),
+                )
+                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+            })
+    }
+
     pub fn regel(&self, key: &str) -> Result<&SchluesselRegel, Error> {
         self.schluessel.iter().find(|s| s.schluessel == key).ok_or_else(|| {
             let gueltig: Vec<_> = self.schluessel.iter().map(|s| s.schluessel.as_str()).collect();
@@ -125,16 +190,75 @@ impl Plan {
     }
 }
 
+fn rolle_text(rolle: &str) -> (&'static str, &'static str) {
+    match rolle {
+        "forderungen" => (
+            "Forderungen aus Lieferungen und Leistungen",
+            "Forderungen aus Lieferungen und Leistungen",
+        ),
+        "verbindlichkeiten" => (
+            "Verbindlichkeiten aus Lieferungen und Leistungen",
+            "Verbindlichkeiten aus Lieferungen und Leistungen",
+        ),
+        "bank" => ("the bank balance", "das Bankguthaben"),
+        "kasse" => ("the Kasse", "die Kasse"),
+        "gesellschafter" => ("debts to Gesellschafter", "Verbindlichkeiten gegenüber Gesellschaftern"),
+        "privateinlage" => ("private contributions", "Privateinlagen"),
+        _ => ("this function", "diese Funktion"),
+    }
+}
+
+/// The Konten of a Kontenrahmen version with the labels of their Gliederung positions.
+pub fn konten_der_regeln(
+    version: &Version,
+    gliederung: &[regeln::PositionRegel],
+) -> Result<BTreeMap<String, Konto>, Error> {
+    let mut konten = BTreeMap::new();
+    for k in regeln::konten(version)? {
+        let (url, am) = regeln::quelle_konto(&k, version);
+        let position_bezeichnung = gliederung
+            .iter()
+            .find(|g| g.schluessel == k.position)
+            .map(|g| g.bezeichnung.clone());
+        konten.insert(
+            k.nummer.clone(),
+            Konto {
+                nummer: k.nummer,
+                bezeichnung: k.bezeichnung,
+                klasse: k.klasse,
+                art: k.art,
+                posten: Some(k.posten),
+                position_bezeichnung,
+                position: Some(k.position),
+                position_gegenseite: k.position_gegenseite,
+                norm: Some(k.norm),
+                steuerschluessel: k.steuerschluessel,
+                eigenes: false,
+                nummer_geprueft: k.nummer_geprueft,
+                rolle: k.rolle,
+                skr04: k.skr04,
+                seitenwechsel: k.seitenwechsel,
+                eigenkapital: k.eigenkapital,
+                quelle_url: Some(url),
+                abgerufen_am: Some(am),
+                saldo: None,
+            },
+        );
+    }
+    Ok(konten)
+}
+
 /// The Kontenplan of a Betrieb: the Kontenrahmen version it started from (on its first Buchung or
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
-pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
-    let row: Option<NaiveDate> = sqlx::query_scalar("select kontenrahmen_ab from kontenplan where betrieb_id = $1")
-        .bind(betrieb)
-        .fetch_optional(ctx.db())
-        .await?;
+pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
+    let row: Option<(String, NaiveDate)> =
+        sqlx::query_as("select kontenrahmen, kontenrahmen_ab from kontenplan where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_optional(ctx.db())
+            .await?;
     let version = match row {
-        Some(ab) => regeln::version_ab(ctx, "kontenrahmen", KONTENRAHMEN, ab).await?,
+        Some((kennung, ab)) => regeln::version_ab(ctx, "kontenrahmen", &kennung, ab).await?,
         None => {
             let v = regeln::version(ctx, "kontenrahmen", KONTENRAHMEN, datum).await?;
             if anlegen {
@@ -153,33 +277,24 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
             v
         }
     };
-    let mut konten = BTreeMap::new();
-    for k in regeln::konten(&version)? {
-        let (url, am) = regeln::quelle_konto(&k, &version);
-        konten.insert(
-            k.nummer.clone(),
-            Konto {
-                nummer: k.nummer,
-                bezeichnung: k.bezeichnung,
-                klasse: k.klasse,
-                art: k.art,
-                posten: Some(k.posten),
-                norm: Some(k.norm),
-                steuerschluessel: k.steuerschluessel,
-                eigenes: false,
-                nummer_geprueft: k.nummer_geprueft,
-                quelle_url: Some(url),
-                abgerufen_am: Some(am),
-                saldo: None,
-            },
-        );
-    }
+    let (_, gliederung) = regeln::gliederung(ctx, version.gueltig_ab).await?;
+    let mut konten = konten_der_regeln(&version, &gliederung)?;
+    let bez = |p: &Option<String>| {
+        p.as_ref()
+            .and_then(|p| gliederung.iter().find(|g| &g.schluessel == p))
+            .map(|g| g.bezeichnung.clone())
+    };
     let eigene: Vec<(String, String, String)> =
         sqlx::query_as("select nummer, art, bezeichnung from konto_eigen where betrieb_id = $1")
             .bind(betrieb)
             .fetch_all(ctx.db())
             .await?;
     for (nummer, art, bezeichnung) in eigene {
+        let pos = regeln::position_der_nummer(&gliederung, &version.kennung, &nummer);
+        let position = pos.map(|p| p.schluessel.clone());
+        let position_gegenseite = pos
+            .filter(|_| nummer.len() == 5)
+            .and_then(|p| p.personenkonten_gegenseite.clone());
         konten.insert(
             nummer.clone(),
             Konto {
@@ -188,10 +303,17 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
                 bezeichnung,
                 art,
                 posten: None,
+                position_bezeichnung: bez(&position),
+                position,
+                position_gegenseite,
                 norm: None,
                 steuerschluessel: None,
                 eigenes: true,
                 nummer_geprueft: false,
+                rolle: None,
+                skr04: None,
+                seitenwechsel: None,
+                eigenkapital: None,
                 quelle_url: None,
                 abgerufen_am: None,
                 saldo: None,
@@ -202,6 +324,7 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
     Ok(Plan {
         betrieb,
         version,
+        gliederung,
         konten,
         schluessel_ab: sv.gueltig_ab,
         schluessel,
@@ -221,6 +344,7 @@ pub struct Basis {
     pub steuer: Option<Betrag>,
     pub schluessel: String,
     pub vorsteuer_abziehbar: bool,
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 /// Net amount, tax and gross of a derived line.
@@ -233,7 +357,7 @@ pub struct Abgeleitet {
 /// The lines of one base line: the base amount, and from the Steuerschlüssel the tax owed and the
 /// Vorsteuer (both for reverse charge and Erwerb; owed but not deductible tax becomes a cost on
 /// the base Konto). Each carries the key, its version and the day that decides its Meldezeitraum.
-pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
+pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
     let regel = plan.regel(&b.schluessel)?;
     if b.betrag <= Betrag::ZERO {
         return Err(validation(
@@ -279,17 +403,20 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
         meldedatum,
         bei_zahlung: false,
         leistung_meldedatum: None,
+        kostenstelle_id: matches!(rolle, Rolle::Basis | Rolle::NichtAbziehbar)
+            .then_some(b.kostenstelle_id)
+            .flatten(),
     };
     let mut zeilen = vec![zeile(&b.konto, b.seite, netto, Rolle::Basis)];
     if steuer > Betrag::ZERO {
         let empfaenger_schuldet = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
         if let Some(k) = &regel.konto_steuer {
             let seite = if empfaenger_schuldet { b.seite.gegen() } else { b.seite };
-            zeilen.push(zeile(k, seite, steuer, Rolle::Steuer));
+            zeilen.push(zeile(&plan.konto_der_regel(k)?, seite, steuer, Rolle::Steuer));
         }
         if let Some(k) = &regel.konto_vorsteuer {
             if b.vorsteuer_abziehbar {
-                zeilen.push(zeile(k, b.seite, steuer, Rolle::Vorsteuer));
+                zeilen.push(zeile(&plan.konto_der_regel(k)?, b.seite, steuer, Rolle::Vorsteuer));
             } else {
                 zeilen.push(zeile(&b.konto, b.seite, steuer, Rolle::NichtAbziehbar));
             }
@@ -299,7 +426,7 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
 }
 
 /// A derived base line with what the tax per invoice needs.
-pub(crate) struct Teil {
+pub struct Teil {
     pub schluessel: String,
     pub ist_brutto: bool,
     /// The tax was typed from the invoice.
@@ -312,7 +439,7 @@ pub(crate) struct Teil {
 /// (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md),
 /// not per line. Lines of one Beleg with the same key and no typed tax get the tax of their sum;
 /// the cent difference to the rounding per line goes to the last of them.
-pub(crate) fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
+pub fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
     let mut gruppen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, t) in teile.iter().enumerate() {
         if !t.getippt {
@@ -384,7 +511,20 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
 /// lower amount stated on the invoice is taken as stated (the capture warns).
 fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: Betrag) -> Result<(), Error> {
     let soll = regeln::steuer_aus_netto(netto, satz);
-    let selbst = regel.richtung == "ausgang" || regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if empfaenger && !typed.is_zero() {
+        // An invoice under § 13b or for an Erwerb that shows tax: whether the base is the net
+        // amount or the amount paid no source settles (kb reverse-charge-eingangsleistungen.md,
+        // open points); it changes the tax due, so it is gated (ADR 0039).
+        let key = &regel.schluessel;
+        return Err(validation(
+            format!("{key}: this invoice shows {typed} tax although you owe the tax as the recipient; with tax shown on the invoice Decuma does not determine the base"),
+            format!("{key}: Diese Rechnung weist {typed} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
+        )
+        .next("If the invoice shows no tax, leave the tax out; it is computed. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+        .next_de("Weist die Rechnung keine Steuer aus, lass den Steuerbetrag weg; er wird berechnet. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    let selbst = regel.richtung == "ausgang" || empfaenger;
     if typed == soll || (!selbst && typed < soll) {
         return Ok(());
     }
@@ -421,7 +561,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
     Err(validation(en, de).next(next_en).next_de(next_de))
 }
 
-pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
+pub const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 
 /// Which keys the Umsatzsteuer status of the Mandant allows, and whether Vorsteuer is deductible.
 /// A Kleinunternehmer books revenue only with KLEINUNTERNEHMER (§ 19 Abs. 1 Satz 1 UStG), expenses
@@ -431,7 +571,7 @@ pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 /// Software" 5). KLEINUNTERNEHMER is refused for anyone else. Under Istversteuerung own turnover
 /// with tax arises at payment (Books 2 posts it then); tax-free and non-taxable own turnover has no
 /// documented period under Ist (the kb names none), so it is refused rather than guessed.
-pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
+pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
     let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
         alle.iter()
@@ -480,19 +620,20 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
         && regel.steuer_schuldet.as_deref() != Some("leistender")
         // A key with no entry in the Voranmeldung (NSTB_INLAND) has no period to decide.
         && regel.meldezeitraum != "keine"
+        && !regel.zeitraum_auch_bei_ist
     {
         return Err(validation(
-            format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
-            format!("Bei Istversteuerung legt die Wissensbasis keinen Zeitraum für {key} fest (steuerfreier oder nicht steuerbarer eigener Umsatz); geraten wird er nicht."),
+            format!("under Istversteuerung Decuma does not determine the period for {key} (tax-free or not taxable own turnover)"),
+            format!("Bei Istversteuerung bestimmt Decuma den Zeitraum für {key} nicht (steuerfreier oder nicht steuerbarer eigener Umsatz)."),
         )
-        .next("Clear the period of this turnover with your Steuerberater and enter it in Mein ELSTER directly.")
-        .next_de("Kläre den Zeitraum dieses Umsatzes mit deinem Steuerberater und gib ihn direkt in Mein ELSTER an."));
+        .next("Enter this turnover in Mein ELSTER directly and record that Meldung here as filed elsewhere.")
+        .next_de("Gib diesen Umsatz direkt in Mein ELSTER an und erfasse die Meldung hier als extern abgegeben."));
     }
     Ok(!st.kleinunternehmer)
 }
 
 /// Soll minus Haben of lines.
-pub(crate) fn saldo(zeilen: &[Zeile]) -> Betrag {
+pub fn saldo(zeilen: &[Zeile]) -> Betrag {
     zeilen
         .iter()
         .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
@@ -516,12 +657,29 @@ pub struct Neu {
 /// Posts a Buchung: every Konto in the Kontenplan, Soll equals Haben, at least one Beleg or
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
-pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
+pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.zeilen.len() < 2 {
         return Err(validation(
             "a Buchung has at least two lines",
             "Eine Buchung hat mindestens zwei Zeilen.",
         ));
+    }
+    // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
+    let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
+    if !ks.is_empty() && neu.storno_von.is_none() {
+        let aktiv: Vec<Uuid> =
+            sqlx::query_scalar("select id from kostenstelle where id = any($1) and archiviert_am is null")
+                .bind(&ks)
+                .fetch_all(ctx.db())
+                .await?;
+        if let Some(k) = ks.iter().find(|k| !aktiv.contains(k)) {
+            return Err(validation(
+                format!("Kostenstelle {k} does not exist or is archived"),
+                format!("Die Kostenstelle {k} gibt es nicht oder sie ist archiviert."),
+            )
+            .next("Choose an active Kostenstelle (kostenstelle.liste).")
+            .next_de("Wähle eine aktive Kostenstelle (kostenstelle.liste)."));
+        }
     }
     for z in &neu.zeilen {
         if !plan.konten.contains_key(&z.konto) {
@@ -580,14 +738,14 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .zeilen
         .iter()
         .filter_map(|z| z.steuerschluessel.as_deref())
-        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "nicht_belegt"))
+        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "offen"))
         .collect();
     if neu.storno_von.is_none() && !offen.is_empty() {
         let keys = offen.into_iter().collect::<Vec<_>>().join(", ");
         ctx.warn(
-            "meldezeitraum_nicht_belegt",
-            &format!("For {keys} the sources do not settle in which Voranmeldungszeitraum the amount is reported; the line carries no deciding day. Clear it with your Steuerberater before you file."),
-            &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
+            "meldezeitraum_offen",
+            &format!("For {keys} Decuma does not determine the Voranmeldungszeitraum; the line carries no deciding day, and the Meldung of its period asks you to file that period by hand."),
+            &format!("Für {keys} bestimmt Decuma den Voranmeldungszeitraum nicht; die Zeile trägt keinen maßgeblichen Tag, und die Meldung ihres Zeitraums bittet dich, diesen Zeitraum von Hand abzugeben."),
         );
     }
     if neu.storno_von.is_none()
@@ -627,8 +785,8 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
     for (pos, z) in neu.zeilen.iter().enumerate() {
         sqlx::query(
             "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
-               steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+               steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum, kostenstelle_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(mandant)
         .bind(id)
@@ -642,6 +800,7 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .bind(z.meldedatum)
         .bind(z.bei_zahlung)
         .bind(z.leistung_meldedatum)
+        .bind(z.kostenstelle_id)
         .execute(ctx.db())
         .await?;
     }
@@ -664,6 +823,10 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
+    ctx.emit(
+        "buchung.gebucht",
+        serde_json::json!({ "buchung_id": id, "nummer": nummer }),
+    );
     Ok((id, nummer))
 }
 
@@ -677,7 +840,8 @@ async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(Strin
         "select distinct on (u.meldung) u.meldung, e.transferticket
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
          join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
-         where exists (select 1 from unnest($1::date[]) d where d between u.von and u.bis)
+         where u.meldungsart = 'umsatzsteuer_voranmeldung'
+           and exists (select 1 from unnest($1::date[]) d where d between u.von and u.bis)
          order by u.meldung, u.version desc",
     )
     .bind(tage)
@@ -722,7 +886,7 @@ pub(crate) fn eigenbeleg_pruefen(plan: &Plan, key: &str) -> Result<(), Error> {
 
 /// Writes an Eigenbeleg as a Beleg without pages, with the fields the GoBD name: a number assigned
 /// here, date, amount, recipient, purpose, author and why no document from outside exists.
-pub(crate) async fn eigenbeleg_anlegen(
+pub async fn eigenbeleg_anlegen(
     ctx: &mut Ctx,
     e: &EigenbelegEingabe,
     datum: NaiveDate,
@@ -835,6 +999,9 @@ pub struct ZeileEingabe {
     /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
     #[serde(default)]
     pub vorsteuer_abziehbar: Option<bool>,
+    /// The Kostenstelle of the line (Reports 1).
+    #[serde(default)]
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -911,6 +1078,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage.rechnung = None;
     }
     let status = regeln::status(ctx, tage.leistung.unwrap_or(p.datum)).await?;
+    let status_einnahme =
+        crate::kleinunternehmer::status_umsatz(ctx, status, tage.leistung.unwrap_or(p.datum), None, korrektur_von)
+            .await;
     // Lines in order; a keyed line waits for the tax per invoice.
     let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
     let mut teile: Vec<Teil> = Vec::new();
@@ -926,9 +1096,16 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 meldedatum: None,
                 bei_zahlung: false,
                 leistung_meldedatum: None,
+                kostenstelle_id: z.kostenstelle_id,
             })),
             Some(k) => {
-                let abziehbar = zulassen(plan.regel(k)?, status, &plan.schluessel)?;
+                let regel = plan.regel(k)?;
+                let status = if regel.richtung == "ausgang" {
+                    status_einnahme.clone()?
+                } else {
+                    status
+                };
+                let abziehbar = zulassen(regel, status, &plan.schluessel)?;
                 let a = ableiten(
                     &plan,
                     &Basis {
@@ -939,6 +1116,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                         steuer: z.steuer,
                         schluessel: k.clone(),
                         vorsteuer_abziehbar: abziehbar && z.vorsteuer_abziehbar.unwrap_or(true),
+                        kostenstelle_id: z.kostenstelle_id,
                     },
                     &tage,
                 )?;
@@ -1009,6 +1187,16 @@ impl Command for Buchen {
     const IDEMPOTENT: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
+    /// The sum of the Soll lines as typed.
+    fn betrag(p: &ManuelleBuchung) -> Option<Betrag> {
+        Some(
+            p.zeilen
+                .iter()
+                .filter(|z| z.seite == Seite::Soll)
+                .map(|z| z.betrag)
+                .sum(),
+        )
+    }
     async fn handle(p: ManuelleBuchung, ctx: &mut Ctx) -> Result<Gebucht, Error> {
         manuell(ctx, p, None).await
     }
@@ -1040,11 +1228,30 @@ type ZeileRow = (
     Option<NaiveDate>,
     bool,
     Option<NaiveDate>,
+    Option<Uuid>,
 );
 
 /// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
 /// state before. A Buchung is reversed at most once; a Storno is not reversed.
-pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+/// The lines of a Storno: each line on the other side. The reversal keeps the key, its version and
+/// the deciding day of each line, so it cancels the original in the original's Meldezeitraum.
+pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
+    zeilen
+        .into_iter()
+        .map(|z| Zeile {
+            seite: z.seite.gegen(),
+            ..z
+        })
+        .collect()
+}
+
+pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    stornieren_am(ctx, id, None).await
+}
+
+/// A Storno whose lines decide on `am` instead of the original's days: a change of the base
+/// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
+pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1077,7 +1284,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
     }
     let zeilen: Vec<ZeileRow> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum, bei_zahlung,
-                leistung_meldedatum
+                leistung_meldedatum, kostenstelle_id
          from buchungszeile where buchung_id = $1 order by pos",
     )
     .bind(id)
@@ -1090,22 +1297,23 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
             .await?;
     let heute = ctx.heute();
     let plan = plan(ctx, betrieb, heute, true).await?;
-    // The reversal keeps the key, its version and the deciding day of each line, so it cancels
-    // the original in the original's Meldezeitraum.
-    let zeilen = zeilen
-        .into_iter()
-        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
-            konto,
-            seite: Seite::parse(&seite).gegen(),
-            betrag,
-            steuerschluessel: s,
-            steuerschluessel_ab: ab,
-            rolle: rolle.as_deref().and_then(Rolle::parse),
-            meldedatum: md,
-            bei_zahlung: bz,
-            leistung_meldedatum: lmd,
-        })
-        .collect();
+    let zeilen = storno(
+        zeilen
+            .into_iter()
+            .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Zeile {
+                konto,
+                seite: Seite::parse(&seite),
+                betrag,
+                steuerschluessel: s,
+                steuerschluessel_ab: ab,
+                rolle: rolle.as_deref().and_then(Rolle::parse),
+                meldedatum: md.map(|d| am.unwrap_or(d)),
+                bei_zahlung: bz,
+                leistung_meldedatum: lmd,
+                kostenstelle_id: ks,
+            })
+            .collect(),
+    );
     let (storno_id, snummer) = buchen(
         ctx,
         &plan,
@@ -1226,6 +1434,7 @@ pub struct Buchungszeile {
     pub bei_zahlung: bool,
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -1283,6 +1492,7 @@ type ZeileVoll = (
     Option<NaiveDate>,
     bool,
     Option<NaiveDate>,
+    Option<Uuid>,
 );
 
 /// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
@@ -1296,7 +1506,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
     .await?;
     let zeilen: Vec<ZeileVoll> = sqlx::query_as(
         "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum,
-                bei_zahlung, leistung_meldedatum
+                bei_zahlung, leistung_meldedatum, kostenstelle_id
              from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
     )
     .bind(nur)
@@ -1347,7 +1557,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
             .iter()
             .filter(|z| z.0 == id)
             .map(
-                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Buchungszeile {
+                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Buchungszeile {
                     pos: *pos,
                     konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
                     konto: konto.clone(),
@@ -1359,6 +1569,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
                     meldedatum: *md,
                     bei_zahlung: *bz,
                     leistung_meldedatum: *lmd,
+                    kostenstelle_id: *ks,
                 },
             )
             .collect();
@@ -1767,7 +1978,8 @@ impl Command for KontoBlatt {
 pub struct KontoNeu {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
-    /// Four digits; the first is the Kontenklasse.
+    /// Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren
+    /// 10000-69999, aktiv; Kreditoren 70000-99999, passiv).
     pub nummer: String,
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
     pub art: String,
@@ -1806,14 +2018,40 @@ impl Command for KontoAnlegen {
             .next("Use aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.")
             .next_de("Nimm aktiv, passiv, eigenkapital, ertrag, aufwand oder steuer."));
         };
-        if p.nummer.len() != 4 || !p.nummer.chars().all(|c| c.is_ascii_digit()) {
+        if !(p.nummer.len() == 4 || p.nummer.len() == 5) || !p.nummer.chars().all(|c| c.is_ascii_digit()) {
             return Err(validation(
-                format!("{} is no Kontonummer: four digits", p.nummer),
-                format!("{} ist keine Kontonummer: vier Ziffern.", p.nummer),
+                format!(
+                    "{} is no Kontonummer: four digits, or five for a Personenkonto",
+                    p.nummer
+                ),
+                format!(
+                    "{} ist keine Kontonummer: vier Ziffern, fünf für ein Personenkonto.",
+                    p.nummer
+                ),
             ));
         }
         let k = klasse(&p.nummer);
-        if !klassen.contains(&k) {
+        // A Personenkonto: Debitoren are aktiv, Kreditoren passiv (kb jahresabschluss/
+        // gliederung-bilanz-und-guv.md, Personenkonten).
+        let person = p.nummer.len() == 5;
+        let debitor = p.nummer.as_str() < "70000";
+        if person && p.art != if debitor { "aktiv" } else { "passiv" } {
+            return Err(validation(
+                format!(
+                    "{} is a Personenkonto of a {}: kind {}",
+                    p.nummer,
+                    if debitor { "Debitor" } else { "Kreditor" },
+                    if debitor { "aktiv" } else { "passiv" }
+                ),
+                format!(
+                    "{} ist ein Personenkonto eines {}: Art {}.",
+                    p.nummer,
+                    if debitor { "Debitors" } else { "Kreditors" },
+                    if debitor { "aktiv" } else { "passiv" }
+                ),
+            ));
+        }
+        if !person && !klassen.contains(&k) {
             let liste: Vec<String> = klassen.iter().map(u8::to_string).collect();
             return Err(validation(
                 format!(
@@ -1844,6 +2082,16 @@ impl Command for KontoAnlegen {
                 .next("Choose a free number.")
                 .next_de("Wähle eine freie Nummer."));
         }
+        let Some(pos) = regeln::position_der_nummer(&plan.gliederung, &plan.version.kennung, &p.nummer) else {
+            return Err(validation(
+                format!("{} lies in no range of a position of the balance sheet or the profit and loss account", p.nummer),
+                format!("{} liegt in keinem Bereich eines Postens von Bilanz oder GuV.", p.nummer),
+            )
+            .next("Choose a number in the range of the position the Konto belongs to (kontenplan.lesen shows the positions).")
+            .next_de("Wähle eine Nummer im Bereich des Postens, zu dem das Konto gehört (kontenplan.lesen zeigt die Posten)."));
+        };
+        let (position, position_bezeichnung) = (Some(pos.schluessel.clone()), Some(pos.bezeichnung.clone()));
+        let position_gegenseite = pos.personenkonten_gegenseite.clone().filter(|_| person);
         sqlx::query(
             "insert into konto_eigen (mandant_id, betrieb_id, nummer, art, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5, $6)",
         )
@@ -1861,10 +2109,17 @@ impl Command for KontoAnlegen {
             bezeichnung: p.bezeichnung,
             art: p.art,
             posten: None,
+            position,
+            position_gegenseite,
+            position_bezeichnung,
             norm: None,
             steuerschluessel: None,
             eigenes: true,
             nummer_geprueft: false,
+            rolle: None,
+            skr04: None,
+            seitenwechsel: None,
+            eigenkapital: None,
             quelle_url: None,
             abgerufen_am: None,
             saldo: None,

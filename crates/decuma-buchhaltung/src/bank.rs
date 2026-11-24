@@ -136,8 +136,8 @@ async fn konto_pruefen(ctx: &mut Ctx, betrieb: Uuid, konto: &str, tag: NaiveDate
             format!("Konto {konto} is no Konto of kind aktiv in the Kontenplan"),
             format!("Konto {konto} ist kein aktives Konto des Kontenplans."),
         )
-        .next("Name the Konto of the bank balance, for example 1800 (Guthaben bei Kreditinstituten).")
-        .next_de("Nenne das Konto des Bankguthabens, etwa 1800 (Guthaben bei Kreditinstituten)."));
+        .next("Name the Konto of the bank balance (Guthaben bei Kreditinstituten, kontenplan.lesen).")
+        .next_de("Nenne das Konto des Bankguthabens (Guthaben bei Kreditinstituten, kontenplan.lesen)."));
     }
     Ok(())
 }
@@ -168,10 +168,15 @@ pub struct BankkontoNeu {
     pub betrieb_id: Option<Uuid>,
     pub name: String,
     pub iban: String,
-    /// Default 1800.
+    /// Default: the bank Konto of the Kontenplan.
     #[serde(default)]
     pub konto: Option<String>,
+    /// The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
+    /// the day before).
     pub anfangssaldo: Betrag,
+    /// The first day Decuma holds the statements of this account for: Bankumsätze start on it and
+    /// none before it can be imported. Not the day the bank opened the account; when the books start
+    /// mid-year, the day of the first statement line kept here.
     pub eroeffnet_am: NaiveDate,
 }
 
@@ -179,13 +184,16 @@ pub struct BankkontoAnlegen;
 
 impl Command for BankkontoAnlegen {
     const NAME: &'static str = "bankkonto.anlegen";
-    const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.";
+    const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.";
     type Payload = BankkontoNeu;
     type Output = Bankkonto;
     async fn handle(p: BankkontoNeu, ctx: &mut Ctx) -> Result<Bankkonto, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let iban = iban(&p.iban)?;
-        let konto = p.konto.unwrap_or_else(|| "1800".into());
+        let konto = match p.konto {
+            Some(k) => k,
+            None => plan(ctx, b, p.eroeffnet_am, false).await?.konto_der_rolle("bank")?,
+        };
         konto_pruefen(ctx, b, &konto, p.eroeffnet_am).await?;
         iban_frei(ctx, &iban, None).await?;
         let id = Uuid::new_v4();
@@ -204,8 +212,60 @@ impl Command for BankkontoAnlegen {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        eroeffnung_pruefen(ctx, b, id).await?;
         bankkonto(ctx, id).await
     }
+}
+
+/// Warnings of a new Bankkonto. The opening balance stays a figure of the Bankkonto: the rule data
+/// has no booking of an opening value for one Konto mid-year (opening values come with the
+/// Eröffnungsbuchungen of the books as a whole, the migration ticket), so the difference between
+/// the Konto's Buchungen before `eroeffnet_am` and the statement balance is named instead.
+async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<(), Error> {
+    let (konto, anfangssaldo, eroeffnet_am): (String, Betrag, NaiveDate) =
+        sqlx::query_as("select konto, anfangssaldo, eroeffnet_am from bankkonto where id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
+    let gebucht: Betrag = sqlx::query_scalar(
+        "select coalesce(sum(case when z.seite = 'soll' then z.betrag else -z.betrag end), 0)
+         from buchungszeile z join buchung b on b.id = z.buchung_id
+         where b.betrieb_id = $1 and z.konto = $2 and b.datum < $3",
+    )
+    .bind(betrieb)
+    .bind(&konto)
+    .bind(eroeffnet_am)
+    .fetch_one(ctx.db())
+    .await?;
+    let differenz = anfangssaldo - gebucht;
+    if !differenz.is_zero() {
+        ctx.warn(
+            "anfangssaldo_nicht_gebucht",
+            &format!(
+                "The opening balance {anfangssaldo} is not booked: Konto {konto} stands at {gebucht} before {eroeffnet_am}, {differenz} apart from the bank. Until the opening values of the books are taken over, the Konto differs from the bank balance by this amount."
+            ),
+            &format!(
+                "Der Anfangssaldo {anfangssaldo} ist nicht gebucht: Konto {konto} steht vor dem {eroeffnet_am} bei {gebucht}, {differenz} Abstand zur Bank. Bis die Eröffnungswerte der Bücher übernommen sind, weicht das Konto um diesen Betrag vom Banksaldo ab."
+            ),
+        );
+    }
+    let andere: Vec<String> = sqlx::query_scalar(
+        "select name from bankkonto where betrieb_id = $1 and konto = $2 and id <> $3 and geschlossen_am is null order by name",
+    )
+    .bind(betrieb)
+    .bind(&konto)
+    .bind(id)
+    .fetch_all(ctx.db())
+    .await?;
+    if !andere.is_empty() {
+        let namen = andere.join(", ");
+        ctx.warn(
+            "konto_geteilt",
+            &format!("Konto {konto} is the Konto of the Bankkonto {namen} too: its balance mixes both accounts, and neither can be reconciled with its statement on the Konto. Give each Bankkonto a Konto of its own (konto.anlegen, then bankkonto.aendern)."),
+            &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}: sein Saldo mischt beide Konten, keines lässt sich am Konto mit seinem Auszug abstimmen. Gib jedem Bankkonto ein eigenes Konto (konto.anlegen, dann bankkonto.aendern)."),
+        );
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -746,6 +806,12 @@ async fn einspielen(
         .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
     }
     crate::abgleich::nach_import(ctx, &neu).await?;
+    if !neu.is_empty() {
+        ctx.emit(
+            "bankumsaetze.eingegangen",
+            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": neu.len() }),
+        );
+    }
     let bekannt_n = a.zeilen.len() - neu.len();
     if bekannt_n > 0 {
         ctx.warn(
@@ -779,6 +845,7 @@ async fn einspielen(
 pub struct DateiImport {
     pub bankkonto_id: Uuid,
     /// The file, base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub inhalt: String,
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default)]

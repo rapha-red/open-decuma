@@ -31,6 +31,13 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
+    /// The Kostenstelle of the line (Reports 1).
+    #[serde(default)]
+    pub kostenstelle_id: Option<Uuid>,
+    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
+    /// Leistungsdatum of the Beleg.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
 }
 
 /// The Belegdaten as a person or a caller types them.
@@ -126,6 +133,9 @@ pub struct Erfassung {
     pub bezahlt: Option<Bezahlt>,
     #[serde(default)]
     pub text: Option<String>,
+    /// The Kunde or Lieferant of the Buchung (Books 3), optional.
+    #[serde(default)]
+    pub geschaeftspartner_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -192,6 +202,15 @@ pub(crate) async fn erfassen(
     // conditions at the performance decide); without a Leistungsdatum only keys without a period
     // reach this, and the Belegdatum stands in.
     let status = regeln::status(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+    // Revenue performed as a Kleinunternehmer but received after the change by the limit is taxed.
+    let status_einnahme = crate::kleinunternehmer::status_umsatz(
+        ctx,
+        status,
+        d.leistungsdatum.unwrap_or(belegdatum),
+        matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)).then_some(belegdatum),
+        korrektur_von,
+    )
+    .await;
     let heute = ctx.heute();
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
@@ -217,6 +236,25 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // A Kategorie that asks: the person states what the Beleg shows, nothing is assumed.
+        if let (Some(frage), None, None) = (&k.nachfrage, &z.steuerschluessel, z.steuersatz) {
+            let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
+            return Err(validation(
+                format!(
+                    "line {n}: {kname} needs the tax the Beleg shows (steuersatz {})",
+                    saetze.join(", ")
+                ),
+                format!("Zeile {n}: {frage}"),
+            )
+            .next(format!(
+                "Give steuersatz ({}) as the Beleg shows it.",
+                saetze.join(", ")
+            ))
+            .next_de(format!(
+                "Steuersatz angeben, wie er auf dem Beleg steht ({})",
+                saetze.join(", ")
+            )));
+        }
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
@@ -268,6 +306,11 @@ pub(crate) async fn erfassen(
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
         }
+        let status = if k.richtung == "ausgabe" {
+            status
+        } else {
+            status_einnahme.clone()?
+        };
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?;
         if e.erstattung && regel.meldezeitraum != "keine" {
             return Err(validation(
@@ -304,15 +347,19 @@ pub(crate) async fn erfassen(
         let a = journal::ableiten(
             &plan,
             &Basis {
-                konto: k.konto.clone(),
+                konto: plan.konto_der_regel(&k.konto)?,
                 seite,
                 betrag,
                 ist_brutto,
                 steuer: z.steuer,
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
+                kostenstelle_id: z.kostenstelle_id,
             },
-            &tage,
+            &Tage {
+                leistung: z.leistungsdatum.or(tage.leistung),
+                ..tage
+            },
         )?;
         teile.push(Teil {
             schluessel: key.clone(),
@@ -377,14 +424,13 @@ pub(crate) async fn erfassen(
     let ausgabe = richtung.as_deref() == Some("ausgabe");
     let gegenkonto = match e.bezahlt {
         None | Some(Bezahlt::NochOffen) => {
-            if ausgabe {
-                "3300"
-            } else {
-                "1200"
-            }
+            plan.konto_der_rolle(if ausgabe { "verbindlichkeiten" } else { "forderungen" })?
         }
-        Some(Bezahlt::Bank) => bank.as_ref().map_or("1800", |(k, _)| k.as_str()),
-        Some(Bezahlt::Bar) => "1600",
+        Some(Bezahlt::Bank) => match &bank {
+            Some((k, _)) => k.clone(),
+            None => plan.konto_der_rolle("bank")?,
+        },
+        Some(Bezahlt::Bar) => plan.konto_der_rolle("kasse")?,
         Some(Bezahlt::PrivatAusgelegt) => {
             if !ausgabe {
                 return Err(validation(
@@ -395,7 +441,11 @@ pub(crate) async fn erfassen(
             let art: String = sqlx::query_scalar("select mandantenart from mandant")
                 .fetch_one(ctx.db())
                 .await?;
-            if art == "juristische_person" { "3640" } else { "2180" }
+            plan.konto_der_rolle(if art == "juristische_person" {
+                "gesellschafter"
+            } else {
+                "privateinlage"
+            })?
         }
     };
     if e.bezahlt.is_none() {
@@ -416,18 +466,7 @@ pub(crate) async fn erfassen(
         );
     }
     if status.ist && sofort && !ausgabe {
-        for z in &mut zeilen {
-            let schuldet = z
-                .steuerschluessel
-                .as_deref()
-                .and_then(|k| plan.regel(k).ok())
-                .is_some_and(|r| r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender"));
-            if schuldet {
-                z.bei_zahlung = true;
-                z.leistung_meldedatum = z.meldedatum;
-                z.meldedatum = Some(belegdatum);
-            }
-        }
+        bei_zahlung(&plan, &mut zeilen, belegdatum);
     }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
@@ -436,7 +475,7 @@ pub(crate) async fn erfassen(
         (Seite::Soll, -s)
     };
     zeilen.push(Zeile {
-        konto: gegenkonto.into(),
+        konto: gegenkonto.clone(),
         seite,
         betrag,
         steuerschluessel: None,
@@ -445,6 +484,7 @@ pub(crate) async fn erfassen(
         meldedatum: None,
         bei_zahlung: false,
         leistung_meldedatum: None,
+        kostenstelle_id: None,
     });
 
     // The Vorgang and the Beleg.
@@ -575,12 +615,29 @@ pub(crate) async fn erfassen(
         let b = if e.erstattung { -betrag } else { betrag };
         let bankkonto = bank.as_ref().and_then(|(_, b)| *b);
         zahlung::zahlung_eintragen(
-            ctx, buchung_id, buchung_id, art, b, belegdatum, weg, gegenkonto, bankkonto,
+            ctx,
+            buchung_id,
+            buchung_id,
+            art,
+            b,
+            belegdatum,
+            weg,
+            &gegenkonto,
+            bankkonto,
         )
         .await?;
         if !ausgabe && !e.erstattung {
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }
+    }
+    if let Some(g) = e.geschaeftspartner_id {
+        crate::partner::einer(ctx, g).await?;
+        sqlx::query("insert into buchung_partner (mandant_id, buchung_id, geschaeftspartner_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(buchung_id)
+            .bind(g)
+            .execute(ctx.db())
+            .await?;
     }
     Ok(Erfasst {
         buchung_id: Some(buchung_id),
@@ -660,6 +717,17 @@ impl Command for Erfassen {
     type Output = Erfasst;
     async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
         erfassen(ctx, p, None, None, None).await
+    }
+    /// The gross total of the Beleg, else the sum of its lines (gross, else net).
+    fn betrag(p: &Erfassung) -> Option<Betrag> {
+        p.belegdaten.brutto.or_else(|| {
+            p.belegdaten
+                .zeilen
+                .iter()
+                .map(|z| z.brutto.or(z.netto))
+                .sum::<Option<Betrag>>()
+                .filter(|_| !p.belegdaten.zeilen.is_empty())
+        })
     }
 }
 
@@ -748,5 +816,22 @@ impl Command for BelegdatenKorrigieren {
             storno_id: Some(s.storno_id),
             buchung_id: neu.buchung_id,
         })
+    }
+}
+
+/// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due
+/// on the day of payment (Abschnitt 13.6 Abs. 1 UStAE) and remember their Soll deciding day.
+pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
+    for z in zeilen {
+        let schuldet = z
+            .steuerschluessel
+            .as_deref()
+            .and_then(|k| plan.regel(k).ok())
+            .is_some_and(|r| r.eigene_steuer());
+        if schuldet {
+            z.bei_zahlung = true;
+            z.leistung_meldedatum = z.meldedatum;
+            z.meldedatum = Some(tag);
+        }
     }
 }

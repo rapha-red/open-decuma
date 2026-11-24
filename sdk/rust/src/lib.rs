@@ -73,6 +73,14 @@ pub struct Problem {
     pub next_step: Option<String>,
 }
 
+/// A stored file: its SHA-256 (hex), size and media type.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Hochgeladen {
+    pub hash: String,
+    pub groesse: u64,
+    pub medientyp: String,
+}
+
 #[derive(Debug)]
 pub enum Error {
     /// The instance refused the call.
@@ -168,7 +176,9 @@ impl Client {
         if let Some(b) = &opts.begruendung {
             body["begruendung"] = json!(b);
         }
-        let mut r = self.request(reqwest::Method::POST, &format!("/v1/commands/{name}")).json(&body);
+        let mut r = self
+            .request(reqwest::Method::POST, &format!("/v1/commands/{name}"))
+            .json(&body);
         if let Some(k) = &opts.idempotency_key {
             r = r.header("Idempotency-Key", k);
         }
@@ -180,6 +190,15 @@ impl Client {
         let r = self
             .request(reqwest::Method::POST, &format!("/v1/queries/{name}"))
             .json(&json!({ "payload": payload }));
+        Ok(Self::send(r).await?.json().await?)
+    }
+
+    /// Stores one file unchanged in the Belegablage; returns its SHA-256 (`hash`) for beleg.einliefern.
+    pub async fn hochladen(&self, inhalt: Vec<u8>, medientyp: &str) -> Result<Hochgeladen, Error> {
+        let r = self
+            .request(reqwest::Method::POST, "/v1/dateien")
+            .header("Content-Type", medientyp)
+            .body(inhalt);
         Ok(Self::send(r).await?.json().await?)
     }
 

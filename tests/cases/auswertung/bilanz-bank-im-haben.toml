@@ -1,0 +1,14 @@
+titel = "A bank Konto in credit stands under Verbindlichkeiten gegenüber Kreditinstituten"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Rechenregeln Nr. 6 (saldoabhängige Konten)"
+norm = "§ 266 Abs. 3 C. 2. HGB; § 246 Abs. 2 Satz 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-03-01"
+zeilen = [["6300", "s", "500.00"], ["1800", "h", "500.00"]]
+[erwartet]
+werte = { "passiva.C.2" = "500.00", "passiva.A.V" = "-500.00" }
+fehlt = ["aktiva.B.IV"]
+ergebnis = "-500.00"
+geprueft = true

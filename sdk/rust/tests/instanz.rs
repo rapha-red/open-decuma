@@ -22,9 +22,17 @@ async fn anmelden_lesen_und_problem() {
     let sitzung = anon.sitzung_anmelden(&anmeldung, &Default::default()).await.unwrap();
     let client = anon.token(sitzung.wert.token);
     let mandanten = client.mandant_liste(&Default::default()).await.unwrap();
-    let muster = mandanten.zeilen.iter().find(|m| m.anzeigename == "Muster GmbH").expect("Muster GmbH");
+    let muster = mandanten
+        .zeilen
+        .iter()
+        .find(|m| m.anzeigename == "Muster GmbH")
+        .expect("Muster GmbH");
     // Every row of the Journal deserializes into the generated types; the seed books a balanced Journal.
-    let journal = client.mandant(muster.mandant_id).journal_liste(&Default::default()).await.unwrap();
+    let journal = client
+        .mandant(muster.mandant_id)
+        .journal_liste(&Default::default())
+        .await
+        .unwrap();
     assert!(journal.gesamt > 0);
     assert_eq!(journal.soll, journal.haben);
 }

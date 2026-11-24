@@ -11,7 +11,9 @@ FROM rust:1.100-trixie AS build
 WORKDIR /src
 COPY . .
 COPY --from=app /src/app/dist app/dist
-RUN DECUMA_REQUIRE_APP=1 cargo build --release --locked -p decuma-server
+# JOBS limits the parallel compile jobs on a small machine (compose: DECUMA_BUILD_JOBS in .env).
+ARG JOBS=
+RUN if [ -n "$JOBS" ]; then export CARGO_BUILD_JOBS="$JOBS"; fi; DECUMA_REQUIRE_APP=1 cargo build --release --locked -p decuma-server
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \

@@ -1,0 +1,143 @@
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/voranmeldung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-ustva-001"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Abgabe- und Zahlungsfrist“; kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Tabelle)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-01", dauerfristverlaengerung = false, land = "NW" }
+erwartet = { datum = "2026-02-10" }
+
+[[fall]]
+id = "fristen-ustva-002"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Voranmeldungszeitraum, § 18 Abs. 2 UStG“; kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Tabelle)"
+norm = "§ 18 Abs. 1 Satz 1, Abs. 2 Satz 1 UStG"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-Q1", dauerfristverlaengerung = false, land = "BY" }
+erwartet = { datum = "2026-04-10" }
+
+[[fall]]
+id = "fristen-ustva-003"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Fristen Q3 und Q4 2026“"
+norm = "§ 18 Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-Q3", dauerfristverlaengerung = false, land = "NW" }
+erwartet = { datum = "2026-10-12" }
+
+[[fall]]
+id = "fristen-ustva-004"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Tabelle, April 2026)"
+norm = "§ 18 Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-04", dauerfristverlaengerung = false, land = "HH" }
+erwartet = { datum = "2026-05-11" }
+
+[[fall]]
+id = "fristen-ustva-005"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Monatliche Termine der Muster GmbH“"
+norm = "§ 18 Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-12", dauerfristverlaengerung = false, land = "BW" }
+erwartet = { datum = "2027-01-11" }
+
+[[fall]]
+id = "fristen-ustva-006"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“ (Fristenkalender); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Tabelle)"
+norm = "§ 46 Satz 1 UStDV; § 18 Abs. 1 Satz 1 UStG"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-01", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2026-03-10" }
+
+[[fall]]
+id = "fristen-ustva-007"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Schritt 3, Voranmeldung Februar 2027)"
+norm = "§ 46 Satz 1 UStDV; § 108 Abs. 3 AO"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2027-02", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2027-04-12" }
+
+[[fall]]
+id = "fristen-ustva-008"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Dauerfristverlängerung“ und „Folgen für die Software“; kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“ (Fristenkalender)"
+norm = "§ 46 Satz 1 UStDV; § 18 Abs. 6 UStG; § 108 Abs. 3 AO; Steuerkalender der Finanzverwaltung Nordrhein-Westfalen („10. November 2026“, „Abgabe quartalsweise Umsatzsteuer-Voranmeldung mit Dauerfristverlängerung“; „Fällt ein festgelegter Termin auf einen Samstag, Sonntag oder gesetzlichen Feiertag, verschiebt sich dieser auf den nächsten Werktag.“, https://www.finanzamt.nrw.de/steuerkalender, abgerufen am 2026-11-24)"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-Q3", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2026-11-10" }
+
+[[fall]]
+id = "fristen-ustva-009"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Regeln für die Software“; kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Durchgerechnetes Beispiel“ (Schritt 3, Voranmeldung November 2027)"
+norm = "§ 46 Satz 1 UStDV; § 108 Abs. 3 AO"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2027-11", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2028-01-10", kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-ustva-010"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Tabelle und Satz davor)"
+norm = "§ 18 Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO; Feiertagsgesetze der Länder"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraeume = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07", "2027-08", "2027-09", "2027-10", "2027-11"], dauerfristverlaengerung = false, laender = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"] }
+erwartet = { daten = ["2026-02-10", "2026-03-10", "2026-04-10", "2026-05-11", "2026-06-10", "2026-07-10", "2026-08-10", "2026-09-10", "2026-10-12", "2026-11-10", "2026-12-10", "2027-01-11", "2027-02-10", "2027-03-10", "2027-04-12", "2027-05-10", "2027-06-10", "2027-07-12", "2027-08-10", "2027-09-10", "2027-10-11", "2027-11-10", "2027-12-10"] }
+
+[[fall]]
+id = "fristen-ustva-011"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitte „Abgabe- und Zahlungsfrist“ und „Fristen Q3 und Q4 2026“"
+norm = "§ 18 Abs. 1 Satz 4 UStG; § 108 Abs. 3 AO; AEAO zu § 108 („Fälligkeitstermine“)"
+gegeben = { regel = "Voranmeldung, Zahlung", zeitraum = "2026-Q3", dauerfristverlaengerung = false, land = "NW" }
+erwartet = { datum = "2026-10-12" }
+
+[[fall]]
+id = "fristen-ustva-012"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Fristen Q3 und Q4 2026“"
+norm = "§ 240 Abs. 3 Satz 1 AO"
+gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2026-10-12", zahlungsweg = "Überweisung" }
+erwartet = { datum = "2026-10-15" }
+
+[[fall]]
+id = "fristen-ustva-013"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Zahlungsschonfrist“ und „Folgen für die Software“; kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“"
+norm = "§ 240 Abs. 3 Satz 1 AO; § 108 Abs. 1 und 3 AO; § 188 Abs. 1 BGB; Bundesfinanzhof, Beschluss vom 21.12.2010, V B 16/09, 17/09 („Fällt das Ende der Frist auf einen Sonntag, einen gesetzlichen Feiertag oder einen Sonnabend, so endet die Frist mit dem Ablauf des nächstfolgenden Werktags (§ 108 Abs. 3 AO).“, https://www.bundesfinanzhof.de/de/entscheidung/entscheidungen-online/detail/STRE201150070/, abgerufen am 2026-11-24)"
+gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2027-02-10", zahlungsweg = "Überweisung", land = "NW" }
+erwartet = { datum = "2027-02-15" }
+
+[[fall]]
+id = "fristen-ustva-014"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“"
+norm = "§ 240 Abs. 3 Satz 2, § 224 Abs. 2 Nr. 1 AO"
+gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2026-10-12", zahlungsweg = "Scheck" }
+erwartet = { schonfrist = false }
+
+[[fall]]
+id = "fristen-ustva-015"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Wann eine Zahlung als entrichtet gilt“ und „Säumniszuschlag, § 240 AO“"
+norm = "§ 224 Abs. 2 AO"
+gegeben = { regel = "Tag der Zahlung", faelligkeit = "2027-01-11", zahlungsweg = "SEPA-Lastschriftmandat", einzug_am = "2027-01-13" }
+erwartet = { datum = "2027-01-11", saeumnis = false }
+
+[[fall]]
+id = "fristen-ustva-016"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Anwendung“ (Säumniszuschlag, Abwandlung)"
+norm = "§ 240 Abs. 1 Satz 1, Abs. 3 AO; § 224 Abs. 2 AO"
+gegeben = { regel = "Säumniszuschlag", faelligkeit = "2027-01-11", zahlungsweg = "Überweisung", gutschrift_beim_finanzamt = "2027-01-20", betrag = "3492.00" }
+erwartet = { ende_schonfrist = "2027-01-14", angefangene_monate = 1, abgerundeter_betrag = "3450.00", saeumniszuschlag = "34.50" }
+
+[[fall]]
+id = "fristen-ustva-017"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Antrag und Verfahren, § 48 UStDV“ und „Durchgerechnetes Beispiel“ (Schritt 3)"
+norm = "§ 48 Abs. 2 Satz 1 UStDV; Abschnitt 18.4 Abs. 3 Satz 2 UStAE"
+gegeben = { regel = "Sondervorauszahlung", jahr = 2027, zeitraumart = "Kalendermonat", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2027-02-10" }
+
+[[fall]]
+id = "fristen-ustva-018"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Quartalszahler“"
+norm = "§ 47 Abs. 1 Satz 1 UStDV; Vordruck USt 1 H 2026"
+gegeben = { regel = "Sondervorauszahlung", jahr = 2027, zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { termin = false }
+
+[[fall]]
+id = "fristen-ustva-019"
+quelle_kb = "kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Fristen Q3 und Q4 2026“ (letzter Punkt)"
+norm = "§ 48 Abs. 1 Satz 1 UStDV; § 108 Abs. 3 AO"
+gegeben = { regel = "Antrag auf Dauerfristverlängerung", erster_zeitraum = "2026-Q4", land = "NW" }
+erwartet = { datum = "2027-01-11" }
+
+[[fall]]
+id = "fristen-ustva-020"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“ (Statusanzeige); kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Anwendung auf eine junge GmbH“"
+norm = "§ 46 UStDV; Abschnitt 18.4 Abs. 1 UStAE"
+gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-05", dauerfristverlaengerung = "ungeklärt, kein Nachweis über Antrag oder Ablehnung", land = "NW" }
+erwartet = { datum = "2026-06-10" }

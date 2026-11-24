@@ -5,10 +5,11 @@
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
-  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
+  import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Startseite from './screens/Startseite.svelte'
@@ -17,11 +18,21 @@
   import Mandantwahl from './screens/Mandantwahl.svelte'
   import Eingang from './screens/Eingang.svelte'
   import Belege from './screens/Belege.svelte'
-  import Zahlungen from './screens/Zahlungen.svelte'
+  import Einnahmen from './screens/Einnahmen.svelte'
+  import Ausgaben from './screens/Ausgaben.svelte'
   import Auswertungen from './screens/Auswertungen.svelte'
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
   import Druck from './screens/Druck.svelte'
+  import Suche from './screens/Suche.svelte'
+  import Verlauf from './screens/Verlauf.svelte'
+  import Einladung from './screens/Einladung.svelte'
+  import Benachrichtigungen from './screens/Benachrichtigungen.svelte'
+  import PrivatEst from './screens/PrivatEst.svelte'
+  import PrivatErgebnis from './screens/PrivatErgebnis.svelte'
+  import PrivatAnlagen from './screens/PrivatAnlagen.svelte'
+  import PrivatBelege from './screens/PrivatBelege.svelte'
+  import EstFreigabe from './screens/EstFreigabe.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -43,7 +54,7 @@
     try {
       await laden()
       bereit = true
-      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto') go('/start')
+      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
       else throw e
@@ -54,21 +65,27 @@
     installation()
   })
   $effect(() => {
-    if (REDIRECTS[route.path]) go(REDIRECTS[route.path])
+    // A household's Belege are the expected Belege of its Erklärung, not the Belegarchiv.
+    if (REDIRECTS[route.path] && !(route.path === '/belege' && privat())) go(REDIRECTS[route.path])
   })
   // A route that needs a session loads the Account once; the public routes do not.
   $effect(() => {
-    if (!offen && !bereit && !REDIRECTS[route.path]) start()
+    if (!offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
   })
 
-  // The Zahlungen (`/ausgaben/zahlungen`) are a tab of the Eingang.
-  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/') || (h === '/eingang' && route.path.startsWith('/ausgaben/'))
+  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
   const nav = $derived(
     (privat()
-      ? [['/startseite', 'start', t('nav.startseite'), t('nav.startseite')], ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')]]
+      ? [
+          ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
+          ['/privat/est/ergebnis', 'steuern', t('nav.est'), t('nav.est.tip')],
+          ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
+        ]
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
+          ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
+          ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
           ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
@@ -78,6 +95,7 @@
   $effect(() => {
     void route.path
     if (bereit && app.mandant && app.info && !privat()) zaehlen()
+    if (bereit && app.mandant) glocke()
   })
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
@@ -94,12 +112,26 @@
       }
     }
   }
+  // The search field of the shell: it only searches, on Enter, from two characters, at #/suche/<text>.
+  let suchtext = $state('')
+  function suchen(e: SubmitEvent) {
+    e.preventDefault()
+    if (suchtext.trim()) go('/suche/' + encodeURIComponent(suchtext.trim()))
+  }
   let main = $state<HTMLElement>()
   $effect(() => {
     void route.path
     main?.scrollTo(0, 0)
+    // the full screens (interview, Freigabe) scroll the window
+    scrollTo(0, 0)
   })
 </script>
+
+{#snippet bell()}
+  <a class="icon-btn bell" href="#/benachrichtigungen" aria-label={t('nt.titel') + (zaehler.glocke ? `: ${zaehler.glocke}` : '')} aria-current={isActive('/benachrichtigungen') ? 'page' : undefined} use:tip={t('nt.tip')}>
+    <Icon name="glocke" />{#if zaehler.glocke}<span class="badge" aria-hidden="true">{zaehler.glocke}</span>{/if}
+  </a>
+{/snippet}
 
 {#snippet wordmark()}
   <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
@@ -109,9 +141,11 @@
 {#if bare}
   <div class="bare">
     {#if vollbild(s)}
-      {#if bereit}{#key route.path}{#if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
+      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
+    {:else if s[0] === 'einladung'}
+      {#key route.path + (route.query.token ?? '')}<Einladung />{/key}
     {:else}
       {#key route.path + (route.query.token ?? "")}<Auth />{/key}
     {/if}
@@ -121,9 +155,18 @@
     <nav class="side" aria-label={t('nav.label')}>
       <div class="brand">
         {@render wordmark()}
+        {@render bell()}
         <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
+      {#if rail}
+        <a class="such-icon" href="#/suche" aria-label={t('su.title')} aria-current={isActive('/suche') ? 'page' : undefined} use:tip={t('su.title')}><Icon name="suche" /></a>
+      {:else}
+        <form class="such" role="search" onsubmit={suchen}>
+          <Icon name="suche" size={16} />
+          <input type="search" bind:value={suchtext} placeholder={t('su.title')} aria-label={t('su.title')} autocomplete="off" minlength="2" use:tip={t('su.ph')} />
+        </form>
+      {/if}
       <ul>
         {#each nav as [h, icon, label, hint] (h)}
           <li>
@@ -147,9 +190,14 @@
     <header class="mtop">
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
+      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
+      {@render bell()}
     </header>
 
     <main class="main" bind:this={main} id="main">
+      {#if app.meiner?.art === 'teammitglied'}
+        <p class="als-team"><strong>{t('shell.als_team', { mandant: app.meiner.mandant_anzeigename })}</strong> · <span use:tip={t('recht.freigabe.tip')}>{t(app.meiner.freigabe_erlaubt ? 'shell.freigabe_ja' : 'shell.freigabe_nein')}</span></p>
+      {/if}
       {#key app.mandant?.mandant_id}
         {#if !known(route.path)}
           <section class="page">
@@ -159,12 +207,19 @@
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />
-        {:else if s[0] === 'ausgaben'}<Zahlungen />
+        {:else if s[0] === 'einnahmen'}<Einnahmen />
+        {:else if s[0] === 'ausgaben'}<Ausgaben />
+        {:else if s[0] === 'belege' && privat() && !['alle', 'ohne-buchung'].includes(s[1])}<PrivatBelege />
         {:else if s[0] === 'belege'}<Belege />
+        {:else if s[0] === 'privat' && s[2] === 'anlagen'}<PrivatAnlagen />
+        {:else if s[0] === 'privat'}<PrivatErgebnis />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />
         {:else if s[0] === 'konto'}<Konto />
         {:else if s[0] === 'mehr'}<Mehr />
+        {:else if s[0] === 'suche'}{#key route.path}<Suche />{/key}
+        {:else if s[0] === 'verlauf'}<Verlauf />
+        {:else if s[0] === 'benachrichtigungen'}<Benachrichtigungen />
         {/if}
       {/key}
     </main>
@@ -177,10 +232,11 @@
         <a href="#/eingang" aria-current={isActive('/eingang') ? 'page' : undefined}><span class="badge-wrap"><Icon name="eingang" />{#if zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}</span>{/if}</span><span>{t('nav.eingang')}</span></a>
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
-      {#if !privat()}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      {#if privat()}<a href="#/privat/est/ergebnis" aria-current={isActive('/privat') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.est')}</span></a>{:else}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {/if}
 
 <Toast />
+<StepUp />

@@ -1,0 +1,17 @@
+titel = "SKR03: Umsatzsteuer nicht fällig 1766 with a Soll balance changes side like its SKR04 counterpart"
+kb = "accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion (Ist-Versteuerung: Umsatzsteuer nicht fällig) and Lesehilfen; jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite (Tabelle)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 266 Abs. 3 B. 2. HGB"
+kontenrahmen = "skr03"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1200", "s", "1000.00"], ["0800", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-02-10"
+zeilen = [["1766", "s", "30.00"], ["1200", "h", "30.00"]]
+[erwartet]
+werte = { "aktiva.B.II.4" = "30.00", "aktiva.B.IV" = "970.00", "passiva.A" = "1000.00" }
+fehlt = ["passiva.B.2"]
+geprueft = true

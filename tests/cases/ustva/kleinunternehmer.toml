@@ -1,0 +1,196 @@
+# The Kleinunternehmer in the Voranmeldung: none for his own turnover, one for a period with tax he
+# owes as recipient or for an Erwerb (without Vorsteuer), Kennzahl 70 on a change
+# (kb umsatzsteuer/kleinunternehmer-19-ustg.md).
+
+[[fall]]
+id = "ustva.kleinunternehmer.keine_meldung"
+titel = "Kleinunternehmer mit eigenen steuerfreien Umsätzen: keine Voranmeldung"
+klasse = "no Voranmeldung"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Erklärungspflichten des Kleinunternehmers (nur eigene Umsätze)"
+norm = "§ 19 Abs. 1 Satz 2, § 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+erwartet_status = "keine_meldung"
+[fall.gegeben]
+zeitraum = "2026-02"
+kleinunternehmer = true
+[[fall.gegeben.buchung]]
+schluessel = "KLEINUNTERNEHMER"
+netto = "100.00"
+tag = "2026-02-03"
+
+[[fall]]
+id = "ustva.kleinunternehmer.reverse_charge"
+titel = "Kleinunternehmer bezieht Software aus einem anderen Mitgliedstaat: Voranmeldung mit 46/47, ohne 67; eigene Umsätze in 48"
+klasse = "§ 18 Abs. 4a: tax owed, no deduction"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Anwendung (Software aus einem anderen Mitgliedstaat, 100 Euro: 19 Euro in Kz 46/47, kein Abzug in Kz 67); Erklärungspflichten (eigene steuerfreie Umsätze in Zeile 23)"
+norm = "§ 18 Abs. 4a, § 13b Abs. 1 und 5, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+herleitung = "Own revenue of 500.00 in the same month chosen."
+[fall.gegeben]
+zeitraum = "2026-03"
+kleinunternehmer = true
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "100.00"
+tag = "2026-03-05"
+[[fall.gegeben.buchung]]
+schluessel = "KLEINUNTERNEHMER"
+netto = "500.00"
+tag = "2026-03-10"
+[fall.erwartet]
+werte = { "48" = "500", "46" = "100", "47" = "19.00", "z37" = "19.00", "z45" = "19.00", "z48" = "19.00", "83" = "19.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.alle_13b_und_erwerb_ohne_abzug"
+titel = "Kleinunternehmer: Steuer aus § 13b und Erwerb je Kennzahl, nirgends Vorsteuer"
+klasse = "every § 13b and Erwerb key without deduction"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Folgen für die Software 5 (§ 13b-Eingang mit Steuer in Kz 46/47 bzw. 84/85 ohne Kz 67); Erklärungspflichten (Erwerb)"
+norm = "§ 18 Abs. 4a, § 13b Abs. 5, § 1a, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+herleitung = "Amounts chosen; tax per § 12: 19.00, 7.00, 7.00, 19.00 + 7.00 + 19.00 = 45.00, 1,900.00; sum 1,978.00."
+[fall.gegeben]
+zeitraum = "2026-03"
+kleinunternehmer = true
+[[fall.gegeben.buchung]]
+schluessel = "IGE_19"
+netto = "100.00"
+tag = "2026-03-02"
+[[fall.gegeben.buchung]]
+schluessel = "IGE_7"
+netto = "100.00"
+tag = "2026-03-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_7"
+netto = "100.00"
+tag = "2026-03-04"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_19"
+netto = "100.00"
+tag = "2026-03-05"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_7"
+netto = "100.00"
+tag = "2026-03-06"
+[[fall.gegeben.buchung]]
+schluessel = "RC_INLAND_SONST"
+netto = "100.00"
+tag = "2026-03-07"
+[[fall.gegeben.buchung]]
+schluessel = "RC_GRESTG"
+netto = "10000.00"
+tag = "2026-03-08"
+[fall.erwartet]
+werte = { "89" = "100", "z25.steuer" = "19.00", "93" = "100", "z26.steuer" = "7.00", "46" = "100", "47" = "7.00", "73" = "10000", "74" = "1900.00", "84" = "300", "85" = "45.00", "z37" = "1978.00", "z45" = "1978.00", "z48" = "1978.00", "83" = "1978.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.steuerpflichtiger_schluessel_abgelehnt"
+titel = "Kleinunternehmer bucht einen Umsatz mit 19 %: abgelehnt, KLEINUNTERNEHMER genannt"
+klasse = "refusal: taxed revenue key"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Folgen für die Software (für einen Kleinunternehmer nur KLEINUNTERNEHMER, VST_KEINE, RC- und IGE-Schlüssel ohne Vorsteuerseite)"
+norm = "§ 19 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+zeitraum = "2026-02"
+kleinunternehmer = true
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "100.00"
+tag = "2026-02-02"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "KLEINUNTERNEHMER"
+
+[[fall]]
+id = "ustva.kleinunternehmer.vorsteuer_abgelehnt"
+titel = "Kleinunternehmer bucht Vorsteuer: abgelehnt, VST_KEINE genannt"
+klasse = "refusal: Vorsteuer key"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Ergebnis (Vorsteuer: ausgeschlossen)"
+norm = "§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+zeitraum = "2026-02"
+kleinunternehmer = true
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-02-02"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "VST_KEINE"
+
+[[fall]]
+id = "ustva.kleinunternehmer.schluessel_nur_fuer_kleinunternehmer"
+titel = "Regelbesteuerter Mandant bucht KLEINUNTERNEHMER: abgelehnt"
+klasse = "refusal: Kleinunternehmer key without the status"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (KLEINUNTERNEHMER: Umsatz eines Kleinunternehmers)"
+norm = "§ 19 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "KLEINUNTERNEHMER"
+netto = "100.00"
+tag = "2026-02-02"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "§ 19 Abs. 1 UStG"
+
+[[fall]]
+id = "ustva.kleinunternehmer.wechsel_durch_grenze"
+titel = "Grenze am 14.09. mit einer Vereinnahmung von 8.000 überschritten: Kennzahl 70 mit dem 14.09., der Umsatz voll steuerpflichtig"
+klasse = "Kennzahl 70 on a change by the limit"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Anwendung (Beispiel Schwelle, Muster e. K.); Datum des Wechsels, Kennzahl 70"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 4 UStAE; Anleitung USt 1 E 2026 zu Zeile 12"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "8,000.00 received and performed the same day, taxed in full at 19 %: 8,000.00 x 19 / 119 = 1,277.31 tax, Entgelt 6,722.69 (§ 10 Abs. 1 Satz 2 UStG); tax of the period 6,722.69 x 19 % = 1,277.3111, 1,277.31; base 6,723."
+[fall.gegeben]
+zeitraum = "2026-09"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-09-14"
+wechsel = "grenze"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+brutto = "8000.00"
+tag = "2026-09-14"
+bezahlt = "sofort"
+[fall.erwartet]
+werte = { "70" = "2026-09-14", "81" = "6723", "z13.steuer" = "1277.31", "z37" = "1277.31", "z45" = "1277.31", "z48" = "1277.31", "83" = "1277.31" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.verzicht_ab_jahresbeginn"
+titel = "Verzicht ab Beginn des Jahres: Kennzahl 70 mit dem 1. Januar"
+klasse = "Kennzahl 70 on a Verzicht"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Datum des Wechsels, Kennzahl 70 (Verzicht ab Beginn des laufenden Kalenderjahres: 1. Januar 2026)"
+norm = "§ 19 Abs. 3 UStG; Anleitung USt 1 E 2026 zu Zeile 12"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Revenue of 1,000.00 chosen; 190.00 tax."
+[fall.gegeben]
+zeitraum = "2026-01"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "verzicht"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-01-20"
+[fall.erwartet]
+werte = { "70" = "2026-01-01", "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.vorjahr_ohne_datum"
+titel = "Regelbesteuerung wegen des Vorjahresumsatzes: kein Datum in Kennzahl 70"
+klasse = "no Kennzahl 70 when the previous year decided"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Datum des Wechsels, Kennzahl 70 (Vorjahresumsatz über 25.000 Euro: kein Datum)"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Anleitung USt 1 E 2026 zu Zeile 12"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "vorjahr"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-01-20"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }

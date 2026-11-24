@@ -1,0 +1,218 @@
+# Sozialversicherung 2026: rates, Beitragsbemessungsgrenzen, Umlagen, Minijob and Übergangsbereich.
+# Read by crates/decuma-lohn (sv, minijob). kb lohn/sozialversicherung-beitraege.md ("Ergebnis",
+# "Rechengrößen 2026", "Umlagen"), lohn/minijob-und-midijob.md, lohn/freiwillig-und-privat-
+# krankenversicherte.md. Rates in percent, limits in euro per year. Per entry: schluessel, wert,
+# status (endgueltig; vorbehalt = parameter of the internal reservation list), norm. The rates of a
+# Krankenkasse (Zusatzbeitrag, U1, U2) are its master data, not rule data.
+art = "lohn"
+kennung = "sozialversicherung"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/svbezgrv_2026/BJNR1160A0025.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # values read from the statutes and ordinances through the kb
+zweite_ableitung = true # the worked examples of the kb recomputed by the catalog's own script
+golden_tests = true
+
+[[eintrag]]
+schluessel = "sv.bbg_kv_pv_jahr"
+wert = "69750"
+status = "endgueltig"
+norm = "§ 2 Abs. 2 SVBezGrV 2026; § 223 Abs. 3 SGB V; § 55 Abs. 2 SGB XI"
+
+[[eintrag]]
+schluessel = "sv.bbg_rv_alv_jahr"
+wert = "101400"
+status = "endgueltig"
+norm = "§ 4 Abs. 1 Nr. 1 SVBezGrV 2026; § 341 Abs. 4 SGB III"
+
+[[eintrag]]
+schluessel = "sv.versicherungspflichtgrenze_jahr"
+wert = "77400"
+status = "endgueltig"
+norm = "§ 2 Abs. 1 SVBezGrV 2026; § 6 Abs. 6 SGB V"
+
+[[eintrag]]
+schluessel = "sv.kv_satz"
+wert = "14.6"
+status = "endgueltig"
+norm = "§ 241 SGB V"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_5/__241.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.durchschnittlicher_zusatzbeitragssatz"
+wert = "2.9"
+status = "endgueltig"
+norm = "§ 242a SGB V"
+[eintrag.quelle]
+url = "https://www.bundesgesundheitsministerium.de/beitraege.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.pv_satz"
+wert = "3.6"
+status = "endgueltig"
+norm = "§ 1 Abs. 1 PBAV 2025; § 55 Abs. 1 SGB XI"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/pbav_2025/BJNR1BE0A0024.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.pv_arbeitnehmer_sachsen"
+wert = "2.3"
+status = "endgueltig"
+norm = "§ 58 Abs. 3 SGB XI; PAP 2026 MPARA"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_11/__58.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.pv_zuschlag"
+wert = "0.6"
+status = "endgueltig"
+norm = "§ 55 Abs. 3 Satz 1, § 58 Abs. 1 Satz 3 SGB XI"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_11/__55.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.pv_abschlag"
+wert = "0.25"
+status = "endgueltig"
+norm = "§ 55 Abs. 3 Satz 4 SGB XI"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_11/__55.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.rv_satz"
+wert = "18.6"
+status = "endgueltig"
+norm = "§ 158 SGB VI; PAP 2026 Abschnitt 1"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__158.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.alv_satz"
+wert = "2.6"
+status = "endgueltig"
+norm = "§ 341 Abs. 2 SGB III"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_3/__341.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.insolvenzgeld_satz"
+wert = "0.15"
+status = "endgueltig"
+norm = "§ 360 SGB III"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_3/__360.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sv.sitz_minijob_zentrale"
+wert = "NW"
+status = "endgueltig"
+norm = "§ 28i Satz 5 SGB IV; Minijob-Zentrale, Termine 2027"
+[eintrag.quelle]
+url = "https://www.minijob-zentrale.de/DE/fuer-gewerbetreibende/beitragszahlung-und-fristen"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "minijob.geringfuegigkeitsgrenze"
+wert = "603"
+status = "endgueltig"
+norm = "§ 8 Abs. 1a SGB IV; § 1 MiLoV 5"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__8.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.kv_pauschal"
+wert = "13"
+status = "endgueltig"
+norm = "§ 249b Satz 1 SGB V"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_5/__249b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.rv_arbeitgeber"
+wert = "15"
+status = "endgueltig"
+norm = "§ 168 Abs. 1 Nr. 1b, § 172 Abs. 3 SGB VI"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__168.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.rv_mindestbemessung"
+wert = "175"
+status = "endgueltig"
+norm = "§ 163 Abs. 8 SGB VI"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__163.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.u1"
+wert = "0.8"
+status = "endgueltig"
+norm = "AAG; Umlagesatz der Minijob-Zentrale 2026"
+[eintrag.quelle]
+url = "https://magazin.minijob-zentrale.de/minijob-beitraege-2026/"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.u2"
+wert = "0.22"
+status = "endgueltig"
+norm = "AAG; Umlagesatz der Minijob-Zentrale 2026"
+[eintrag.quelle]
+url = "https://magazin.minijob-zentrale.de/minijob-beitraege-2026/"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.pauschsteuer"
+wert = "2"
+status = "endgueltig"
+norm = "§ 40a Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__40a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "minijob.personengruppe"
+wert = "109"
+status = "endgueltig"
+norm = "Gemeinsames Rundschreiben Meldeverfahren, Anlage 2"
+[eintrag.quelle]
+url = "https://www.gkv-datenaustausch.de/media/dokumente/arbeitgeber/deuev/rundschreiben_anlagen/2026-06-17_GemRS_Anlage_2.pdf"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "midijob.obergrenze"
+wert = "2000"
+status = "endgueltig"
+norm = "§ 20 Abs. 2 SGB IV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "midijob.faktor_f"
+wert = "0.6619"
+status = "endgueltig"
+norm = "§ 20 Abs. 2a SGB IV; Deutsche Rentenversicherung, Faktor F 2026"
+[eintrag.quelle]
+url = "https://www.deutsche-rentenversicherung.de/DRV/DE/Experten/Arbeitgeber-und-Steuerberater/summa-summarum/Lexikon/U/uebergangsbereich.html"
+abgerufen_am = 2026-11-23
+

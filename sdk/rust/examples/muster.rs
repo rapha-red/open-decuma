@@ -14,11 +14,20 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         passwort: "muster-passwort-2026".into(), // leakguard: allow (password of the synthetic seed)
         code: None,
     };
-    let sitzung = Client::new(&url).sitzung_anmelden(&anmeldung, &Default::default()).await?;
+    let sitzung = Client::new(&url)
+        .sitzung_anmelden(&anmeldung, &Default::default())
+        .await?;
     let client = Client::new(&url).token(sitzung.wert.token);
     for m in client.mandant_liste(&Default::default()).await?.zeilen {
-        let journal = client.clone().mandant(m.mandant_id).journal_liste(&Default::default()).await?;
-        println!("{}: {} Buchungen, Soll {} Haben {}", m.anzeigename, journal.gesamt, journal.soll, journal.haben);
+        let journal = client
+            .clone()
+            .mandant(m.mandant_id)
+            .journal_liste(&Default::default())
+            .await?;
+        println!(
+            "{}: {} Buchungen, Soll {} Haben {}",
+            m.anzeigename, journal.gesamt, journal.soll, journal.haben
+        );
     }
     Ok(())
 }

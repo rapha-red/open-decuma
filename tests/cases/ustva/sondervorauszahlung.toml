@@ -1,0 +1,58 @@
+# Kennzahl 39: the Sondervorauszahlung deducted once (kb umsatzsteuer/dauerfristverlaengerung.md).
+[[fall]]
+id = "ustva.sondervorauszahlung.abzug_im_dezember"
+titel = "Sondervorauszahlung 3.000,00 abgezogen in der Voranmeldung Dezember (Abwandlung der Muster GmbH)"
+klasse = "deduction of the Sondervorauszahlung (Kennzahl 39)"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Illustration (Abwandlung) Sondervorauszahlung; umsatzsteuer/dauerfristverlaengerung.md#Anrechnung, § 48 Abs. 4 UStDV"
+norm = "§ 48 Abs. 4 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__48.html"
+[fall.gegeben]
+zeitraum = "2026-12"
+sondervorauszahlung = "3000.00"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "20700.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "14900.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "860.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "21.05"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "2000.00"
+tag = "2026-12-15"
+[fall.erwartet]
+werte = { "81" = "20700", "z13.steuer" = "3933.00", "21" = "14900", "46" = "860", "47" = "163.40", "z37" = "4096.40", "66" = "441.00", "67" = "163.40", "z45" = "3492.00", "z48" = "3492.00", "39" = "3000.00", "83" = "492.00" }
+
+[[fall]]
+id = "ustva.sondervorauszahlung.negativ_blockiert"
+titel = "Ein negativer Abzug in Kennzahl 39 wird nicht gemeldet"
+klasse = "guard: Kennzahl 39 never negative"
+quelle_kb = "umsatzsteuer/dauerfristverlaengerung.md#Abwandlungen (negative Bemessungsgrundlage: Kennzahl 38 mit 0)"
+norm = "§ 47, § 48 Abs. 4 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__48.html"
+herleitung = "The Sondervorauszahlung is never below 0 (Anleitung USt 5 E 2026 as quoted in the kb), so a negative deduction is an input error; the check of the Formulardefinition blocks the Freigabe."
+erwartet_status = "nicht_berechenbar"
+grund = "check vorzeichen of Kennzahl 39"
+[fall.gegeben]
+zeitraum = "2026-12"
+sondervorauszahlung = "-100.00"
+[fall.erwartet]
+werte = { "39" = "-100.00", "83" = "100.00" }
+pruefungen = ["vorzeichen:39"]

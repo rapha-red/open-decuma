@@ -1,0 +1,17 @@
+titel = "Saldenvorträge 9008 and 9009 have no position in either tree"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md (decuma-plugin 75337b3): Bilanz, Aktivseite (eigene Zeilen der Listen, Anzahlungen), SKR03: Kontenbereiche je Posten, Konten mit wechselnder Bilanzseite"
+norm = "§ 266 HGB (kein Posten)"
+kontenrahmen = "skr03"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["1400", "s", "500.00"], ["9008", "h", "500.00"]]
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["9009", "s", "500.00"], ["1600", "h", "500.00"]]
+[erwartet]
+ohne_position = []
+fehlt = ["vortrag"]
+geprueft = true

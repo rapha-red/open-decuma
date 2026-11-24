@@ -36,6 +36,10 @@ export const mandantHeader = { id: '' as string }
 /** Called when a request finds no valid session, so the shell can lead to the sign-in. */
 export const onSessionEnded = { fn: () => {} }
 
+/** Called when a critical Command needs the second factor (ADR 0036): sets it up at this moment
+ * and resolves true when it is on; the Command is then repeated once. */
+export const onZweiterFaktor = { fn: async (): Promise<boolean> => false }
+
 function headers(): Record<string, string> {
   const h: Record<string, string> = {
     'Accept-Language': lang(),
@@ -96,7 +100,10 @@ export function command<N extends CommandName>(
   payload: Payload<CmdOp<N>>,
   opts?: { idempotencyKey?: string; begruendung?: string },
 ): Promise<Result<CmdOp<N>> & { warnungen?: Warnung[] }> {
-  return call('commands', name, payload, opts)
+  return call('commands', name, payload, opts).catch(async (p) => {
+    if (p instanceof Problem && p.code === 'second_factor_required' && (await onZweiterFaktor.fn())) return call('commands', name, payload, opts)
+    throw p
+  })
 }
 
 export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {

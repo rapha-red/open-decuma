@@ -32,6 +32,9 @@ pub struct Version {
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Value,
     #[serde(skip)]
     pub inhalt: Vec<Value>,
@@ -92,13 +95,92 @@ pub struct KontoRegel {
     pub klasse: u8,
     pub art: String,
     pub posten: String,
+    /// The key of the Gliederung position the Konto is anchored to.
+    pub position: String,
+    /// The position for a balance on the other side, where the publisher's list names one.
+    #[serde(default)]
+    pub position_gegenseite: Option<String>,
     pub norm: String,
     #[serde(default)]
     pub steuerschluessel: Option<String>,
     /// The number was checked against the publisher's list; false: only its range is documented.
     pub nummer_geprueft: bool,
+    /// The function code asks the Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
+    /// gesellschafter, privateinlage); at most one Konto per role.
+    #[serde(default)]
+    pub rolle: Option<String>,
+    /// Another Kontenrahmen: the SKR04 Konto of the same content. Steuerschlüssel and Kategorien
+    /// name their Konten in SKR04.
+    #[serde(default)]
+    pub skr04: Option<String>,
+    /// Where the side of a Konto with `position_gegenseite` is decided: je_posten, je_bankkonto,
+    /// je_gesellschafter (per claim or debt), saldiert_finanzamt (the tax Konten of one Finanzamt
+    /// and year as one amount); none: by the balance of the Konto.
+    #[serde(default)]
+    pub seitenwechsel: Option<String>,
+    /// The part of the equity of an Einzelunternehmen the Konto feeds: kapital, einlage, entnahme.
+    #[serde(default)]
+    pub eigenkapital: Option<String>,
     #[serde(default)]
     pub quelle: Option<Quelle>,
+}
+
+/// A position of the Gliederung (§§ 266, 275 HGB) with its number ranges per Kontenrahmen.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PositionRegel {
+    pub schluessel: String,
+    #[serde(default)]
+    pub eltern: Option<String>,
+    pub ebene: u8,
+    pub bezeichnung: String,
+    pub norm: String,
+    #[serde(default)]
+    pub bereiche: BTreeMap<String, Vec<String>>,
+    /// A line the statute computes; no Konto.
+    #[serde(default)]
+    pub summe: bool,
+    #[serde(default)]
+    pub kleinst: Option<String>,
+    #[serde(default)]
+    pub kleinst_gegenseite: Option<String>,
+    #[serde(default)]
+    pub klein: Option<String>,
+    /// Shown only in this form (klein, kleinst, keine).
+    #[serde(default)]
+    pub nur_form: Option<String>,
+    /// The other-side position of the Personenkonten (five digits) in this position: a Debitor in
+    /// credit, a Kreditor in debit.
+    #[serde(default)]
+    pub personenkonten_gegenseite: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub quelle: Option<Quelle>,
+}
+
+pub const GLIEDERUNG: &str = "hgb";
+
+/// The Gliederung valid on a day.
+pub async fn gliederung(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<PositionRegel>), Error> {
+    let v = version(ctx, "gliederung", GLIEDERUNG, datum).await?;
+    let e = v.eintraege()?;
+    Ok((v, e))
+}
+
+/// A number range of rule data ("0500-0699", "1950", optionally ":soll" or ":haben").
+pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
+    let b = bereich.split(':').next().unwrap_or(bereich);
+    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+    // Sachkonten have four digits, Personenkonten five; a range holds numbers of its own length.
+    nummer.len() == von.len() && von <= nummer && nummer <= bis
+}
+
+/// The position whose ranges of `kennung` hold the number (an own Konto's position).
+pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &str) -> Option<&'a PositionRegel> {
+    g.iter().find(|p| {
+        p.bereiche
+            .get(kennung)
+            .is_some_and(|b| b.iter().any(|b| im_bereich(b, nummer)))
+    })
 }
 
 /// A Steuerschlüssel: the treatment a Buchungszeile states.
@@ -122,13 +204,21 @@ pub struct SchluesselRegel {
     /// The Konto of the Vorsteuer.
     #[serde(default)]
     pub konto_vorsteuer: Option<String>,
-    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
+    /// The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
+    /// from Ist); without it an own tax-free or non-taxable turnover is refused under Ist.
+    #[serde(default)]
+    pub zeitraum_auch_bei_ist: bool,
     /// A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
     #[serde(default)]
     pub anzahlung_bei_zahlung: bool,
+    /// Whether a payment before the performance decides the period is open in the sources: such a
+    /// payment is refused (ADR 0039 gate).
+    #[serde(default)]
+    pub anzahlung_offen: bool,
     pub zusammenfassende_meldung: bool,
     /// Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg).
     pub eigenbeleg_zulaessig: bool,
@@ -146,6 +236,11 @@ impl SchluesselRegel {
     pub fn vorsteuer(&self) -> bool {
         self.konto_vorsteuer.is_some()
     }
+    /// Own turnover whose tax the Unternehmer owes: under Istversteuerung it arises at payment
+    /// (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+    pub fn eigene_steuer(&self) -> bool {
+        self.richtung == "ausgang" && self.steuer_schuldet.as_deref() == Some("leistender")
+    }
 }
 
 /// A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate.
@@ -159,7 +254,16 @@ pub struct KategorieRegel {
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
     pub steuerschluessel: BTreeMap<String, String>,
-    /// The knowledge base document the tax treatment rests on.
+    /// The question a capture must answer before it books (whether and what tax the Beleg
+    /// shows): no rate is taken by default, not even the only one.
+    #[serde(default)]
+    pub nachfrage: Option<String>,
+    /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
+    #[serde(default)]
+    pub vorschlag: Option<String>,
+    /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -238,10 +342,10 @@ fn monat(t: NaiveDate) -> (i32, u32) {
 ///   UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Possession lies between the invoice date
 ///   and the Eingang in Decuma; without the stated day of receipt the rule decides only when both
 ///   bounds give the same calendar month (the shortest Voranmeldungszeitraum, § 18 Abs. 2 UStG).
-/// - `keine`, `nicht_belegt`: no day.
+/// - `keine`, `offen`: no day.
 pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>, &'static str> {
     match regel.meldezeitraum.as_str() {
-        "keine" | "nicht_belegt" => Ok(None),
+        "keine" | "offen" => Ok(None),
         "leistung" => t.leistung.map(Some).ok_or("leistungsdatum"),
         "leistung_und_rechnung" => {
             let l = t.leistung.ok_or("leistungsdatum")?;
@@ -413,7 +517,9 @@ mod tests {
             konto_steuer: None,
             konto_vorsteuer: None,
             meldezeitraum: meldezeitraum.into(),
+            zeitraum_auch_bei_ist: false,
             anzahlung_bei_zahlung: false,
+            anzahlung_offen: false,
             zusammenfassende_meldung: false,
             eigenbeleg_zulaessig: true,
             erklaerung_auch_kleinunternehmer: false,
@@ -445,7 +551,7 @@ mod tests {
         assert_eq!(t(Some("2026-12-05"), Some("2027-03-01")), Ok(Some(d("2027-01-31"))));
         assert_eq!(t(Some("2026-01-20"), Some("2026-01-25")), Ok(Some(d("2026-01-25"))));
         assert_eq!(meldedatum(&regel("keine"), &Tage::default()), Ok(None));
-        assert_eq!(meldedatum(&regel("nicht_belegt"), &Tage::default()), Ok(None));
+        assert_eq!(meldedatum(&regel("offen"), &Tage::default()), Ok(None));
         let b = |s: &str| s.parse::<Betrag>().unwrap();
         assert_eq!(steuer_aus_netto(b("10.05"), b("19")), b("1.91"), "1.9095 rounds up");
         assert_eq!(

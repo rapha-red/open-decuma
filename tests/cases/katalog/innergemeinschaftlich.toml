@@ -1,0 +1,73 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/innergemeinschaftlich.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-ig-erwerb-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ und „Meldezeitraum je Kennzahl“ (89, 93, 61); kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“"
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 3 UStAE; Vordruck USt 1 A 2026 Zeile 25 und 39"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-02-03", gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "570.00" }, { kz = "61", zeile = 39, gemeldet = "570.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-002"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (89, 93)"
+norm = "§ 13 Abs. 1 Nr. 6 UStG; Anleitung USt 1 E 2026 zu den Zeilen 24 bis 29"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-04-15", gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" }, { kz = "61", zeile = 39, gemeldet = "570.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-003"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (innergemeinschaftlicher Erwerb)"
+norm = "§ 1a, § 12 Abs. 2, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Vordruck USt 1 A 2026 Zeile 26"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "7", vorsteuerabzug = "voll", netto = "400.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10", gegenpartei = "Unternehmer mit USt-IdNr., Österreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "93", zeile = 26, gemeldet = "400", exakt = "400.00" }, { feld = "Steuer Zeile 26", zeile = 26, gemeldet = "28.00" }, { kz = "61", zeile = 39, gemeldet = "28.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-004"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (89, 93: Anzahlungen nicht)"
+norm = "Anleitung USt 1 E 2026 zu den Zeilen 24 bis 29; § 13 Abs. 1 Nr. 6 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "3000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "1000.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" }, { kz = "61", zeile = 39, gemeldet = "570.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-005"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Merkmal Vorsteuer abziehbar)"
+norm = "§ 1a, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+gegeben = { mandant = { art = "GmbH mit ausschließlich steuerfreien Umsätzen ohne Vorsteuerabzug, Erwerbsschwelle überschritten", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "keiner", netto = "3000.00", leistungsdatum = "2026-05-05", rechnungsdatum = "2026-05-05", gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "3000", exakt = "3000.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "570.00" }, { kz = "83", zeile = 50, gemeldet = "570.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-006"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (steuerfreier innergemeinschaftlicher Erwerb)"
+norm = "§§ 4b, 25c UStG; Vordruck USt 1 A 2026 Zeile 24"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "steuerfreier innergemeinschaftlicher Erwerb", netto = "2000.00", leistungsdatum = "2026-06-09", rechnungsdatum = "2026-06-09", gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "91", zeile = 24, gemeldet = "2000", exakt = "2000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-lieferung-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 4 Nr. 1 Buchst. b, § 6a, § 18b Satz 1 Nr. 1 und Satz 2 UStG; Vordruck USt 1 A 2026 Zeile 19"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-02-02", gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-lieferung-002"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 18b Satz 2 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-04-15", gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-lieferung-003"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41)"
+norm = "§ 18b Satz 2 UStG („in dem der auf die Ausführung dieses Umsatzes folgende Monat endet“)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-03-20", rechnungsdatum = "2026-07-15", gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q1", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-Q2", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-Q3", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ig-lieferung-004"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41: Anzahlungen nicht)"
+norm = "§ 18b Satz 2 UStG; Anleitung USt 1 E 2026 zu den Zeilen 19 bis 21"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "1500.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }

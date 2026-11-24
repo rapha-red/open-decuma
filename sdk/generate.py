@@ -24,7 +24,7 @@ VERSION = DOC["info"]["version"]
 # the instance later does not break an older SDK.
 SKIP = {"Problem"}
 OP = re.compile(r"^/v1/(commands|queries)/([a-z0-9_.]+)$")
-FILES = {"/v1/dateien/{ref}"}  # served by `datei` of the hand-written core
+FILES = {"/v1/dateien", "/v1/dateien/{ref}"}  # `hochladen` and `datei` of the hand-written cores
 RUST_KEYWORDS = set(
     "as async await box break const continue crate do dyn else enum extern false final fn for if impl in let loop "
     "macro match mod move mut override priv pub ref return self static struct super trait true try type typeof "
@@ -72,10 +72,16 @@ def classify(s, where):
         return ("int", s.get("format"))
     if ts == ["boolean"]:
         return ("bool",)
+    if ts == ["array"] and "prefixItems" in s and "items" not in s:
+        return ("tuple", s["prefixItems"])
     if ts == ["array"]:
         return ("array", s["items"])
+    if ts == ["object"] and "properties" in s:
+        return ("inline", s)
     if ts == ["object"] and "properties" not in s and isinstance(s.get("additionalProperties"), dict):
         return ("map", s["additionalProperties"])
+    if ts == ["object"] and "properties" not in s and len(s.get("patternProperties", {})) == 1:
+        return ("map", next(iter(s["patternProperties"].values())))  # keys are checked by the instance
     fail(where, f"unsupported schema {json.dumps(s)[:160]}")
 
 
@@ -95,6 +101,8 @@ def shape(name, s):
             if all(len(v.get("required", [])) == 1 == len(v.get("properties", {})) for v in vs):
                 return ("external", vs)
         fail(name, "oneOf that is neither strings nor tagged objects")
+    if "anyOf" in s and all(v.get("type") == "object" and v.get("required") for v in s["anyOf"]):
+        return ("untagged", s["anyOf"])  # told apart by their required keys
     if s.get("type") == "object" and ("properties" in s or s.get("additionalProperties") is False):
         return ("struct", s)
     if s.get("type") == "string" and "enum" in s:
@@ -138,6 +146,15 @@ def operations():
     return sorted(ops, key=lambda o: (o["kind"], o["name"]))
 
 
+def inline_name(names, where, s):
+    """A name for an object written inline in a property: parent and property, as PascalCase."""
+    name = pascal(where.replace(".", "_"))
+    if name in SCHEMAS or names.get(name, s) != s:
+        fail(where, f"generated name {name} is taken")
+    names[name] = s
+    return name
+
+
 def all_optional(name):
     s = SCHEMAS.get(name, {})
     return shape(name, s)[0] == "struct" and not s.get("required")
@@ -150,6 +167,7 @@ class Rust:
     def __init__(self):
         self.out = []
         self.extra = {}  # inline enums of properties, by generated name
+        self.inline = {}  # inline objects of properties, by generated name
 
     def ty(self, s, where):
         c = classify(s, where)
@@ -162,6 +180,8 @@ class Rust:
             return f"Option<{self.ty(c[1], where)}>"
         if k == "decimal":
             return "rust_decimal::Decimal"
+        if k == "inline":
+            return inline_name(self.inline, where, c[1])
         if k == "enum":
             name = pascal(where.replace(".", "_"))
             if name in SCHEMAS or self.extra.get(name, c[1]) != c[1]:
@@ -187,17 +207,21 @@ class Rust:
             }.get(c[1]) or fail(where, f"integer format {c[1]}")
         if k == "bool":
             return "bool"
+        if k == "tuple":
+            return "(" + ", ".join(self.ty(x, where + "()") for x in c[1]) + ")"
         if k == "array":
             return f"Vec<{self.ty(c[1], where + '[]')}>"
         if k == "map":
             return f"std::collections::BTreeMap<String, {self.ty(c[1], where + '{}')}>"
 
-    def fields(self, s, where, indent, skip=(), pub="pub "):
+    def fields(self, s, where, indent, skip=(), pub="pub ", boxed=None):
         lines, required = [], set(s.get("required", []))
         for key, p in sorted(s.get("properties", {}).items()):
             if key in skip:
                 continue
             t = self.ty(p, f"{where}.{key}")
+            if t == boxed:
+                t = f"Box<{t}>"  # a direct recursion needs a known size
             if key not in required and not t.startswith("Option<"):
                 t = f"Option<{t}>"
             lines += doc_lines(isinstance(p, dict) and p.get("description"), indent, "/// ")
@@ -210,12 +234,13 @@ class Rust:
     def enum(self, name, values, description=None):
         lines = doc_lines(description, "", "/// ")
         lines += ["#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]", f"pub enum {name} {{"]
-        seen = set()
-        for v in values:
-            variant = pascal(v)
-            if variant in seen:
-                fail(name, f"two values map to the variant {variant}")
-            seen.add(variant)
+        names = [pascal(v) for v in values]
+        if len(set(names)) < len(names):  # values told apart only by separators: name them
+            words = {".": " dot ", "-": " dash ", "/": " slash "}
+            names = [pascal("".join(words.get(ch, ch) for ch in v)) for v in values]
+        if len(set(names)) < len(names):
+            fail(name, "two values map to one variant")
+        for v, variant in zip(values, names):
             lines += [f'    #[serde(rename = "{v}")]', f"    {variant},"]
         return lines + ["}", ""]
 
@@ -253,6 +278,15 @@ class Rust:
                 lines += doc_lines(v.get("description"), "    ", "/// ")
                 lines += [f'    #[serde(rename = "{key}")]', f"    {pascal(key)}({self.ty(p, f'{name}.{key}')}),"]
             return lines + ["}", ""]
+        if sh[0] == "untagged":
+            lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", "#[serde(untagged)]"]
+            lines.append(f"pub enum {name} {{")
+            for v in sh[1]:
+                lines += doc_lines(v.get("description"), "    ", "/// ")
+                lines.append(f"    {pascal(v['required'][0])} {{")
+                lines += self.fields(v, f"{name}.{v['required'][0]}", "        ", pub="", boxed=name)
+                lines.append("    },")
+            return lines + ["}", ""]
         return lines + [f"pub type {name} = {self.ty(s, name)};", ""]
 
     def render(self, ops):
@@ -260,6 +294,11 @@ class Rust:
         for name in sorted(SCHEMAS):
             if name not in SKIP:
                 body += self.define(name, SCHEMAS[name])
+        done = set()
+        while set(self.inline) - done:  # an inline object may hold another
+            for name in sorted(set(self.inline) - done):
+                done.add(name)
+                body += self.define(name, self.inline[name])
         for name in sorted(self.extra):
             body += self.enum(name, self.extra[name])
         methods = ["impl crate::Client {"]
@@ -285,7 +324,8 @@ class Rust:
                 "// SPDX-License-Identifier: Apache-2.0",
                 f"//! Types and one method per Command and query of the Decuma API {VERSION}.",
                 "//! Generated by sdk/generate.py from openapi/openapi.json; do not edit.",
-                "#![allow(clippy::all)]",
+                "// Names follow the wire exactly (schema and property names of the document).",
+                "#![allow(clippy::all, non_camel_case_types, non_snake_case)]",
                 "",
                 "use serde::{Deserialize, Serialize};",
                 "",
@@ -301,7 +341,7 @@ class Rust:
 
 class Python:
     def __init__(self):
-        self.classes, self.aliases = [], {}
+        self.classes, self.aliases, self.inline = [], {}, {}
 
     def ty(self, s, where):
         c = classify(s, where)
@@ -314,6 +354,10 @@ class Python:
             return f"{self.ty(c[1], where)} | None"
         if k == "decimal":
             return "Decimal | str"
+        if k == "inline":
+            name = inline_name(self.inline, where, c[1])
+            self.typeddict(name, c[1], name, c[1].get("description"))
+            return name
         if k == "enum":
             return "Literal[" + ", ".join(json.dumps(v) for v in c[1]) + "]"
         if k == "string":
@@ -322,6 +366,8 @@ class Python:
             return "int"
         if k == "bool":
             return "bool"
+        if k == "tuple":
+            return "tuple[" + ", ".join(self.ty(x, where + "()") for x in c[1]) + "]"
         if k == "array":
             return f"list[{self.ty(c[1], where + '[]')}]"
         if k == "map":
@@ -352,10 +398,10 @@ class Python:
                 self.typeddict(n, v, n, v.get("description"))
                 names.append(n)
             self.aliases[name] = " | ".join(names)
-        elif sh[0] == "external":
+        elif sh[0] in ("external", "untagged"):
             names = []
             for v in sh[1]:
-                n = name + pascal(next(iter(v["properties"])))
+                n = name + pascal(v["required"][0])
                 self.typeddict(n, v, n, v.get("description"))
                 names.append(n)
             self.aliases[name] = " | ".join(names)

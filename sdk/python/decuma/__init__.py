@@ -64,7 +64,14 @@ class Decuma(Methods):
         self.sprache = sprache
         self.timeout = timeout
 
-    def _send(self, method: str, path: str, body: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> bytes:
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        data: bytes | None = None,
+    ) -> bytes:
         h = dict(headers or {})
         if self.token:
             h["Authorization"] = f"Bearer {self.token}"
@@ -72,7 +79,6 @@ class Decuma(Methods):
             h["Decuma-Mandant"] = str(self.mandant)
         if self.sprache:
             h["Accept-Language"] = self.sprache
-        data = None
         if body is not None:
             h["Content-Type"] = "application/json"
             data = json.dumps(body, default=_json, ensure_ascii=False).encode()
@@ -105,6 +111,10 @@ class Decuma(Methods):
     def query(self, name: str, payload: Any = None) -> Any:
         """Any query by name; the generated methods call this."""
         return self._call("queries", name, payload, {})
+
+    def hochladen(self, inhalt: bytes, medientyp: str) -> dict[str, Any]:
+        """Stores one file unchanged in the Belegablage; returns `hash` (SHA-256) for beleg.einliefern."""
+        return json.loads(self._send("POST", "/v1/dateien", headers={"Content-Type": medientyp}, data=inhalt))
 
     def datei(self, ref: str) -> bytes:
         """A file of the instance (an export) by the reference a Command returned."""

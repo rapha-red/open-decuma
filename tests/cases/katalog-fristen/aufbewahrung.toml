@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/aufbewahrung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-aufbewahrung-001"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitte „Aufbewahrungsfristen“ und „Anwendung“ (Tabelle, Eingangsrechnung)"
+norm = "§ 147 Abs. 1 Nr. 4, Abs. 3 Satz 1, Abs. 4 AO; § 257 Abs. 1 Nr. 4, Abs. 4 HGB"
+gegeben = { regel = "Aufbewahrung", unterlage = "Buchungsbeleg (Eingangsrechnung)", entstanden_am = "2026-09-28" }
+erwartet = { fristbeginn = "2026-12-31", jahre = 8, datum = "2034-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-002"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitte „Aufbewahrungsfristen“ (Fristbeginn, Rechnungen) und „Anwendung“ (Tabelle, Ausgangsrechnung)"
+norm = "§ 14b Abs. 1 Satz 3 UStG; § 147 Abs. 3 Satz 1, Abs. 4 AO"
+gegeben = { regel = "Aufbewahrung", unterlage = "Ausgangsrechnung (Buchungsbeleg)", leistung_am = "2026-12-18", ausgestellt_am = "2027-01-05" }
+erwartet = { fristbeginn = "2027-12-31", jahre = 8, datum = "2035-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-003"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitte „Aufbewahrungsfristen“ und „Anwendung“ (Tabelle, Angebot)"
+norm = "§ 147 Abs. 1 Nr. 2 und 3, Abs. 3 Satz 1, Abs. 4 AO; § 257 Abs. 1 Nr. 2 und 3, Abs. 4 HGB"
+gegeben = { regel = "Aufbewahrung", unterlage = "abgesandter Geschäftsbrief (Angebot an einen Kunden)", abgesandt_am = "2026-11-10" }
+erwartet = { fristbeginn = "2026-12-31", jahre = 6, datum = "2032-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-004"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Anwendung“ (Tabelle, Journal und Konten); kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md (Aufbewahrung im Beispiel)"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1, Abs. 4 AO; § 257 Abs. 1 Nr. 1, Abs. 4 HGB"
+gegeben = { regel = "Aufbewahrung", unterlage = "Journal und Konten des Geschäftsjahrs 2026", letzte_eintragung_am = "2027-04-20" }
+erwartet = { fristbeginn = "2027-12-31", jahre = 10, datum = "2037-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-005"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitte „Aufbewahrungsfristen“ (Fristbeginn) und „Anwendung“ (Tabelle, Jahresabschluss 2026)"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1, Abs. 4 AO; § 257 Abs. 5 HGB"
+gegeben = { regel = "Aufbewahrung", unterlage = "Jahresabschluss 2026", aufgestellt_am = "2027-05-10", festgestellt_am = "2027-06-15" }
+erwartet = { fristbeginn = "2027-12-31", jahre = 10, datum = "2037-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-006"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Jahresabschluss) und „Folgen für die Software“ (Löschsperre)"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1, Abs. 4 AO („der Jahresabschluss oder der Lagebericht aufgestellt“); § 257 Abs. 1 Nr. 1, Abs. 4, Abs. 5 HGB („der Jahresabschluß festgestellt“), https://www.gesetze-im-internet.de/ao_1977/__147.html und https://www.gesetze-im-internet.de/hgb/__257.html, abgerufen am 2026-11-24"
+gegeben = { regel = "Aufbewahrung", unterlage = "Jahresabschluss 2026", aufgestellt_am = "2027-12-15", festgestellt_am = "2028-01-20" }
+erwartet = { fristbeginn = "2028-12-31", jahre = 10, datum = "2038-12-31", nach_abgabenordnung = "2037-12-31", nach_handelsgesetzbuch = "2038-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-007"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Anwendung“ (Tabelle, Verfahrensdokumentation)"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1 AO; GoBD Abschnitt 10.1"
+gegeben = { regel = "Aufbewahrung", unterlage = "Verfahrensdokumentation, Fassung des Jahres 2026", entstanden_am = "2026-06-01", erlaeuterte_unterlagen_aufzubewahren_bis = "2037-12-31" }
+erwartet = { fristbeginn = "2026-12-31", jahre = 10, nicht_vor = "2037-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-008"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Seit wann acht Jahre)"
+norm = "§ 147 Abs. 3 Satz 1 AO; Art. 97 § 19a Abs. 2 EGAO"
+gegeben = { regel = "Aufbewahrung", unterlage = "Buchungsbeleg", entstanden_am = "2018-05-14" }
+erwartet = { fristbeginn = "2018-12-31", jahre = 8, datum = "2026-12-31" }
+
+[[fall]]
+id = "fristen-aufbewahrung-009"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Ablaufhemmung)"
+norm = "§ 147 Abs. 3 Satz 5 AO"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Aufbewahrung", unterlage = "Buchungsbeleg", entstanden_am = "2026-03-10", festsetzungsfrist_der_betroffenen_steuer = "am 2034-12-31 noch nicht abgelaufen" }
+
+[[fall]]
+id = "fristen-aufbewahrung-010"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Tabelle, Lieferscheine)"
+norm = "§ 147 Abs. 3 Satz 3 und 4 AO"
+gegeben = { regel = "Aufbewahrung", unterlage = "empfangener Lieferschein, kein Buchungsbeleg", empfangen_am = "2026-10-05", rechnung_erhalten_am = "2026-10-19" }
+erwartet = { datum = "2026-10-19" }
+
+[[fall]]
+id = "fristen-aufbewahrung-011"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Ausnahme)"
+norm = "§ 257 Abs. 4 Satz 2 HGB; Art. 97 § 19a Abs. 3 EGAO"
+gegeben = { regel = "Aufbewahrung", unterlage = "Buchungsbeleg", unternehmen = "Kreditinstitut", entstanden_am = "2026-09-28" }
+erwartet = { fristbeginn = "2026-12-31", jahre = 10, datum = "2036-12-31" }

@@ -1,0 +1,16 @@
+titel = "Interest income and cost stand in the neutral result, after the Betriebsergebnis"
+kb = "accounting/bwa-betriebswirtschaftliche-auswertung.md, Zuordnung der Konten zu den Zeilen; Folgen für die Software, Vorgeschlagene Zeilenliste"
+norm = "§ 275 Abs. 2 Nr. 11 und 13 HGB (no statute prescribes the BWA)"
+bericht = "bwa"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-02-01"
+zeilen = [["1800", "s", "1080.00"], ["4400", "h", "1000.00"], ["7100", "h", "80.00"]]
+[[buchung]]
+datum = "2026-02-02"
+zeilen = [["7320", "s", "30.00"], ["1800", "h", "30.00"]]
+[erwartet]
+werte = { "1" = "1000.00", "S1" = "1000.00", "S5" = "1000.00", "17" = "-30.00", "S6" = "-30.00", "19" = "80.00", "S7" = "80.00", "S8" = "1050.00", "S9" = "1050.00" }
+fehlt = ["22"]
+ergebnis = "1050.00"

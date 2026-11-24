@@ -218,7 +218,7 @@
         </div>
       {/each}
     {:else if thema === 'betriebe'}
-      <ul class="plain">{#each info.betriebe as b (b.id)}<li>{b.bezeichnung}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
+      <ul class="plain">{#each info.betriebe as b (b.id)}{@const p = info.personen.find((x) => x.id === b.person_id)}<li>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
       <h3>{t('betriebe.neu')}</h3>
       <div class="field"><label for="b-name">{t('feld.bezeichnung')}</label><input id="b-name" bind:value={betrieb} required autocomplete="off" /></div>
       {#if info.personen.length > 1}

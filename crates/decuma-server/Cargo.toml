@@ -12,13 +12,17 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.9", features = ["derive", "env"] }
 decuma-api = { version = "0.1.0", path = "../decuma-api" }
+decuma-arbeit = { version = "0.1.0", path = "../decuma-arbeit" }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
+decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
 decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
 decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-privat = { version = "0.1.0", path = "../decuma-privat" }
+decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
 decuma-mcp = { version = "0.1.0", path = "../decuma-mcp" }
 decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
@@ -35,13 +39,14 @@ tokio = { version = "1.54.1", features = ["full"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+# The optional eVATR adapter (DECUMA_EVATR_URL); already in the tree through decuma-cli.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 
 [dev-dependencies]
 decuma-belege = { path = "../decuma-belege" }
 decuma-ports = { path = "../decuma-ports" }
 hex = "0.4.3"
 jsonschema = { version = "0.63.1", default-features = false }
-reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 tracing = "0.1.44"

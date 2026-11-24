@@ -1,0 +1,15 @@
+titel = "SKR04 3641 (Gesellschafter, up to one year) changes side like 3640; 3642 stays a liability"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md (decuma-plugin 75337b3): Bilanz, Aktivseite (eigene Zeilen der Listen, Anzahlungen), SKR03: Kontenbereiche je Posten, Konten mit wechselnder Bilanzseite"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 42 Abs. 3 GmbHG"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "10000.00"], ["2900", "h", "10000.00"]]
+[[buchung]]
+datum = "2026-02-05"
+zeilen = [["3641", "s", "300.00"], ["3642", "s", "200.00"], ["1800", "h", "500.00"]]
+[erwartet]
+werte = { "aktiva.B.II.4" = "300.00", "passiva.C.8" = "-200.00" }
+geprueft = true

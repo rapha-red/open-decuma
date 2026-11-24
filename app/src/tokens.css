@@ -23,6 +23,10 @@
   /* colour: attention. Only for "this needs you" */
   --attn: #b25e00; /* amber: state dot, left edge of a note, text on --bg (4.7:1) */
   --attn-soft: #fff4e0; /* background of an attention note. Text on it stays --ink, amber text would fail AA (4.3:1) */
+  /* chart series (validated with the dataviz palette check: CVD and normal-vision separation pass on --bg; the
+     second is below 3:1, so every value also stands as text in the row or the readout line) */
+  --series-1: #2a78d6;
+  --series-2: #e87ba4;
 
   /* type: one family for everything, mono only for account numbers and Kennzahlen */
   --font-ui: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;

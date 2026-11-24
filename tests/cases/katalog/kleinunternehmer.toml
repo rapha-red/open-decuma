@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/kleinunternehmer.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-ku-001"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Erklärungspflichten des Kleinunternehmers“"
+norm = "§ 19 Abs. 1 Satz 1 und 2, § 18 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 7 Satz 1 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei als Kleinunternehmer", netto = "3000.00", leistungsdatum = "2026-02-10", rechnungsdatum = "2026-02-12", zahlungen = [{ datum = "2026-02-20", brutto = "3000.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-02-15", rechnungsdatum = "2026-02-15", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q1", vorgaenge = [], abgabe = false }] }
+
+[[fall]]
+id = "ustva-ku-002"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Erklärungspflichten des Kleinunternehmers“ (Was in einer nach § 18 Abs. 4a UStG abgegebenen Erklärung steht) und „Anwendung“ (Bezug einer Leistung nach § 13b)"
+norm = "§ 18 Abs. 4a Satz 1 und 2, § 13b Abs. 1 und 5, § 15 Abs. 2 Satz 1 Nr. 1 UStG; Abschnitt 13b.1 Abs. 1 Satz 3 UStAE; Vordruck USt 1 A 2026 Zeile 23 und 30"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei als Kleinunternehmer", netto = "3000.00", leistungsdatum = "2026-05-10", rechnungsdatum = "2026-05-12", zahlungen = [{ datum = "2026-05-20", brutto = "3000.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "keiner", netto = "100.00", leistungsdatum = "2026-05-31", rechnungsdatum = "2026-05-31", gegenpartei = "Unternehmer, Irland" }, { nr = 3, richtung = "Ausgang", behandlung = "steuerfrei als Kleinunternehmer", netto = "2000.00", leistungsdatum = "2026-02-10", rechnungsdatum = "2026-02-12", zahlungen = [{ datum = "2026-02-20", brutto = "2000.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q1", vorgaenge = [], abgabe = false }, { zeitraum = "2026-Q2", vorgaenge = [1, 2], kennzahlen = [{ kz = "48", zeile = 23, gemeldet = "3000", exakt = "3000.00" }, { kz = "46", zeile = 30, gemeldet = "100", exakt = "100.00" }, { kz = "47", zeile = 30, gemeldet = "19.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "19.00" }, { kz = "83", zeile = 50, gemeldet = "19.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-003"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Erklärungspflichten des Kleinunternehmers“ und „Reverse Charge und innergemeinschaftlicher Erwerb“"
+norm = "§ 18 Abs. 4a, § 1 Abs. 1 Nr. 5, § 1a Abs. 3 und 4, § 15 Abs. 2 Satz 1 Nr. 1 UStG; Abschnitt 19.1 Abs. 1 Satz 2 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "keiner", netto = "500.00", leistungsdatum = "2026-08-11", rechnungsdatum = "2026-08-11", gegenpartei = "Unternehmer mit USt-IdNr., Österreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q3", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "95.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-004"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Anwendung“ (Beispiel Schwelle) und „Datum des Wechsels, Kennzahl 70“"
+norm = "§ 19 Abs. 1 Satz 1, Abs. 2 UStG; Abschnitt 19.1 Abs. 2 Satz 3 und 4 UStAE; Anleitung USt 1 E 2026 zu Zeile 12"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG) bis zum Wechsel, danach Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "95000.00 (vereinnahmt, alle Leistungen bis 30.06.2026 ausgeführt)" }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "8000.00", steuer = "1520.00", leistungsdatum = "2026-09-14", rechnungsdatum = "2026-09-14", zahlungen = [{ datum = "2026-09-14", brutto = "9520.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q3", vorgaenge = [1], kennzahlen = [{ kz = "70", zeile = 12, datum = "2026-09-14" }, { kz = "81", zeile = 13, gemeldet = "8000", exakt = "8000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1520.00" }, { kz = "83", zeile = 50, gemeldet = "1520.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-005"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Datum des Wechsels, Kennzahl 70“ (Folgerung) und „Offene Punkte“"
+norm = "Anleitung USt 1 E 2026 zu Zeile 12 („Datum des Umsatzes“); Abschnitt 19.1 Abs. 2, Abschnitt 19.7 Abs. 1 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG) bis zum Wechsel, danach Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "95000.00 (vereinnahmt, alle Leistungen bis 30.06.2026 ausgeführt)" }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "8000.00", steuer = "1520.00", leistungsdatum = "2026-09-01", rechnungsdatum = "2026-09-01", zahlungen = [{ datum = "2026-09-14", brutto = "9520.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q3", vorgaenge = [1], kennzahlen = [{ kz = "70", zeile = 12, status = "nicht_berechenbar", rueckfrage = true }, { kz = "81", zeile = 13, gemeldet = "8000", exakt = "8000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1520.00" }, { kz = "83", zeile = 50, gemeldet = "1520.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-006"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis“ (Vorjahr über 25.000 Euro) und „Datum des Wechsels, Kennzahl 70“"
+norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 2 UStAE; Anleitung USt 1 E 2026 zu Zeile 12 („kein Datum“)"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "26000.00", kleinunternehmer_im_vorjahr = true }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q1", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-007"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Datum des Wechsels, Kennzahl 70“"
+norm = "§ 19 Abs. 3 UStG; Anleitung USt 1 E 2026 zu Zeile 12"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", kleinunternehmer_im_vorjahr = true, verzicht_nach_19_abs_3 = "ab 01.01.2026" }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q1", vorgaenge = [1], kennzahlen = [{ kz = "70", zeile = 12, datum = "2026-01-01" }, { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-008"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Offene Punkte“ (Kennzahl 70 in späteren Voranmeldungen desselben Kalenderjahres)"
+norm = "Vordruck USt 1 A 2026 Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", kleinunternehmer_im_vorjahr = true, verzicht_nach_19_abs_3 = "ab 01.01.2026", kennzahl_70_bereits_gemeldet_in = "2026-Q1" }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-04-20", rechnungsdatum = "2026-04-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q2", vorgaenge = [1], kennzahlen = [{ kz = "70", zeile = 12, status = "nicht_berechenbar", rueckfrage = false }, { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-009"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis“ (Gründungsjahr) und „Datum des Wechsels, Kennzahl 70“"
+norm = "Abschnitt 19.1 Abs. 3 UStAE; Anleitung USt 1 E 2026 zu Zeile 12 und zu Zeile 23"
+gegeben = { mandant = { art = "Einzelunternehmer, Aufnahme der Tätigkeit am 01.03.2026", besteuerung = "Kleinunternehmer (§ 19 UStG) bis zum Wechsel, danach Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "24000.00 (vereinnahmt, alle Leistungen bis 30.06.2026 ausgeführt)" }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "2000.00", steuer = "380.00", leistungsdatum = "2026-08-18", rechnungsdatum = "2026-08-18", zahlungen = [{ datum = "2026-08-18", brutto = "2380.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q3", vorgaenge = [1], kennzahlen = [{ kz = "70", zeile = 12, datum = "2026-08-18" }, { kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "380.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ku-010"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Befreiung und Grenzen“ (Abschnitt 19.7 Abs. 1 UStAE) und „Datum des Wechsels, Kennzahl 70“ (Beispiel Umsatz 1 und 2)"
+norm = "Abschnitt 19.7 Abs. 1 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG) bis zum Wechsel, danach Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "95000.00 (vereinnahmt)" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", brutto = "3000.00", leistungsdatum = "2026-06-01", rechnungsdatum = "2026-06-01", zahlungen = [{ datum = "2026-09-01", brutto = "3000.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", brutto = "8000.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", zahlungen = [{ datum = "2026-07-15", brutto = "8000.00" }], gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-ku-011"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis“ (Rechnung), „Erklärungspflichten des Kleinunternehmers“ (Rechnung mit Steuerausweis) und „Folgen für die Software“ Nr. 4"
+norm = "§ 14c Abs. 1 UStG; § 34a UStDV; Abschnitt 14c.1 Abs. 2 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-12", gegenpartei = "Unternehmer, Inland" }] }

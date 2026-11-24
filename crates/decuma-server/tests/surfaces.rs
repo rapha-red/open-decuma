@@ -93,7 +93,9 @@ const BEISPIEL: Flag = Flag {
 fn registry(on: &[&str]) -> Registry {
     let mut entries: Vec<Entry> = decuma_server::entries();
     entries.extend([entry::<Buchen>(), entry::<Markiert>(), entry::<Lesen>()]);
-    Registry::new(entries, &[decuma_server::ERIC, BEISPIEL], on)
+    let mut flags = decuma_server::declared_flags();
+    flags.push(BEISPIEL);
+    Registry::new(entries, &flags, on)
 }
 
 /// Test-only authentication: the bearer token is `test:<Actor as JSON>`; the Mandant is the seed's.
@@ -210,7 +212,7 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .as_object()
             .unwrap()
             .keys()
-            .filter(|p| !p.starts_with("/v1/dateien/"))
+            .filter(|p| !p.starts_with("/v1/dateien"))
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
@@ -374,7 +376,11 @@ async fn idempotency_key_over_rest_runs_once() {
     .await;
     let b = post(&i.url, "/v1/commands/beispiel.buchen", &human(), body, Some("k-1")).await;
     assert_eq!(a, (200, json!({ "betrag": "100.00", "text": "Miete" })));
-    assert_eq!(a, b);
+    assert_eq!(
+        (b.0, &b.1["betrag"], &b.1["warnungen"][0]["code"]),
+        (200, &json!("100.00"), &json!("dublette")),
+        "the first result, marked as a repeat: {b:?}"
+    );
     let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();
     let n: i64 = sqlx::query_scalar("select count(*) from command_log")
         .fetch_one(&mut *tx)
@@ -487,4 +493,40 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     .await;
     assert!(plain.get("warnungen").is_none());
     i.db.drop().await.unwrap();
+}
+
+/// `--help` names allowed values, the shape of nested fields, required fields and exit code 11;
+/// a boolean flag can be set to false.
+#[test]
+fn cli_help_names_values_and_a_boolean_can_be_false() {
+    let r = registry(&[]);
+    let mut root = decuma_server::cli(&r);
+    let help = root
+        .find_subcommand_mut("bankprofil.anlegen")
+        .unwrap()
+        .render_help()
+        .to_string();
+    for part in [
+        "(required)",
+        "TT-MM-JJJJ",
+        "kodierung: utf-8 | iso-8859-1",
+        "11 second factor required",
+    ] {
+        assert!(help.contains(part), "{part} missing in:\n{help}");
+    }
+    let m = decuma_server::cli(&r)
+        .try_get_matches_from([
+            "decuma",
+            "stammdaten.ab_setzen",
+            "--gueltig-ab",
+            "2026-01-01",
+            "--kleinunternehmer=false",
+            "--dauerfristverlaengerung",
+        ])
+        .unwrap();
+    let (name, sub) = m.subcommand().unwrap();
+    assert_eq!(
+        decuma_cli::payload(&r, name, sub).unwrap(),
+        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
+    );
 }

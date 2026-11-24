@@ -1,0 +1,15 @@
+titel = "Sonstige Steuern stand after the Ergebnis nach Steuern and reduce only the Jahresüberschuss"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Rechenregeln Nr. 2"
+norm = "§ 275 Abs. 2 Nr. 14 bis 17 HGB"
+bericht = "guv"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-04-01"
+zeilen = [["1800", "s", "1000.00"], ["4400", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-04-02"
+zeilen = [["7600", "s", "150.00"], ["7650", "s", "50.00"], ["1800", "h", "200.00"]]
+[erwartet]
+werte = { "guv.14" = "-150.00", "guv.15" = "850.00", "guv.16" = "-50.00", "guv.17" = "800.00" }
+ergebnis = "800.00"

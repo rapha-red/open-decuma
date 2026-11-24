@@ -1,0 +1,850 @@
+// Serde reads every field of the catalog format; not all of them are inputs of the product.
+#![allow(dead_code)]
+
+//! Runner of the ported case catalog of the knowledge base (`tests/cases/katalog`, format of the
+//! catalog kept: `mandant`, `vorgaenge` in domain terms, `erwartet.zeitraum` per period, named
+//! rounding variants). The treatments are mapped to Steuerschlüssel here and nowhere else; the
+//! expected values are never touched. A case the engine disagrees with is listed with our
+//! derivation in `tests/cases/katalog/abweichungen.toml` and does not fail the run until it passes.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{Datelike, NaiveDate};
+use decuma_buchhaltung::kleinunternehmer::{Lage, lage};
+use decuma_buchhaltung::regeln::steuer_aus_netto;
+use decuma_core::Betrag;
+use decuma_meldung::formular;
+use serde::Deserialize;
+
+use crate::Gedeckt;
+use crate::regeln::Regeln;
+use crate::ustva::{self, Buchung, Gegeben, Zahlung};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Datei {
+    fall: Vec<KFall>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KFall {
+    id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    klasse: Option<String>,
+    quelle_kb: String,
+    norm: String,
+    gegeben: KGegeben,
+    #[serde(default)]
+    erwartet: BTreeMap<String, toml::Value>,
+    #[serde(default)]
+    erwartet_status: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    grund: Option<String>,
+    #[serde(default)]
+    erwartet_ablehnung: Option<bool>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct KGegeben {
+    mandant: Mandant,
+    vorgaenge: Vec<Vorgang>,
+    #[serde(default)]
+    nur_arithmetik: bool,
+    #[serde(default)]
+    uebermittelt: Option<Uebermittelt>,
+    #[serde(default)]
+    sondervorauszahlung: Option<Svz>,
+    // § 14c Abs. 2 UStG: the steps towards a correction (no input of the product).
+    #[serde(default)]
+    storno_dem_rechnungsempfaenger_zugegangen_am: Option<NaiveDate>,
+    #[serde(default)]
+    antrag_nach_14c_abs_2_satz_5_gestellt_am: Option<NaiveDate>,
+    #[serde(default)]
+    zustimmung_des_finanzamts: Option<toml::Value>,
+    #[serde(default)]
+    vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Mandant {
+    art: String,
+    besteuerung: String,
+    zeitraumart: String,
+    #[serde(default)]
+    dauerfristverlaengerung: bool,
+    #[serde(default)]
+    gesamtumsatz_vorjahr: Option<String>,
+    #[serde(default)]
+    gesamtumsatz_laufendes_jahr_vor_dem_vorgang: Option<String>,
+    #[serde(default)]
+    kleinunternehmer_im_vorjahr: bool,
+    #[serde(default)]
+    verzicht_nach_19_abs_3: Option<String>,
+    #[serde(default)]
+    kennzahl_70_bereits_gemeldet_in: Option<String>,
+    #[serde(default)]
+    dauerfristverlaengerung_gilt_letztmals_fuer: Option<String>,
+    #[serde(default)]
+    betrieb_eingestellt_am: Option<NaiveDate>,
+    #[serde(default)]
+    antrag_nach_20_ustg: Option<String>,
+    #[serde(default)]
+    umrechnung: Option<String>,
+    #[serde(default)]
+    schwelle_3a_abs_5: Option<String>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Vorgang {
+    nr: u32,
+    #[serde(default)]
+    gegenpartei: Option<String>,
+    richtung: String,
+    #[serde(default)]
+    behandlung: Option<String>,
+    #[serde(default)]
+    steuersatz: Option<String>,
+    #[serde(default)]
+    netto: Option<Betrag>,
+    #[serde(default)]
+    brutto: Option<Betrag>,
+    #[serde(default)]
+    steuer: Option<Betrag>,
+    #[serde(default)]
+    leistungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    rechnungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    rechnung_erhalten: Option<NaiveDate>,
+    #[serde(default)]
+    zahlungen: Vec<KZahlung>,
+    #[serde(default)]
+    vorsteuerabzug: Option<String>,
+    #[serde(default)]
+    zu_vorgang: Option<u32>,
+    #[serde(default)]
+    wirksam_am: Option<NaiveDate>,
+    #[serde(default)]
+    vereinbart_am: Option<NaiveDate>,
+    #[serde(default)]
+    gebucht_am: Option<NaiveDate>,
+    #[serde(default)]
+    erkannt_am: Option<NaiveDate>,
+    #[serde(default)]
+    betrag_fremdwaehrung: Option<String>,
+    #[serde(default)]
+    kurs: Option<String>,
+    #[serde(default)]
+    anzahlung: bool,
+    #[serde(default)]
+    unternehmerischer_anteil_prozent: Option<String>,
+    #[serde(default)]
+    eust_entstanden_am: Option<NaiveDate>,
+    #[serde(default)]
+    zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
+    #[serde(default)]
+    /// A payment through a provider: the credit to the own Bankkonto is the receipt the product records.
+    gutschrift_der_auszahlung_auf_bankkonto: Option<Auszahlung>,
+    #[serde(default)]
+    auslaendische_steuer: Option<Betrag>,
+    #[serde(default)]
+    steuer_gesetzlich: Option<Betrag>,
+    #[serde(default)]
+    steuer_ausgewiesen: Option<Betrag>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct KZahlung {
+    datum: NaiveDate,
+    brutto: Betrag,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Auszahlung {
+    datum: NaiveDate,
+    betrag: Betrag,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Uebermittelt {
+    zeitraum: String,
+    uebermittelt_am: NaiveDate,
+    kennzahlen: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Svz {
+    fuer_jahr: i32,
+    angemeldet_kennzahl_38: Betrag,
+    #[serde(default)]
+    angemeldet_und_gezahlt_am: Option<NaiveDate>,
+    #[serde(default)]
+    angemeldet_am: Option<NaiveDate>,
+    #[serde(default)]
+    gezahlt: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Periode {
+    zeitraum: String,
+    #[allow(dead_code)]
+    vorgaenge: Vec<u32>,
+    #[serde(default)]
+    kennzahlen: Vec<Kz>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    ergebnis: Option<String>,
+    #[serde(default)]
+    abgabe: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kz {
+    #[serde(default)]
+    kz: Option<String>,
+    #[serde(default)]
+    feld: Option<String>,
+    #[allow(dead_code)]
+    zeile: u32,
+    #[serde(default)]
+    gemeldet: Option<String>,
+    #[serde(default)]
+    exakt: Option<Betrag>,
+    #[serde(default)]
+    datum: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    grund: Option<String>,
+    /// For an open field: true, the engine must ask (block the period); false, open but harmless,
+    /// the field is not compared.
+    #[serde(default)]
+    rueckfrage: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Abweichungen {
+    #[serde(default)]
+    abweichung: Vec<Abweichung>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Abweichung {
+    id: String,
+    /// fix_engine, rueckfrage, produktentscheidung, nicht_gebaut or nicht_vergleichbar.
+    urteil: String,
+    /// Our derivation of what the engine does and why.
+    herleitung: String,
+}
+
+/// A fact the product has no input for: the engine cannot be asked, so the case disagrees.
+fn nicht_abbildbar(was: &str) -> String {
+    format!("not expressible: {was}")
+}
+
+/// The Steuerschlüssel of a treatment in domain terms (vocabulary of the catalog's README).
+fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
+    let satz = v.steuersatz.as_deref();
+    let je_satz = |a: &str, b: &str| match satz {
+        Some("19") => Ok(a.to_string()),
+        Some("7") => Ok(b.to_string()),
+        s => Err(format!("rate {s:?}")),
+    };
+    let Some(b) = v.behandlung.as_deref() else {
+        // The treatment is the question of the case: own revenue showing tax is booked with the
+        // taxed key it shows; anything else carries no key.
+        return match (v.richtung.as_str(), v.netto, v.steuer) {
+            ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(19)) => Ok(Some("UST_19".into())),
+            ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(7)) => Ok(Some("UST_7".into())),
+            (_, _, Some(_)) => Err(nicht_abbildbar("tax shown at no rate of the rule data")),
+            _ => Ok(None),
+        };
+    };
+    Ok(Some(match b {
+        "steuerpflichtige Inlandsleistung" => je_satz("UST_19", "UST_7")?,
+        "steuerfrei mit Vorsteuerabzug" => "FREI_MIT_VST".into(),
+        "steuerfrei ohne Vorsteuerabzug" => "FREI_OHNE_VST".into(),
+        "steuerfrei als Kleinunternehmer" => "KLEINUNTERNEHMER".into(),
+        "innergemeinschaftliche Lieferung" => "FREI_IGL".into(),
+        "sonstige Leistung an EU-Unternehmer, Leistungsort dort" => "NSTB_EU_B2B".into(),
+        "nicht steuerbar, Leistungsort im Ausland" => "NSTB_AUSLAND".into(),
+        "Inlandsumsatz mit Steuerschuld des Leistungsempfängers" => "UST_13B_AUSGANG".into(),
+        "im Inland nicht steuerbar" => "NSTB_INLAND".into(),
+        "Vorsteuer aus Rechnung" => je_satz("VST_19", "VST_7")?,
+        "kein Vorsteuerabzug" => "VST_KEINE".into(),
+        "innergemeinschaftlicher Erwerb" => je_satz("IGE_19", "IGE_7")?,
+        "steuerfreier innergemeinschaftlicher Erwerb" => "IGE_FREI".into(),
+        "§ 13b Abs. 1 UStG" => je_satz("RC_EU_19", "RC_EU_7")?,
+        "§ 13b Abs. 2 Nr. 1 UStG" => je_satz("RC_AUSLAND_19", "RC_AUSLAND_7")?,
+        "§ 13b Abs. 2 Nr. 3 UStG" => "RC_GRESTG".into(),
+        "§ 13b Abs. 2 Nr. 4 UStG" => "RC_INLAND_SONST".into(),
+        // No key in the rule data: the capture refuses it (docs/ustva-2026-nicht-unterstuetzt.md).
+        "Einfuhr" => "EUST".into(),
+        "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" => {
+            return Err(nicht_abbildbar(
+                "the excess of a tax shown too high (§ 14c Abs. 1) is no event of the product, Kz 69 unsupported",
+            ));
+        }
+        "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {
+            return Err(nicht_abbildbar(
+                "tax shown without right (§ 14c) is no event of the product, Kz 69 unsupported",
+            ));
+        }
+        "Änderung der Bemessungsgrundlage (§ 17 UStG)" => {
+            return Err(nicht_abbildbar(
+                "a change of the base (§ 17 UStG) is no event of the product",
+            ));
+        }
+        x => return Err(format!("unknown treatment {x}")),
+    }))
+}
+
+fn betrag(s: &str) -> Betrag {
+    s.split_whitespace()
+        .next()
+        .and_then(|x| x.parse().ok())
+        .expect("an amount")
+}
+
+fn tag(s: &str) -> NaiveDate {
+    let d = s.trim_start_matches("ab ");
+    NaiveDate::parse_from_str(d, "%d.%m.%Y").expect("a date dd.mm.yyyy")
+}
+
+/// The master data and Buchungen of the product for the case.
+fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
+    let m = &k.gegeben.mandant;
+    let mut g = Gegeben {
+        zeitraum: String::new(),
+        besteuerungsart: m
+            .besteuerung
+            .contains("Istversteuerung (genehmigt")
+            .then(|| "ist".into()),
+        ist_ab: None,
+        kleinunternehmer: m.besteuerung.starts_with("Kleinunternehmer"),
+        regelbesteuerung_ab: None,
+        wechsel: None,
+        berichtigt: false,
+        sondervorauszahlung: None,
+        buchung: vec![],
+    };
+    let mut nr_index: BTreeMap<u32, usize> = BTreeMap::new();
+    for v in &k.gegeben.vorgaenge {
+        // Under Ist a repayment of a paid Entgelt is a returned payment of that Posten on its day
+        // (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE).
+        if let (Some(zu), Some(am), Some(n), Some(s), Some("ist")) = (
+            v.zu_vorgang,
+            v.wirksam_am,
+            v.netto,
+            v.steuer,
+            g.besteuerungsart.as_deref(),
+        ) && n < Betrag::ZERO
+            && let Some(b) = nr_index.get(&zu).and_then(|i| g.buchung.get_mut(*i))
+            && !b.zahlung.is_empty()
+        {
+            b.zahlung.push(Zahlung {
+                datum: am,
+                betrag: Some(n + s),
+            });
+            continue;
+        }
+        if v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some() {
+            return Err(nicht_abbildbar(
+                "a change of the base (§ 17 UStG) is no event of the product",
+            ));
+        }
+        if v.anzahlung {
+            return Err(nicht_abbildbar("a prepayment invoice is no event of the product"));
+        }
+        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some() {
+            return Err(nicht_abbildbar(
+                "a customer's payment to a payment provider apart from the bank credit is no input of the product",
+            ));
+        }
+        if v.auslaendische_steuer.is_some() {
+            return Err(nicht_abbildbar(
+                "a foreign VAT on the invoice is no input of the product",
+            ));
+        }
+        if v.vorsteuerabzug.as_deref() == Some("anteilig") {
+            return Err(nicht_abbildbar(
+                "a partly deductible Vorsteuer is no input of the product",
+            ));
+        }
+        let Some(mut key) = schluessel(v)? else { continue };
+        // A Kleinunternehmer has no Vorsteuerabzug: the capture refuses VST_19 and VST_7 and
+        // names VST_KEINE, which the person then books (journal::zulassen).
+        if g.kleinunternehmer && key.starts_with("VST_") {
+            key = "VST_KEINE".into();
+        }
+        let ohne_vst =
+            key == "VST_KEINE" || key.starts_with("FREI") || key.starts_with("NSTB") || key == "KLEINUNTERNEHMER";
+        let (netto, brutto, steuer) = if key == "VST_KEINE" && v.steuer.is_some() {
+            // The gross of an expense without deduction is the cost.
+            (None, v.netto.zip(v.steuer).map(|(n, s)| n + s), None)
+        } else if ohne_vst {
+            (v.netto, v.brutto, None)
+        } else {
+            (v.netto, v.brutto, v.steuer)
+        };
+        nr_index.insert(v.nr, g.buchung.len());
+        g.buchung.push(Buchung {
+            schluessel: key,
+            netto,
+            brutto,
+            steuer,
+            leistung: v.leistungsdatum.or(v.eust_entstanden_am),
+            rechnung: v.rechnungsdatum,
+            erhalten: v.rechnung_erhalten,
+            eingang: v
+                .rechnung_erhalten
+                .or(v.gebucht_am)
+                .or(v.rechnungsdatum)
+                .or(v.leistungsdatum),
+            vorsteuer_abziehbar: (v.vorsteuerabzug.as_deref() == Some("keiner")).then_some(false),
+            zahlung: v
+                .zahlungen
+                .iter()
+                .map(|z| Zahlung {
+                    datum: z.datum,
+                    betrag: Some(z.brutto),
+                })
+                .chain(v.gutschrift_der_auszahlung_auf_bankkonto.as_ref().map(|a| Zahlung {
+                    datum: a.datum,
+                    betrag: None,
+                }))
+                .collect(),
+            ..Default::default()
+        });
+    }
+    // The Kleinunternehmer status and its change, as the threshold watch and the person's answer
+    // set them.
+    if let Some(d) = &m.verzicht_nach_19_abs_3 {
+        g.kleinunternehmer = true;
+        g.regelbesteuerung_ab = Some(tag(d));
+        g.wechsel = Some("verzicht".into());
+    } else if m.kleinunternehmer_im_vorjahr
+        && m.gesamtumsatz_vorjahr
+            .as_deref()
+            .is_some_and(|v| lage(betrag(v), r.grenzen.vorjahr, None).is_some())
+    {
+        g.kleinunternehmer = true;
+        g.regelbesteuerung_ab = NaiveDate::from_ymd_opt(2026, 1, 1);
+        g.wechsel = Some("vorjahr".into());
+    } else if m.besteuerung.contains("bis zum Wechsel") {
+        let (grenze, _) = r.grenzen.des_jahres(m.gesamtumsatz_vorjahr.is_none());
+        let mut summe = m
+            .gesamtumsatz_laufendes_jahr_vor_dem_vorgang
+            .as_deref()
+            .map_or(Betrag::ZERO, betrag);
+        let mut zahlungen: Vec<(NaiveDate, Betrag)> = vec![];
+        for v in &k.gegeben.vorgaenge {
+            for z in &v.zahlungen {
+                // The Entgelt of the payment (§ 19 Abs. 2, § 10 Abs. 1 Satz 2 UStG).
+                let anteil = match (v.netto, v.steuer) {
+                    (Some(n), Some(s)) => z.brutto * n / (n + s),
+                    _ => z.brutto,
+                };
+                zahlungen.push((z.datum, anteil));
+            }
+        }
+        zahlungen.sort();
+        for (d, x) in zahlungen {
+            summe += x;
+            if lage(summe, grenze, None) == Some(Lage::Ueberschritten) {
+                g.regelbesteuerung_ab = Some(d);
+                g.wechsel = Some("grenze".into());
+                break;
+            }
+        }
+    }
+    Ok(g)
+}
+
+/// The period of the deduction as the person enters it (sondervorauszahlung.erfassen:
+/// December, or the last period with Dauerfristverlängerung, here also the month of closure).
+fn abzug_in(k: &KFall) -> Option<(String, Betrag)> {
+    let s = k.gegeben.sondervorauszahlung.as_ref()?;
+    let m = &k.gegeben.mandant;
+    let z = m
+        .dauerfristverlaengerung_gilt_letztmals_fuer
+        .clone()
+        .or(m
+            .betrieb_eingestellt_am
+            .map(|d| format!("{}-{:02}", d.year(), d.month())))
+        .unwrap_or(format!("{}-12", s.fuer_jahr));
+    Some((z, s.angemeldet_kennzahl_38))
+}
+
+fn feld(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "Steuer Zeile 13" => "z13.steuer",
+        "Steuer Zeile 14" => "z14.steuer",
+        "Steuer Zeile 25" => "z25.steuer",
+        "Steuer Zeile 26" => "z26.steuer",
+        "Zeile 37" => "z37",
+        "Zeile 45" => "z45",
+        "Zeile 48" => "z48",
+        _ => return None,
+    })
+}
+
+/// The variant of the open rounding questions our rule data choose (parameters of the
+/// Formulardefinition).
+fn variante(r: &Regeln, erwartet: &BTreeMap<String, toml::Value>) -> Option<(String, Vec<Periode>)> {
+    let p = |n: &str| {
+        r.def
+            .parameter
+            .iter()
+            .find(|p| p.schluessel == n)
+            .map(|p| p.wert.as_str())
+    };
+    let basis = match p("steuer_basis") {
+        Some("exakte_summe") => "summe_centgenau",
+        _ => "volle_euro_basis",
+    };
+    let richtung = match p("bemessungsgrundlage") {
+        Some("abschneiden") => "abgeschnitten",
+        _ => "kaufmaennisch",
+    };
+    let (name, wert) = [
+        "zeitraum".to_string(),
+        format!("variante_{basis}_{richtung}"),
+        format!("variante_{basis}"),
+    ]
+    .into_iter()
+    .find_map(|n| erwartet.get(&n).map(|v| (n, v.clone())))?;
+    let liste = if name == "zeitraum" {
+        wert
+    } else {
+        wert.get("zeitraum")?.clone()
+    };
+    Some((name, liste.try_into().expect("zeitraum entries")))
+}
+
+fn kennung(d: NaiveDate, quartal: bool) -> String {
+    if quartal {
+        format!("{}-Q{}", d.year(), d.month0() / 3 + 1)
+    } else {
+        format!("{}-{:02}", d.year(), d.month())
+    }
+}
+
+struct Lauf {
+    werte: BTreeMap<String, String>,
+    ergebnis: formular::Ergebnis,
+}
+
+/// The Meldung of one period: None when none is due (Kleinunternehmer).
+fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<Lauf>, String> {
+    let mut g = g.clone();
+    g.zeitraum = periode.into();
+    g.sondervorauszahlung = abzug_in(k).filter(|(z, _)| z == periode).map(|(_, b)| b);
+    let z = ustva::zeitraum(periode)?;
+    let b = ustva::buchen(r, &g).map_err(|e| format!("refused: {}", e.message))?;
+    let st = ustva::Stammdaten(&g);
+    let zeilen = ustva::lesen(r, &g, &z, &b);
+    if !decuma_meldung::meldet(
+        st.kleinunternehmer(z.von) && st.kleinunternehmer(z.bis),
+        &z,
+        &zeilen,
+        &r.schluessel,
+    ) {
+        return Ok(None);
+    }
+    let mut ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
+    let mut werte = formular::werte(&r.def, &ergebnis, None);
+    // A transmitted period: a new version (Kennzahl 10) when the values differ (meldung::stand).
+    if let Some(u) = k.gegeben.uebermittelt.as_ref().filter(|u| u.zeitraum == periode) {
+        let jetzt = decuma_meldung::kennzahlwerte(&r.def, &werte);
+        let vorher: BTreeMap<String, String> = u.kennzahlen.clone().into_iter().filter(|(k, _)| k != "10").collect();
+        if jetzt != vorher {
+            g.berichtigt = true;
+            ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
+            werte = formular::werte(&r.def, &ergebnis, Some(&u.kennzahlen));
+        }
+    }
+    Ok(Some(Lauf { werte, ergebnis }))
+}
+
+fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
+    let mut diff = vec![];
+    let kz_feld = |kz: &str| r.def.felder.iter().find(|f| f.kennzahl.as_deref() == Some(kz));
+    let ist_kz: BTreeMap<String, String> = lauf
+        .werte
+        .iter()
+        .filter(|(k, _)| r.def.felder.iter().any(|f| &f.schluessel == *k && f.kennzahl.is_some()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut soll_kz: BTreeMap<String, String> = BTreeMap::new();
+    let offen_ist: BTreeSet<String> = lauf
+        .ergebnis
+        .pruefungen
+        .iter()
+        .filter(|x| !x.ok)
+        .filter_map(|x| x.kennzahl.clone())
+        .collect();
+    for e in &p.kennzahlen {
+        if let Some(kz) = &e.kz {
+            if e.status.as_deref() == Some("nicht_berechenbar") {
+                if e.rueckfrage == Some(false) {
+                    // Open in the source but harmless: not compared.
+                    soll_kz.insert(kz.clone(), ist_kz.get(kz).cloned().unwrap_or_default());
+                    continue;
+                }
+                if !offen_ist.contains(kz) {
+                    diff.push(format!(
+                        "Kz {kz}: open in the source, the engine reports {:?} without blocking",
+                        ist_kz.get(kz)
+                    ));
+                }
+                soll_kz.insert(kz.clone(), ist_kz.get(kz).cloned().unwrap_or_default());
+                continue;
+            }
+            let v = e.datum.clone().or(e.gemeldet.clone()).unwrap_or_default();
+            soll_kz.insert(kz.clone(), v);
+            if let (Some(x), Some(f)) = (e.exakt, kz_feld(kz)) {
+                match lauf.ergebnis.wert(&f.schluessel) {
+                    Some(w) if w.exakt == x => {}
+                    w => diff.push(format!("Kz {kz} exakt: got {:?}, expected {x}", w.map(|w| w.exakt))),
+                }
+            }
+        } else if let Some(name) = &e.feld {
+            let Some(s) = feld(name) else {
+                diff.push(format!("unknown field {name}"));
+                continue;
+            };
+            let ist = lauf.ergebnis.wert(s).map(formular::text).unwrap_or_default();
+            if Some(&ist) != e.gemeldet.as_ref() {
+                diff.push(format!(
+                    "{name}: got {ist}, expected {}",
+                    e.gemeldet.as_deref().unwrap_or("-")
+                ));
+            }
+        }
+    }
+    if offen_ist.is_empty()
+        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &lauf.werte)
+    {
+        diff.push(x);
+    }
+    let alle: BTreeSet<&String> = ist_kz.keys().chain(soll_kz.keys()).collect();
+    for k in alle {
+        let (a, b) = (ist_kz.get(k), soll_kz.get(k));
+        if a != b && !(a.is_none() && b.is_some_and(String::is_empty)) {
+            diff.push(format!(
+                "Kz {k}: got {}, expected {}",
+                a.map_or("-", |s| s),
+                b.map_or("-", |s| s)
+            ));
+        }
+    }
+    diff
+}
+
+fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let g = abbilden(r, k)?;
+    let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
+    if k.erwartet_ablehnung.is_some() {
+        return match ustva::buchen(r, &g) {
+            Err(_) => Ok(Gedeckt::new()),
+            Ok(_) => Err("expected a refusal or a question, the engine books the events".into()),
+        };
+    }
+    if k.erwartet_status.as_deref() == Some("nicht_berechenbar") {
+        if ustva::buchen(r, &g).is_err() {
+            return Ok(Gedeckt::new());
+        }
+        // Every period an event touches must be blocked somewhere.
+        let mut perioden = BTreeSet::new();
+        for v in &k.gegeben.vorgaenge {
+            for d in [v.leistungsdatum, v.rechnungsdatum]
+                .into_iter()
+                .flatten()
+                .chain(v.zahlungen.iter().map(|z| z.datum))
+            {
+                perioden.insert(kennung(d, quartal));
+            }
+        }
+        for p in &perioden {
+            if let Some(l) = melden(r, k, &g, p)?
+                && l.ergebnis.pruefungen.iter().any(|x| !x.ok)
+            {
+                return Ok(Gedeckt::new());
+            }
+        }
+        return Err(format!(
+            "open in the source, the engine computes {perioden:?} without blocking"
+        ));
+    }
+    let (_, perioden) = variante(r, &k.erwartet).ok_or("no expected period")?;
+    let mut diff = vec![];
+    let mut gedeckt = Gedeckt::new();
+    for p in &perioden {
+        let lauf = melden(r, k, &g, &p.zeitraum)?;
+        match (lauf, p.abgabe) {
+            (None, Some(false)) => {}
+            (None, _) => diff.push(format!("{}: no Meldung due", p.zeitraum)),
+            (Some(_), Some(false)) => diff.push(format!("{}: a Meldung is due, expected none", p.zeitraum)),
+            (Some(l), _) => {
+                let d = vergleichen(r, p, &l);
+                if d.is_empty() {
+                    gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));
+                }
+                diff.extend(d.into_iter().map(|x| format!("{}: {x}", p.zeitraum)));
+            }
+        }
+    }
+    if diff.is_empty() {
+        gedeckt.extend(ustva::gebucht(&ustva::buchen(r, &g).map_err(|e| e.message)?));
+        Ok(gedeckt)
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+pub struct Ergebnis {
+    /// Runs of the cases with rounding variants under the other settings of the parameters.
+    pub varianten: (usize, usize),
+    pub n: usize,
+    pub bestanden: usize,
+    pub abweichend: Vec<String>,
+    pub fehler: Vec<String>,
+    pub gedeckt: BTreeMap<String, Vec<String>>,
+}
+
+pub fn alle(r: &Regeln) -> Ergebnis {
+    let dir = crate::wurzel().join("tests/cases/katalog");
+    let liste: Abweichungen =
+        toml::from_str(&std::fs::read_to_string(dir.join("abweichungen.toml")).unwrap_or_default())
+            .expect("abweichungen.toml");
+    let bekannt: BTreeMap<&str, &str> = liste
+        .abweichung
+        .iter()
+        .map(|a| (a.id.as_str(), a.herleitung.as_str()))
+        .collect();
+    let mut fehler_liste = crate::urteile_pruefen(
+        liste
+            .abweichung
+            .iter()
+            .map(|a| (a.id.as_str(), a.urteil.as_str(), a.herleitung.as_str())),
+    );
+    let mut e = Ergebnis {
+        varianten: (0, 0),
+        n: 0,
+        bestanden: 0,
+        abweichend: vec![],
+        fehler: std::mem::take(&mut fehler_liste),
+        gedeckt: BTreeMap::new(),
+    };
+    let mut dateien: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|x| x.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml") && !p.ends_with("abweichungen.toml"))
+        .collect();
+    dateien.sort();
+    let mut ids = BTreeSet::new();
+    let mut gegeben = BTreeMap::new();
+    // Every setting of the two rounding parameters, the shipped one first; a case with named
+    // variants is checked against the variant matching each setting.
+    let einstellungen: Vec<Regeln> = [
+        ("exakte_summe", "abschneiden"),
+        ("gerundete_bmg", "kaufmaennisch"),
+        ("gerundete_bmg", "abschneiden"),
+        ("exakte_summe", "kaufmaennisch"),
+    ]
+    .into_iter()
+    .map(|(basis, richtung)| {
+        let mut x = Regeln::laden();
+        for p in &mut x.def.parameter {
+            match p.schluessel.as_str() {
+                "steuer_basis" => p.wert = basis.into(),
+                "bemessungsgrundlage" => p.wert = richtung.into(),
+                _ => {}
+            }
+        }
+        x
+    })
+    .filter(|x| {
+        let w = |n: &str| {
+            x.def
+                .parameter
+                .iter()
+                .find(|p| p.schluessel == n)
+                .map(|p| p.wert.clone())
+        };
+        let v = |n: &str| {
+            r.def
+                .parameter
+                .iter()
+                .find(|p| p.schluessel == n)
+                .map(|p| p.wert.clone())
+        };
+        (w("steuer_basis"), w("bemessungsgrundlage")) != (v("steuer_basis"), v("bemessungsgrundlage"))
+    })
+    .collect();
+    for pfad in dateien {
+        let d: Datei = match toml::from_str(&std::fs::read_to_string(&pfad).unwrap()) {
+            Ok(d) => d,
+            Err(x) => {
+                e.fehler.push(format!("{}: {x}", pfad.display()));
+                continue;
+            }
+        };
+        for k in d.fall {
+            e.n += 1;
+            let mut res = fall(r, &k);
+            if !ids.insert(k.id.clone()) {
+                res = Err("duplicate id".into());
+            }
+            if let Some(a) = gegeben.insert(serde_json::to_string(&k.gegeben).unwrap(), k.id.clone()) {
+                res = Err(format!("same given as {a}"));
+            }
+            if !bekannt.contains_key(k.id.as_str()) && k.erwartet.keys().any(|n| n.starts_with("variante_")) {
+                for x in &einstellungen {
+                    e.varianten.0 += 1;
+                    match fall(x, &k) {
+                        Ok(_) => e.varianten.1 += 1,
+                        Err(d) => e.fehler.push(format!(
+                            "{} (rounding variant {:?}): {d}",
+                            k.id,
+                            x.def.parameter.iter().map(|p| p.wert.as_str()).collect::<Vec<_>>()
+                        )),
+                    }
+                }
+            }
+            match (res, bekannt.get(k.id.as_str())) {
+                (Ok(g), None) => {
+                    e.bestanden += 1;
+                    for i in g {
+                        e.gedeckt.entry(i).or_default().push(k.id.clone());
+                    }
+                }
+                (Err(_), Some(_)) => e.abweichend.push(k.id.clone()),
+                (Ok(_), Some(_)) => e
+                    .fehler
+                    .push(format!("{}: passes now; remove it from abweichungen.toml", k.id)),
+                (Err(x), None) => e.fehler.push(format!("{} [{} | {}]: {x}", k.id, k.quelle_kb, k.norm)),
+            }
+        }
+    }
+    for id in bekannt.keys().filter(|i| !ids.contains(**i)) {
+        e.fehler.push(format!("abweichungen.toml names {id}, which is no case"));
+    }
+    e
+}

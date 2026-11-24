@@ -7,6 +7,7 @@
     back: 'M19 12H5M11 6l-6 6 6 6',
     right: 'M9 6l6 6-6 6',
     down: 'M6 9l6 6 6-6',
+    up: 'M6 15l6-6 6 6',
     close: 'M6 6l12 12M18 6L6 18',
     eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
     eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
@@ -20,6 +21,12 @@
     hochladen: 'M12 16V4M7 9l5-5 5 5M4 20h16',
     erledigen: 'M4 7l2 2 3-3M12 8h8M4 15l2 2 3-3M12 16h8',
     links: 'M15 6l-6 6 6 6',
+    suche: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
+    kopieren: 'M8 8h12v12H8zM16 8V4H4v12h4',
+    einnahmen: 'M3 12h12M11 7l5 5-5 5M20 4v16',
+    ausgaben: 'M21 12H9M13 7l-5 5 5 5M4 4v16',
+    runterladen: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    glocke: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
     steuern: 'M3 16h14M5 16V8M10 16V8M15 16V8M3 8l7-4 7 4z',
   }
   export type IconName = keyof typeof P

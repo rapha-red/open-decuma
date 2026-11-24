@@ -58,6 +58,20 @@ fn check_fails_on_an_entry_without_source() {
     assert!(entry("ohne_quelle has no source URL"), "{f:?}");
     assert!(entry("ohne_quelle has no retrieval date"), "{f:?}");
     assert!(!f.iter().any(|x| x.contains("mit_quelle")), "{f:?}");
+    // A Konto without a position, or outside the ranges of its position, fails the check (#129).
+    assert!(f.iter().any(|x| x.ends_with("Konto 0001 has no position")), "{f:?}");
+    assert!(
+        f.iter()
+            .any(|x| x.ends_with("Konto 0002 lies in no range of position beispiel.posten")),
+        "{f:?}"
+    );
+    // Every number of a Kontenrahmen lies in at most one position, and a role names one Konto.
+    assert!(
+        f.iter()
+            .any(|x| x.ends_with("beispiel: the ranges of beispiel.posten and beispiel.zweiter overlap")),
+        "{f:?}"
+    );
+    assert!(f.iter().any(|x| x.ends_with("role bank names 0110 and 0120")), "{f:?}");
 
     // Without a valid-from date, and with overlapping ranges of the same rule set.
     let mut files = fixtures("beispiel");
@@ -104,10 +118,11 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
         json!({
             "art": "frist", "kennung": "beispiel", "gueltig_ab": "2026-01-01", "gueltig_bis": null,
             "quelle_url": "https://example.org/regelwerk/beispiel-2026", "abgerufen_am": "2026-01-05",
-            "verifikation": { "quelle": true, "zweite_ableitung": true, "golden_tests": false },
             "geladen_am": "2026-01-10T09:00:00Z",
         })
     );
+    // The verification state stays inside the installation (ADR 0039).
+    assert!(!list.to_string().contains("verifi"));
     db.drop().await.unwrap();
 }
 

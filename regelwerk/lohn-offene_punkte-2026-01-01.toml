@@ -1,0 +1,112 @@
+# Open points of payroll 2026 that a calculation would rest on (status offen): each has one check
+# in crates/decuma-lohn that refuses neutrally with a next step, so nothing is estimated
+# (D-262, ADR 0039). Parameters whose worst case is a rounding difference (status vorbehalt) are
+# used with the value of the kb's example and stay internal. Each point names its kb document:
+# lohn/teilmonat-eintritt-und-austritt.md ("Offene Punkte"), lohn/lohnsteuer-steuerklassen-kinder-
+# freibetraege.md, lohn/sonstige-bezuege-und-einmalzahlungen.md, lohn/freiwillig-und-privat-
+# krankenversicherte.md, lohn/geschaeftsfuehrer-gmbh.md, lohn/minijob-und-midijob.md.
+# A point that the kb settles becomes a new version of this file with the rule and its cases.
+art = "lohn"
+kennung = "offene_punkte"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__39b.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "lohnsteuer.teilmonat_tage"
+status = "offen"
+norm = "R 39b.5 Abs. 2 LStR; § 39b Abs. 2 Satz 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__39b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "lohnsteuer.teilmonat_tageslohn_rundung"
+status = "offen"
+norm = "§ 39b Abs. 2 Satz 10 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__39b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "kirchensteuer.teilmonat_je_tag"
+status = "offen"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "lohnsteuer.teilmonat_tagesfreibetrag"
+status = "offen"
+norm = "R 39b.5 Abs. 3 LStR"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__39b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "lohnsteuer.versorgungsbezuege"
+status = "offen"
+norm = "§ 19 Abs. 2 EStG; PAP 2026 MRE4"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__19.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "lohnsteuer.zuschuss_gf_steuerfrei"
+status = "offen"
+norm = "§ 3 Nr. 62 EStG; § 257 SGB V"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__3.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "sv.zuschuss_ueber_hoechstbetrag"
+status = "offen"
+norm = "§ 3 Nr. 62 EStG; § 257 SGB V"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_5/__257.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "sv.jahresarbeitsentgeltgrenze_pruefung"
+status = "offen"
+norm = "§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_5/__6.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "sv.faelligkeit_einmalzahlung_spaet"
+status = "offen"
+norm = "§ 23 Abs. 1 SGB IV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__23.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "kirchensteuer.kappung_mindestbetrag"
+status = "offen"
+norm = "Kirchensteuergesetze der Länder"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "sv.umlagen_gf_beschaeftigt"
+status = "offen"
+norm = "§ 358 Abs. 2 SGB III; § 7 AAG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_3/__358.html"
+abgerufen_am = 2026-11-24
+
+# The limits of the Lohnsteuer-Anmeldungszeitraum (§ 41a Abs. 2 EStG): no value until the kb's
+# wording is settled; the proposal is refused, the person confirms the period.

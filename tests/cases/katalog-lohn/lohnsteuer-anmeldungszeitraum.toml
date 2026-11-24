@@ -1,0 +1,73 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/lohnsteuer-anmeldungszeitraum.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-lsta-001"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+gegeben = { anmeldungsjahr = 2026, lohnsteuer_vorjahr = "1080.00", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "1080.00", anmeldungszeitraum = "Kalenderjahr" }
+
+[[fall]]
+id = "lohn-lsta-002"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+gegeben = { anmeldungsjahr = 2026, lohnsteuer_vorjahr = "1080.01", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "1080.01", anmeldungszeitraum = "Kalendervierteljahr" }
+
+[[fall]]
+id = "lohn-lsta-003"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+gegeben = { anmeldungsjahr = 2026, lohnsteuer_vorjahr = "5000.00", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "5000.00", anmeldungszeitraum = "Kalendervierteljahr" }
+
+[[fall]]
+id = "lohn-lsta-004"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 1 und 2 EStG"
+gegeben = { anmeldungsjahr = 2026, lohnsteuer_vorjahr = "5000.01", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "5000.01", anmeldungszeitraum = "Kalendermonat" }
+
+[[fall]]
+id = "lohn-lsta-005"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 4 EStG"
+gegeben = { anmeldungsjahr = 2026, betriebsstaette_eroeffnet = "2026-03-16", erster_voller_kalendermonat = "2026-04", lohnsteuer_erster_voller_kalendermonat = "300.00" }
+erwartet = { massgebende_lohnsteuer = "3600.00", anmeldungszeitraum = "Kalendervierteljahr" }
+
+[[fall]]
+id = "lohn-lsta-006"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 4 EStG"
+gegeben = { anmeldungsjahr = 2026, betriebsstaette_eroeffnet = "2026-03-16", erster_voller_kalendermonat = "2026-04", lohnsteuer_erster_voller_kalendermonat = "80.00" }
+erwartet = { massgebende_lohnsteuer = "960.00", anmeldungszeitraum = "Kalenderjahr" }
+
+[[fall]]
+id = "lohn-lsta-007"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 3 EStG"
+gegeben = { anmeldungsjahr = 2026, betriebsstaette_eroeffnet = "2025-09-01", lohnsteuer_vorjahr = "2000.00", monate_des_bestehens_im_vorjahr = 4 }
+erwartet = { massgebende_lohnsteuer = "6000.00", anmeldungszeitraum = "Kalendermonat" }
+
+[[fall]]
+id = "lohn-lsta-008"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 2 EStG; R 41a.1 Abs. 3 LStR"
+gegeben = { anmeldungsjahr = 2026, lohnsteuer_vorjahr = "4900.00", kirchensteuer_vorjahr = "300.00", solidaritaetszuschlag_vorjahr = "0.00", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "4900.00", anmeldungszeitraum = "Kalendervierteljahr" }
+
+[[fall]]
+id = "lohn-lsta-009"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 2 EStG"
+gegeben = { anmeldungsjahr = 2027, lohnsteuer_vorjahr = "25006.92", betriebsstaette_bestand_im_ganzen_vorjahr = true }
+erwartet = { massgebende_lohnsteuer = "25006.92", anmeldungszeitraum = "Kalendermonat" }
+
+[[fall]]
+id = "lohn-lsta-010"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“"
+norm = "§ 41a Abs. 2 Satz 4 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { anmeldungsjahr = 2026, betriebsstaette_eroeffnet = "2026-03-16", abrechnungsmonat = "2026-03" }

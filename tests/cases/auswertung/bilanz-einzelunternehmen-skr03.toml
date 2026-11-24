@@ -1,0 +1,23 @@
+titel = "Einzelunternehmen in SKR03: the same equity item from Kapital 0871, Einlagen 1891, Entnahmen 1801"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Einzelunternehmen und Personengesellschaften (Konten in beiden Kontenrahmen); accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion (Privat)"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+rechtsform = "einzelunternehmen"
+kontenrahmen = "skr03"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["1200", "s", "20000.00"], ["0871", "h", "20000.00"]]
+[[buchung]]
+datum = "2026-03-01"
+zeilen = [["1200", "s", "5000.00"], ["1891", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-06-01"
+zeilen = [["1801", "s", "30000.00"], ["1200", "h", "30000.00"]]
+[[buchung]]
+datum = "2026-09-01"
+zeilen = [["1200", "s", "40000.00"], ["8400", "h", "40000.00"]]
+[erwartet]
+werte = { "passiva.A" = "35000.00", "passiva.A.anfangskapital" = "20000.00", "passiva.A.einlagen" = "5000.00", "passiva.A.entnahmen" = "-30000.00", "passiva.A.ergebnis" = "40000.00" }
+geprueft = true

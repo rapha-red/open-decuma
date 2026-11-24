@@ -1,5 +1,9 @@
 <script lang="ts">
-  // Auswertungen with the tabs Journal, Kontenplan and Offene Posten (OffenePosten.svelte). Journal: the shared table, a Buchung with
+  // Auswertungen: the reports of Reports 1 (Übersicht, BWA, SuSa, Offene Posten, GuV, Bilanz,
+  // Liquidität, Kostenstellen; Bericht.svelte, Uebersicht.svelte) under one period kept in the URL,
+  // with the drill-down behind every figure (Drill.svelte), then Kontenplan and Journal. The tabs
+  // GuV and Bilanz exist only for a Mandant that keeps a balance sheet; the Journal belongs to the
+  // Profi-Ansicht (its tab shows while the switch is on or its route is open). Journal: the shared table, a Buchung with
   // more than two lines folds, a Storno is a Buchung of its own linked to its original, footer with
   // Soll, Haben and Saldo over everything the filters show. Kontenplan: grouped by Kontenklasse,
   // collapsible, with the balance per class; a Konto opens its account sheet.
@@ -7,7 +11,7 @@
   import { query, type Schemas } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, href } from '../lib/router.svelte'
+  import { seg, route, href, go } from '../lib/router.svelte'
   import { geld, zurueck } from '../lib/buch'
   import Table, { type Col } from '../lib/Table.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -15,11 +19,42 @@
   import Kontoblatt from './Kontoblatt.svelte'
   import Manuell from './Manuell.svelte'
   import OffenePosten from './OffenePosten.svelte'
+  import Bericht from './Bericht.svelte'
+  import Uebersicht from './Uebersicht.svelte'
+  import Drill from './Drill.svelte'
+  import Kostenstellen from './Kostenstellen.svelte'
+  import { PRESETS, preset, spanne, periode, gemerkt, wjLaden, type Preset } from '../lib/zeitraum.svelte'
+  import { heute } from '../lib/mandant'
+  import type { Key } from '../lib/strings'
 
   type Bu = Schemas['Buchung']
   type Kp = Schemas['Kontenplan']
   const s = $derived(seg())
-  const tab = $derived(s[1] === 'kontenplan' || s[1] === 'offene-posten' ? s[1] : 'journal')
+  const BERICHTE = ['uebersicht', 'bwa', 'susa', 'guv', 'bilanz', 'liquiditaet', 'kostenstellen'] as const
+  type BerichtTab = (typeof BERICHTE)[number]
+  const tab = $derived(s[1] ?? 'uebersicht')
+  const bericht = $derived((BERICHTE as readonly string[]).includes(tab) ? (tab as BerichtTab) : null)
+  const TABS = $derived(
+    ['uebersicht', 'bwa', 'susa', 'offene-posten', ...(app.info?.bilanz === false ? [] : app.info?.mandantenart === 'personengesellschaft' ? ['guv'] : ['guv', 'bilanz']), 'liquiditaet', 'kostenstellen', 'kontenplan', ...(app.profi || tab === 'journal' ? ['journal'] : [])],
+  )
+  // The period: in the URL of the reports, remembered for a tab that has none.
+  wjLaden()
+  const zr = $derived(periode())
+  const tabHref = (x: string) => href(`/auswertungen/${x}`, (BERICHTE as readonly string[]).includes(x) ? (Object.keys(zr).length ? zr : gemerkt()) : {})
+  let kopf = $state<{ von: string; bis: string; vergleich: { von: string; bis: string } | null } | null>(null)
+  function waehlen(p: Preset, monat?: string) {
+    const z = spanne(p, monat)
+    go(`/auswertungen/${tab}`, p === 'vz' ? {} : { zr: p, von: z.von, bis: z.bis })
+  }
+  /** The months that can be chosen: the last 24 up to this one. */
+  const MONATE = (() => {
+    const [y, m] = heute().split('-').map(Number)
+    return Array.from({ length: 24 }, (_, i) => {
+      const d = new Date(Date.UTC(y, m - 1 - i, 1))
+      return d.toISOString().slice(0, 7)
+    })
+  })()
+  const monatName = (ym: string) => new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-GB' : 'de-DE', { month: 'long', year: 'numeric' }).format(new Date(ym + '-15'))
 
   // Konten for the filter of the Journal and the labels of the Kontenplan.
   let plan = $state<Kp | null>(null)
@@ -33,8 +68,8 @@
     { key: 'text', label: t('journal.text'), main: true, value: (b) => b.text },
     { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.nummer, `${k.nummer} ${k.bezeichnung}`] as [string, string]), value: () => '' },
     { key: 'art', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.art === 'storno' ? t('journal.art.storno') : '') },
-    { key: 'soll', label: t('journal.soll'), value: (b) => geld(b.soll) },
-    { key: 'haben', label: t('journal.haben'), value: (b) => geld(b.haben) },
+    { key: 'soll', label: t('journal.soll'), num: true, value: (b) => geld(b.soll) },
+    { key: 'haben', label: t('journal.haben'), num: true, value: (b) => geld(b.haben) },
   ])
   // Folded: a Buchung with more than two lines shows its lines on request.
   let auf = $state<Record<string, boolean>>({})
@@ -57,13 +92,36 @@
     {#if tab === 'journal' && app.profi}<a class="btn primary" href="#/auswertungen/journal/neu">{t('journal.manuell')}</a>{/if}
   </div>
   <nav class="tabs" aria-label={t('nav.auswertungen')}>
-    <a href="#/auswertungen/journal" aria-current={tab === 'journal' ? 'page' : undefined}>{t('auswertungen.journal')}</a>
-    <a href="#/auswertungen/kontenplan" aria-current={tab === 'kontenplan' ? 'page' : undefined}>{t('auswertungen.kontenplan')}</a>
-    <a href="#/auswertungen/offene-posten" aria-current={tab === 'offene-posten' ? 'page' : undefined}>{t('auswertungen.offene_posten')}</a>
+    {#each TABS as x (x)}<a href={tabHref(x)} aria-current={tab === x ? 'page' : undefined}>{t(`tab.${x}` as Key)}</a>{/each}
   </nav>
   <Refusal {error} />
 
-  {#if tab === 'journal'}
+  {#if bericht}
+    <div class="zeit">
+      <label class="field inline">
+        <span class="sr">{t('au.zr')}</span>
+        <select value={preset()} onchange={(e) => waehlen(e.currentTarget.value as Preset)}>
+          {#each PRESETS as p (p)}<option value={p}>{t(`au.zr.${p}` as Key)}</option>{/each}
+        </select>
+      </label>
+      {#if preset() === 'monat'}
+        <label class="field inline"><span class="sr">{t('au.zr.monat.l')}</span><select value={route.query.von?.slice(0, 7)} onchange={(e) => waehlen('monat', e.currentTarget.value)}>{#each MONATE as m (m)}<option value={m}>{monatName(m)}</option>{/each}</select></label>
+      {:else if preset() === 'eigen'}
+        <label class="field inline"><span class="sr">{t('tabelle.von')}</span><input type="date" value={route.query.von ?? ''} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, zr: 'eigen', von: e.currentTarget.value })} /></label>
+        <label class="field inline"><span class="sr">{t('tabelle.bis')}</span><input type="date" value={route.query.bis ?? ''} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, zr: 'eigen', bis: e.currentTarget.value })} /></label>
+      {/if}
+      {#if kopf && bericht !== 'liquiditaet'}
+        <span class="quiet small" data-testid="zeitraum">{bericht === 'bilanz' ? t('au.stichtag', { date: datum(kopf.bis) }) : `${datum(kopf.von)} – ${datum(kopf.bis)}`}{#if kopf.vergleich}{' · '}{t('au.vgl', { name: bericht === 'bilanz' ? datum(kopf.vergleich.bis) : `${datum(kopf.vergleich.von)} – ${datum(kopf.vergleich.bis)}` })}{/if}</span>
+      {/if}
+    </div>
+    {#if bericht === 'uebersicht'}
+      <Uebersicht bind:kopf />
+    {:else}
+      {#key bericht}<Bericht tab={bericht} bind:kopf />{/key}
+      {#if bericht === 'kostenstellen'}<Kostenstellen />{/if}
+    {/if}
+    <p class="quiet small fuss">{t('aus.foot')}</p>
+  {:else if tab === 'journal'}
     <p class="actions left"><button type="button" class="btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'journal.alle_zu' : 'journal.alle_auf')}</button></p>
     <Table label={t('auswertungen.journal')} columns={cols} liste="journal.liste" csv="journal.csv" {reload}>
       {#snippet cell(b, c)}
@@ -95,7 +153,7 @@
     </Table>
   {:else if tab === 'offene-posten'}
     <OffenePosten />
-  {:else if plan}
+  {:else if tab === 'kontenplan' && plan}
     <p class="quiet">{t('kontenplan.rahmen', { kennung: plan.kontenrahmen.kennung, datum: datum(plan.kontenrahmen.gueltig_ab) })}</p>
     <div class="table">
       <table aria-label={t('auswertungen.kontenplan')}>
@@ -124,7 +182,27 @@
   {/if}
 </section>
 
-{#if tab === 'journal' && s[2] === 'neu'}
+<style>
+  .zeit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+    margin-bottom: var(--s4);
+  }
+  .fuss {
+    margin-top: var(--s5);
+  }
+  @media (max-width: 760px) {
+    .zeit .field {
+      flex: 1 1 100%;
+    }
+  }
+</style>
+
+{#if bericht && s.length > 2}
+  {#key s.slice(2).join('/')}<Drill base={`/auswertungen/${bericht}`} titel={t(`tab.${bericht}` as Key)} chain={s.slice(2)} />{/key}
+{:else if tab === 'journal' && s[2] === 'neu'}
   <Manuell close={schliessen} />
 {:else if tab === 'journal' && s[2]}
   {#key s[2]}<Buchung buchungId={s[2]} close={schliessen} trail={[[t('auswertungen.journal'), schliessen]]} />{/key}

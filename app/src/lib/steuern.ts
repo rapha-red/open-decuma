@@ -27,10 +27,11 @@ export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen',
 export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
 
 /** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`. */
-export const meldungVon = (f: Frist) => 'ustva-' + f.zeitraum.kennung
+export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : 'ustva-') + f.zeitraum.kennung
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
 export function fristTitel(f: Frist) {
+  if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: f.zeitraum.kennung })
   const [j, p] = f.zeitraum.kennung.split('-')
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
 }

@@ -1,0 +1,205 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/solidaritaetszuschlag.toml of the knowledge base
+# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Solidaritätszuschlag zur Einkommensteuer 2025 und 2026: Freigrenze, Milderungszone, voller Satz, Cent.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Fälle mit amtlich: die Bemessungsgrundlage ist die tarifliche Einkommensteuer einer Abfrage am Rechner des BMF (dort ohne Kinder und Ermäßigungen).
+
+[[fall]]
+id = "est-solz-001"
+klasse = "Bemessungsgrundlage unter der Freigrenze 19.950 Euro (2025, kein Splitting): kein Zuschlag."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: zu versteuerndes Einkommen 73.000, alleinstehend."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "19748"
+[fall.erwartet]
+solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-002"
+klasse = "Bemessungsgrundlage genau gleich der Freigrenze: kein Zuschlag, er wird erst erhoben, wenn die Grenze überschritten ist."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+anmerkung = "Nicht am Rechner abfragbar (kein volles zu versteuerndes Einkommen ergibt genau 19.950); folgt aus dem Wortlaut „übersteigt“."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "19950"
+[fall.erwartet]
+solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-003"
+klasse = "Milderungszone knapp über der Freigrenze: 11,9 Prozent von 218 Euro sind 25,942, Bruchteile eines Cents entfallen."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 74.000, alleinstehend."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "20168"
+[fall.erwartet]
+solidaritaetszuschlag = "25.94"
+
+[[fall]]
+id = "est-solz-004"
+klasse = "Milderungszone weiter oben: 11,9 Prozent des Unterschieds sind noch kleiner als 5,5 Prozent."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 100.000, alleinstehend."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "31088"
+[fall.erwartet]
+solidaritaetszuschlag = "1325.42"
+
+[[fall]]
+id = "est-solz-005"
+klasse = "Voller Satz 5,5 Prozent."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 150.000, alleinstehend."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "52088"
+[fall.erwartet]
+solidaritaetszuschlag = "2864.84"
+
+[[fall]]
+id = "est-solz-006"
+klasse = "Voller Satz, Bruchteil eines Cents entfällt (5,5 Prozent von 105.775 sind 5.817,625)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 277.826, alleinstehend."
+[fall.gegeben]
+jahr = 2025
+verfahren = "andere Fälle"
+bemessungsgrundlage = "105775"
+[fall.erwartet]
+solidaritaetszuschlag = "5817.62"
+
+[[fall]]
+id = "est-solz-007"
+klasse = "Splitting-Verfahren, unter der doppelten Freigrenze 39.900 Euro."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 112.894, verheiratet."
+[fall.gegeben]
+jahr = 2025
+verfahren = "Splitting-Verfahren"
+bemessungsgrundlage = "26102"
+[fall.erwartet]
+solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-008"
+klasse = "Splitting-Verfahren, Milderungszone (Beispiel der kb mit Bemessungsgrundlage 45.000)."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 159.106, verheiratet."
+[fall.gegeben]
+jahr = 2025
+verfahren = "Splitting-Verfahren"
+bemessungsgrundlage = "45000"
+[fall.erwartet]
+solidaritaetszuschlag = "606.90"
+
+[[fall]]
+id = "est-solz-009"
+klasse = "Splitting-Verfahren, voller Satz."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 600.000, verheiratet."
+[fall.gegeben]
+jahr = 2025
+verfahren = "Splitting-Verfahren"
+bemessungsgrundlage = "231506"
+[fall.erwartet]
+solidaritaetszuschlag = "12732.83"
+
+[[fall]]
+id = "est-solz-010"
+klasse = "Freigrenze 2026 (20.350 Euro): Milderungszone mit dem Wert des Jahres."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24"
+anmerkung = "Abfrage: 80.000, alleinstehend, 2026."
+[fall.gegeben]
+jahr = 2026
+verfahren = "andere Fälle"
+bemessungsgrundlage = "22464"
+[fall.erwartet]
+solidaritaetszuschlag = "251.56"
+
+[[fall]]
+id = "est-solz-011"
+klasse = "Splitting-Verfahren 2026 (Freigrenze 40.700 Euro): Beispiel der kb."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“"
+norm = "§ 3 Abs. 3, § 4 SolZG"
+[fall.gegeben]
+jahr = 2026
+verfahren = "Splitting-Verfahren"
+bemessungsgrundlage = "45000"
+[fall.erwartet]
+solidaritaetszuschlag = "511.70"
+
+[[fall]]
+id = "est-solz-012"
+klasse = "Bemessungsgrundlage mit Kind: immer die Steuer mit Kinderfreibeträgen (Steuer B) abzüglich der Steuerermäßigungen, auch wenn es beim Kindergeld bleibt."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“; kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Kinder: Kindergeld oder Freibeträge“"
+norm = "§ 3 Abs. 2 SolZG"
+[fall.gegeben]
+jahr = 2025
+verfahren = "Splitting-Verfahren"
+steuer_ohne_freibetraege = "11896"
+steuer_mit_freibetraegen = "9062"
+ergebnis_guenstigerpruefung = "Kindergeld"
+ermaessigung_35a = "300.00"
+[fall.erwartet]
+bemessungsgrundlage = "8762"
+solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-013"
+klasse = "Die Ermäßigung nach § 35 EStG mindert die Bemessungsgrundlage; das hinzugerechnete Kindergeld gehört nicht dazu."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Solidaritätszuschlag“; kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Gewerbesteueranrechnung, § 35 EStG“ (Zuschlagsteuern)"
+norm = "§ 3 Abs. 2 SolZG; BMF vom 03.11.2016 Rn. 3"
+[fall.gegeben]
+jahr = 2025
+verfahren = "Splitting-Verfahren"
+steuer_mit_freibetraegen = "22560"
+ermaessigung_35 = "2168.00"
+ermaessigung_35a = "300.00"
+hinzugerechnetes_kindergeld = "3060.00"
+[fall.erwartet]
+bemessungsgrundlage = "20092"
+solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-014"
+klasse = "Kirchensteuer ohne Besonderheiten: 9 Prozent (in Bayern und Baden-Württemberg 8 Prozent) der Einkommensteuer mit Kinderfreibeträgen nach Abzug von § 35a EStG; aus einer Bemessungsgrundlage in vollen Euro entstehen keine Bruchteile eines Cents, eine Rundungsfrage stellt sich nicht."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Kirchensteuer“"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuergesetze der Länder (Satz)"
+anmerkung = "Kappung, Mindestbetrag und besonderes Kirchgeld bleiben offen (est-offen-012)."
+[fall.gegeben]
+jahr = 2025
+steuer_mit_freibetraegen = "9062"
+ermaessigung_35a = "300.00"
+kappung_oder_kirchgeld = false
+[fall.erwartet]
+bemessungsgrundlage = "8762"
+kirchensteuer_9_prozent = "788.58"
+kirchensteuer_8_prozent = "700.96"

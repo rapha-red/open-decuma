@@ -1,0 +1,228 @@
+# The product's own short-term result statement (BWA): rows and interim sums in the order customary
+# in the industry, labels the product's own as proposed by the kb (accounting/bwa-betriebswirtschaftliche-
+# auswertung.md, section "Folgen für die Software", "Vorgeschlagene Zeilenliste"). No form or vendor
+# name appears in the product. Decided by the owner (D-246, D-258). Another row list (the kb's list
+# from § 275 Abs. 2 HGB) is a swap of this file.
+#
+# PROVISIONAL: the account ranges per row are those the kb documents as published for 2021 (method
+# "Wareneinsatz gleich Wareneinkauf", the only one the kb admits as a first step); for the chart of
+# 2026 they are not verified. Under this method SKR04 5000-5099 and 5860-5879 are read by no row:
+# a booked Konto there lands in row 22 ("nicht zugeordnet"), as does any Erfolgskonto outside every
+# range. SKR03: the ranges of the same kb table (method KG3); read by no row there: 2480-2489,
+# 2495-2499, 2745, 2795-2889, 3970-4099, 7000-7999.
+#
+# Per entry: zeile (schluessel), bezeichnung, art (konten: a query of Konten; summe: the sum of the
+# rows named in `summe`; ueberschrift: a heading without value; nicht_zugeordnet: row 22), bereiche
+# per Kontenrahmen ("von-bis" or one number; ":soll" or ":haben" only for a balance on that side,
+# where the source names a range for two rows). Values enter as into the result: Erträge positive,
+# Aufwendungen negative, so every sum is a plain sum.
+art = "bwa"
+kennung = "standard"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://wissensplattform.apps.datev.de/help/document/0906301"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = false # ranges documented for 2021 only; not verified for the chart of 2026
+zweite_ableitung = false
+golden_tests = true # the BWA of the worked example of the kb, after closing entries
+
+[[eintrag]]
+schluessel = "1"
+bezeichnung = "Umsatzerlöse"
+art = "konten"
+bereiche = { skr04 = ["4000-4185", "4200-4509", "4560-4569", "4690-4799"], skr03 = ["8000-8195", "8200-8519", "8700-8799", "8950-8959"] }
+
+[[eintrag]]
+schluessel = "2"
+bezeichnung = "Bestandsveränderung Erzeugnisse"
+art = "konten"
+bereiche = { skr04 = ["4800-4819"], skr03 = ["8960-8989"] }
+
+[[eintrag]]
+schluessel = "3"
+bezeichnung = "Aktivierte Eigenleistungen"
+art = "konten"
+bereiche = { skr04 = ["4820-4829"], skr03 = ["8990-8999"] }
+
+[[eintrag]]
+schluessel = "S1"
+bezeichnung = "Gesamtleistung"
+art = "summe"
+summe = ["1", "2", "3"]
+
+[[eintrag]]
+schluessel = "4"
+bezeichnung = "Material- und Wareneinsatz"
+art = "konten"
+bereiche = { skr04 = ["4600-4629", "4670-4685", "4941-4945", "5100-5859", "5880-5999"], skr03 = ["3000-3969", "8591-8599", "8900-8905", "8910-8917", "8919", "8940-8949"] }
+
+[[eintrag]]
+schluessel = "S2"
+bezeichnung = "Rohertrag"
+art = "summe"
+summe = ["S1", "4"]
+
+[[eintrag]]
+schluessel = "5"
+bezeichnung = "Sonstige betriebliche Erlöse"
+art = "konten"
+bereiche = { skr04 = ["4186-4199", "4510-4559", "4570-4599", "4630-4669", "4686-4689", "4830-4836", "4838", "4840-4843", "4847", "4940", "4946-4959", "4992-4999"], skr03 = ["2660-2669", "2764-2789", "8196-8199", "8520-8590", "8600-8649", "8906-8909", "8918", "8920-8939"] }
+
+[[eintrag]]
+schluessel = "S3"
+bezeichnung = "Betrieblicher Rohertrag"
+art = "summe"
+summe = ["S2", "5"]
+
+[[eintrag]]
+schluessel = "K"
+bezeichnung = "Kostenarten"
+art = "ueberschrift"
+
+[[eintrag]]
+schluessel = "6"
+bezeichnung = "Personalkosten"
+art = "konten"
+bereiche = { skr04 = ["6000-6199", "6970-6971", "6979"], skr03 = ["4100-4138", "4140-4199", "4990", "4995"] }
+
+[[eintrag]]
+schluessel = "7"
+bezeichnung = "Raumkosten"
+art = "konten"
+bereiche = { skr04 = ["6305-6351", "6972-6973"], skr03 = ["4200-4299", "4991"] }
+
+[[eintrag]]
+schluessel = "8"
+bezeichnung = "Betriebliche Steuern"
+art = "konten"
+bereiche = { skr04 = ["7650-7699"], skr03 = ["2285-2299", "2375-2379", "4340-4359", "4510-4519"] }
+
+[[eintrag]]
+schluessel = "9"
+bezeichnung = "Versicherungen und Beiträge"
+art = "konten"
+bereiche = { skr04 = ["6400-6439"], skr03 = ["4360-4399"] }
+
+[[eintrag]]
+schluessel = "10"
+bezeichnung = "Besondere Kosten"
+art = "konten"
+bereiche = { skr04 = ["7800-7899"], skr03 = ["4400-4499"] }
+
+[[eintrag]]
+schluessel = "11"
+bezeichnung = "Fahrzeugkosten ohne Steuer"
+art = "konten"
+bereiche = { skr04 = ["6500-6599"], skr03 = ["4500-4509", "4520-4599"] }
+
+[[eintrag]]
+schluessel = "12"
+bezeichnung = "Werbe- und Reisekosten"
+art = "konten"
+bereiche = { skr04 = ["6600-6699"], skr03 = ["4600-4699"] }
+
+[[eintrag]]
+schluessel = "13"
+bezeichnung = "Kosten der Warenabgabe"
+art = "konten"
+bereiche = { skr04 = ["6700-6799"], skr03 = ["4700-4799"] }
+
+[[eintrag]]
+schluessel = "14"
+bezeichnung = "Abschreibungen"
+art = "konten"
+bereiche = { skr04 = ["6200-6299", "6910-6917", "6930-6959", "6976-6977", "7200-7299"], skr03 = ["2400-2449", "4815-4899", "4993"] }
+
+[[eintrag]]
+schluessel = "15"
+bezeichnung = "Reparatur und Instandhaltung"
+art = "konten"
+bereiche = { skr04 = ["6450-6474", "6485-6497"], skr03 = ["4800-4807", "4809"] }
+
+[[eintrag]]
+schluessel = "16"
+bezeichnung = "Sonstige Kosten"
+art = "konten"
+bereiche = { skr04 = ["6300-6304", "6440-6449", "6475-6484", "6498-6499", "6800-6874", "6880-6883", "6974-6975", "6978", "6990-6999"], skr03 = ["2150-2169", "4139", "4300-4319", "4808", "4810-4814", "4900-4989", "4992", "4994", "4996-4999"] }
+
+[[eintrag]]
+schluessel = "S4"
+bezeichnung = "Gesamtkosten"
+art = "summe"
+summe = ["6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]
+
+[[eintrag]]
+schluessel = "S5"
+bezeichnung = "Betriebsergebnis"
+art = "summe"
+summe = ["S3", "S4"]
+
+[[eintrag]]
+schluessel = "17"
+bezeichnung = "Zinsaufwand"
+art = "konten"
+bereiche = { skr04 = ["7144-7189:soll", "7300-7363", "7364-7365:soll", "7366-7389"], skr03 = ["2100-2145", "2146-2147:soll", "2148-2149", "2686-2687:soll"] }
+
+[[eintrag]]
+schluessel = "18"
+bezeichnung = "Sonstiger neutraler Aufwand"
+art = "konten"
+bereiche = { skr04 = ["6352-6399", "6875-6879", "6884-6909", "6918-6929", "6960-6969", "7390-7398", "7399:soll", "7500-7599", "7900-7999"], skr03 = ["2000-2099", "2170-2199", "2300-2314", "2320-2374", "2380-2399", "2450-2479", "2490-2492", "2493:soll", "2494", "2900-2999", "8800-8819"] }
+
+[[eintrag]]
+schluessel = "S6"
+bezeichnung = "Neutraler Aufwand"
+art = "summe"
+summe = ["17", "18"]
+
+[[eintrag]]
+schluessel = "19"
+bezeichnung = "Zinserträge"
+art = "konten"
+bereiche = { skr04 = ["7000-7143", "7144-7189:haben", "7364-7365:haben"], skr03 = ["2146-2147:haben", "2600-2659", "2670-2685", "2686-2687:haben", "2688-2699", "8650-8699"] }
+
+[[eintrag]]
+schluessel = "20"
+bezeichnung = "Sonstiger neutraler Ertrag"
+art = "konten"
+bereiche = { skr04 = ["4837", "4839", "4844-4846", "4848-4939", "4960-4991", "7190-7199", "7399:haben", "7400-7499"], skr03 = ["2315-2319", "2493:haben", "2500-2599", "2700-2744", "2746-2763", "2790-2794", "8820-8899"] }
+
+[[eintrag]]
+schluessel = "21"
+bezeichnung = "Verrechnete kalkulatorische Kosten"
+art = "konten"
+bereiche = { skr04 = ["6980-6989"], skr03 = ["2890-2899"] }
+
+[[eintrag]]
+schluessel = "S7"
+bezeichnung = "Neutraler Ertrag"
+art = "summe"
+summe = ["19", "20", "21"]
+
+[[eintrag]]
+schluessel = "22"
+bezeichnung = "Nicht zugeordnete Erfolgskonten"
+art = "nicht_zugeordnet"
+bereiche = { skr04 = ["8000-8999"], skr03 = ["5000-6999"] }
+
+[[eintrag]]
+schluessel = "S8"
+bezeichnung = "Ergebnis vor Steuern"
+art = "summe"
+summe = ["S5", "S6", "S7", "22"]
+
+[[eintrag]]
+schluessel = "23"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag"
+art = "konten"
+bereiche = { skr04 = ["7600-7649"], skr03 = ["2200-2284", "4320-4339"] }
+
+[[eintrag]]
+schluessel = "S9"
+bezeichnung = "Ergebnis laut Buchführung"
+art = "summe"
+summe = ["S8", "23"]
+

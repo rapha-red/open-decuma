@@ -1,0 +1,20 @@
+[package]
+name = "decuma-privat"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
+decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
+decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
+hex = "0.4.3"
+rust_decimal = { version = "1.43.0", features = ["serde-str"] }
+schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json", "rust_decimal"] }

@@ -139,6 +139,9 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
         let (s, r) = self
             .post(
                 "/v1/commands/mandant.anlegen",
@@ -615,5 +618,42 @@ async fn bank_files_are_read_as_data_only() {
     let l = i.q(&t, &m, "bankumsatz.liste", json!({ "format": "csv" })).await;
     assert_eq!(l["zeilen"][1]["verwendungszweck"], "=HYPERLINK(\"http://x\")");
     assert!(l["csv"].as_str().unwrap().contains("'=HYPERLINK"), "{l}");
+    i.ende().await;
+}
+
+/// A new Bankkonto names its unbooked opening balance and a Konto shared with another Bankkonto;
+/// a profile with an unknown date format is refused naming the accepted ones, TT-MM-JJJJ is one.
+#[tokio::test]
+async fn a_new_bankkonto_warns_and_date_formats_are_named() {
+    let i = start().await;
+    let (t, m) = i.gmbh("eroeffnung@example.com").await;
+    let neu = |n: u32| json!({ "name": format!("Konto {n}"), "iban": iban(n), "anfangssaldo": "5000.00", "eroeffnet_am": "2026-11-01" });
+    let a = i.ok(&t, &m, "bankkonto.anlegen", neu(1)).await;
+    assert_eq!(codes(&a), ["anfangssaldo_nicht_gebucht"]);
+    assert!(a["warnungen"][0]["text"].as_str().unwrap().contains("5000.00"), "{a}");
+    let b = i.ok(&t, &m, "bankkonto.anlegen", neu(2)).await;
+    assert_eq!(codes(&b), ["anfangssaldo_nicht_gebucht", "konto_geteilt"]);
+
+    let mut profil = i.q(&t, &m, "bankprofil.liste", json!({})).await[0]["profil"].clone();
+    profil["datumsformat"] = json!("TT_MM_JJJJ");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Neobank", "profil": profil.clone() }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    refused(&r, "validation");
+    assert!(r["next_step"].as_str().unwrap().contains("`TT-MM-JJJJ`"), "{r}");
+    profil["datumsformat"] = json!("TT-MM-JJJJ");
+    i.ok(
+        &t,
+        &m,
+        "bankprofil.anlegen",
+        json!({ "name": "Neobank", "profil": profil }),
+    )
+    .await;
     i.ende().await;
 }

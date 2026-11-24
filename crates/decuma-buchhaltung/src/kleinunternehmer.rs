@@ -13,12 +13,18 @@ use serde_json::{Value, json};
 use crate::eingang::Rueckfrage;
 use crate::{betrieb, internal, regeln, validation};
 
-/// The limits valid in a year.
+/// The limits valid in a year, with the version they come from.
 pub struct Grenzen {
+    pub werte: Grenzwerte,
+    pub version: regeln::Version,
+}
+
+/// The amounts of the limits (rule data of art `grenze`, kennung `kleinunternehmer`).
+#[derive(Clone, Copy, Debug)]
+pub struct Grenzwerte {
     pub vorjahr: Betrag,
     pub laufendes_jahr: Betrag,
     pub gruendungsjahr: Betrag,
-    pub version: regeln::Version,
 }
 
 #[derive(Deserialize)]
@@ -27,21 +33,59 @@ struct Eintrag {
     betrag: Betrag,
 }
 
+impl Grenzwerte {
+    pub fn aus(inhalt: &[Value]) -> Result<Self, String> {
+        let e: Vec<Eintrag> = inhalt
+            .iter()
+            .map(|v| serde_json::from_value(v.clone()).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?;
+        let get = |k: &str| {
+            e.iter()
+                .find(|x| x.schluessel == k)
+                .map(|x| x.betrag)
+                .ok_or_else(|| format!("grenze kleinunternehmer has no {k}"))
+        };
+        Ok(Self {
+            vorjahr: get("vorjahr")?,
+            laufendes_jahr: get("laufendes_jahr")?,
+            gruendungsjahr: get("gruendungsjahr")?,
+        })
+    }
+
+    /// The limit of the running year and its entry: the lower one in the year of foundation
+    /// (Abschnitt 19.1 Abs. 3 UStAE).
+    pub fn des_jahres(&self, gruendung: bool) -> (Betrag, &'static str) {
+        if gruendung {
+            (self.gruendungsjahr, "gruendungsjahr")
+        } else {
+            (self.laufendes_jahr, "laufendes_jahr")
+        }
+    }
+}
+
+/// Where a Gesamtumsatz stands against a limit: above it, or at least `warnung` percent of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lage {
+    Nah,
+    Ueberschritten,
+}
+
+pub fn lage(summe: Betrag, grenze: Betrag, warnung: Option<Betrag>) -> Option<Lage> {
+    if summe > grenze {
+        Some(Lage::Ueberschritten)
+    } else if warnung.is_some_and(|p| summe * Betrag::ONE_HUNDRED >= grenze * p) {
+        Some(Lage::Nah)
+    } else {
+        None
+    }
+}
+
 pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
-    let v = regeln::version(ctx, "grenze", "kleinunternehmer", tag).await?;
-    let e: Vec<Eintrag> = v.eintraege()?;
-    let get = |k: &str| {
-        e.iter()
-            .find(|x| x.schluessel == k)
-            .map(|x| x.betrag)
-            .ok_or_else(|| internal(format!("grenze kleinunternehmer has no {k}")))
-    };
+    let version = regeln::version(ctx, "grenze", "kleinunternehmer", tag).await?;
     Ok(Grenzen {
-        vorjahr: get("vorjahr")?,
-        laufendes_jahr: get("laufendes_jahr")?,
-        gruendungsjahr: get("gruendungsjahr")?,
-        version: v,
+        werte: Grenzwerte::aus(&version.inhalt).map_err(internal)?,
+        version,
     })
 }
 
@@ -50,8 +94,10 @@ pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
 /// each payment counts with the share of its Posten that is Bemessungsgrundlage of a revenue key;
 /// a Forderung without revenue lines counts nothing.
 pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
-    let summe: Betrag = sqlx::query_scalar(
-        "select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
+    let summe: Betrag = sqlx::query_scalar(concat!(
+        "with rolle as (",
+        crate::zahlung::rollen!(),
+        ") select coalesce(sum(case when z.posten_id = z.buchung_id then e.entgelt
                                   else z.betrag * e.entgelt / nullif(e.brutto, 0) end), 0)
          from zahlung z
          cross join lateral (
@@ -59,12 +105,14 @@ pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
                       select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
                       where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt,
-                  coalesce(sum(l.betrag) filter (where l.konto = '1200' and l.seite = 'soll'), 0) as brutto
+                  coalesce(sum(l.betrag) filter (where l.seite = 'soll' and exists (
+                    select 1 from rolle ro join buchung pb on pb.betrieb_id = ro.betrieb_id
+                    where pb.id = l.buchung_id and ro.rolle = 'forderungen' and ro.konto = l.konto)), 0) as brutto
            from buchungszeile l where l.buchung_id = z.posten_id) e
          where z.art = 'forderung' and extract(year from z.datum) = $1
            and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)
            and not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id)",
-    )
+    ))
     .bind(jahr)
     .fetch_one(ctx.db())
     .await?;
@@ -84,11 +132,8 @@ async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
 async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
     let g = grenzen(ctx, jahr).await?;
     let gruendung = taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
-    Ok(if gruendung {
-        (g.gruendungsjahr, "gruendungsjahr", g)
-    } else {
-        (g.laufendes_jahr, "laufendes_jahr", g)
-    })
+    let (betrag, art) = g.werte.des_jahres(gruendung);
+    Ok((betrag, art, g))
 }
 
 fn warnung_prozent(ctx: &Ctx) -> Betrag {
@@ -96,6 +141,77 @@ fn warnung_prozent(ctx: &Ctx) -> Betrag {
         .get::<crate::Grenzen>()
         .map(|g| g.ku_warnung_prozent)
         .unwrap_or_else(|_| Betrag::from(90))
+}
+
+/// The status of an own turnover performed while a Kleinunternehmer: after the change by the limit
+/// on `wechsel`, a turnover whose Entgelt is received on or after that day is taxable, the
+/// crossing one included (Abschnitt 19.1 Abs. 2 Satz 4 and 19.7 Abs. 1 UStAE, kb
+/// kleinunternehmer-19-ustg.md). Under Soll the period of such a turnover performed in an earlier
+/// month than its receipt is open (supply or receipt): refused (ADR 0039).
+pub fn status_nach_grenze(
+    st: regeln::Status,
+    leistung: NaiveDate,
+    wechsel: Option<NaiveDate>,
+    erhalten: Option<NaiveDate>,
+) -> Result<regeln::Status, Error> {
+    let (Some(w), Some(e)) = (wechsel, erhalten) else {
+        return Ok(st);
+    };
+    if !st.kleinunternehmer || e < w || leistung >= w {
+        return Ok(st);
+    }
+    // ponytail: same calendar month as the conservative test for "same Voranmeldungszeitraum";
+    // a quarterly filer with supply and receipt in different months of one quarter is refused too.
+    if !st.ist && (leistung.year(), leistung.month()) != (e.year(), e.month()) {
+        return Err(validation(
+            format!("this turnover was performed on {leistung}, before the change to regular taxation, and its Entgelt was received on {e}; in which Voranmeldungszeitraum its tax is declared Decuma does not determine"),
+            format!("Dieser Umsatz wurde am {leistung} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
+        )
+        .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere.")
+        .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    Ok(regeln::Status {
+        kleinunternehmer: false,
+        ..st
+    })
+}
+
+/// [`status_nach_grenze`] with the day of the change by the limit from the master data and the
+/// receipt: `sofort` (paid on capture) or the first payment of the Posten a Korrektur replaces.
+pub(crate) async fn status_umsatz(
+    ctx: &mut Ctx,
+    st: regeln::Status,
+    leistung: NaiveDate,
+    sofort: Option<NaiveDate>,
+    korrektur_von: Option<Uuid>,
+) -> Result<regeln::Status, Error> {
+    if !st.kleinunternehmer {
+        return Ok(st);
+    }
+    let wechsel: Option<NaiveDate> = sqlx::query_scalar(
+        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+           and wert = '\"grenze\"'::jsonb and gueltig_ab > $1 and extract(year from gueltig_ab) = $2",
+    )
+    .bind(leistung)
+    .bind(leistung.year())
+    .fetch_one(ctx.db())
+    .await?;
+    let Some(w) = wechsel else { return Ok(st) };
+    let erhalten = match (sofort, korrektur_von) {
+        (Some(d), _) => Some(d),
+        (None, Some(p)) => {
+            sqlx::query_scalar(
+                "select min(z.datum) from zahlung z where z.posten_id = $1 and z.betrag > 0 and z.datum >= $2
+               and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
+            )
+            .bind(p)
+            .bind(w)
+            .fetch_one(ctx.db())
+            .await?
+        }
+        _ => None,
+    };
+    status_nach_grenze(st, leistung, Some(w), erhalten)
 }
 
 /// The open Rückfrage of the threshold watch, if any: (rueckfrage_id, vorgang_id).
@@ -132,7 +248,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     }
     let Ok(g) = grenzen(ctx, jahr).await else { return Ok(()) };
     let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
-    if vorjahr <= g.vorjahr {
+    if lage(vorjahr, g.werte.vorjahr, None).is_none() {
         return Ok(());
     }
     rueckfrage(
@@ -142,17 +258,17 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
         json!({
             "jahr": jahr,
             "betrag": vorjahr.to_string(),
-            "grenze": g.vorjahr.to_string(),
-            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.vorjahr),
-            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
-            "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.vorjahr),
+            "grenze": g.werte.vorjahr.to_string(),
+            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.werte.vorjahr),
+            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
+            "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
         }),
     )
     .await?;
     ctx.warn(
         "kleinunternehmer_vorjahr",
-        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.vorjahr),
-        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.vorjahr),
+        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
+        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.werte.vorjahr),
     );
     Ok(())
 }
@@ -168,7 +284,8 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         return Ok(());
     };
     let summe = gesamtumsatz(ctx, jahr).await?;
-    if summe > grenze {
+    let l = lage(summe, grenze, Some(warnung_prozent(ctx)));
+    if l == Some(Lage::Ueberschritten) {
         if offene(ctx).await?.is_none() {
             rueckfrage(
                 ctx,
@@ -192,7 +309,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
             &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe}, über der Grenze von {grenze}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
         );
-    } else if summe * Betrag::ONE_HUNDRED >= grenze * warnung_prozent(ctx) {
+    } else if l == Some(Lage::Nah) {
         ctx.warn(
             "kleinunternehmer_grenze_nah",
             &format!("Gesamtumsatz {jahr}: {summe} of the limit of {grenze} (§ 19 Abs. 1 UStG)."),
@@ -254,6 +371,27 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             };
             stammdatum(ctx, "kleinunternehmer", ab, json!(false)).await?;
             stammdatum(ctx, "kleinunternehmer_wechsel", ab, json!(grund)).await?;
+            if grund == "grenze" {
+                // The Leistungsdatum of the crossing turnover, for Kennzahl 70 (Meldung: gated when
+                // it is not the day of the receipt).
+                let posten: Option<Uuid> = sqlx::query_scalar(
+                    "select posten_id from zahlung where buchung_id = $1 and art = 'forderung' order by betrag desc limit 1",
+                )
+                .bind(bezug["buchung_id"].as_str().and_then(|s| s.parse::<Uuid>().ok()))
+                .fetch_optional(ctx.db())
+                .await?;
+                let leistung = match posten {
+                    Some(p) => crate::zahlung::einer(ctx, p).await.ok().and_then(|o| o.leistungsdatum),
+                    None => None,
+                };
+                if let Some(l) = leistung {
+                    sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('leistungsdatum', $2::text) where id = $1")
+                        .bind(id)
+                        .bind(l.to_string())
+                        .execute(ctx.db())
+                        .await?;
+                }
+            }
             let (en, de) = if grund == "grenze" {
                 (
                     format!(
@@ -379,7 +517,7 @@ pub struct Status;
 
 impl Command for Status {
     const NAME: &'static str = "kleinunternehmer.status";
-    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.";
+    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
     type Output = KleinunternehmerStatus;
@@ -477,7 +615,7 @@ impl Command for Status {
             vorjahr: Vorjahr {
                 jahr: jahr - 1,
                 betrag: vorjahr,
-                grenze: g.vorjahr,
+                grenze: g.werte.vorjahr,
             },
             grenzen: GrenzenQuelle {
                 gueltig_ab: g.version.gueltig_ab,

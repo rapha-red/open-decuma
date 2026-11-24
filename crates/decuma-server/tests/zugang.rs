@@ -114,13 +114,19 @@ struct I {
 }
 
 async fn start() -> I {
+    start_mit(decuma_mandant::Registrierung::Offen).await
+}
+
+async fn start_mit(registrierung: decuma_mandant::Registrierung) -> I {
     server_log();
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), registry(), ablage, true).unwrap();
+    let app = App::open(pool, clock.clone(), registry(), ablage, true)
+        .unwrap()
+        .mit_registrierung(registrierung);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -208,6 +214,9 @@ impl I {
         .await
     }
     async fn key(&self, token: &str, mandant: &str, klassen: Value, bis: Option<&str>) -> (String, String) {
+        decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
+            .await
+            .unwrap();
         let (s, r) = self
             .cmd(
                 "api_schluessel.anlegen",
@@ -416,6 +425,38 @@ async fn cli_path_from_registration_to_a_key_query() {
             &m,
             "--finanzamt",
             "Finanzamt Beispielstadt",
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    );
+    // A new API-Schlüssel needs the second factor (ADR 0036): switched on through the CLI too, with
+    // the code at the instance time (it stands still under `decuma dev`).
+    let f = json(run(
+        &[
+            "account.zweiter_faktor.einrichten",
+            "--passwort",
+            PASSWORT,
+            "--output",
+            "json",
+        ],
+        None,
+        None,
+    ));
+    let health: Value = reqwest::get(format!("{url}/health"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let jetzt = health["time"].as_str().unwrap().parse().unwrap();
+    let code = decuma_mandant::totp_code(f["geheimnis"].as_str().unwrap(), jetzt).unwrap();
+    run(
+        &[
+            "account.zweiter_faktor.bestaetigen",
+            "--code",
+            &code,
             "--output",
             "json",
         ],
@@ -1260,6 +1301,18 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
             .0,
         200
     );
+    // A dev instance (clock frozen in March 2026) also takes the code of the real time.
+    assert_eq!(
+        i.cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            anmelden(Some(code(decuma_server::SystemClock.now())))
+        )
+        .await
+        .0,
+        200
+    );
     let (s, r) = i
         .cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].to_uppercase())))
         .await;
@@ -1321,7 +1374,10 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     let (s, r) = i.query("installation.links", None, None, json!({})).await;
     assert_eq!(
         (s, r),
-        (200, json!({ "agb": null, "datenschutz": null, "impressum": null }))
+        (
+            200,
+            json!({ "agb": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false })
+        )
     );
     i.account("inhaber@example.com").await;
     let web = ("x-decuma-client", "web");
@@ -1508,6 +1564,9 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     let anmelden = json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" });
     let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden.clone()).await;
     let t = r["token"].as_str().unwrap().to_string();
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
     let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
     let (s, _) = i
@@ -1561,6 +1620,8 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
             (r.status().as_u16(), r.bytes().await.unwrap())
         }
     };
+    let mut anmelden = anmelden;
+    anmelden["code"] = json!(decuma_mandant::totp_code(&geheimnis, i.clock.now()));
     let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
     assert_eq!(
         laden(r["token"].as_str().unwrap().into()).await.0,
@@ -1684,7 +1745,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         &i,
         "/v1/commands/sitzung.anmelden",
         &[web],
-        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }),
+        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026", "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()) }),
     )
     .await;
     let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
@@ -1803,5 +1864,260 @@ async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
         r["warnungen"][0]["code"], "gilt_ab_in_der_vergangenheit",
         "31 March is yesterday now: {r}"
     );
+    i.db.drop().await.unwrap();
+}
+
+async fn als_server(i: &I, name: &str, payload: Value) -> Result<Value, Error> {
+    let call = Call {
+        actor: Actor::System { name: "server".into() },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Account(AccountId(Uuid::nil())),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    i.app.exec.execute(call).await
+}
+
+#[tokio::test]
+async fn closed_registration_takes_the_first_account_only_with_a_one_time_einrichtungscode() {
+    let i = start_mit(decuma_mandant::Registrierung::Geschlossen).await;
+    let (_, info) = i.query("installation.links", None, None, json!({})).await;
+    assert_eq!(
+        (info["registrierung"].as_str(), info["eingerichtet"].as_bool()),
+        (Some("geschlossen"), Some(false))
+    );
+    assert_eq!(info["zustellung"], "dev_post");
+    let reg =
+        |email: &str, code: Option<&str>| json!({ "email": email, "passwort": PASSWORT, "einrichtungscode": code });
+    // The first account without a code is refused and says how to get the link.
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.registrieren",
+        &[("accept-language", "de")],
+        reg("erika@example.com", None),
+    )
+    .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert!(
+        r["next_step"].as_str().unwrap().contains("decuma einrichtungslink"),
+        "{r}"
+    );
+    // Nobody but the installation makes a code.
+    let (s, _) = i
+        .cmd("installation.einrichtungscode_erzeugen", None, None, json!({}))
+        .await;
+    assert_eq!(s, 401);
+    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+        .await
+        .unwrap();
+    let code = l["code"].as_str().unwrap().to_string();
+    let stand = |c: &str| i.query("installation.einrichtungscode_lesen", None, None, json!({ "code": c }));
+    assert_eq!(stand(&code).await.1["zustand"], "offen");
+    assert!(
+        l["link"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/#/einrichtung?code={}", code.replace('-', "")))
+    );
+    // Typed in lower case with spaces: one use.
+    let getippt = code.to_lowercase().replace('-', " ");
+    let (s, r) = i
+        .cmd(
+            "account.registrieren",
+            None,
+            None,
+            reg("erika@example.com", Some(&getippt)),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd(
+            "account.registrieren",
+            None,
+            None,
+            reg("zweite@example.com", Some(&code)),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "single use");
+    assert_eq!(stand(&code).await.1["zustand"], "benutzt");
+    // The account counts as confirmed: no mail, and it creates a Mandant at once.
+    assert!(post(&i).is_empty());
+    let (s, r) = i
+        .cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "erika@example.com", "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    i.gmbh(r["token"].as_str().unwrap(), "Muster GmbH").await;
+    // With an Account, closed registration points to an invitation.
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.registrieren",
+        &[("accept-language", "de")],
+        reg("fremd@example.com", None),
+    )
+    .await;
+    assert_eq!(s, 403);
+    assert_eq!(
+        r["next_step"],
+        "Bitte den Inhaber eines Mandanten hier um eine Einladung."
+    );
+    // A code expires after 10 minutes.
+    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+        .await
+        .unwrap();
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(11));
+    let (s, _) = i
+        .cmd(
+            "account.registrieren",
+            None,
+            None,
+            reg("spaet@example.com", l["code"].as_str()),
+        )
+        .await;
+    assert_eq!(s, 409, "expired");
+    assert_eq!(stand(l["code"].as_str().unwrap()).await.1["zustand"], "abgelaufen");
+    // Only the hash is stored, and the Command-Log holds no code or link.
+    let mut admin = i.admin().await;
+    let stored: String = sqlx::query_scalar(
+        "select coalesce((select string_agg(x::text, '') from einrichtungscode x), '') || coalesce((select string_agg(x::text, '') from account_command_log x), '')",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert!(!stored.contains(&code.replace('-', "")) && !stored.contains(&code));
+    // Five wrong codes lock even a right one for five minutes.
+    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(stand("AAAA-BBBB-CCCC").await.1["zustand"], "unbekannt");
+    for _ in 0..3 {
+        let (s, _) = i
+            .cmd(
+                "account.registrieren",
+                None,
+                None,
+                reg("rate@example.com", Some("AAAA-BBBB-CCCC")),
+            )
+            .await;
+        assert_eq!(s, 409);
+    }
+    let (s, r) = i
+        .cmd(
+            "account.registrieren",
+            None,
+            None,
+            reg("rate@example.com", l["code"].as_str()),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "locked: {r}");
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stays() {
+    let i = start().await;
+    i.account("vergessen@example.com").await;
+    let (s, _) = i
+        .cmd(
+            "account.zugang_zuruecksetzen",
+            None,
+            None,
+            json!({ "email": "vergessen@example.com" }),
+        )
+        .await;
+    assert_eq!(s, 401, "not over REST");
+    let before = post(&i).len();
+    let l = als_server(
+        &i,
+        "account.zugang_zuruecksetzen",
+        json!({ "email": "Vergessen@example.com" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(post(&i).len(), before, "returned, not mailed");
+    let token = l["link"].as_str().unwrap().split("token=").nth(1).unwrap();
+    let (s, r) = i
+        .cmd(
+            "account.passwort_zuruecksetzen",
+            None,
+            None,
+            json!({ "token": token, "neues_passwort": "Neues-Passwort-0815" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let e = als_server(
+        &i,
+        "account.zugang_zuruecksetzen",
+        json!({ "email": "unbekannt@example.com" }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.code, Code::NotFound);
+    i.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
+    let i = start().await;
+    let (_, t) = i.account("ohne-faktor@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let pw = json!({ "passwort": PASSWORT });
+    let faelle: [(&str, Option<&str>, Value); 6] = [
+        (
+            "meldung.freigeben",
+            Some(&m),
+            json!({ "meldung": "ustva-2026-01", "hash": "00", "werte": {}, "geprueft": true }),
+        ),
+        (
+            "account.passwort_aendern",
+            None,
+            json!({ "passwort": PASSWORT, "neues_passwort": "Neues-Passwort-0815" }),
+        ),
+        (
+            "api_schluessel.anlegen",
+            Some(&m),
+            json!({ "bezeichnung": "Skript", "freigabeklassen": [] }),
+        ),
+        ("mandant.loeschen", Some(&m), pw.clone()),
+        ("account.loeschen", None, pw.clone()),
+        (
+            "est.freigeben",
+            Some(&m),
+            json!({ "meldung": "est-2025", "hash": "00", "offene_punkte_gelesen": true }),
+        ),
+    ];
+    for (name, mandant, payload) in &faelle {
+        let (s, r) = i.cmd(name, Some(&t), *mandant, payload.clone()).await;
+        assert_eq!(
+            (s, r["code"].as_str()),
+            (403, Some("second_factor_required")),
+            "{name}: {r}"
+        );
+        assert!(
+            r["next_step"]
+                .as_str()
+                .unwrap()
+                .contains("account.zweiter_faktor.einrichten")
+        );
+    }
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let (s, r) = i
+        .cmd("account.passwort_aendern", Some(&t), None, faelle[1].2.clone())
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd("api_schluessel.anlegen", Some(&t), Some(&m), faelle[2].2.clone())
+        .await;
+    assert_eq!(s, 200, "{r}");
     i.db.drop().await.unwrap();
 }

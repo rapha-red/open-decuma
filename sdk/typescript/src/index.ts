@@ -55,8 +55,9 @@ export class Decuma {
     if (this.token) h['Authorization'] = `Bearer ${this.token}`
     if (this.mandant) h['Decuma-Mandant'] = this.mandant
     if (this.sprache) h['Accept-Language'] = this.sprache
-    if (body !== undefined) h['Content-Type'] = 'application/json'
-    const res = await fetch(this.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+    const raw = body instanceof Blob
+    if (body !== undefined && !raw) h['Content-Type'] = 'application/json'
+    const res = await fetch(this.url + path, { method, headers: h, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) })
     if (!res.ok) {
       const text = await res.text()
       let p
@@ -89,6 +90,11 @@ export class Decuma {
 
   query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
     return this.call('queries', name, payload)
+  }
+
+  /** Stores one file unchanged in the Belegablage (bytes: `new Blob([bytes])`); returns `hash` (SHA-256) for beleg.einliefern. */
+  async hochladen(inhalt: Blob, medientyp: string): Promise<{ hash: string; groesse: number; medientyp: string }> {
+    return (await this.send('POST', '/v1/dateien', inhalt, { 'Content-Type': medientyp })).json()
   }
 
   /** A file of the instance (an export) by the reference a Command returned. */

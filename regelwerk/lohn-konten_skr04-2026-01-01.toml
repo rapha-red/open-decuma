@@ -1,0 +1,113 @@
+# The Konto of each payroll Kategorie, Kontenrahmen SKR04 (ADR 0040, decision 7), from kb
+# lohn/lohnkonten-skr03-skr04.md, "Konten je Funktion" (list 2026, Stand 2026-01-01), with the
+# position the list prints beside the Konto in `norm`. The run posts only to Konten the Kontenplan
+# of the Betrieb holds; a Kategorie without its Konto there refuses the run and names it.
+art = "lohn"
+kennung = "konten_skr04"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.loehne_gehaelter_sammel"
+wert = "6000"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.loehne"
+wert = "6010"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.gehaelter"
+wert = "6020"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.geschaeftsfuehrergehalt"
+wert = "6024"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.geschaeftsfuehrergehalt_fremd"
+wert = "6027"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.loehne_aushilfen"
+wert = "6030"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.loehne_geringfuegig"
+wert = "6035"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.pauschsteuer_geringfuegig"
+wert = "6036"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.pauschale_lohnsteuer"
+wert = "6039"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.pauschale_lohnsteuer_aushilfen"
+wert = "6040"
+status = "endgueltig"
+norm = "GuV 6 a"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.soziale_aufwendungen"
+wert = "6110"
+status = "endgueltig"
+norm = "GuV 6 b"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.unfallversicherung"
+wert = "6120"
+status = "endgueltig"
+norm = "GuV 6 b"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.soziale_abgaben_geringfuegig"
+wert = "6171"
+status = "endgueltig"
+norm = "GuV 6 b"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.verbindlichkeiten_lohn_gehalt"
+wert = "3720"
+status = "endgueltig"
+norm = "Passiva C.8"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.verbindlichkeiten_lohnsteuer"
+wert = "3730"
+status = "endgueltig"
+norm = "Passiva C.8"
+
+[[eintrag]]
+schluessel = "konto.skr04.lohn.verbindlichkeiten_soziale_sicherheit"
+wert = "3740"
+status = "endgueltig"
+norm = "Passiva C.8"

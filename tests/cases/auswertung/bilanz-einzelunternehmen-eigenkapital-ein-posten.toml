@@ -1,0 +1,24 @@
+titel = "Einzelunternehmen: Eigenkapital as one item, Anfangskapital plus Einlagen minus Entnahmen plus Jahresergebnis"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Einzelunternehmen und Personengesellschaften (Eigenkapital des Einzelunternehmens rechnen; Tabelle: Einzelunternehmen, das bilanziert); accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion (Privat)"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+rechtsform = "einzelunternehmen"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+# The kb example: capital 20.000,00, Einlagen 5.000,00, Entnahmen 30.000,00, profit 40.000,00 -> 35.000,00.
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["1800", "s", "20000.00"], ["2001", "h", "20000.00"]]
+[[buchung]]
+datum = "2026-03-01"
+zeilen = [["1800", "s", "5000.00"], ["2181", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-06-01"
+zeilen = [["2101", "s", "30000.00"], ["1800", "h", "30000.00"]]
+[[buchung]]
+datum = "2026-09-01"
+zeilen = [["1800", "s", "40000.00"], ["4400", "h", "40000.00"]]
+[erwartet]
+werte = { "passiva.A" = "35000.00", "passiva.A.anfangskapital" = "20000.00", "passiva.A.einlagen" = "5000.00", "passiva.A.entnahmen" = "-30000.00", "passiva.A.ergebnis" = "40000.00", "aktiva.B.IV" = "35000.00" }
+fehlt = ["passiva.A.V", "passiva.A.I"]
+geprueft = true

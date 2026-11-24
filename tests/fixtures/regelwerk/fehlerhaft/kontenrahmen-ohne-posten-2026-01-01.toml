@@ -1,0 +1,32 @@
+# Deliberately broken synthetic rule file for the test of the Regelwerk check: Konto 0001 names no
+# position, Konto 0002 a position its number does not lie in.
+art = "kontenrahmen"
+kennung = "beispiel"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://example.org/regelwerk/kontenrahmen"
+abgerufen_am = 2026-01-05
+
+[verifikation]
+quelle = false
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "0001"
+
+[[eintrag]]
+schluessel = "0002"
+position = "beispiel.posten"
+
+# Two Konten with the same role: code could not ask the plan for one Konto.
+[[eintrag]]
+schluessel = "0110"
+position = "beispiel.posten"
+rolle = "bank"
+
+[[eintrag]]
+schluessel = "0120"
+position = "beispiel.posten"
+rolle = "bank"

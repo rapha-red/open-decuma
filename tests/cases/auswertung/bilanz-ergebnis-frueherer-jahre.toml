@@ -1,0 +1,16 @@
+titel = "The result of an earlier Wirtschaftsjahr no Buchung carried forward stands in A. IV.; the running year's in A. V."
+kb = "jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Bilanzidentität und Saldenvortrag; jahresabschluss/gliederung-bilanz-und-guv.md, Rechenregeln Nr. 2 und 4"
+norm = "§ 266 Abs. 3 A. IV. und A. V. HGB; § 252 Abs. 1 Nr. 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2025-06-01"
+zeilen = [["1800", "s", "1000.00"], ["4400", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-02-01"
+zeilen = [["6300", "s", "300.00"], ["1800", "h", "300.00"]]
+[erwartet]
+werte = { "passiva.A.IV" = "1000.00", "passiva.A.V" = "-300.00", "aktiva.B.IV" = "700.00" }
+ergebnis = "-300.00"
+geprueft = true

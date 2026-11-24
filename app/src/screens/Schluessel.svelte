@@ -69,10 +69,6 @@
   }
 </script>
 
-<h2 class="section-title">{t('schnittstellen.titel')}</h2>
-<nav class="tabs sub" aria-label={t('schnittstellen.titel')}>
-  <a href={basis} aria-current="page">{t('schluessel.titel')}</a>
-</nav>
 <p class="lead">{t('schluessel.text.1')}<Term k="term.mandant" />{t('schluessel.text.2')}</p>
 <p class="quiet">{t('schluessel.nie')}</p>
 
@@ -91,7 +87,7 @@
 </div>
 
 {#if seg()[4] === 'neu' && app.mandant}
-  <Sheet title={t('schluessel.neu')} close={basis} trail={[[t('konto.titel'), '#/konto/automatisierung'], [t('schluessel.titel'), basis]]}>
+  <Sheet title={t('schluessel.neu')} close={basis} trail={[[t('konto.titel'), '#/konto/automatisierung'], [t('schnittstellen.titel'), basis]]}>
     {#if geheim}
       <p>{t('schluessel.geheim.text')}</p>
       <div class="secret"><code data-testid="geheimnis">{geheim}</code><button type="button" class="btn" onclick={kopieren}>{t('aktion.kopieren')}</button></div>

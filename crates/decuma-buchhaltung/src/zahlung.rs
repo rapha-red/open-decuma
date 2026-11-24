@@ -16,8 +16,25 @@ use crate::journal::{self, Buchung, Neu, Rolle, Seite, Zeile};
 use crate::regeln;
 use crate::{betrieb, not_found, validation};
 
-pub const FORDERUNGEN: &str = "1200";
-pub const VERBINDLICHKEITEN: &str = "3300";
+/// The Konten of the roles of every Kontenplan (betrieb_id, rolle, konto), as a query to put in a
+/// `with rolle as (...)`: code never names a Konto number.
+macro_rules! rollen {
+    () => {
+        "select kp.betrieb_id, k->>'rolle' as rolle, k->>'schluessel' as konto
+           from kontenplan kp
+           join regelwerk_version r on r.art = 'kontenrahmen' and r.kennung = kp.kontenrahmen
+             and r.gueltig_ab = kp.kontenrahmen_ab
+           cross join jsonb_array_elements(r.inhalt) k where k ? 'rolle'"
+    };
+}
+pub(crate) use rollen;
+
+/// The Konto of a role in the Kontenplan of the Betrieb (rolle: forderungen, verbindlichkeiten,
+/// bank, kasse, gesellschafter, privateinlage).
+pub(crate) async fn rollen_konto(ctx: &mut Ctx, datum: NaiveDate, rolle: &str) -> Result<String, Error> {
+    let b = betrieb(ctx, None).await?;
+    journal::plan(ctx, b, datum, false).await?.konto_der_rolle(rolle)
+}
 
 fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(Code::Conflict, en).de(de)
@@ -37,10 +54,10 @@ impl Art {
             Art::Verbindlichkeit => "verbindlichkeit",
         }
     }
-    fn konto(self) -> &'static str {
+    fn rolle(self) -> &'static str {
         match self {
-            Art::Forderung => FORDERUNGEN,
-            Art::Verbindlichkeit => VERBINDLICHKEITEN,
+            Art::Forderung => "forderungen",
+            Art::Verbindlichkeit => "verbindlichkeiten",
         }
     }
 }
@@ -147,18 +164,21 @@ fn altersklasse(tage: i64) -> &'static str {
 /// A Posten is a Buchung, neither a Storno nor reversed nor a payment Buchung, with lines on
 /// Forderungen (Soll) or Verbindlichkeiten (Haben).
 pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) -> Result<Vec<OffenerPosten>, Error> {
-    let rows: Vec<PostenRow> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, b.text, b.vorgang_id, l.konto, sum(l.betrag),
+    let rows: Vec<PostenRow> = sqlx::query_as(concat!(
+        "with rolle as (",
+        rollen!(),
+        ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
            coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
            (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
              order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1)
          from buchung b join buchungszeile l on l.buchung_id = b.id
+         join rolle ro on ro.betrieb_id = b.betrieb_id and ro.konto = l.konto
          where ($1::uuid is null or b.id = $1) and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)
            and not exists (select 1 from zahlung z where z.buchung_id = b.id)
-           and ((l.konto = '1200' and l.seite = 'soll') or (l.konto = '3300' and l.seite = 'haben'))
-         group by b.id, l.konto order by b.datum, b.nummer",
-    )
+           and ((ro.rolle = 'forderungen' and l.seite = 'soll') or (ro.rolle = 'verbindlichkeiten' and l.seite = 'haben'))
+         group by b.id, ro.rolle order by b.datum, b.nummer",
+    ))
     .bind(nur)
     .fetch_all(ctx.db())
     .await?;
@@ -178,8 +198,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         stichtag
     };
     let mut out = Vec::new();
-    for (id, nummer, datum, text, vorgang, konto, betrag, beleg_ids, felder) in rows {
-        let art = if konto == FORDERUNGEN {
+    for (id, nummer, datum, text, vorgang, rolle, betrag, beleg_ids, felder) in rows {
+        let art = if rolle == "forderungen" {
             Art::Forderung
         } else {
             Art::Verbindlichkeit
@@ -243,20 +263,28 @@ pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Erro
         .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
 }
 
-/// The Konto of "privat ausgelegt", as the capture of Books 1 books it.
-pub(crate) async fn privat_konto(ctx: &mut Ctx) -> Result<&'static str, Error> {
+/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it.
+pub(crate) async fn privat_rolle(ctx: &mut Ctx) -> Result<&'static str, Error> {
     let art: String = sqlx::query_scalar("select mandantenart from mandant")
         .fetch_one(ctx.db())
         .await?;
-    Ok(if art == "juristische_person" { "3640" } else { "2180" })
+    Ok(if art == "juristische_person" {
+        "gesellschafter"
+    } else {
+        "privateinlage"
+    })
 }
 
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,
 /// to the cent half away from zero; the payment that settles the Posten takes the rest
 /// (kb banking/zahlungsabgleich-und-offene-posten.md; no official rounding rule [nicht verifiziert]).
 fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
-    if bezahlt >= brutto {
+    if bezahlt == brutto {
         betrag
+    } else if bezahlt > brutto && brutto > Betrag::ZERO {
+        // An overpayment is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE): the line in full
+        // and the excess pro rata.
+        betrag + faellig(betrag, bezahlt - brutto, brutto)
     } else {
         (betrag * bezahlt / brutto).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
     }
@@ -294,7 +322,7 @@ type OpZeile = (
 /// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
 /// on the same Konto (the key on one side), dated the payment day.
 async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
-    let zeilen: Vec<OpZeile> = sqlx::query_as(
+    let rows: Vec<OpZeile> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
          where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer') and not bei_zahlung
          order by pos",
@@ -302,81 +330,169 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     .bind(p.buchung_id)
     .fetch_all(ctx.db())
     .await?;
-    let mut out = Vec::new();
+    let mut zeilen = Vec::with_capacity(rows.len());
+    for (konto, seite, b, key, ab, rolle, md) in rows {
+        // Own tax of the key's version: in full under Ist on the Soll deciding day, else the excess.
+        let mut zaehlt = Zaehlt::Nein;
+        if let (Some(ab), Some(md)) = (ab, md) {
+            let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
+            if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
+                vor_leistung_pruefen(r, Some(md), datum, betrag)?;
+            }
+            if regeln_ab.iter().any(|r| r.schluessel == key && r.eigene_steuer()) {
+                zaehlt = if regeln::status(ctx, md).await?.ist {
+                    Zaehlt::Ist
+                } else {
+                    Zaehlt::Mehrbetrag
+                };
+            }
+        }
+        let zeile = Zeile {
+            konto,
+            seite: if seite == "haben" { Seite::Haben } else { Seite::Soll },
+            betrag: b,
+            steuerschluessel: Some(key),
+            steuerschluessel_ab: ab,
+            rolle: Some(if rolle == "basis" { Rolle::Basis } else { Rolle::Steuer }),
+            meldedatum: md,
+            bei_zahlung: false,
+            leistung_meldedatum: None,
+            kostenstelle_id: None,
+        };
+        zeilen.push((zeile, zaehlt));
+    }
     let vorher = p
         .zahlungen
         .iter()
         .filter(|z| !z.storniert)
         .map(|z| z.betrag)
         .sum::<Betrag>();
+    ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum)
+}
+
+/// A payment of a Forderung before the performance of a line whose key leaves open whether the
+/// payment decides the period (`anzahlung_offen`, Kennzahl 60: kb steuerschluessel-und-kennzahlen.md,
+/// Meldezeitraum je Kennzahl) is refused: it could move the turnover to another period (ADR 0039).
+pub fn vor_leistung_pruefen(
+    regel: &regeln::SchluesselRegel,
+    leistung: Option<NaiveDate>,
+    datum: NaiveDate,
+    betrag: Betrag,
+) -> Result<(), Error> {
+    if regel.anzahlung_offen && betrag > Betrag::ZERO && leistung.is_some_and(|l| datum < l) {
+        let k = &regel.schluessel;
+        return Err(validation(
+            format!("this payment arrives before the performance of a turnover with {k}; Decuma does not determine whether it moves the turnover into the period of the payment, so it is not booked"),
+            format!("Diese Zahlung geht vor der Leistung eines Umsatzes mit {k} ein; ob sie den Umsatz in den Zeitraum der Zahlung zieht, bestimmt Decuma nicht, deshalb wird sie nicht gebucht."),
+        )
+        .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere; the Bankumsatz stays open.")
+        .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben; der Bankumsatz bleibt offen."));
+    }
+    Ok(())
+}
+
+/// Whether an overpayment of a Rechnung with a line of this key blocks the Meldung of its period:
+/// the excess of own tax is computed ([`Zaehlt`]); for a key without own tax that has a Kennzahl
+/// (41, 21, 43, 48, 45, 60) the kb names no period of the excess (steuerschluessel-und-kennzahlen.md,
+/// Meldezeitraum je Kennzahl), so it is gated (ADR 0039).
+pub fn ueberzahlung_sperrt(regel: &regeln::SchluesselRegel) -> bool {
+    !regel.eigene_steuer() && regel.richtung == "ausgang" && regel.meldezeitraum != "keine"
+}
+
+/// [`ueberzahlung_sperrt`] for any keyed line of the Rechnung of `p`.
+pub(crate) async fn ueberzahlung_sperrt_posten(ctx: &mut Ctx, p: &OffenerPosten) -> Result<bool, Error> {
+    let rows: Vec<(String, Option<NaiveDate>)> = sqlx::query_as(
+        "select steuerschluessel, steuerschluessel_ab from buchungszeile
+         where buchung_id = $1 and steuerschluessel is not null and rolle = 'basis' and not bei_zahlung",
+    )
+    .bind(p.buchung_id)
+    .fetch_all(ctx.db())
+    .await?;
+    for (key, ab) in rows {
+        let (_, regeln_ab) = regeln::schluessel(ctx, ab.unwrap_or(p.datum)).await?;
+        if regeln_ab.iter().any(|r| r.schluessel == key && ueberzahlung_sperrt(r)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// How a line of the Rechnung becomes due at a payment.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Zaehlt {
+    /// No own tax: the payment changes nothing in the Meldung.
+    Nein,
+    /// Istversteuerung: the paid share, in the period of the payment.
+    Ist,
+    /// Sollversteuerung: only what is paid beyond the gross. An overpayment is Entgelt of the
+    /// period in which it is paid and its repayment reduces in the period of the repayment
+    /// (Abschnitt 10.1 Abs. 3 Satz 6, 17.1 Abs. 2 Satz 3 and 4 UStAE; kb
+    /// soll-und-istversteuerung.md, Überzahlung und Rückzahlung).
+    Mehrbetrag,
+}
+
+/// The pure part of [`ist_anteile`]: `zeilen` are the base and tax lines of the Rechnung in order,
+/// each with how it counts; `vorher` was paid before, `betrag` is this payment of the gross
+/// `brutto`.
+pub fn ist_anteile_aus(
+    zeilen: &[(Zeile, Zaehlt)],
+    vorher: Betrag,
+    betrag: Betrag,
+    brutto: Betrag,
+    datum: NaiveDate,
+) -> Result<Vec<Zeile>, Error> {
+    let mut out = Vec::new();
     // The tax line that follows a Bemessungsgrundlage line of the same key belongs to it.
-    let steuer_danach: Vec<Option<Betrag>> = (0..zeilen.len())
-        .map(|i| {
-            let n = zeilen.get(i + 1)?;
-            (zeilen[i].5 == "basis" && n.5 == "steuer" && n.3 == zeilen[i].3).then_some(n.2)
-        })
-        .collect();
-    for ((konto, seite, b, key, ab, rolle, md), steuer) in zeilen.into_iter().zip(steuer_danach) {
-        let (Some(ab), Some(md)) = (ab, md) else { continue };
-        let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
-        let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) else {
+    let steuer_danach = |i: usize| {
+        let (z, n) = (&zeilen[i].0, &zeilen.get(i + 1)?.0);
+        (z.rolle == Some(Rolle::Basis) && n.rolle == Some(Rolle::Steuer) && n.steuerschluessel == z.steuerschluessel)
+            .then_some(n.betrag)
+    };
+    for (i, (z, zaehlt)) in zeilen.iter().enumerate() {
+        if *zaehlt == Zaehlt::Nein {
             continue;
+        }
+        let bezahlt = |x: Betrag| match zaehlt {
+            Zaehlt::Mehrbetrag => (x - brutto).max(Betrag::ZERO),
+            _ => x,
         };
-        if !(r.richtung == "ausgang" && r.steuer_schuldet.as_deref() == Some("leistender")) {
-            continue;
-        }
-        if !regeln::status(ctx, md).await?.ist {
-            continue;
-        }
-        if betrag < Betrag::ZERO {
-            return Err(validation(
-                "under Istversteuerung a returned payment of a Forderung changes the tax that became due; the knowledge base does not settle in which period, so it is not booked",
-                "Bei Istversteuerung ändert eine zurückgegebene Zahlung einer Forderung die schon entstandene Steuer; in welchem Zeitraum, legt die Wissensbasis nicht fest, deshalb wird sie nicht gebucht.",
-            )
-            .next("Clear it with your Steuerberater; the Bankumsatz stays open.")
-            .next_de("Kläre das mit deinem Steuerberater; der Bankumsatz bleibt offen."));
-        }
-        if vorher + betrag > p.betrag {
-            return Err(validation(
-                format!("under Istversteuerung the excess over {} is Entgelt too (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), but how its tax is shown is a StB-Frage in the knowledge base; not booked", p.betrag),
-                format!("Bei Istversteuerung ist auch der Mehrbetrag über {} Entgelt (Abschnitt 10.1 Abs. 3 Satz 6 UStAE), wie seine Steuer auszuweisen ist, ist laut Wissensbasis eine StB-Frage; nicht gebucht.", p.betrag),
-            )
-            .next("Clear the overpayment with your Steuerberater; the Bankumsatz stays open.")
-            .next_de("Kläre die Überzahlung mit deinem Steuerberater; der Bankumsatz bleibt offen."));
-        }
-        let anteil = match steuer {
-            Some(t) => faellig_basis(b, t, vorher + betrag, p.betrag) - faellig_basis(b, t, vorher, p.betrag),
-            None => faellig(b, vorher + betrag, p.betrag) - faellig(b, vorher, p.betrag),
+        let (von, bis) = (bezahlt(vorher), bezahlt(vorher + betrag));
+        let anteil = match steuer_danach(i) {
+            Some(t) => faellig_basis(z.betrag, t, bis, brutto) - faellig_basis(z.betrag, t, von, brutto),
+            None => faellig(z.betrag, bis, brutto) - faellig(z.betrag, von, brutto),
         };
-        if anteil <= Betrag::ZERO {
+        if anteil.is_zero() {
             continue;
         }
-        let seite = if seite == "haben" { Seite::Haben } else { Seite::Soll };
+        // A returned payment reduces the base in the period of the return (§ 17 Abs. 1 Satz 8
+        // UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE): the same lines on the other side.
+        let (gegen, eigen) = if anteil > Betrag::ZERO {
+            (z.seite.gegen(), z.seite)
+        } else {
+            (z.seite, z.seite.gegen())
+        };
         out.push(Zeile {
-            konto: konto.clone(),
-            seite: seite.gegen(),
-            betrag: anteil,
+            konto: z.konto.clone(),
+            seite: gegen,
+            betrag: anteil.abs(),
             steuerschluessel: None,
             steuerschluessel_ab: None,
             rolle: None,
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
+        // Under Soll the excess is a line of its own period, not one posted at payment.
+        let ist = *zaehlt == Zaehlt::Ist;
         out.push(Zeile {
-            konto,
-            seite,
-            betrag: anteil,
-            steuerschluessel: Some(key),
-            steuerschluessel_ab: Some(ab),
-            rolle: if rolle == "basis" {
-                Some(Rolle::Basis)
-            } else {
-                Some(Rolle::Steuer)
-            },
+            seite: eigen,
+            betrag: anteil.abs(),
             meldedatum: Some(datum),
-            bei_zahlung: true,
-            leistung_meldedatum: Some(md),
+            bei_zahlung: ist,
+            leistung_meldedatum: z.meldedatum.filter(|_| ist),
+            kostenstelle_id: None,
+            ..z.clone()
         });
     }
     Ok(out)
@@ -409,7 +525,7 @@ pub(crate) async fn buchen(
             _ => Seite::Soll,
         };
         zeilen.push(Zeile {
-            konto: p.art.konto().into(),
+            konto: plan.konto_der_rolle(p.art.rolle())?,
             seite,
             betrag: t.betrag.abs(),
             steuerschluessel: None,
@@ -418,6 +534,7 @@ pub(crate) async fn buchen(
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
         for b in &p.beleg_ids {
             if !alle_belege.contains(b) {
@@ -466,6 +583,7 @@ pub(crate) async fn buchen(
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
     }
     zeilen.extend(ist);
@@ -540,7 +658,8 @@ pub(crate) async fn zahlung_eintragen(
     Ok(())
 }
 
-/// The Konto of a Bankkonto: the one given, the only open one, or 1800 when there is none.
+/// The Konto of a Bankkonto: the one given, the only open one, or the bank Konto of the
+/// Kontenplan when there is none.
 pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Option<Uuid>), Error> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "select id, konto from bankkonto where ($1::uuid is null or id = $1) and ($1::uuid is not null or geschlossen_am is null)",
@@ -551,7 +670,7 @@ pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(Strin
     match (id, rows.as_slice()) {
         (Some(_), [(i, k)]) => Ok((k.clone(), Some(*i))),
         (Some(_), _) => Err(not_found("Bankkonto", "Dieses Bankkonto")),
-        (None, []) => Ok(("1800".into(), None)),
+        (None, []) => Ok((rollen_konto(ctx, ctx.heute(), "bank").await?, None)),
         (None, [(i, k)]) => Ok((k.clone(), Some(*i))),
         (None, _) => Err(validation(
             "this Mandant has several Bankkonten; give bankkonto_id",
@@ -635,6 +754,10 @@ impl Command for ZahlungErfassen {
     const IDEMPOTENT: bool = true;
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
+    /// The sum of the amounts when every one is given (a remainder is known only in the handler).
+    fn betrag(p: &ZahlungEingabe) -> Option<Betrag> {
+        p.posten.iter().map(|x| x.betrag).sum()
+    }
     async fn handle(p: ZahlungEingabe, ctx: &mut Ctx) -> Result<ZahlungErfasst, Error> {
         betrieb(ctx, None).await?;
         if p.posten.is_empty() {
@@ -673,14 +796,17 @@ impl Command for ZahlungErfassen {
         }
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
-            Weg::Bar => ("1600".to_string(), None),
+            Weg::Bar => (rollen_konto(ctx, p.datum, "kasse").await?, None),
             Weg::PrivatAusgelegt if art == Art::Forderung => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",
                     "Eine Einnahme wird nicht privat ausgelegt; wähle Bank oder bar.",
                 ));
             }
-            Weg::PrivatAusgelegt => (privat_konto(ctx).await?.to_string(), None),
+            Weg::PrivatAusgelegt => {
+                let rolle = privat_rolle(ctx).await?;
+                (rollen_konto(ctx, p.datum, rolle).await?, None)
+            }
         };
         let teile: Vec<Teil> = posten.iter().map(|(o, b)| Teil { posten: o, betrag: *b }).collect();
         let text = p.text.clone().unwrap_or_else(|| {

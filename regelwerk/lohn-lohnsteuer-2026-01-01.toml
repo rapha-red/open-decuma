@@ -1,0 +1,303 @@
+# Lohnsteuer 2026: the values the Programmablaufplan 2026 assigns in MPARA and the Freibeträge of
+# MZTABFB (BMF-Schreiben vom 12.11.2025, Anlage 1, section 1 and the XML pseudocode
+# Lohnsteuer2026.xml), the Kirchensteuer rate per Land and the Kirchensteuer parameters. Read by
+# crates/decuma-lohn (lohnsteuer::jahreswerte). kb lohn/lohnsteuer-berechnung.md, "Jahreswerte 2026
+# im PAP" and "Kirchensteuer". Per entry: schluessel, wert (decimal or key), status (endgueltig;
+# vorbehalt = parameter of the internal reservation list, ADR 0039 and D-262), norm.
+# Valid for Lohnzahlungszeiträume that end in 2026 (PAP Nr. 1).
+art = "lohn"
+kennung = "lohnsteuer"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # values read from the XML pseudocode 2026 (MPARA, MZTABFB) and the kb table
+zweite_ableitung = true # the 74 recorded answers of the official test interface and the five calculator cases agree
+golden_tests = true
+
+[[eintrag]]
+schluessel = "pap.BBGRVALV"
+wert = "101400"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 4 Abs. 1 Nr. 1 SVBezGrV 2026"
+
+[[eintrag]]
+schluessel = "pap.AVSATZAN"
+wert = "0.013"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 341 Abs. 2, § 346 Abs. 1 SGB III"
+
+[[eintrag]]
+schluessel = "pap.RVSATZAN"
+wert = "0.093"
+status = "endgueltig"
+norm = "PAP 2026 MPARA"
+
+[[eintrag]]
+schluessel = "pap.BBGKVPV"
+wert = "69750"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 2 Abs. 2 SVBezGrV 2026"
+
+[[eintrag]]
+schluessel = "pap.KVSATZAN_GRUND"
+wert = "0.07"
+status = "endgueltig"
+norm = "PAP 2026 MPARA (half of the ermäßigter Beitragssatz, § 243 SGB V)"
+
+[[eintrag]]
+schluessel = "pap.PVSATZAN_SACHSEN"
+wert = "0.023"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 58 Abs. 3 SGB XI"
+
+[[eintrag]]
+schluessel = "pap.PVSATZAN_GRUND"
+wert = "0.018"
+status = "endgueltig"
+norm = "PAP 2026 MPARA"
+
+[[eintrag]]
+schluessel = "pap.PVZ_ZUSCHLAG"
+wert = "0.006"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 55 Abs. 3 Satz 1 SGB XI"
+
+[[eintrag]]
+schluessel = "pap.PVA_ABSCHLAG"
+wert = "0.0025"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 55 Abs. 3 Satz 4 SGB XI"
+
+[[eintrag]]
+schluessel = "pap.W1STKL5"
+wert = "14071"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG"
+
+[[eintrag]]
+schluessel = "pap.W2STKL5"
+wert = "34939"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG"
+
+[[eintrag]]
+schluessel = "pap.W3STKL5"
+wert = "222260"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG"
+
+[[eintrag]]
+schluessel = "pap.GFB"
+wert = "12348"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 32a Abs. 1 EStG"
+
+[[eintrag]]
+schluessel = "pap.SOLZFREI"
+wert = "20350"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 3 Abs. 3 SolZG"
+
+[[eintrag]]
+schluessel = "pap.ANP_ARBEITNEHMER"
+wert = "1230"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 9a Satz 1 Nr. 1 Buchst. a EStG"
+
+[[eintrag]]
+schluessel = "pap.ANP_VERSORGUNG"
+wert = "102"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 9a Satz 1 Nr. 1 Buchst. b EStG"
+
+[[eintrag]]
+schluessel = "pap.SAP"
+wert = "36"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 10c EStG"
+
+[[eintrag]]
+schluessel = "pap.EFA"
+wert = "4260"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 24b Abs. 2 EStG"
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER"
+wert = "9756"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 32 Abs. 6 EStG"
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER_STKL4"
+wert = "4878"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 32 Abs. 6 EStG"
+
+[[eintrag]]
+schluessel = "pap.VSPHB_HOECHST"
+wert = "1900"
+status = "endgueltig"
+norm = "PAP 2026 MVSPHB; § 39b Abs. 2 Satz 5 Nr. 3 Buchst. e EStG"
+
+# Kirchensteuer rate per Land in percent of BK (kb: read from the BMF calculator 2026 per Land).
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BW"
+wert = "8"
+status = "endgueltig"
+norm = "Kirchensteuergesetz Baden-Württemberg; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BY"
+wert = "8"
+status = "endgueltig"
+norm = "Kirchensteuergesetz Bayern; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BE"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BB"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HB"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HH"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HE"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.MV"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.NI"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.NW"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.RP"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SL"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SN"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.ST"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SH"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.TH"
+wert = "9"
+status = "endgueltig"
+norm = "Kirchensteuergesetz des Landes; BMF-Lohnsteuerrechner 2026"
+[eintrag.quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-23
+
+# Parameter of the reservation list (internal; a change is a new version of this file).
+# Which Land sets the rate: the Land of the Betriebsstätte (the lohnsteuerliche Betriebsstätte
+# collects the Kirchenlohnsteuer). Open point of the kb ("maßgebliches Land").
+[[eintrag]]
+schluessel = "kirchensteuer.land"
+wert = "betriebsstaette"
+status = "vorbehalt"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-23
