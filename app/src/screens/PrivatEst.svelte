@@ -8,7 +8,7 @@
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, tun, setze, angaben, feld, betrag, eur, zwei, vorname, offen, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { est, laden, tun, setze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -194,8 +194,8 @@
                     <p class="small quiet">{t('es.ar.oder')}</p>
                   {/if}
                   {#each LSB as [k, n] (k)}{@render geldfeld(`${k}:${p.id}`, 'lsb.' + n, a, (v) => setze('lohnsteuerbescheinigung', p.id, { [k]: v }), p.name)}{/each}
-                  {#if offen(e, 'mehrere_arbeitgeber_zeitgleich') || feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber')}
-                    {@render janein('zeitgleich-' + p.id, e.offene_punkte.find((x) => x.code === 'mehrere_arbeitgeber_zeitgleich')?.text ?? t('es.frage'), feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber'), (v) => setze('arbeit', p.id, { zeitgleich_mehrere_arbeitgeber: v }))}
+                  {#if offen(e, 'mehrere_arbeitgeber_zeitgleich', p.id) || feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber')}
+                    {@render janein('zeitgleich-' + p.id, punkt(e, 'mehrere_arbeitgeber_zeitgleich', p.id)?.text ?? t('es.frage'), feld(arbeit(p.id), 'zeitgleich_mehrere_arbeitgeber'), (v) => setze('arbeit', p.id, { zeitgleich_mehrere_arbeitgeber: v }))}
                   {/if}
                 </section>
               {/each}
@@ -235,11 +235,11 @@
               </tbody>
             </table>
             <p class="small"><a href={pfad('arbeit')}>{t('es.vo.aendern')}</a></p>
-            {#if offen(e, 'vorsorge_zuschuss_frage') || e.personen.some((p) => feld(vorsorge(p.id), 'zuschuss'))}
-              {#each e.personen as p (p.id)}
-                {@render janein('zuschuss-' + p.id, (ihr ? p.name + ': ' : '') + (e.offene_punkte.find((x) => x.code === 'vorsorge_zuschuss_frage')?.text ?? t('es.frage')), feld(vorsorge(p.id), 'zuschuss'), (v) => setze('vorsorge', p.id, { zuschuss: v }))}
-              {/each}
-            {/if}
+            {#each e.personen as p (p.id)}
+              {#if offen(e, 'vorsorge_zuschuss_frage', p.id) || feld(vorsorge(p.id), 'zuschuss')}
+                {@render janein('zuschuss-' + p.id, (ihr ? p.name + ': ' : '') + (punkt(e, 'vorsorge_zuschuss_frage', p.id)?.text ?? t('es.frage')), feld(vorsorge(p.id), 'zuschuss'), (v) => setze('vorsorge', p.id, { zuschuss: v }))}
+              {/if}
+            {/each}
             {@render geldfeld('betrag:sonstige', 'haftpflicht', aufwand('sonstige_vorsorge'), (v) => setze('aufwand', null, { betrag: v }, 'sonstige_vorsorge'))}
             {@render merke(t('es.vo.nicht'))}
           {:else if id === 'kinder'}

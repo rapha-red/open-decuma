@@ -121,6 +121,28 @@ vorsorge = { kv = "1000.00", pv = "200.00" }
 renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
 
 [[fall]]
+id = "est.privat.vorsorge-zuschuss-frage-je-person"
+titel = "Zusammenveranlagung: nur die Rentnerin ohne Arbeitslohn wird nach dem Zuschuss gefragt"
+klasse = "the question belongs to the Person without wages whose subsidy is unknown, not to the household"
+herleitung = "Basisbeiträge 1.200 Euro, sonstige 3.000 Euro: Höchstbetrag 1.900 Euro mit Arbeitslohn plus 1.900 oder 2.800 Euro der Rentnerin, Abzug 3.800 oder 4.200 Euro."
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kranken- und Pflegeversicherung und sonstige Vorsorge"
+norm = "§ 10 Abs. 4 Satz 1 und 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+erwartet_offen = ["vorsorge_zuschuss_frage"]
+erwartet_offen_person = { vorsorge_zuschuss_frage = 1 }
+[fall.gegeben.haushalt]
+jahr = 2025
+veranlagungsart = "zusammenveranlagung"
+ehe = { verheiratet_am = "2010-06-01" }
+aufwendungen = [{ art = "sonstige_vorsorge", betrag = "3000.00", getragen = "b" }]
+[[fall.gegeben.haushalt.personen]]
+lohn = [{ bruttoarbeitslohn = "30000" }]
+[[fall.gegeben.haushalt.personen]]
+geburtsdatum = "1955-01-10"
+vorsorge = { kv = "1000.00", pv = "200.00" }
+renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
+
+[[fall]]
 id = "est.privat.vorsorge-zuschuss-ohne-wirkung"
 titel = "Basisbeiträge über beiden Höchstbeträgen: keine Frage"
 klasse = "the answer cannot change the deduction"

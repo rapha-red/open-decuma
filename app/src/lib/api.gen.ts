@@ -6115,6 +6115,11 @@ export interface components {
         EstPunkt: {
             abschnitt?: string | null;
             code: string;
+            /**
+             * Format: uuid
+             * @description The Person (id) the point belongs to where it touches one Person only.
+             */
+            person?: string | null;
             sperrt: boolean;
             text: string;
         };

@@ -943,6 +943,8 @@ pub struct Punkt {
     pub text: String,
     pub sperrt: bool,
     pub abschnitt: Option<String>,
+    /// The Person (id) the point belongs to where it touches one Person only.
+    pub person: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1138,6 +1140,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
                 },
                 sperrt: false,
                 abschnitt: Some((*a).into()),
+                person: None,
             });
         }
     }
@@ -1152,6 +1155,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             ),
             sperrt: false,
             abschnitt: None,
+            person: None,
         });
     }
     for h in hinweise.iter().filter(|h| h.zustand == "offen" && h.quelle != "regel") {
@@ -1160,6 +1164,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             text: h.titel.clone(),
             sperrt: false,
             abschnitt: None,
+            person: None,
         });
     }
     for o in &e.offen {
@@ -1168,6 +1173,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             text: offen_text(o, sp),
             sperrt: o.sperrt(),
             abschnitt: None,
+            person: o.person.and_then(|i| g.personen.get(i)).map(|p| p.id),
         });
     }
     let f = est_frist(ctx, jahr, &e).await?;

@@ -1708,8 +1708,8 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
 }
 
 /// Own cases (`tests/cases/einkommensteuer/*.toml`): a Haushalt as the engine reads it, expected
-/// values of the serialized Ergebnis by dotted path, open points raised (`erwartet_offen`) or not
-/// (`nicht_offen`); any other blocking point fails the case. Returns (cases, failures).
+/// values of the serialized Ergebnis by dotted path, open points raised (`erwartet_offen`, with its
+/// Person `erwartet_offen_person`) or not (`nicht_offen`); any other blocking point fails the case. Returns (cases, failures).
 fn eigene_faelle() -> (usize, Vec<String>) {
     let dir = wurzel().join("tests/cases/einkommensteuer");
     let mut dateien: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|x| x.unwrap().path()).collect();
@@ -1748,6 +1748,13 @@ fn eigene_faelle() -> (usize, Vec<String>) {
             for o in &soll_offen {
                 if !codes.contains(&o.as_str()) {
                     diff.push(format!("expected the open point {o}"));
+                }
+            }
+            // `erwartet_offen_person`: the open point belongs to that Person (index), not the household.
+            for (code, pi) in c["erwartet_offen_person"].as_object().into_iter().flatten() {
+                let pi = pi.as_u64().map(|x| x as usize);
+                if !erg.offen.iter().any(|o| o.code == code && o.person == pi) {
+                    diff.push(format!("expected the open point {code} for Person {pi:?}"));
                 }
             }
             for o in liste("nicht_offen") {

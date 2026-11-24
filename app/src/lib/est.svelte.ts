@@ -171,6 +171,8 @@ export const ANTWORT: Record<string, string> = {
 export const fragen = (e: Erklaerung) =>
   e.offene_punkte.filter((p) => !['abschnitt_offen', 'beleg_fehlt', 'hinweis_offen'].includes(p.code)).map((p) => ({ ...p, href: ANTWORT[p.code] ?? (p.abschnitt ? pfad(p.abschnitt) : null) }))
 /** Is a point of this code open? */
-export const offen = (e: Erklaerung | null, code: string) => !!e?.offene_punkte.some((p) => p.code === code)
+/** The open point `code`; with `person` only one of that Person or of the whole household. */
+export const punkt = (e: Erklaerung | null, code: string, person?: string) => e?.offene_punkte.find((p) => p.code === code && (person === undefined || p.person == null || p.person === person))
+export const offen = (e: Erklaerung | null, code: string, person?: string) => !!punkt(e, code, person)
 /** A sentence of the instance without its paragraph in brackets: the simple view names no paragraph. */
 export const ohneNorm = (s: string) => s.replace(/\s*\((§|§§)[^)]*\)/g, '')

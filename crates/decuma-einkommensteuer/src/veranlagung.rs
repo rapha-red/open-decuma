@@ -1172,8 +1172,9 @@ fn rechnung(
     let mut basis = Z;
     let mut hb = Z;
     let mut hb_alternativ = Z;
-    let mut zuschuss_unbekannt = false;
-    for x in &ps {
+    // The Personen (index) whose subsidy is not known.
+    let mut zuschuss_unbekannt = vec![];
+    for (x, pi) in ps.iter().zip(personen) {
         let kv: Decimal = x.lohn.iter().map(|l| l.kv).sum();
         let pv: Decimal = x.lohn.iter().map(|l| l.pv).sum();
         basis += ab::basisbeitraege(p, kv, !x.lohn.is_empty(), pv)?;
@@ -1185,7 +1186,7 @@ fn rechnung(
             (false, _) => true,
             (true, Some(z)) => z,
             (true, None) => {
-                zuschuss_unbekannt = true;
+                zuschuss_unbekannt.push(*pi);
                 hb_alternativ += ab::vorsorge_hoechstbetrag(p, false)?;
                 hb += ab::vorsorge_hoechstbetrag(p, true)?;
                 continue;
@@ -1203,8 +1204,13 @@ fn rechnung(
     };
     let sonstige = lohn(|l| l.av) + aufw(AufwandArt::SonstigeVorsorge);
     let (vorsorge, wirkung) = ab::vorsorge(basis, sonstige, hb);
-    if zuschuss_unbekannt && ab::vorsorge(basis, sonstige, hb_alternativ).0 != vorsorge {
-        push(&mut r.offen, VORSORGE_ZUSCHUSS_FRAGE);
+    if !zuschuss_unbekannt.is_empty() && ab::vorsorge(basis, sonstige, hb_alternativ).0 != vorsorge {
+        // Asked of the one Person it concerns; of the household when both are open.
+        let o = match zuschuss_unbekannt[..] {
+            [pi] => VORSORGE_ZUSCHUSS_FRAGE.fuer(pi),
+            _ => VORSORGE_ZUSCHUSS_FRAGE,
+        };
+        push(&mut r.offen, o);
     }
     let kist_sa: Decimal = ps
         .iter()

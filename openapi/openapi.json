@@ -6127,6 +6127,14 @@
           "code": {
             "type": "string"
           },
+          "person": {
+            "description": "The Person (id) the point belongs to where it touches one Person only.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sperrt": {
             "type": "boolean"
           },
