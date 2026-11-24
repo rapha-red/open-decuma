@@ -1167,3 +1167,74 @@ async fn verlauf_and_search() {
         .await;
     assert_eq!(r["gruppen"], json!([]), "another Mandant finds nothing of this one");
 }
+
+/// Personenkonten (kb jahresabschluss/gliederung-bilanz-und-guv.md, "Solange eine Buchung keinen
+/// Gesellschafter trägt", Personenkonten): Debitoren 10000-69999 and Kreditoren 70000-99999 are
+/// own Konten of five digits; each decides its side by its own balance (a Debitor in credit stands
+/// under C. 8., a Kreditor in debit under B. II. 4.).
+#[tokio::test(flavor = "multi_thread")]
+async fn personenkonten_decide_their_side_each() {
+    let i = start("2026-06-30T09:00:00Z").await;
+    let (t, m) = i.neu("pk@example.com", "juristische_person").await;
+    for (nr, art) in [("10001", "aktiv"), ("10002", "aktiv"), ("70001", "passiv")] {
+        i.ok(
+            &t,
+            &m,
+            "konto.anlegen",
+            json!({ "nummer": nr, "art": art, "bezeichnung": format!("Partner {nr}") }),
+        )
+        .await;
+    }
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "konto.anlegen",
+            json!({ "nummer": "10003", "art": "passiv", "bezeichnung": "X" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "a Debitor is aktiv: {r}"
+    );
+    let zeilen = |a: &str, b: &str, betrag: &str| json!([{ "konto": a, "seite": "soll", "betrag": betrag }, { "konto": b, "seite": "haben", "betrag": betrag }]);
+    for (a, b, betrag) in [
+        ("10001", "4400", "500.00"),
+        ("1800", "10002", "300.00"),
+        ("70001", "1800", "150.00"),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "buchung.buchen",
+            json!({ "datum": "2026-06-01", "text": "Test", "zeilen": zeilen(a, b, betrag),
+                "eigenbeleg": { "begruendung": "Test", "empfaenger": "Muster", "zweck": "Test" } }),
+        )
+        .await;
+    }
+    let bil = i
+        .q(
+            &t,
+            &m,
+            "bericht.bilanz",
+            json!({ "von": "2026-01-01", "bis": "2026-06-30", "ohne_vergleich": true }),
+        )
+        .await;
+    let mut w = std::collections::BTreeMap::new();
+    fn walk(k: &Value, w: &mut std::collections::BTreeMap<String, String>) {
+        for n in k.as_array().unwrap() {
+            w.insert(
+                n["position"].as_str().unwrap().to_string(),
+                n["wert"].as_str().unwrap().to_string(),
+            );
+            walk(&n["kinder"], w);
+        }
+    }
+    walk(&bil["aktiva"], &mut w);
+    walk(&bil["passiva"], &mut w);
+    assert_eq!(w.get("aktiva.B.II.1").map(String::as_str), Some("500.00"), "{w:?}");
+    assert_eq!(w.get("passiva.C.8").map(String::as_str), Some("300.00"), "{w:?}");
+    assert_eq!(w.get("aktiva.B.II.4").map(String::as_str), Some("150.00"), "{w:?}");
+    assert!(bil["geprueft"].as_bool().unwrap());
+}

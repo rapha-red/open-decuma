@@ -4920,7 +4920,10 @@ export interface components {
              */
             betrieb_id?: string | null;
             bezeichnung: string;
-            /** @description Four digits; the first is the Kontenklasse. */
+            /**
+             * @description Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren
+             *     10000-69999, aktiv; Kreditoren 70000-99999, passiv).
+             */
             nummer: string;
         };
         KontoWert: {

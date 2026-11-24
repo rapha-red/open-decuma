@@ -6366,7 +6366,7 @@
             "type": "string"
           },
           "nummer": {
-            "description": "Four digits; the first is the Kontenklasse.",
+            "description": "Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren\n10000-69999, aktiv; Kreditoren 70000-99999, passiv).",
             "type": "string"
           }
         },

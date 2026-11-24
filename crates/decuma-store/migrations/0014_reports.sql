@@ -29,3 +29,7 @@ alter table stammdaten_verlauf add constraint stammdaten_verlauf_feld_check
 -- Search and reports read per Mandant and date; plain indexes, the query limits the rest.
 create index on buchung (mandant_id, datum);
 create index on belegdaten (mandant_id);
+
+-- Personenkonten: Debitoren 10000-69999 and Kreditoren 70000-99999 are own Konten of five digits.
+alter table konto_eigen drop constraint konto_eigen_nummer_check;
+alter table konto_eigen add constraint konto_eigen_nummer_check check (nummer ~ '^[0-9]{4,5}$');

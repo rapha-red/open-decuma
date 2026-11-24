@@ -149,6 +149,10 @@ pub struct PositionRegel {
     /// Shown only in this form (klein, kleinst, keine).
     #[serde(default)]
     pub nur_form: Option<String>,
+    /// The other-side position of the Personenkonten (five digits) in this position: a Debitor in
+    /// credit, a Kreditor in debit.
+    #[serde(default)]
+    pub personenkonten_gegenseite: Option<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
 }
@@ -166,7 +170,8 @@ pub async fn gliederung(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec
 pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
     let b = bereich.split(':').next().unwrap_or(bereich);
     let (von, bis) = b.split_once('-').unwrap_or((b, b));
-    nummer.len() == 4 && von <= nummer && nummer <= bis
+    // Sachkonten have four digits, Personenkonten five; a range holds numbers of its own length.
+    nummer.len() == von.len() && von <= nummer && nummer <= bis
 }
 
 /// The position whose ranges of `kennung` hold the number (an own Konto's position).

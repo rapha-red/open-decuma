@@ -290,8 +290,11 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
             .fetch_all(ctx.db())
             .await?;
     for (nummer, art, bezeichnung) in eigene {
-        let position =
-            regeln::position_der_nummer(&gliederung, &version.kennung, &nummer).map(|p| p.schluessel.clone());
+        let pos = regeln::position_der_nummer(&gliederung, &version.kennung, &nummer);
+        let position = pos.map(|p| p.schluessel.clone());
+        let position_gegenseite = pos
+            .filter(|_| nummer.len() == 5)
+            .and_then(|p| p.personenkonten_gegenseite.clone());
         konten.insert(
             nummer.clone(),
             Konto {
@@ -302,7 +305,7 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
                 posten: None,
                 position_bezeichnung: bez(&position),
                 position,
-                position_gegenseite: None,
+                position_gegenseite,
                 norm: None,
                 steuerschluessel: None,
                 eigenes: true,
@@ -1945,7 +1948,8 @@ impl Command for KontoBlatt {
 pub struct KontoNeu {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
-    /// Four digits; the first is the Kontenklasse.
+    /// Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren
+    /// 10000-69999, aktiv; Kreditoren 70000-99999, passiv).
     pub nummer: String,
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
     pub art: String,
@@ -1984,14 +1988,40 @@ impl Command for KontoAnlegen {
             .next("Use aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.")
             .next_de("Nimm aktiv, passiv, eigenkapital, ertrag, aufwand oder steuer."));
         };
-        if p.nummer.len() != 4 || !p.nummer.chars().all(|c| c.is_ascii_digit()) {
+        if !(p.nummer.len() == 4 || p.nummer.len() == 5) || !p.nummer.chars().all(|c| c.is_ascii_digit()) {
             return Err(validation(
-                format!("{} is no Kontonummer: four digits", p.nummer),
-                format!("{} ist keine Kontonummer: vier Ziffern.", p.nummer),
+                format!(
+                    "{} is no Kontonummer: four digits, or five for a Personenkonto",
+                    p.nummer
+                ),
+                format!(
+                    "{} ist keine Kontonummer: vier Ziffern, fünf für ein Personenkonto.",
+                    p.nummer
+                ),
             ));
         }
         let k = klasse(&p.nummer);
-        if !klassen.contains(&k) {
+        // A Personenkonto: Debitoren are aktiv, Kreditoren passiv (kb jahresabschluss/
+        // gliederung-bilanz-und-guv.md, Personenkonten).
+        let person = p.nummer.len() == 5;
+        let debitor = p.nummer.as_str() < "70000";
+        if person && p.art != if debitor { "aktiv" } else { "passiv" } {
+            return Err(validation(
+                format!(
+                    "{} is a Personenkonto of a {}: kind {}",
+                    p.nummer,
+                    if debitor { "Debitor" } else { "Kreditor" },
+                    if debitor { "aktiv" } else { "passiv" }
+                ),
+                format!(
+                    "{} ist ein Personenkonto eines {}: Art {}.",
+                    p.nummer,
+                    if debitor { "Debitors" } else { "Kreditors" },
+                    if debitor { "aktiv" } else { "passiv" }
+                ),
+            ));
+        }
+        if !person && !klassen.contains(&k) {
             let liste: Vec<String> = klassen.iter().map(u8::to_string).collect();
             return Err(validation(
                 format!(
@@ -2031,6 +2061,7 @@ impl Command for KontoAnlegen {
             .next_de("Wähle eine Nummer im Bereich des Postens, zu dem das Konto gehört (kontenplan.lesen zeigt die Posten)."));
         };
         let (position, position_bezeichnung) = (Some(pos.schluessel.clone()), Some(pos.bezeichnung.clone()));
+        let position_gegenseite = pos.personenkonten_gegenseite.clone().filter(|_| person);
         sqlx::query(
             "insert into konto_eigen (mandant_id, betrieb_id, nummer, art, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5, $6)",
         )
@@ -2049,7 +2080,7 @@ impl Command for KontoAnlegen {
             art: p.art,
             posten: None,
             position,
-            position_gegenseite: None,
+            position_gegenseite,
             position_bezeichnung,
             norm: None,
             steuerschluessel: None,

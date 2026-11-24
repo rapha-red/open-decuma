@@ -268,7 +268,8 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
 pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
     let b = bereich.split(':').next().unwrap_or(bereich);
     let (von, bis) = b.split_once('-').unwrap_or((b, b));
-    nummer.len() == 4 && von <= nummer && nummer <= bis
+    // Sachkonten have four digits, Personenkonten five; a range holds numbers of its own length.
+    nummer.len() == von.len() && von <= nummer && nummer <= bis
 }
 
 /// Every Konto of a Kontenrahmen names a position of a Gliederung (and its other-side position, if
@@ -296,7 +297,11 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
         }
         r.sort();
         for (i, a) in r.iter().enumerate() {
-            for b in r[i + 1..].iter().take_while(|b| b.0 == a.0 && b.1 <= a.2) {
+            for b in r[i + 1..]
+                .iter()
+                .filter(|b| b.1.len() == a.1.len())
+                .take_while(|b| b.0 == a.0 && b.1 <= a.2)
+            {
                 // A range read once for a Soll and once for a Haben balance is one position.
                 if a.3 != b.3 {
                     out.push(format!(
