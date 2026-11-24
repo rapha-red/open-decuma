@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod account;
 pub mod auth;
 pub mod bereitschaft;
+pub mod einrichtung;
 pub mod email;
 pub mod fristen;
 pub mod konto;
@@ -17,6 +18,7 @@ pub mod richtlinie;
 pub mod schluessel;
 
 pub use auth::Zugang;
+pub use einrichtung::Registrierung;
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 
@@ -36,7 +38,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<email::PasswortVergessen>(),
         entry::<email::PasswortZuruecksetzen>(),
         entry::<email::BestaetigtMarkieren>(),
-        entry::<email::InstallationLinks>(),
+        entry::<einrichtung::InstallationLesen>(),
+        entry::<einrichtung::CodeErzeugen>(),
+        entry::<einrichtung::ZugangZuruecksetzen>(),
         entry::<konto::Lesen>(),
         entry::<konto::DatenSetzen>(),
         entry::<konto::CodesErzeugen>(),

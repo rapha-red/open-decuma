@@ -9,6 +9,8 @@ tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no
 login_email = "sign-in finds the Account by e-mail before any Account is known; address and Account id only, deleted with the Account"
 anmeldefehler_adresse = "failed sign-ins per network address for throttling; address and time only"
 regelwerk_version = "rule data with its primary source, the same for every Mandant"
+einrichtungscode = "one-time codes of the operator to create an Account while registration is closed; hash and times only, no Account"
+einrichtungscode_fehler = "wrong Einrichtungscodes for the lock; time only"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]

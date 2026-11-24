@@ -25,6 +25,10 @@ pub struct Nachricht {
 /// Sends mail.
 pub trait Post: Send + Sync {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>>;
+    /// False for the operator's log: no mail reaches anyone.
+    fn zustellt(&self) -> bool {
+        true
+    }
 }
 
 /// The mail port of the installation, as a service of the command layer.
@@ -98,6 +102,9 @@ impl Post for Smtp {
 pub struct Protokoll;
 
 impl Post for Protokoll {
+    fn zustellt(&self) -> bool {
+        false
+    }
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
         tracing::warn!(an = %n.an, betreff = %n.betreff, link = n.link.as_deref().unwrap_or("-"), "no SMTP server configured; mail not sent");
         Box::pin(async { Ok(()) })

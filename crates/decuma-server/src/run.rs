@@ -1,14 +1,15 @@
 //! The command line of the binary, shared by every build.
 
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use anyhow::Result;
 use clap::FromArgMatches;
 use decuma_belege::Ablage;
 use decuma_cli::Client;
-use decuma_core::{Clock, SettableClock};
+use decuma_core::{AccountId, Clock, SettableClock, Uuid};
 
-use crate::{BUILTINS, Build, Builtin, Cli, SystemClock, cli, dev_router, registry_of, router, serve};
+use crate::{BUILTINS, Build, Builtin, Cli, SystemClock, cli, dev_router, registry_of, serve};
 
 /// The registry as the instance at `url` has it: its flags, or none when it is unreachable.
 async fn remote_registry(build: &dyn Build, url: &str) -> decuma_commands::Registry {
@@ -40,6 +41,15 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             flags,
             ablage,
         } => {
+            let public_url = std::env::var("DECUMA_PUBLIC_URL").unwrap_or_default();
+            if !public_url.trim().is_empty()
+                && let Err(fix) = crate::einmal::adresse_pruefen(&public_url)
+            {
+                eprintln!("{fix}");
+                return Ok(1);
+            }
+            let registrierung =
+                decuma_mandant::Registrierung::from_env(build.registrierung()).map_err(anyhow::Error::msg)?;
             let pool = decuma_store::connect(&database_url).await?;
             decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await?;
             let (app, extra) = build.open(
@@ -49,7 +59,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 Ablage::new(&ablage)?,
                 false,
             )?;
-            let router = router(app.clone()).merge(extra);
+            let app = app.mit_registrierung(registrierung);
+            // Plain http (this machine, the home network) cannot carry a Secure cookie.
+            let router = crate::routes(app.clone(), !public_url.trim().starts_with("http://")).merge(extra);
             let jobs = build.jobs(&app);
             let links = app.clone();
             serve(app, router, jobs, listen, move |a| {
@@ -81,6 +93,10 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
                 decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now()).await?;
                 let (app, extra) = build.open(pool.clone(), clock.clone(), registry, Ablage::new(&ablage)?, true)?;
+                let app = app.mit_registrierung(
+                    decuma_mandant::Registrierung::from_env(decuma_mandant::Registrierung::Offen)
+                        .map_err(anyhow::Error::msg)?,
+                );
                 if let Some(name) = &seed {
                     crate::seed(&app, name).await?;
                     println!("seed {name}: sign in as erika.muster@example.com with password muster-passwort-2026");
@@ -141,6 +157,37 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let stdin = tokio::io::BufReader::new(tokio::io::stdin());
             decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;
         }
+        Builtin::Einrichtungslink { database_url, ablage } => {
+            let befehl = "docker compose exec decuma decuma einrichtungslink";
+            let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), befehl, async || {
+                let l = system_call(build, &database_url, &ablage, "installation.einrichtungscode_erzeugen", serde_json::json!({})).await?;
+                Ok(format!(
+                    "Einrichtungscode   {}   works once, until {}\nLink               {}\nOpen the link in your browser to create the first account. Anyone who has it can use it, once.\nTo make another: {befehl}",
+                    l["code"].as_str().unwrap_or_default(),
+                    bis(&l),
+                    l["link"].as_str().unwrap_or_default(),
+                ))
+            })
+            .await?;
+            return Ok(ausgeben(aus));
+        }
+        Builtin::ZugangZuruecksetzen {
+            email,
+            database_url,
+            ablage,
+        } => {
+            let befehl = format!("docker compose exec decuma decuma zugang-zuruecksetzen {email}");
+            let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), &befehl, async || {
+                let l = system_call(build, &database_url, &ablage, "account.zugang_zuruecksetzen", serde_json::json!({ "email": email })).await?;
+                Ok(format!(
+                    "Password reset for {email}   works once, until {}\nLink   {}\nOpen the link to set a new password; every session of the account ends. The second factor and the recovery codes stay as they are. Anyone who has the link can use it, once.",
+                    bis(&l),
+                    l["link"].as_str().unwrap_or_default(),
+                ))
+            })
+            .await?;
+            return Ok(ausgeben(aus));
+        }
         Builtin::RegelwerkPruefen { dir } => {
             let findings = decuma_regelwerk::pruefen(&decuma_regelwerk::verzeichnis(&dir)?);
             for f in &findings {
@@ -153,4 +200,64 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         }
     }
     Ok(0)
+}
+
+/// Executes one Command as the installation itself, against the database of `serve`.
+async fn system_call(
+    build: &dyn Build,
+    database_url: &str,
+    ablage: &str,
+    name: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value> {
+    let pool = decuma_store::connect(database_url).await?;
+    let (app, _) = build.open(
+        pool,
+        Arc::new(SystemClock),
+        registry_of(build, "")?,
+        Ablage::new(ablage)?,
+        false,
+    )?;
+    let call = decuma_commands::Call {
+        actor: decuma_commands::Actor::System { name: "server".into() },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: decuma_commands::Target::Account(AccountId(Uuid::nil())),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: Some("Command of the operator on the server".into()),
+    };
+    app.exec
+        .execute(call)
+        .await
+        .map_err(|e| anyhow::anyhow!("{}: {}", e.code.as_str(), e.message))
+}
+
+/// The expiry of a one-time link in the installation's time zone.
+fn bis(l: &serde_json::Value) -> String {
+    let Some(t) = l["gueltig_bis"]
+        .as_str()
+        .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
+    else {
+        return String::new();
+    };
+    match decuma_commands::zeitzone::Zeitzone::from_env() {
+        Ok(z) => format!("{} ({})", t.with_timezone(&z.0).format("%H:%M"), z.0),
+        Err(_) => format!("{} UTC", t.format("%H:%M")),
+    }
+}
+
+fn ausgeben(aus: Result<String, String>) -> u8 {
+    match aus {
+        Ok(text) => {
+            println!("{text}");
+            0
+        }
+        Err(text) => {
+            eprintln!("{text}");
+            1
+        }
+    }
 }

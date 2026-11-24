@@ -100,10 +100,14 @@ pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &
 #[serde(deny_unknown_fields)]
 pub struct RegistrierenPayload {
     pub email: String,
-    /// At least 10 characters.
+    /// At least 12 characters with one that is neither letter nor digit.
     pub passwort: String,
     #[serde(default)]
     pub anzeigename: Option<String>,
+    /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+    /// registration is closed, with the address counted as confirmed.
+    #[serde(default)]
+    pub einrichtungscode: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -111,7 +115,9 @@ pub struct AccountRef {
     pub account_id: AccountId,
 }
 
-/// Registration; sends the confirmation link. A Mandant needs a confirmed address.
+/// Registration under the policy of the installation (`einrichtung::registrierung_pruefen`);
+/// sends the confirmation link unless an Einrichtungscode vouched for the address. A Mandant needs
+/// a confirmed address.
 pub struct Registrieren;
 
 impl Command for Registrieren {
@@ -119,7 +125,7 @@ impl Command for Registrieren {
     const DESCRIPTION: &'static str = "Register an Account with e-mail and password.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort"];
+    const SECRET: &'static [&'static str] = &["passwort", "einrichtungscode"];
     type Payload = RegistrierenPayload;
     type Output = AccountRef;
     async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<AccountRef, Error> {
@@ -128,6 +134,7 @@ impl Command for Registrieren {
             return Err(Error::new(Code::Validation, "e-mail address without @"));
         }
         passwort_regel(&p.passwort)?;
+        let bestaetigt = crate::einrichtung::registrierung_pruefen(ctx, p.einrichtungscode.as_deref()).await?;
         let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
             .bind(&email)
             .fetch_one(ctx.db())
@@ -153,8 +160,12 @@ impl Command for Registrieren {
             .bind(id.0)
             .execute(ctx.db())
             .await?;
-        let sprache = ctx.sprache;
-        crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
+        if bestaetigt {
+            crate::email::bestaetigt_setzen(ctx, id).await?;
+        } else {
+            let sprache = ctx.sprache;
+            crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
+        }
         ctx.emit("account.registriert", serde_json::json!({ "account_id": id }));
         Ok(AccountRef { account_id: id })
     }

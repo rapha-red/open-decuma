@@ -21,6 +21,7 @@ use decuma_ports::{
 use sqlx::PgPool;
 
 mod dateien;
+pub mod einmal;
 pub mod export;
 mod run;
 mod web;
@@ -68,6 +69,10 @@ pub trait Build: Send + Sync {
         ablage: decuma_belege::Ablage,
         dev: bool,
     ) -> Result<(App, Router)>;
+    /// Who may register under `serve` when `DECUMA_REGISTRIERUNG` is unset (ADR 0036): closed in
+    /// the open build, so that a self-hosted instance takes no stranger; a hosted build that
+    /// lets everyone sign up returns `Registrierung::Offen`. `dev` is always open by default.
+    fn registrierung(&self) -> decuma_mandant::Registrierung;
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, _app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
         vec![]
@@ -86,6 +91,9 @@ impl Build for Open {
     }
     fn migrator(&self) -> decuma_store::Migrator {
         decuma_store::migrator(&[])
+    }
+    fn registrierung(&self) -> decuma_mandant::Registrierung {
+        decuma_mandant::Registrierung::Geschlossen
     }
     fn open(
         &self,
@@ -193,11 +201,38 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Print a one-time link that creates an Account while registration is closed (the first
+    /// Inhaber). Only to a terminal: a log must not hold it.
+    Einrichtungslink {
+        #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
+    },
+    /// Print a one-time password reset link for an Account, for an installation without SMTP.
+    /// Only to a terminal. The second factor and the recovery codes stay.
+    ZugangZuruecksetzen {
+        email: String,
+        #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+        #[arg(long, env = "DECUMA_ABLAGE")]
+        ablage: String,
+    },
     /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
     RegelwerkPruefen { dir: std::path::PathBuf },
 }
 
-pub const BUILTINS: &[&str] = &["serve", "migrate", "dev", "mcp", "login", "logout", "regelwerk-pruefen"];
+pub const BUILTINS: &[&str] = &[
+    "serve",
+    "migrate",
+    "dev",
+    "mcp",
+    "login",
+    "logout",
+    "einrichtungslink",
+    "zugang-zuruecksetzen",
+    "regelwerk-pruefen",
+];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
 pub fn cli(registry: &Registry) -> clap::Command {
@@ -337,6 +372,12 @@ impl App {
             .unwrap_or_default();
         wege.push(weg);
         self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
+        self
+    }
+
+    /// The installation with its registration policy (unset: open).
+    pub fn mit_registrierung(mut self, r: decuma_mandant::Registrierung) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(r));
         self
     }
 
