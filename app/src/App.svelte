@@ -9,6 +9,7 @@
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
+  import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Startseite from './screens/Startseite.svelte'
@@ -17,7 +18,8 @@
   import Mandantwahl from './screens/Mandantwahl.svelte'
   import Eingang from './screens/Eingang.svelte'
   import Belege from './screens/Belege.svelte'
-  import Zahlungen from './screens/Zahlungen.svelte'
+  import Einnahmen from './screens/Einnahmen.svelte'
+  import Ausgaben from './screens/Ausgaben.svelte'
   import Auswertungen from './screens/Auswertungen.svelte'
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
@@ -43,7 +45,7 @@
     try {
       await laden()
       bereit = true
-      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto') go('/start')
+      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
       else throw e
@@ -61,14 +63,15 @@
     if (!offen && !bereit && !REDIRECTS[route.path]) start()
   })
 
-  // The Zahlungen (`/ausgaben/zahlungen`) are a tab of the Eingang.
-  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/') || (h === '/eingang' && route.path.startsWith('/ausgaben/'))
+  const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
   const nav = $derived(
     (privat()
       ? [['/startseite', 'start', t('nav.startseite'), t('nav.startseite')], ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')]]
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
+          ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
+          ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
           ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
@@ -159,7 +162,8 @@
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />
-        {:else if s[0] === 'ausgaben'}<Zahlungen />
+        {:else if s[0] === 'einnahmen'}<Einnahmen />
+        {:else if s[0] === 'ausgaben'}<Ausgaben />
         {:else if s[0] === 'belege'}<Belege />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />
@@ -178,9 +182,10 @@
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
       {#if !privat()}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {/if}
 
 <Toast />
+<StepUp />

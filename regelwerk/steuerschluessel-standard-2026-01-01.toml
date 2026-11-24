@@ -13,7 +13,9 @@
 # the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
 # before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
 # Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; the capture refuses such a payment),
-# zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
+# anzahlung_offen (whether such a payment decides the period is open: a payment before the
+# performance is refused), zeitraum_auch_bei_ist (the period rule holds under Istversteuerung too; otherwise an own
+# tax-free or non-taxable turnover is refused under Ist), zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
 # §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
 #
 # Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
@@ -29,7 +31,7 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
 abgerufen_am = 2026-11-23
 
 [verifikation]
-quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period not documented (offen); IGE: period of the Vorsteuer documented in the kb since 2026-11-24 (Abschnitt 15.10 Abs. 3 UStAE), flag left for the next audit
+quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period of the Leistungsausführung by the kb's inference (reservation list); IGE: period of the Vorsteuer documented in the kb since 2026-11-24 (Abschnitt 15.10 Abs. 3 UStAE), flag left for the next audit
 zweite_ableitung = false
 golden_tests = false
 
@@ -71,6 +73,9 @@ bezeichnung = "Steuerfreie innergemeinschaftliche Lieferung"
 richtung = "ausgang"
 behandlung = "steuerfrei, Abnehmer mit USt-IdNr. in einem anderen Mitgliedstaat"
 meldezeitraum = "rechnung_spaetestens_folgemonat"
+# § 18b Satz 2 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
 zusammenfassende_meldung = true
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
@@ -131,6 +136,9 @@ bezeichnung = "Sonstige Leistung an einen Unternehmer in einem anderen EU-Staat"
 richtung = "ausgang"
 behandlung = "im Inland nicht steuerbar, Leistungsort beim Empfänger, der die Steuer dort schuldet"
 meldezeitraum = "leistung"
+# § 18b Satz 3 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
 zusammenfassende_meldung = true
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
@@ -144,13 +152,15 @@ schluessel = "NSTB_AUSLAND"
 bezeichnung = "Nicht steuerbarer Umsatz mit Leistungsort im Drittland"
 richtung = "ausgang"
 behandlung = "im Inland nicht steuerbar, Leistungsort nicht im Inland"
-meldezeitraum = "offen"
+meldezeitraum = "leistung"
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 3a Abs. 2 UStG"
-# internal (ADR 0039, not shown): Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 36 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt
-hinweis = "Die Buchung trägt keinen maßgeblichen Tag und warnt; der Zeitraum der Meldung wird mit der Meldung geklärt."
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2026 zu Zeile 36 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
 abgerufen_am = 2026-11-23
@@ -161,13 +171,18 @@ bezeichnung = "Steuerpflichtiger Umsatz, für den der Leistungsempfänger die St
 richtung = "ausgang"
 behandlung = "steuerpflichtig im Inland, Steuerschuldner ist der Leistungsempfänger"
 steuer_schuldet = "empfaenger"
-meldezeitraum = "offen"
+meldezeitraum = "leistung"
+# internal (ADR 0039): whether a payment received before the performance goes into Kz 60 in the
+# period of receipt is open in the kb (Meldezeitraum je Kennzahl): such a payment is refused.
+anzahlung_offen = true
 zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 13b Abs. 1, 2 und 5 UStG"
-# internal (ADR 0039, not shown): Zeitraum der Meldung weder im kb noch in der Anleitung USt 1 E 2026 zu Zeile 34 geregelt (ELSTER, Anleitung zur UStVA 2026, abgerufen am 23.11.2026) [nicht verifiziert]; die Buchung trägt keinen maßgeblichen Tag und warnt
-hinweis = "Die Buchung trägt keinen maßgeblichen Tag und warnt; der Zeitraum der Meldung wird mit der Meldung geklärt."
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2026 zu Zeile 34 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 abgerufen_am = 2026-11-23

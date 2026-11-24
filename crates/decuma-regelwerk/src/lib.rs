@@ -28,6 +28,12 @@ pub enum Art {
     Grenze,
     /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
     Lohn,
+    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    Zins,
+    /// Versions and identifiers of the e-invoice formats (Books 3).
+    ERechnung,
+    /// Formats of the USt-IdNr. per member state (Books 3).
+    Ustid,
 }
 
 impl Art {
@@ -40,6 +46,9 @@ impl Art {
             Art::Frist => "frist",
             Art::Grenze => "grenze",
             Art::Lohn => "lohn",
+            Art::Zins => "zins",
+            Art::ERechnung => "e_rechnung",
+            Art::Ustid => "ustid",
         }
     }
 }

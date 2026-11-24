@@ -136,6 +136,7 @@ pub enum Code {
     NotAuthenticated,
     NotAllowed,
     NeedsHuman,
+    SecondFactorRequired,
     UnknownCommand,
     IdempotencyConflict,
     NotFound,
@@ -145,11 +146,12 @@ pub enum Code {
 
 impl Code {
     /// Every code, for tests over all of them.
-    pub const ALL: [Code; 9] = [
+    pub const ALL: [Code; 10] = [
         Code::Validation,
         Code::NotAuthenticated,
         Code::NotAllowed,
         Code::NeedsHuman,
+        Code::SecondFactorRequired,
         Code::UnknownCommand,
         Code::IdempotencyConflict,
         Code::NotFound,
@@ -175,6 +177,10 @@ impl Code {
             Code::NeedsHuman => (
                 "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie.",
                 "Nichts wurde ausgeführt. Bitte einen Menschen des Mandanten, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
+            ),
+            Code::SecondFactorRequired => (
+                "Nothing was executed. Set up the second factor (account.zweiter_faktor.einrichten, then account.zweiter_faktor.bestaetigen; in the app: Konto > Du > Sicherheit), then repeat this.",
+                "Nichts wurde ausgeführt. Richte den zweiten Faktor ein (in der App: Konto > Du > Sicherheit) und wiederhole das dann.",
             ),
             Code::UnknownCommand => (
                 "List what exists with decuma --help, the OpenAPI document at /v1/openapi.json, or the MCP tool list.",
@@ -206,6 +212,7 @@ impl Code {
             Code::NotAuthenticated => "not_authenticated",
             Code::NotAllowed => "not_allowed",
             Code::NeedsHuman => "needs_human",
+            Code::SecondFactorRequired => "second_factor_required",
             Code::UnknownCommand => "unknown_command",
             Code::IdempotencyConflict => "idempotency_conflict",
             Code::NotFound => "not_found",
@@ -356,9 +363,15 @@ pub trait Command: Send + Sync + 'static {
     /// An administration Command for persons (no Freigabeklasse) that a team member may run too;
     /// otherwise administration is the Inhaber's. Not offered to programs (MCP tool list).
     const FUER_TEAM: bool = false;
+    /// A critical Command (ADR 0036): a person without a second factor is refused with
+    /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
+    const ZWEITER_FAKTOR: bool = false;
     /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
     /// transferring it, managing the team.
     const NUR_INHABER: bool = false;
+    /// The screen where a person confirms when the Freigaberichtlinie asks (`needs_human`);
+    /// `{field}` is replaced by that payload field.
+    const FREIGABE_ORT: Option<&'static str> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -387,9 +400,11 @@ pub struct Entry {
     pub secret: &'static [&'static str],
     pub public: bool,
     pub fuer_team: bool,
+    pub zweiter_faktor: bool,
     pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
+    pub freigabe_ort: Option<&'static str>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -426,8 +441,10 @@ pub fn entry<C: Command>() -> Entry {
         secret: C::SECRET,
         public: C::PUBLIC,
         fuer_team: C::FUER_TEAM,
+        zweiter_faktor: C::ZWEITER_FAKTOR,
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
+        freigabe_ort: C::FREIGABE_ORT,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -647,7 +664,7 @@ impl Ctx {
             .await?
             == Decision::AskHuman
         {
-            return Err(needs_confirmation(entry));
+            return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
         let out = (entry.run)(payload, self).await?;
@@ -958,13 +975,29 @@ impl Executor {
         if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
             return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
         }
+        // A person's call through REST, CLI or MCP carries a session; one without is the
+        // installation acting on a person's behalf (the seed), which no one can send from outside.
+        if entry.zweiter_faktor
+            && let Actor::Human { account_id } = call.actor
+            && call.session.is_some()
+            && !zweiter_faktor_an(&self.pool, account_id).await?
+        {
+            return Err(Error::new(
+                Code::SecondFactorRequired,
+                format!("{} needs the second factor, and it is not set up", entry.name),
+            )
+            .de(format!(
+                "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
+                entry.name
+            )));
+        }
         if self
             .policy
             .decide(&mut tx, &call.actor, call.target, entry, &call.payload)
             .await?
             == Decision::AskHuman
         {
-            return Err(needs_confirmation(entry));
+            return Err(needs_confirmation(entry, &call.payload));
         }
         let mut ctx = Ctx {
             tx,
@@ -1075,15 +1108,41 @@ impl Executor {
     }
 }
 
-fn needs_confirmation(entry: &Entry) -> Error {
-    Error::new(
+fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
+    let e = Error::new(
         Code::NeedsHuman,
         format!("{} needs the confirmation of a human", entry.name),
     )
-    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name))
+    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name));
+    let Some(ort) = entry.freigabe_ort else { return e };
+    // `{field}` in the screen is replaced by that payload field.
+    let mut ort = ort.to_string();
+    if let (Some(a), Some(b)) = (ort.find('{'), ort.find('}')) {
+        let wert = payload
+            .get(&ort[a + 1..b])
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        ort.replace_range(a..=b, &wert);
+    }
+    e.next(format!("Nothing was sent. A person confirms on the screen {ort}"))
+        .next_de(format!(
+            "Nichts wurde gesendet. Ein Mensch bestätigt im Bildschirm {ort}"
+        ))
 }
 
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
+/// Whether the Account has its second factor on. Reads the Account table of the open layer
+/// (decuma-mandant) in a transaction of its own, as the Account.
+async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
+    let mut tx = begin(pool, Target::Account(account)).await?;
+    let an: Option<bool> = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
+        .bind(account.0)
+        .fetch_optional(&mut *tx)
+        .await?;
+    Ok(an == Some(true))
+}
+
 fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Value) -> Error {
     let filing = entry.freigabeklasse == Some(Freigabeklasse::Filing);
     let meldung = payload.get("meldung").and_then(Value::as_str);

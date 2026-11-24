@@ -1,0 +1,145 @@
+# Which file a Rechnung gets and what the transition of § 27 Abs. 38 UStG says about a PDF
+# (rechnung::e_format, rechnung::e_rechnung_lage; kb accounting/e-rechnung.md, "Stichtage der
+# Ausstellungspflicht", and e-rechnung-erzeugen-xrechnung-und-zugferd.md, 1.4).
+
+[[fall]]
+id = "einnahmen.e_rechnung.format_inland_unternehmer"
+titel = "Inländischer Unternehmer ohne Vorgabe"
+klasse = "A business buyer at home gets ZUGFeRD in the profile EN 16931 by default."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#1.4 Vorgabe für ein kleines inländisches B2B-Unternehmen"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 2 Satz 2 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+sitz = "inland"
+kundenart = "unternehmer"
+kleinunternehmer = false
+[fall.erwartet]
+format = "zugferd"
+
+[[fall]]
+id = "einnahmen.e_rechnung.format_leitweg"
+titel = "Öffentlicher Auftraggeber mit Leitweg-ID"
+klasse = "A public buyer (Leitweg-ID) gets XRechnung."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.1 Käuferreferenz BT-10 und Leitweg-ID"
+norm = "§ 14 Abs. 1 Satz 6 UStG; XRechnung BR-DE-15"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+sitz = "inland"
+kundenart = "unternehmer"
+kleinunternehmer = false
+leitweg_id = true
+[fall.erwartet]
+format = "xrechnung"
+
+[[fall]]
+id = "einnahmen.e_rechnung.format_wunsch"
+titel = "Kunde wünscht XRechnung"
+klasse = "The Kunde's stated format wins (on request XRechnung)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#1.4 Vorgabe für ein kleines inländisches B2B-Unternehmen"
+norm = "BMF-Schreiben vom 15.10.2024, Rn. 27"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+sitz = "eu"
+kundenart = "unternehmer"
+kleinunternehmer = false
+wunsch = "xrechnung"
+[fall.erwartet]
+format = "xrechnung"
+
+[[fall]]
+id = "einnahmen.e_rechnung.format_verbraucher"
+titel = "Verbraucher"
+klasse = "A consumer gets a PDF (no e-invoice without consent)."
+quelle_kb = "accounting/e-rechnung.md#Anwendungsbereich: nur inländisches B2B"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+sitz = "inland"
+kundenart = "verbraucher"
+kleinunternehmer = false
+[fall.erwartet]
+format = "pdf"
+
+[[fall]]
+id = "einnahmen.e_rechnung.format_kleinunternehmer"
+titel = "Kleinunternehmer an inländischen Unternehmer"
+klasse = "A Kleinunternehmer is exempt from the obligation (§ 34a Satz 4 UStDV): PDF unless the Kunde asks."
+quelle_kb = "accounting/e-rechnung.md#Anwendungsbereich: nur inländisches B2B"
+norm = "§ 34a Satz 4 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__34a.html"
+[fall.gegeben]
+sitz = "inland"
+kundenart = "unternehmer"
+kleinunternehmer = true
+[fall.erwartet]
+format = "pdf"
+
+[[fall]]
+id = "einnahmen.e_rechnung.pdf_2026_mit_zustimmung"
+titel = "PDF für eine Leistung 2026, per E-Mail im Dezember 2026"
+klasse = "Nr. 1: a service of 2026 transmitted by 31.12.2026 may be a PDF with the recipient's consent."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2026-12-15
+uebermittelt = 2026-12-30
+elektronisch = true
+[fall.erwartet]
+lage = "zustimmung"
+
+[[fall]]
+id = "einnahmen.e_rechnung.papier_2026"
+titel = "Papierrechnung für eine Leistung 2026 im Dezember 2026"
+klasse = "Nr. 1 on paper: allowed without consent."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 1 UStG; BMF-Schreiben vom 15.10.2024, Rn. 63"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2026-12-15
+uebermittelt = 2026-12-30
+elektronisch = false
+[fall.erwartet]
+lage = "zulaessig"
+
+[[fall]]
+id = "einnahmen.e_rechnung.pdf_2026_im_januar_2027"
+titel = "PDF für eine Leistung 2026, erst im Januar 2027 übermittelt"
+klasse = "Outside Nr. 1 (deadline 31.12.2026) and Nr. 2 (services of 2027 only): an e-invoice is required."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht (Folgerung für den Jahreswechsel)"
+norm = "§ 27 Abs. 38 Nr. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2026-12-15
+uebermittelt = 2027-01-04
+elektronisch = true
+[fall.erwartet]
+lage = "e_rechnung_pflicht"
+
+[[fall]]
+id = "einnahmen.e_rechnung.pdf_2027"
+titel = "PDF für eine Leistung 2027 im Jahr 2027"
+klasse = "Nr. 2: only with a Gesamtumsatz of the previous year of at most 800,000 euro (and consent for an electronic file)."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2027-03-10
+uebermittelt = 2027-03-12
+elektronisch = true
+[fall.erwartet]
+lage = "umsatzgrenze"
+
+[[fall]]
+id = "einnahmen.e_rechnung.pdf_2028"
+titel = "PDF für eine Leistung 2028"
+klasse = "From 01.01.2028 no transition: an e-invoice is required."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; § 27 Abs. 38 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2028-01-10
+uebermittelt = 2028-01-12
+elektronisch = false
+[fall.erwartet]
+lage = "e_rechnung_pflicht"

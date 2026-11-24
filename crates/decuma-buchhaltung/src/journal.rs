@@ -384,7 +384,20 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
 /// lower amount stated on the invoice is taken as stated (the capture warns).
 fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: Betrag) -> Result<(), Error> {
     let soll = regeln::steuer_aus_netto(netto, satz);
-    let selbst = regel.richtung == "ausgang" || regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if empfaenger && !typed.is_zero() {
+        // An invoice under § 13b or for an Erwerb that shows tax: whether the base is the net
+        // amount or the amount paid no source settles (kb reverse-charge-eingangsleistungen.md,
+        // open points); it changes the tax due, so it is gated (ADR 0039).
+        let key = &regel.schluessel;
+        return Err(validation(
+            format!("{key}: this invoice shows {typed} tax although you owe the tax as the recipient; with tax shown on the invoice Decuma does not determine the base"),
+            format!("{key}: Diese Rechnung weist {typed} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
+        )
+        .next("If the invoice shows no tax, leave the tax out; it is computed. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+        .next_de("Weist die Rechnung keine Steuer aus, lass den Steuerbetrag weg; er wird berechnet. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    let selbst = regel.richtung == "ausgang" || empfaenger;
     if typed == soll || (!selbst && typed < soll) {
         return Ok(());
     }
@@ -480,6 +493,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         && regel.steuer_schuldet.as_deref() != Some("leistender")
         // A key with no entry in the Voranmeldung (NSTB_INLAND) has no period to decide.
         && regel.meldezeitraum != "keine"
+        && !regel.zeitraum_auch_bei_ist
     {
         return Err(validation(
             format!("under Istversteuerung Decuma does not determine the period for {key} (tax-free or not taxable own turnover)"),
@@ -915,6 +929,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage.rechnung = None;
     }
     let status = regeln::status(ctx, tage.leistung.unwrap_or(p.datum)).await?;
+    let status_einnahme =
+        crate::kleinunternehmer::status_umsatz(ctx, status, tage.leistung.unwrap_or(p.datum), None, korrektur_von)
+            .await;
     // Lines in order; a keyed line waits for the tax per invoice.
     let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
     let mut teile: Vec<Teil> = Vec::new();
@@ -932,7 +949,13 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 leistung_meldedatum: None,
             })),
             Some(k) => {
-                let abziehbar = zulassen(plan.regel(k)?, status, &plan.schluessel)?;
+                let regel = plan.regel(k)?;
+                let status = if regel.richtung == "ausgang" {
+                    status_einnahme.clone()?
+                } else {
+                    status
+                };
+                let abziehbar = zulassen(regel, status, &plan.schluessel)?;
                 let a = ableiten(
                     &plan,
                     &Basis {
@@ -1071,6 +1094,12 @@ pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
 }
 
 pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    stornieren_am(ctx, id, None).await
+}
+
+/// A Storno whose lines decide on `am` instead of the original's days: a change of the base
+/// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
+pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1126,7 +1155,7 @@ pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
                 steuerschluessel: s,
                 steuerschluessel_ab: ab,
                 rolle: rolle.as_deref().and_then(Rolle::parse),
-                meldedatum: md,
+                meldedatum: md.map(|d| am.unwrap_or(d)),
                 bei_zahlung: bz,
                 leistung_meldedatum: lmd,
             })

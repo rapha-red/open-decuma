@@ -1,7 +1,7 @@
 // API-Schlüssel through the CLI, export of the seeded Muster GmbH verified from the ZIP alone.
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { test, expect, a11y, konto, anmelden } from './hilfe'
+import { test, expect, a11y, konto, anmelden, faktorAn } from './hilfe'
 import { BIN } from './instanz'
 
 const cli = (key: string, ...args: string[]) =>
@@ -9,6 +9,7 @@ const cli = (key: string, ...args: string[]) =>
 
 test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, einmal gezeigt, widerrufen abgelehnt', async ({ page }) => {
   await konto(page, { mandant: 'Muster GmbH' })
+  await faktorAn(page.request)
   await page.goto('/#/konto/automatisierung/schnittstellen/schluessel')
   await expect(page.getByRole('heading', { name: 'Noch kein API-Schlüssel' })).toBeVisible()
   await a11y(page)

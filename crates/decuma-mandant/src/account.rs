@@ -100,10 +100,14 @@ pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &
 #[serde(deny_unknown_fields)]
 pub struct RegistrierenPayload {
     pub email: String,
-    /// At least 10 characters.
+    /// At least 12 characters with one that is neither letter nor digit.
     pub passwort: String,
     #[serde(default)]
     pub anzeigename: Option<String>,
+    /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+    /// registration is closed, with the address counted as confirmed.
+    #[serde(default)]
+    pub einrichtungscode: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -111,7 +115,9 @@ pub struct AccountRef {
     pub account_id: AccountId,
 }
 
-/// Registration; sends the confirmation link. A Mandant needs a confirmed address.
+/// Registration under the policy of the installation (`einrichtung::registrierung_pruefen`);
+/// sends the confirmation link unless an Einrichtungscode vouched for the address. A Mandant needs
+/// a confirmed address.
 pub struct Registrieren;
 
 impl Command for Registrieren {
@@ -119,7 +125,7 @@ impl Command for Registrieren {
     const DESCRIPTION: &'static str = "Register an Account with e-mail and password.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort"];
+    const SECRET: &'static [&'static str] = &["passwort", "einrichtungscode"];
     type Payload = RegistrierenPayload;
     type Output = AccountRef;
     async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<AccountRef, Error> {
@@ -128,6 +134,7 @@ impl Command for Registrieren {
             return Err(Error::new(Code::Validation, "e-mail address without @"));
         }
         passwort_regel(&p.passwort)?;
+        let bestaetigt = crate::einrichtung::registrierung_pruefen(ctx, p.einrichtungscode.as_deref()).await?;
         let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
             .bind(&email)
             .fetch_one(ctx.db())
@@ -153,8 +160,12 @@ impl Command for Registrieren {
             .bind(id.0)
             .execute(ctx.db())
             .await?;
-        let sprache = ctx.sprache;
-        crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
+        if bestaetigt {
+            crate::email::bestaetigt_setzen(ctx, id).await?;
+        } else {
+            let sprache = ctx.sprache;
+            crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
+        }
         ctx.emit("account.registriert", serde_json::json!({ "account_id": id }));
         Ok(AccountRef { account_id: id })
     }
@@ -327,6 +338,77 @@ impl Command for Anmelden {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct MitCodePayload {
+    pub email: String,
+    /// An unused recovery code of the second factor.
+    pub code: String,
+    pub neues_passwort: String,
+}
+
+/// A new password with the e-mail address and a recovery code, for an installation that cannot
+/// mail a reset link. The code is used up; every session ends; the second factor stays. Unknown
+/// address and wrong code read alike and count as failed sign-ins.
+pub struct PasswortMitCode;
+
+impl Command for PasswortMitCode {
+    const NAME: &'static str = "account.passwort_mit_wiederherstellungscode";
+    const DESCRIPTION: &'static str =
+        "Set a new password with your e-mail address and an unused recovery code; ends every session.";
+    const SCOPE: Scope = Scope::Account;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["code", "neues_passwort"];
+    type Payload = MitCodePayload;
+    type Output = Ok_;
+    async fn handle(p: MitCodePayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
+        passwort_regel(&p.neues_passwort)?;
+        let seit = ctx.now - FEHLER_FENSTER;
+        if let Some(addr) = ctx.address.clone() {
+            let n: i64 =
+                sqlx::query_scalar("select count(*) from anmeldefehler_adresse where adresse = $1 and at > $2")
+                    .bind(addr)
+                    .bind(seit)
+                    .fetch_one(ctx.db())
+                    .await?;
+            if n >= FEHLER_PRO_ADRESSE {
+                return Err(gedrosselt());
+            }
+        }
+        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
+            .bind(normalise_email(&p.email))
+            .fetch_optional(ctx.db())
+            .await?;
+        let Some(id) = id.map(AccountId) else {
+            fehler_merken(ctx, None).await;
+            return Err(code_wrong());
+        };
+        ctx.set_target(Target::Account(id)).await?;
+        let n: i64 = sqlx::query_scalar("select count(*) from anmeldefehler where account_id = $1 and at > $2")
+            .bind(id.0)
+            .bind(seit)
+            .fetch_one(ctx.db())
+            .await?;
+        if n >= FEHLER_PRO_ACCOUNT {
+            return Err(gedrosselt());
+        }
+        if !code_einloesen(ctx, id, &p.code).await? {
+            fehler_merken(ctx, Some(id)).await;
+            return Err(code_wrong());
+        }
+        sqlx::query("update account set passwort_hash = $2 where account_id = $1")
+            .bind(id.0)
+            .bind(passwort_hash(&p.neues_passwort)?)
+            .execute(ctx.db())
+            .await?;
+        sqlx::query("update sitzung set beendet_am = $1 where beendet_am is null")
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -451,6 +533,7 @@ pub struct PasswortAendern;
 
 impl Command for PasswortAendern {
     const NAME: &'static str = "account.passwort_aendern";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Change your password; needs the current one.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -560,6 +643,7 @@ pub struct AccountLoeschen;
 
 impl Command for AccountLoeschen {
     const NAME: &'static str = "account.loeschen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.";
     const SCOPE: Scope = Scope::Account;

@@ -2,11 +2,12 @@
 -- Lohnläufe with their stored Abrechnungen and their corrections. Everything here is insert-only:
 -- a change is a new row with a valid-from date, a settled run never changes, a correction is a
 -- row of its own with the Storno of the run's Buchungen. Numbered after the highest migration on
--- main; expect renumbering when Work 1 or Privat 1 lands first (both use 0013).
+-- main (0017); expect renumbering when another ticket lands first.
 
 alter table regelwerk_version drop constraint regelwerk_version_art_check;
 alter table regelwerk_version add constraint regelwerk_version_art_check
-  check (art in ('kontenrahmen', 'steuerschluessel', 'kategorie', 'formulardefinition', 'frist', 'grenze', 'lohn'));
+  check (art in ('kontenrahmen', 'steuerschluessel', 'kategorie', 'formulardefinition', 'frist', 'grenze', 'zins',
+                 'e_rechnung', 'ustid', 'lohn'));
 
 -- A Krankenkasse as master data of the Mandant: one row per state, valid from `gueltig_ab`.
 create table krankenkasse (

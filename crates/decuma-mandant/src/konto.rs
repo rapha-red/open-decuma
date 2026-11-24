@@ -149,6 +149,7 @@ pub struct FaktorAusschalten;
 
 impl Command for FaktorAusschalten {
     const NAME: &'static str = "account.zweiter_faktor.ausschalten";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Switch the second factor off and remove the recovery codes. Needs your password.";
     const SCOPE: Scope = Scope::Account;

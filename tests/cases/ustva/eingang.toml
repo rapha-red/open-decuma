@@ -213,6 +213,46 @@ tag = "2026-03-10"
 werte = { "46" = "740", "47" = "140.60", "z37" = "140.60", "67" = "140.60", "83" = "0.00" }
 
 [[fall]]
+id = "ustva.eingang.rc_eu.bmg_null_steuer_cent"
+titel = "§ 13b-Bezug von 0,40 Euro: Kennzahl 46 mit 0, weil die Steuer von 0,08 Euro nur mit ihr eingetragen wird"
+klasse = "pair 46/47, base rounds to zero, tax does not"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Paare 46/47 nur gemeinsam)"
+norm = "§ 13b Abs. 1 UStG; ERiC-Prüfbibliothek UStVA 2026"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "0.40 rounds to 0 euros; 0.40 x 19 % = 0.076, 0.08; the pair rule brings Kz 46 with 0."
+deckt = ["pruefung.46_47.paar"]
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "0.40"
+tag = "2026-03-12"
+[fall.erwartet]
+werte = { "46" = "0", "47" = "0.08", "z37" = "0.08", "67" = "0.08", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_abs2.bmg_null_steuer_cent"
+titel = "§ 13b Abs. 2: Cent-Beträge, Kennzahl 73 und 84 mit 0, weil ihre Steuer nur mit ihnen eingetragen wird"
+klasse = "pairs 73/74 and 84/85, base rounds to zero, tax does not"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Paare 73/74, 84/85 nur gemeinsam)"
+norm = "§ 13b Abs. 2 Nr. 1 und 3 UStG; ERiC-Prüfbibliothek UStVA 2026"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "0.30 and 0.40 round to 0 euros; 0.30 x 19 % = 0.057, 0.06; 0.40 x 19 % = 0.076, 0.08."
+deckt = ["pruefung.73_74.paar", "pruefung.84_85.paar"]
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_GRESTG"
+netto = "0.30"
+tag = "2026-03-12"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_19"
+netto = "0.40"
+tag = "2026-03-13"
+[fall.erwartet]
+werte = { "73" = "0", "74" = "0.06", "84" = "0", "85" = "0.08", "z37" = "0.14", "67" = "0.14", "83" = "0.00" }
+
+[[fall]]
 id = "ustva.eingang.rc_eu7"
 titel = "Sonstige Leistung eines EU-Unternehmers zum ermäßigten Satz, § 13b Abs. 1"
 klasse = "RC_EU_7"
@@ -246,6 +286,44 @@ rechnung = "2026-04-15"
 eingang = "2026-04-17"
 [fall.erwartet]
 werte = { "84" = "1000", "85" = "190.00", "z37" = "190.00", "67" = "190.00", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_ausland.spaetestens_folgemonat"
+titel = "Werklieferung eines im Ausland ansässigen Unternehmers mit später Rechnung: spätestens Ablauf des Folgemonats"
+klasse = "RC_AUSLAND_19, § 13b Abs. 2: invoice after the month after the performance"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (73/74, 84/85: Ausstellung der Rechnung, spätestens Ablauf des Kalendermonats nach der Leistung; 67 dieselbe Voranmeldung)"
+norm = "§ 13b Abs. 2 Nr. 1 UStG; Abschnitt 13b.12 Abs. 1 Nr. 2, 13b.15 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Performed 20 January, invoice dated 9 March: the month after the performance ends 28 February, so February; 777.77 x 19 % = 147.7763, 147.78; Kz 67 in the same Voranmeldung."
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "RC_AUSLAND_19"
+netto = "777.77"
+leistung = "2026-01-20"
+rechnung = "2026-03-09"
+eingang = "2026-03-10"
+[fall.erwartet]
+werte = { "84" = "778", "85" = "147.78", "z37" = "147.78", "67" = "147.78", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.eingang.rc_eu.leistung_entscheidet"
+titel = "Sonstige Leistung eines EU-Unternehmers, Rechnung zwei Monate später: Zeitraum der Leistung"
+klasse = "RC_EU_19, § 13b Abs. 1: the performance, not the invoice"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (46/47: Leistungsausführung; 67 dieselbe Voranmeldung)"
+norm = "§ 13b Abs. 1 UStG; Abschnitt 13b.12, 13b.15 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Performed 31 March, invoice dated 4 May: March; 250.50 x 19 % = 47.595, 47.60; Kz 67 in March too."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "250.50"
+leistung = "2026-03-31"
+rechnung = "2026-05-04"
+eingang = "2026-05-05"
+[fall.erwartet]
+werte = { "46" = "251", "47" = "47.60", "z37" = "47.60", "67" = "47.60", "83" = "0.00" }
 
 [[fall]]
 id = "ustva.eingang.rc_ausland.mehrere_saetze"

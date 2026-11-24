@@ -75,7 +75,7 @@ pub const DEFAULT_RICHTLINIE: &[(&str, &str, &str)] = &[
     ("api_schluessel", "ledger_write", "allow"),
     ("api_schluessel", "filing", "allow"),
     ("api_schluessel", "money", "allow"),
-    ("api_schluessel", "external_communication", "allow"),
+    ("api_schluessel", "external_communication", "ask"),
     ("regel", "ledger_write", "allow"),
     ("regel", "filing", "ask"),
     ("regel", "money", "ask"),
@@ -455,6 +455,11 @@ pub struct AbPayload {
     /// Abs. 3 UStAE).
     #[serde(default)]
     pub taetigkeit_beginn: Option<bool>,
+    /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
+    /// activity began in it), valid from 1 January of the year it decides the period of
+    /// (§ 18 Abs. 2 UStG).
+    #[serde(default)]
+    pub steuer_vorjahr: Option<decuma_core::Betrag>,
 }
 
 pub struct StammdatenAbSetzen;
@@ -540,6 +545,27 @@ impl Command for StammdatenAbSetzen {
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
+        // The first Voranmeldungszeitraum, set "from today" (onboarding): what the Finanzamt set
+        // holds for the calendar year, so it applies from 1 January, or from the Tätigkeitsbeginn
+        // when that lies in the current year (D-274; kb umsatzsteuer/wer-muss-eine-voranmeldung-
+        // abgeben.md, "Folgen für die Software": the period from the Stammdatum with its year).
+        let mut vaz_ab = p.gueltig_ab;
+        if p.voranmeldungszeitraum.is_some()
+            && p.gueltig_ab == ctx.heute()
+            && !sqlx::query_scalar::<_, bool>(
+                "select exists(select 1 from stammdaten_verlauf where feld = 'voranmeldungszeitraum')",
+            )
+            .fetch_one(ctx.db())
+            .await?
+        {
+            let beginn = sqlx::query_scalar::<_, Option<NaiveDate>>(
+                "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
+            )
+            .fetch_one(ctx.db())
+            .await?;
+            let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
+            vaz_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
+        }
         let verzicht = p.kleinunternehmer_verzicht == Some(true);
         let felder = [
             (
@@ -566,6 +592,7 @@ impl Command for StammdatenAbSetzen {
             ("taetigkeit_beginn", json!(p.taetigkeit_beginn)),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
             ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
+            ("steuer_vorjahr", json!(p.steuer_vorjahr)),
             (
                 "finanzamt_land",
                 serde_json::to_value(p.finanzamt_land).map_err(internal)?,
@@ -580,10 +607,10 @@ impl Command for StammdatenAbSetzen {
                 .fetch_one(ctx.db())
                 .await?;
             frueher_geaendert |= hat_wert && p.gueltig_ab < ctx.heute();
-            let ab = if feld == "kleinunternehmer" {
-                ku_ab
-            } else {
-                p.gueltig_ab
+            let ab = match feld {
+                "kleinunternehmer" => ku_ab,
+                "voranmeldungszeitraum" => vaz_ab,
+                _ => p.gueltig_ab,
             };
             let res = sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
@@ -715,6 +742,7 @@ pub struct StammdatenAmTag {
     pub finanzamt_land: Option<crate::fristen::Land>,
     pub kleinunternehmer_verzicht: Option<bool>,
     pub taetigkeit_beginn: Option<bool>,
+    pub steuer_vorjahr: Option<decuma_core::Betrag>,
 }
 
 pub struct StammdatenGueltig;
@@ -749,6 +777,7 @@ impl Command for StammdatenGueltig {
             finanzamt_land: serde_json::from_value(get("finanzamt_land")).map_err(internal)?,
             kleinunternehmer_verzicht: serde_json::from_value(get("kleinunternehmer_verzicht")).map_err(internal)?,
             taetigkeit_beginn: serde_json::from_value(get("taetigkeit_beginn")).map_err(internal)?,
+            steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
         })
     }
 }
@@ -875,6 +904,7 @@ pub struct MandantLoeschen;
 
 impl Command for MandantLoeschen {
     const NAME: &'static str = "mandant.loeschen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";
     const HUMAN_INHABER_ONLY: bool = true;

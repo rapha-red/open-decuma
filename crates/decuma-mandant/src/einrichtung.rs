@@ -1,0 +1,359 @@
+//! Self-hosting without SMTP (ADR 0036): the registration policy of the installation, the
+//! one-time Einrichtungscode that creates an Account while registration is closed, the password
+//! reset link the operator makes on the server, and what the installation tells the app about
+//! itself (mail delivery, registration, whether any Account exists).
+
+use chrono::{DateTime, Duration, Utc};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
+use decuma_core::{AccountId, Uuid};
+use decuma_ports::{Postausgang, Sammler};
+use serde::{Deserialize, Serialize};
+
+use crate::account::normalise_email;
+use crate::email::{Art, Einstellungen, Links};
+use crate::sha256;
+
+/// Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+/// Einrichtungscode work under both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Registrierung {
+    Offen,
+    Geschlossen,
+}
+
+impl Registrierung {
+    /// `DECUMA_REGISTRIERUNG` (`offen` or `geschlossen`), else the default of the build.
+    pub fn from_env(default: Self) -> Result<Self, String> {
+        match std::env::var("DECUMA_REGISTRIERUNG").unwrap_or_default().trim() {
+            "" => Ok(default),
+            "offen" => Ok(Self::Offen),
+            "geschlossen" => Ok(Self::Geschlossen),
+            other => Err(format!("DECUMA_REGISTRIERUNG={other:?}: use offen or geschlossen")),
+        }
+    }
+}
+
+/// Lifetime of an Einrichtungscode.
+pub const CODE_GUELTIG: Duration = Duration::minutes(10);
+/// Wrong codes within the window that lock the redemption for the rest of it.
+pub const FEHLER_SPERRE: i64 = 5;
+pub const FEHLER_FENSTER: Duration = Duration::minutes(5);
+/// 32 characters without 0, O, 1 and I; 12 of them carry 60 bits.
+const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+fn neuer_code() -> String {
+    // 256 is a multiple of 32, so every character is equally likely.
+    Uuid::new_v4().as_bytes()[..12]
+        .iter()
+        .map(|b| ALPHABET[(*b % 32) as usize] as char)
+        .collect()
+}
+
+/// A code as typed or pasted: separators and case do not matter.
+fn code_norm(code: &str) -> String {
+    code.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Whether any Account exists on this installation.
+pub async fn eingerichtet(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select exists(select 1 from login_email)")
+        .fetch_one(ctx.db())
+        .await?)
+}
+
+fn code_ungueltig() -> Error {
+    Error::new(Code::Conflict, "the Einrichtungscode is wrong, used or expired")
+        .de("Der Einrichtungscode stimmt nicht, wurde schon benutzt oder ist abgelaufen.")
+        .next("Make a new link on the server: docker compose exec decuma decuma einrichtungslink")
+        .next_de("Mach auf dem Server einen neuen Link: docker compose exec decuma decuma einrichtungslink")
+}
+
+async fn gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
+    let fehler: i64 = sqlx::query_scalar("select count(*) from einrichtungscode_fehler where at > $1")
+        .bind(ctx.now - FEHLER_FENSTER)
+        .fetch_one(ctx.db())
+        .await?;
+    if fehler >= FEHLER_SPERRE {
+        return Err(Error::new(Code::NotAllowed, "too many wrong Einrichtungscodes")
+            .de("Zu viele falsche Einrichtungscodes.")
+            .next("Wait 5 minutes, then open the link again.")
+            .next_de("Warte 5 Minuten und öffne den Link dann noch einmal."));
+    }
+    Ok(())
+}
+
+/// Counts a wrong code outside the transaction, which fails.
+async fn fehler_merken(ctx: &Ctx) {
+    if let Err(e) = sqlx::query("insert into einrichtungscode_fehler (at) values ($1)")
+        .bind(ctx.now)
+        .execute(&ctx.pool)
+        .await
+    {
+        tracing::warn!(error = %e, "wrong Einrichtungscode not recorded");
+    }
+}
+
+/// Uses up an Einrichtungscode.
+async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
+    gesperrt(ctx).await?;
+    let n = sqlx::query(
+        "update einrichtungscode set eingeloest_am = $2
+         where code_hash = $1 and eingeloest_am is null and gueltig_bis > $2",
+    )
+    .bind(sha256(code_norm(code).as_bytes()))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?
+    .rows_affected();
+    if n == 1 {
+        return Ok(());
+    }
+    fehler_merken(ctx).await;
+    Err(code_ungueltig())
+}
+
+/// The registration policy, checked by `account.registrieren` and nothing else. Returns whether
+/// the address counts as confirmed (an Einrichtungscode reached the operator, not the address,
+/// but the operator vouches for the first Account). Registration through an invitation
+/// (`einladung.registrieren`) does not come here, so it works while registration is closed.
+pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>) -> Result<bool, Error> {
+    if let Some(code) = einrichtungscode {
+        code_einloesen(ctx, code).await?;
+        return Ok(true);
+    }
+    let r = ctx.services.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r);
+    if r == Registrierung::Offen {
+        // Opened by the operator and no mail can reach the address: nobody could ever confirm it.
+        let zustellt =
+            ctx.services.get::<Sammler>().is_ok() || ctx.services.get::<Postausgang>().is_ok_and(|p| p.0.zustellt());
+        return Ok(!zustellt);
+    }
+    Err(if eingerichtet(ctx).await? {
+        Error::new(Code::NotAllowed, "registration on this installation is closed")
+            .de("Auf dieser Installation ist die Registrierung geschlossen.")
+            .next("Ask the Inhaber of a Mandant here for an invitation.")
+            .next_de("Bitte den Inhaber eines Mandanten hier um eine Einladung.")
+    } else {
+        Error::new(
+            Code::NotAllowed,
+            "this installation has no Account yet; the first one needs an Einrichtungslink",
+        )
+        .de("Diese Installation hat noch kein Konto; das erste braucht einen Einrichtungslink.")
+        .next("Make the link on the server: docker compose exec decuma decuma einrichtungslink")
+        .next_de("Mach den Link auf dem Server: docker compose exec decuma decuma einrichtungslink")
+    })
+}
+
+fn nur_installation(actor: &Actor) -> Result<(), Error> {
+    match actor {
+        Actor::System { .. } => Ok(()),
+        _ => Err(Error::new(
+            Code::NotAllowed,
+            "only the installation itself, on the server, does this",
+        )
+        .de("Das macht nur die Installation selbst, auf dem Server.")
+        .next("Run the command on the server (see docs/self-hosting.md).")
+        .next_de("Führ den Befehl auf dem Server aus (siehe docs/self-hosting.md).")),
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Einmallink {
+    /// The link; shown once, never logged.
+    pub link: String,
+    /// The code inside the link, in groups of four (Einrichtungscode only).
+    pub code: Option<String>,
+    pub gueltig_bis: DateTime<Utc>,
+}
+
+/// `decuma einrichtungslink`: a one-time code to create an Account while registration is closed.
+pub struct CodeErzeugen;
+
+impl Command for CodeErzeugen {
+    const NAME: &'static str = "installation.einrichtungscode_erzeugen";
+    const DESCRIPTION: &'static str = "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).";
+    const SCOPE: Scope = Scope::Account;
+    const SECRET: &'static [&'static str] = &["link", "code"];
+    type Payload = Leer;
+    type Output = Einmallink;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Einmallink, Error> {
+        nur_installation(&ctx.actor)?;
+        let code = neuer_code();
+        let gueltig_bis = ctx.now + CODE_GUELTIG;
+        sqlx::query("insert into einrichtungscode (id, code_hash, erstellt_am, gueltig_bis) values ($1, $2, $3, $4)")
+            .bind(Uuid::new_v4())
+            .bind(sha256(code.as_bytes()))
+            .bind(ctx.now)
+            .bind(gueltig_bis)
+            .execute(ctx.db())
+            .await?;
+        let basis = ctx.services.get::<Einstellungen>()?.basis().to_string();
+        Ok(Einmallink {
+            link: format!("{basis}/#/einrichtung?code={code}"),
+            code: Some(format!("{}-{}-{}", &code[..4], &code[4..8], &code[8..])),
+            gueltig_bis,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodePayload {
+    pub code: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct CodeStand {
+    /// offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).
+    pub zustand: String,
+}
+
+/// What the page behind an Einrichtungslink shows before anything is typed.
+pub struct CodeLesen;
+
+impl Command for CodeLesen {
+    const NAME: &'static str = "installation.einrichtungscode_lesen";
+    const DESCRIPTION: &'static str = "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    const SECRET: &'static [&'static str] = &["code"];
+    type Payload = CodePayload;
+    type Output = CodeStand;
+    async fn handle(p: CodePayload, ctx: &mut Ctx) -> Result<CodeStand, Error> {
+        gesperrt(ctx).await?;
+        let row: Option<(DateTime<Utc>, Option<DateTime<Utc>>)> =
+            sqlx::query_as("select gueltig_bis, eingeloest_am from einrichtungscode where code_hash = $1")
+                .bind(sha256(code_norm(&p.code).as_bytes()))
+                .fetch_optional(ctx.db())
+                .await?;
+        let zustand = match row {
+            None => {
+                fehler_merken(ctx).await;
+                "unbekannt"
+            }
+            Some((_, Some(_))) => "benutzt",
+            Some((bis, None)) if bis <= ctx.now => "abgelaufen",
+            Some(_) => "offen",
+        };
+        Ok(CodeStand {
+            zustand: zustand.into(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmailPayload {
+    pub email: String,
+}
+
+/// `decuma zugang-zuruecksetzen`: the password reset link of an Account, for the operator's
+/// terminal instead of the mail. The second factor and the recovery codes stay.
+pub struct ZugangZuruecksetzen;
+
+impl Command for ZugangZuruecksetzen {
+    const NAME: &'static str = "account.zugang_zuruecksetzen";
+    const DESCRIPTION: &'static str = "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).";
+    const SCOPE: Scope = Scope::Account;
+    const SECRET: &'static [&'static str] = &["link"];
+    type Payload = EmailPayload;
+    type Output = Einmallink;
+    async fn handle(p: EmailPayload, ctx: &mut Ctx) -> Result<Einmallink, Error> {
+        nur_installation(&ctx.actor)?;
+        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
+            .bind(normalise_email(&p.email))
+            .fetch_optional(ctx.db())
+            .await?;
+        let id = id.map(AccountId).ok_or_else(|| {
+            Error::new(Code::NotFound, "no Account with this e-mail address")
+                .de("Kein Konto mit dieser E-Mail-Adresse.")
+                .next("Check the address the person signs in with.")
+                .next_de("Prüf die Adresse, mit der sich die Person anmeldet.")
+        })?;
+        ctx.set_target(Target::Account(id)).await?;
+        let (link, gueltig_bis) = crate::email::link_anlegen(ctx, id, Art::Passwort)
+            .await?
+            .ok_or_else(|| {
+                Error::new(Code::NotAllowed, "too many links for this Account within the hour")
+                    .de("Zu viele Links für dieses Konto in der letzten Stunde.")
+                    .next("Wait an hour, or use one of the links made before.")
+                    .next_de("Warte eine Stunde oder nimm einen der Links von vorhin.")
+            })?;
+        Ok(Einmallink {
+            link,
+            code: None,
+            gueltig_bis,
+        })
+    }
+}
+
+/// How mail leaves this installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Zustellung {
+    /// An SMTP server delivers.
+    Smtp,
+    /// `decuma dev`: mail is collected at /dev/post.
+    DevPost,
+    /// No SMTP server: links go to the server log; the operator makes them with a server command.
+    Protokoll,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Installation {
+    #[serde(flatten)]
+    pub links: Links,
+    pub zustellung: Zustellung,
+    pub registrierung: Registrierung,
+    /// Whether any Account exists; false means the first one needs an Einrichtungslink.
+    pub eingerichtet: bool,
+}
+
+pub struct InstallationLesen;
+
+impl Command for InstallationLesen {
+    const NAME: &'static str = "installation.links";
+    const DESCRIPTION: &'static str = "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
+    type Payload = Leer;
+    type Output = Installation;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Installation, Error> {
+        let s = &ctx.services;
+        let zustellung = if s.get::<Sammler>().is_ok() {
+            Zustellung::DevPost
+        } else if s.get::<Postausgang>().is_ok_and(|p| p.0.zustellt()) {
+            Zustellung::Smtp
+        } else {
+            Zustellung::Protokoll
+        };
+        Ok(Installation {
+            links: s.get::<Einstellungen>().map(|e| e.links.clone()).unwrap_or_default(),
+            zustellung,
+            registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
+            eingerichtet: eingerichtet(ctx).await?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn code_has_twelve_characters_of_the_alphabet_without_confusables() {
+        let c = super::neuer_code();
+        assert_eq!(c.len(), 12);
+        assert!(c.chars().all(|x| super::ALPHABET.contains(&(x as u8))));
+        assert!(!c.contains(['0', 'O', '1', 'I']));
+        assert_eq!(super::code_norm("ab2c-d3ef 4ghj"), "AB2CD3EF4GHJ");
+    }
+}

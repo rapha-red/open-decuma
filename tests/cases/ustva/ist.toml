@@ -166,7 +166,6 @@ quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Beispiel Überz
 norm = "Abschnitt 10.1 Abs. 3 Satz 6 UStAE; § 13 Abs. 1 Nr. 1 Buchst. b UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
 herleitung = "Days in March chosen; amounts of the kb."
-bekannt_abweichend = "the engine refuses an overpayment under Ist (zahlung.rs), the kb gives the value"
 [fall.gegeben]
 zeitraum = "2026-03"
 besteuerungsart = "ist"
@@ -186,7 +185,6 @@ quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Beispiel Überz
 norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 2 Satz 3 UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
 herleitung = "Paid once in March, 1,190.00 returned in April (the return half of the kb example)."
-bekannt_abweichend = "the engine refuses a returned payment under Ist (zahlung.rs: period not settled), the kb settles it"
 [fall.gegeben]
 zeitraum = "2026-04"
 besteuerungsart = "ist"

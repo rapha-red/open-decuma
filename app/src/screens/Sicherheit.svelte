@@ -1,6 +1,7 @@
 <script lang="ts">
   // Konto > Du > Sicherheit: Passwort, Zweiter Faktor with Wiederherstellungscodes, Aktive
   // Sitzungen. Each part rests as one line; one flow is open at a time, inside the sheet.
+  import { untrack } from 'svelte'
   import qrcode from 'qrcode-generator'
   import { command, type Schemas } from '../lib/api'
   import { liste } from '../lib/liste'
@@ -13,7 +14,9 @@
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
 
-  let { close, trail }: { close: string; trail: [string, string][] } = $props()
+  // `einrichtung` (#/einrichtung/zweiter-faktor): only the set-up of the second factor, started at
+  // once with the password of the step before, without a way out; called when the codes are saved.
+  let { close = '', trail = [], einrichtung, passwort: start = '' }: { close?: string; trail?: [string, string][]; einrichtung?: () => void; passwort?: string } = $props()
 
   type Flow = 'passwort' | 'einrichten' | 'scannen' | 'codes' | 'neue_codes' | 'aus' | null
   let offen = $state<Flow>(null)
@@ -30,7 +33,16 @@
   const aktiv = $derived(!!app.account?.zweiter_faktor_aktiv)
 
   const ladeSitzungen = () => liste<Schemas['SitzungInfo']>('sitzung.liste', { pro: 500 }).then((r) => (sitzungen = r.rows))
-  ladeSitzungen()
+  untrack(() => {
+    if (!einrichtung) return ladeSitzungen()
+    offen = 'einrichten'
+    pw = start
+    if (start)
+      command('account.zweiter_faktor.einrichten', { passwort: start }).then(
+        (f) => ((faktor = f), (offen = 'scannen')),
+        (e) => (error = e),
+      )
+  })
 
   function oeffnen(f: Flow) {
     offen = f
@@ -88,6 +100,9 @@
   }
 </script>
 
+{#if einrichtung}
+  {@render faktorTeil()}
+{:else}
 <Sheet title={t('du.sicherheit')} {close} {trail}>
   <section aria-labelledby="pw-h" class="part">
     <h3 id="pw-h">{t('feld.passwort')}</h3>
@@ -107,8 +122,28 @@
     {/if}
   </section>
 
-  <section aria-labelledby="faktor-h" class="part">
-    <h3 id="faktor-h">{t('faktor.titel')}</h3>
+  {@render faktorTeil()}
+
+  <section aria-labelledby="sitzungen-h" class="part">
+    <h3 id="sitzungen-h">{t('sitzungen.titel')}</h3>
+    <ul class="rows">
+      {#each sitzungen as s (s.sitzung_id)}
+        <li class="row static" data-sitzung={s.sitzung_id}>
+          <span class="row-label">{s.diese ? t('sitzungen.dieses') : (s.adresse ?? t('sitzungen.anderes'))}</span>
+          <span class="row-value quiet">{t('sitzungen.seit', { datum: datum(s.erstellt_am, true) })}</span>
+          <button type="button" class="btn" onclick={() => beenden(s)}>{t('sitzungen.abmelden')}<span class="sr"> {datum(s.erstellt_am, true)}</span></button>
+        </li>
+      {/each}
+    </ul>
+    <button type="button" class="btn" onclick={() => (ueberall = true)}>{t('sitzungen.ueberall')}</button>
+  </section>
+  <p><a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a> · <a href="#/konto/unternehmen/daten">{t('daten.account.aktion')}</a></p>
+</Sheet>
+{/if}
+
+{#snippet faktorTeil()}
+  <section aria-labelledby={einrichtung ? undefined : 'faktor-h'} aria-label={einrichtung ? t('faktor.titel') : undefined} class="part">
+    {#if !einrichtung}<h3 id="faktor-h">{t('faktor.titel')}</h3>{/if}
     {#if offen === 'einrichten' || offen === 'neue_codes' || offen === 'aus'}
       <form onsubmit={(e) => run(e, async () => {
         if (offen === 'einrichten') {
@@ -125,7 +160,7 @@
         <p>{t(offen === 'einrichten' ? 'faktor.einrichten.pw' : offen === 'neue_codes' ? 'faktor.neue_codes.folge' : 'faktor.aus.folge')}</p>
         <Passwort id="faktor-pw" label={t('feld.passwort')} bind:value={pw} autocomplete="current-password" invalid={!!error} />
         <Refusal {error} />
-        <div class="actions"><button type="button" class="btn" onclick={() => oeffnen(null)}>{t('aktion.abbrechen')}</button><button class="btn primary" disabled={busy}>{t('aktion.weiter')}</button></div>
+        <div class="actions">{#if !einrichtung}<button type="button" class="btn" onclick={() => oeffnen(null)}>{t('aktion.abbrechen')}</button>{/if}<button class="btn primary" disabled={busy}>{t('aktion.weiter')}</button></div>
       </form>
     {:else if offen === 'scannen' && faktor}
       <p>{t('faktor.scannen')}</p>
@@ -147,7 +182,7 @@
           <input id="faktor-code" autocomplete="one-time-code" inputmode="numeric" bind:value={code} required aria-invalid={!!error || undefined} />
         </div>
         <Refusal {error} />
-        <div class="actions"><button type="button" class="btn" onclick={() => oeffnen(null)}>{t('aktion.abbrechen')}</button><button class="btn primary" disabled={busy}>{t('code.aktion')}</button></div>
+        <div class="actions">{#if !einrichtung}<button type="button" class="btn" onclick={() => oeffnen(null)}>{t('aktion.abbrechen')}</button>{/if}<button class="btn primary" disabled={busy}>{t('code.aktion')}</button></div>
       </form>
     {:else if offen === 'codes'}
       <p>{t('codes.text')}</p>
@@ -158,7 +193,7 @@
       </div>
       <label class="check"><input type="checkbox" bind:checked={gesichert} /><span>{t('codes.gesichert')}</span></label>
       {#if !gesichert}<p class="quiet" id="codes-fehlt">{t('codes.fehlt')}</p>{/if}
-      <button type="button" class="btn primary" disabled={!gesichert} aria-describedby={gesichert ? undefined : 'codes-fehlt'} onclick={() => ((offen = null), (codes = []))}>{t('aktion.fertig')}</button>
+      <button type="button" class="btn primary" disabled={!gesichert} aria-describedby={gesichert ? undefined : 'codes-fehlt'} onclick={() => (einrichtung ? einrichtung() : ((offen = null), (codes = [])))}>{t(einrichtung ? 'aktion.weiter' : 'aktion.fertig')}</button>
     {:else if aktiv}
       <div class="rest">
         <span class="quiet">{t('faktor.aktiv')}</span>
@@ -171,22 +206,7 @@
       <div class="rest"><span class="quiet">{t('faktor.rest')}</span><button type="button" class="btn" onclick={() => oeffnen('einrichten')}>{t('faktor.einrichten')}</button></div>
     {/if}
   </section>
-
-  <section aria-labelledby="sitzungen-h" class="part">
-    <h3 id="sitzungen-h">{t('sitzungen.titel')}</h3>
-    <ul class="rows">
-      {#each sitzungen as s (s.sitzung_id)}
-        <li class="row static" data-sitzung={s.sitzung_id}>
-          <span class="row-label">{s.diese ? t('sitzungen.dieses') : (s.adresse ?? t('sitzungen.anderes'))}</span>
-          <span class="row-value quiet">{t('sitzungen.seit', { datum: datum(s.erstellt_am, true) })}</span>
-          <button type="button" class="btn" onclick={() => beenden(s)}>{t('sitzungen.abmelden')}<span class="sr"> {datum(s.erstellt_am, true)}</span></button>
-        </li>
-      {/each}
-    </ul>
-    <button type="button" class="btn" onclick={() => (ueberall = true)}>{t('sitzungen.ueberall')}</button>
-  </section>
-  <p><a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a> · <a href="#/konto/unternehmen/daten">{t('daten.account.aktion')}</a></p>
-</Sheet>
+{/snippet}
 
 <Confirm
   bind:open={ueberall}

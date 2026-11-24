@@ -1,0 +1,67 @@
+# The Voranmeldungszeitraum the rule proposes when the person does not know what the Finanzamt set
+# (voranmeldungszeitraum.vorschlag). One case per branch. kb: umsatzsteuer/wer-muss-eine-
+# voranmeldung-abgeben.md "Folgen für die Software" step 5; umsatzsteuer/voranmeldungszeitraum-und-
+# fristen.md "Voranmeldungszeitraum, § 18 Abs. 2 UStG". Never an exemption.
+
+[[fall]]
+name = "Gründung 2026, voraussichtliche Steuer über 9.000 Euro"
+norm = "§ 18 Abs. 2 Satz 6 UStG"
+jahr = 2026
+beginn = "2026-03-01"
+steuer = "12000"
+erwartet = "monat"
+
+[[fall]]
+name = "Gründung 2026, voraussichtliche Steuer bis 9.000 Euro"
+norm = "§ 18 Abs. 2 Satz 6 UStG"
+jahr = 2026
+beginn = "2026-03-01"
+steuer = "9000"
+erwartet = "quartal"
+
+[[fall]]
+name = "Gründung 2025, Folgejahr 2026: umgerechnete Steuer über 9.000 Euro"
+norm = "§ 18 Abs. 2 Satz 6 UStG, Abschnitt 18.7 Abs. 5 UStAE"
+jahr = 2026
+beginn = "2025-09-01"
+steuer = "9500"
+erwartet = "monat"
+
+[[fall]]
+name = "Gründung 2026, Folgejahr 2027: monatlich unabhängig von der Steuer"
+norm = "§ 18 Abs. 2 Satz 4 UStG"
+jahr = 2027
+beginn = "2026-03-01"
+steuer = "500"
+erwartet = "monat"
+
+[[fall]]
+name = "Gründung 2027, Gründungsjahr: monatlich"
+norm = "§ 18 Abs. 2 Satz 4 UStG"
+jahr = 2027
+beginn = "2027-02-01"
+steuer = "500"
+erwartet = "monat"
+
+[[fall]]
+name = "Bestehendes Unternehmen, Vorjahressteuer über 9.000 Euro"
+norm = "§ 18 Abs. 2 Satz 2 UStG"
+jahr = 2026
+beginn = "2019-01-01"
+steuer = "9000.01"
+erwartet = "monat"
+
+[[fall]]
+name = "Bestehendes Unternehmen ohne bekannten Beginn, Vorjahressteuer genau 9.000 Euro"
+norm = "§ 18 Abs. 2 Satz 1 und 2 UStG"
+jahr = 2026
+steuer = "9000"
+erwartet = "quartal"
+
+[[fall]]
+name = "Vorjahressteuer bis 2.000 Euro: vierteljährlich mit Hinweis auf die Befreiung, nie befreit"
+norm = "§ 18 Abs. 2 Satz 1 und 3 UStG"
+jahr = 2026
+steuer = "1500"
+erwartet = "quartal"
+hinweis_befreiung = true

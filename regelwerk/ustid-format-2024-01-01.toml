@@ -1,0 +1,130 @@
+# Format of the USt-IdNr. per member state and Nordirland (kb umsatzsteuer/ust-idnr-pruefung.md,
+# "Aufbau der USt-IdNr. je Mitgliedstaat": the Commission's table, with the BZSt leaflet where it is
+# stricter: RO without a leading 0, SE ending in 01). One entry per country code, `formate` the
+# alternatives after the code: 9 a digit, N a digit 1 to 9, L a letter, X a letter or digit, S a
+# letter, a digit, "+" or "*", any other character itself. No check digit: none is published.
+# A failed format is a hint at the input, never a judgement on validity.
+art = "ustid"
+kennung = "format"
+gueltig_ab = 2024-01-01
+
+[quelle]
+url = "https://www.bzst.de/SharedDocs/Downloads/DE/Merkblaetter/ust_idnr_aufbau.pdf?__blob=publicationFile&v=8"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # read from the kb table, which read the leaflet and the Commission's table
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "AT"
+formate = ["U99999999"]
+
+[[eintrag]]
+schluessel = "BE"
+formate = ["0999999999", "1999999999"]
+
+[[eintrag]]
+schluessel = "BG"
+formate = ["999999999", "9999999999"]
+
+[[eintrag]]
+schluessel = "CY"
+formate = ["99999999L"]
+
+[[eintrag]]
+schluessel = "CZ"
+formate = ["99999999", "999999999", "9999999999"]
+
+[[eintrag]]
+schluessel = "DE"
+formate = ["999999999"]
+
+[[eintrag]]
+schluessel = "DK"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "EE"
+formate = ["999999999"]
+
+[[eintrag]]
+schluessel = "EL"
+formate = ["999999999"]
+
+[[eintrag]]
+schluessel = "ES"
+formate = ["X9999999X"]
+
+[[eintrag]]
+schluessel = "FI"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "FR"
+formate = ["XX999999999"]
+
+[[eintrag]]
+schluessel = "HR"
+formate = ["99999999999"] # leakguard: allow (format pattern, not a Steuer-ID)
+
+[[eintrag]]
+schluessel = "HU"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "IE"
+formate = ["9S99999L", "9999999LL"]
+
+[[eintrag]]
+schluessel = "IT"
+formate = ["99999999999"] # leakguard: allow (format pattern, not a Steuer-ID)
+
+[[eintrag]]
+schluessel = "LT"
+formate = ["999999999", "999999999999"]
+
+[[eintrag]]
+schluessel = "LU"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "LV"
+formate = ["99999999999"] # leakguard: allow (format pattern, not a Steuer-ID)
+
+[[eintrag]]
+schluessel = "MT"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "NL"
+formate = ["SSSSSSSSSSSS"]
+
+[[eintrag]]
+schluessel = "PL"
+formate = ["9999999999"]
+
+[[eintrag]]
+schluessel = "PT"
+formate = ["999999999"]
+
+[[eintrag]]
+schluessel = "RO"
+formate = ["N9", "N99", "N999", "N9999", "N99999", "N999999", "N9999999", "N99999999", "N999999999"]
+
+[[eintrag]]
+schluessel = "SE"
+formate = ["999999999901"]
+
+[[eintrag]]
+schluessel = "SI"
+formate = ["99999999"]
+
+[[eintrag]]
+schluessel = "SK"
+formate = ["9999999999"]
+
+[[eintrag]]
+schluessel = "XI"
+formate = ["999999999", "999999999999", "GD999", "HA999"]

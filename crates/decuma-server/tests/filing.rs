@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use decuma_cli::Client;
 use decuma_commands::{Actor, Call, Code, Target};
-use decuma_core::{MandantId, SettableClock, Uuid};
+use decuma_core::{Clock as _, MandantId, SettableClock, Uuid};
 use decuma_ports::{BoxFuture, Sendung, Uebermittlungsweg};
 use decuma_server::App;
 use decuma_store::DevDatabase;
@@ -21,6 +21,8 @@ struct I {
     app: App,
     clock: Arc<SettableClock>,
     http: reqwest::Client,
+    /// The second-factor secret per address, for a later sign-in.
+    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
 }
 
 /// A scripted way of transmission that exists only in this harness.
@@ -71,6 +73,7 @@ async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
         app,
         clock,
         http: reqwest::Client::new(),
+        geheimnisse: Default::default(),
     }
 }
 
@@ -133,13 +136,18 @@ impl I {
         )
         .await
         .unwrap();
-        self.anmelden(email, PASSWORT).await
+        let t = self.anmelden(email, PASSWORT).await;
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        t
     }
     async fn anmelden(&self, email: &str, pw: &str) -> String {
         let r: Value = self
             .http
             .post(format!("{}/v1/commands/sitzung.anmelden", self.url))
-            .json(&json!({ "payload": { "email": email, "passwort": pw } }))
+            .json(&json!({ "payload": { "email": email, "passwort": pw, "code": self.geheimnisse.lock().unwrap().get(email).map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap()) } }))
             .send()
             .await
             .unwrap()
@@ -254,6 +262,9 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     let i = start("2026-06-15T09:00:00Z", None).await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let (_, l) = i.post("/v1/queries/mandant.liste", &t, None, json!({})).await;
     let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
 
@@ -284,12 +295,13 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     let feb = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
         .await;
-    assert_eq!(
+    // Kennzahl 45 by the Leistungsausführung (ADR 0039): computed, not blocked.
+    assert_ne!(
         feb["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen",
         "{}",
         feb["freigabe_fehlt"]
     );
-    assert!(feb["freigabe_fehlt"]["text"].as_str().unwrap().contains("Kennzahl 45"));
+    assert_eq!(kz(&feb, "45")["exakt"], "1500.00");
 
     let apr = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
@@ -1383,4 +1395,89 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
         "{text}"
     );
     i.ende().await;
+}
+
+/// D-274: the onboarding's "Jedes Quartal" on 24 November gave "Voranmeldung Dezember 2026". The
+/// stated period holds for the calendar year (from the Tätigkeitsbeginn in it); a founder of 2026
+/// stating quarterly gets one Rückfrage for 2027, and the stated period stays.
+#[tokio::test]
+async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the_rule_disagrees() {
+    let i = start("2026-11-24T10:00:00Z", None).await;
+    let t = i.account("quartal@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.anlegen",
+            &t,
+            None,
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let kennungen = |r: Value| -> Vec<String> {
+        r["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["zeitraum"]["kennung"].as_str().unwrap().to_string())
+            .collect()
+    };
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-11-24", "voranmeldungszeitraum": "quartal" }),
+    )
+    .await;
+    let f = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await;
+    assert_eq!(kennungen(f), ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]);
+    // No disagreement for an older business without a stated tax.
+    let r = i.ok(&t, &m, "voranmeldungszeitraum.pruefen", json!({})).await;
+    assert!(r["rueckfrage_id"].is_null());
+
+    // A business that began in May 2026: its quarters from the second, and for 2027 the law gives
+    // monthly (§ 18 Abs. 2 Satz 4 UStG).
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.anlegen",
+            &t,
+            None,
+            json!({ "anzeigename": "Neu Muster GmbH", "mandantenart": "juristische_person" }),
+        )
+        .await;
+    let n = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &n,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-05-10", "taetigkeit_beginn": true }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &n,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-11-24", "voranmeldungszeitraum": "quartal" }),
+    )
+    .await;
+    assert_eq!(
+        kennungen(i.q(&t, &n, "fristen.liste", json!({ "jahr": 2026 })).await),
+        ["2026-Q2", "2026-Q3", "2026-Q4"]
+    );
+    let r = i.ok(&t, &n, "voranmeldungszeitraum.pruefen", json!({})).await;
+    let rf = r["rueckfrage_id"].as_str().expect("one Rückfrage for 2027").to_string();
+    let r = i.ok(&t, &n, "voranmeldungszeitraum.pruefen", json!({})).await;
+    assert!(r["rueckfrage_id"].is_null(), "only one");
+    i.ok(
+        &t,
+        &n,
+        "rueckfrage.beantworten",
+        json!({ "rueckfrage_id": rf, "antwort": "finanzamt_vierteljaehrlich" }),
+    )
+    .await;
+    assert_eq!(
+        kennungen(i.q(&t, &n, "fristen.liste", json!({ "jahr": 2027 })).await),
+        ["2027-Q1", "2027-Q2", "2027-Q3", "2027-Q4"],
+        "the stated period stays"
+    );
+    i.db.drop().await.unwrap();
 }
