@@ -135,7 +135,7 @@
     {/if}
     <form id="an-form" class="unter" onsubmit={anlegen}>
       <label class="field"><span>{t('re.kunde')}</span>
-        <select bind:value={f.kunde_id} required><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
       </label>
       <div class="paar">
         <label class="field"><span>{t('re.nummer')}</span><input bind:value={f.nummer} autocomplete="off" /></label>

@@ -71,7 +71,7 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
   const { h } = await mandant(page)
 
   await page.goto('/#/einnahmen/kunden/neu')
-  await expect(page.getByRole('link', { name: 'Kunden', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Einnahmen' }).getByRole('link', { name: 'Kunden' })).toHaveAttribute('aria-current', 'page')
   const gp = page.getByRole('dialog')
   await gp.getByLabel('Name', { exact: true }).fill('Beispiel AG')
   await gp.getByLabel('Straße').fill('Beispielweg 2')
@@ -95,8 +95,8 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
 
   await page.goto('/#/einnahmen/rechnungen/neu')
   const ed = page.getByRole('dialog', { name: 'Rechnung schreiben' })
-  await ed.getByLabel('Kunde').selectOption({ label: 'Beispiel AG' })
-  await ed.getByLabel('Position 1').selectOption({ label: 'Beratung' })
+  await ed.getByLabel('Kunde', { exact: true }).selectOption({ label: 'Beispiel AG' })
+  await ed.getByLabel('Position 1', { exact: true }).selectOption({ label: 'Beratung' })
   await ed.getByLabel('Menge der Position 1').fill('10')
   const seite = ed.getByTestId('seite')
   await expect(seite).toContainText('1.190,00 €')
@@ -133,25 +133,26 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
 test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer und eine Lücke warnen, beide werden gespeichert', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
   await kunde(page, h)
-  const hoch = async (nummer: string) => {
+  // Different amounts: the same Rechnung twice would be a duplicate of the content, not of the number.
+  const hoch = async (nummer: string, netto: string, brutto: string) => {
     await page.goto('/#/einnahmen/rechnungen/hochladen')
     const s = page.getByRole('dialog', { name: 'Rechnung hochladen' })
     await s.getByTestId('re-dokument').setInputFiles({ name: `${nummer}.pdf`, mimeType: 'application/pdf', buffer: pdf() })
     await expect(s.getByTestId('re-datei')).toContainText(`${nummer}.pdf`)
-    await s.getByLabel('Kunde').selectOption({ label: 'Beispiel AG' })
+    await s.getByLabel('Kunde', { exact: true }).selectOption({ label: 'Beispiel AG' })
     await s.getByLabel('Nummer').fill(nummer)
-    await s.getByLabel('Netto').fill('200,00')
+    await s.getByLabel('Netto').fill(netto)
     await s.getByRole('button', { name: 'Speichern' }).click()
     const re = page.getByRole('dialog', { name: nummer })
-    await expect(re.getByTestId('brutto')).toHaveText('238,00 €')
+    await expect(re.getByTestId('brutto')).toHaveText(brutto)
     return re
   }
-  const erste = await hoch('ALT-0001')
+  const erste = await hoch('ALT-0001', '200,00', '238,00 €')
   await expect(erste.locator('.warnungen')).toHaveCount(0)
   await pruefen(page, isMobile)
-  const zweite = await hoch('ALT-0001')
+  const zweite = await hoch('ALT-0001', '300,00', '357,00 €')
   await expect(zweite.locator('[data-code="nummer_schon_vorhanden"]')).toBeVisible()
-  const dritte = await hoch('ALT-0004')
+  const dritte = await hoch('ALT-0004', '400,00', '476,00 €')
   const luecke = dritte.locator('[data-code="luecke_in_der_nummernfolge"]')
   await expect(luecke).toContainText('ALT-0002')
   await expect(luecke).toContainText('ALT-0003')
@@ -162,7 +163,7 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
   const { h } = await mandant(page)
   const alt = await kunde(page, h)
   const datei = Buffer.from('Firma;Ort;E-Mail\nBeispiel AG;Anderswo;anders@example.com\nNeukunde GmbH;Musterstadt;neu@example.com\n')
-  const ueberApi = await api(page.request, 'commands', 'geschaeftspartner.importieren', { inhalt: datei.toString('base64'), rolle: 'kunde', vorschau: true }, h)
+  const ueberApi = await api(page.request, 'commands', 'geschaeftspartner.importieren', { inhalt: datei.toString('base64'), rolle: 'kunde', vorschau: true }, { ...h, 'Accept-Language': 'de' })
   ok(ueberApi)
 
   await page.goto('/#/einnahmen/kunden/import')
@@ -212,8 +213,8 @@ test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gil
 
   await page.goto('/#/einnahmen/wiederkehrend/neu')
   const s = page.getByRole('dialog', { name: 'Wiederkehrende Rechnung' })
-  await s.getByLabel('Kunde').selectOption({ label: 'Beispiel AG' })
-  await s.getByLabel('Position 1').selectOption({ index: 1 })
+  await s.getByLabel('Kunde', { exact: true }).selectOption({ label: 'Beispiel AG' })
+  await s.getByLabel('Position 1', { exact: true }).selectOption({ index: 1 })
   await s.getByRole('button', { name: 'monatlich' }).click()
   await s.getByLabel('Erster Lauf').fill('2026-03-02')
   await pruefen(page, isMobile)
@@ -261,7 +262,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   await expect(page).toHaveURL(/#\/einnahmen\/mahnungen$/)
 
   await uhr(page, email, '2026-03-24T09:00:00Z')
-  await page.goto('/#/einnahmen/mahnungen')
+  await page.reload()
   await page.getByRole('row').filter({ hasText: r.nummer }).getByRole('link').click()
   const fall = page.getByRole('dialog', { name: `Mahnfall ${r.nummer}` })
   await fall.getByRole('button', { name: 'Mahnung Stufe 1 erstellen' }).click()
@@ -316,7 +317,7 @@ test('Angebot: hochladen, annehmen und in eine Rechnung umwandeln; der Entwurf n
   const s = page.getByRole('dialog', { name: 'Angebot hochladen' })
   await s.getByTestId('an-dokument').setInputFiles({ name: 'angebot.pdf', mimeType: 'application/pdf', buffer: pdf() })
   await expect(s.getByTestId('an-datei')).toContainText('angebot.pdf')
-  await s.getByLabel('Kunde').selectOption({ label: 'Beispiel AG' })
+  await s.getByLabel('Kunde', { exact: true }).selectOption({ label: 'Beispiel AG' })
   await s.getByLabel('Nummer').fill('AN-0007')
   await s.getByLabel('Netto').fill('1000,00')
   await pruefen(page, isMobile)

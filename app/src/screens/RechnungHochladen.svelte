@@ -94,7 +94,7 @@
   <input bind:this={input} hidden type="file" accept="application/pdf,image/*" data-testid="re-dokument" onchange={(e) => nehmen(e.currentTarget.files)} />
   <form id="re-hoch" class="unter" onsubmit={speichernJetzt}>
     <label class="field"><span>{t('re.kunde')}</span>
-      <select bind:value={f.kunde_id} required><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+      <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
     </label>
     <div class="paar">
       <label class="field"><span>{t('re.nummer')}</span><input class="mono" bind:value={f.nummer} required autocomplete="off" /></label>

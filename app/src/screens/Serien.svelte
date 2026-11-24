@@ -110,12 +110,12 @@
   <Sheet title={t('se.neu')} sub={t('se.zeile')} close={'#' + basis} {trail}>
     <form id="se-form" onsubmit={anlegen}>
       <label class="field"><span>{t('re.kunde')}</span>
-        <select bind:value={f.kunde_id} required><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
       </label>
       {#each f.zeilen as z, i (i)}
         <div class="paar">
           <label class="field"><span>{t('re.produkt', { n: i + 1 })}</span>
-            <select bind:value={z.produkt_id} required><option value="" disabled>{t('se.produkt.waehlen')}</option>{#each produkte as p (p.produkt_id)}<option value={p.produkt_id}>{p.name} · {geld(p.preis_netto)}</option>{/each}</select>
+            <select bind:value={z.produkt_id} required aria-label={t('re.produkt', { n: i + 1 })}><option value="" disabled>{t('se.produkt.waehlen')}</option>{#each produkte as p (p.produkt_id)}<option value={p.produkt_id}>{p.name} · {geld(p.preis_netto)}</option>{/each}</select>
           </label>
           <label class="field"><span>{t('re.menge', { n: i + 1 })}</span><input inputmode="decimal" bind:value={z.menge} /></label>
         </div>

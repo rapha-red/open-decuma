@@ -160,7 +160,7 @@
     <form class="links" onsubmit={(e) => e.preventDefault()}>
       <label class="field">
         <span>{t('re.kunde')}</span>
-        <select bind:value={kunde} required>
+        <select bind:value={kunde} required aria-label={t('re.kunde')}>
           <option value="" disabled>{t('re.kunde.waehlen')}</option>
           {#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}
         </select>
