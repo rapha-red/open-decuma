@@ -10,8 +10,6 @@ type Entry = { de: string; en: string; quelle?: string }
 
 export const S = {
   // shell
-  'beta.label': { de: 'Beta', en: 'Beta' },
-  'beta.tip': { de: 'Decuma ist in der Beta. Was angekündigt ist, trägt "kommt bald".', en: 'Decuma is in beta. What is announced carries "coming soon".' },
   'nav.label': { de: 'Navigation', en: 'Navigation' },
   'nav.startseite': { de: 'Startseite', en: 'Startseite' },
   'nav.konto': { de: 'Konto', en: 'Account' },
@@ -51,9 +49,6 @@ export const S = {
   'toast.rueckgaengig.tip': { de: 'Setzt die vorherigen Werte wieder. Die Änderung bleibt im Verlauf.', en: 'Sets the earlier values again. The change stays in the Verlauf (history).' },
   'naechster.label': { de: 'Nächster Schritt', en: 'Next step' },
   'naechster.eintragen': { de: 'Eintragen', en: 'Enter it' },
-  'bald.label': { de: 'kommt bald', en: 'coming soon' },
-  'bald.est.titel': { de: 'Einkommensteuererklärung', en: 'Einkommensteuererklärung (income tax return)' },
-  'bald.est.zeile': { de: 'Decuma bereitet sie aus deinen Belegen vor; du gibst sie frei.', en: 'Decuma prepares it from your Belege; you release it.' },
   'ueblich': { de: 'üblich', en: 'usual' },
 
   // table

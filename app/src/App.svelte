@@ -135,7 +135,6 @@
 
 {#snippet wordmark()}
   <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
-  <span class="beta" use:tip={t('beta.tip')}>{t('beta.label')}</span>
 {/snippet}
 
 {#if bare}

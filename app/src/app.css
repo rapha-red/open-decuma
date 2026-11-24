@@ -363,14 +363,6 @@ legend {
   padding-top: var(--s4);
   margin-top: var(--s5);
 }
-.beta {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-2);
-  border: var(--hairline);
-  border-radius: var(--r);
-  padding: 0 var(--s1);
-}
 .term {
   background: none;
   border: 0;
@@ -599,9 +591,6 @@ dialog::backdrop {
   color: var(--ink);
 }
 .rail .side .lbl,
-.rail .side .beta {
-  display: none;
-}
 .rail .brand {
   flex-direction: column;
 }
