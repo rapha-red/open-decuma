@@ -4,7 +4,7 @@
 // The instance of this file runs with its clock set to 5 January 2027 and the browser with the same
 // day, so no test depends on the wall clock. Every test runs at 390 px and at 1280 px.
 import type { Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, einliefern } from './hilfe'
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, einliefern, faktorAn, totp, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2027-01-05T09:00:00Z'
@@ -63,6 +63,7 @@ async function steuerMandant(page: Page, organkreis?: 'nein') {
 /** Freigabe and Transferticket through the API, as an earlier session would have done. */
 async function uebermitteln(page: Page, h: H, ticket: string) {
   const m = (await api(page.request, 'queries', 'meldung.lesen', { meldung: M }, h)).body
+  await faktorAn(page.request)
   ok(await api(page.request, 'commands', 'meldung.freigeben', { meldung: M, hash: m.stand_hash, werte: m.stand.werte, geprueft: true }, h))
   ok(await api(page.request, 'commands', 'meldung.uebermitteln', { meldung: M, weg: 'von_hand' }, h))
   ok(await api(page.request, 'commands', 'meldung.als_uebermittelt_vermerken', { meldung: M, transferticket: ticket }, h))
@@ -121,6 +122,19 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   await check.check()
   await expect(knopf).toBeEnabled()
   await knopf.click()
+
+  // the step-up: without a second factor the Freigabe sets it up here and then goes on (ADR 0036)
+  const stepup = page.getByRole('dialog', { name: 'Erst den zweiten Faktor einrichten' })
+  await expect(stepup).toBeVisible()
+  await stepup.locator('#faktor-pw').fill(PASSWORT)
+  await stepup.getByRole('button', { name: 'Weiter' }).click()
+  const geheimnis = (await stepup.getByTestId('totp-geheimnis').innerText()).trim()
+  await stepup.getByLabel('Code', { exact: true }).fill(totp(geheimnis, Date.parse(UHR)))
+  await stepup.getByRole('button', { name: 'Bestätigen' }).click()
+  await stepup.getByLabel('Ich habe die Codes gesichert').check()
+  await a11y(page)
+  await stepup.getByRole('button', { name: 'Weiter' }).click()
+  await expect(stepup).toBeHidden()
 
   // the input sheet in the line order of the form, "Kopieren" per value
   const blatt = page.getByTestId('eingabeblatt')

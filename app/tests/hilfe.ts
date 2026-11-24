@@ -136,3 +136,14 @@ export async function lesung(r: APIRequestContext, datei: Buffer, felder: unknow
   const res = await r.put(`/dev/lesung/${sha256(datei)}`, { data: { felder } })
   expect(res.status(), await res.text()).toBeLessThan(300)
 }
+
+/** Switches the second factor on for the signed-in Account, at the instance time; returns the secret.
+ * Critical Commands (Freigabe, API-Schlüssel, deletion, password) need it (ADR 0036). */
+export async function faktorAn(r: APIRequestContext) {
+  const f = await api(r, 'commands', 'account.zweiter_faktor.einrichten', { passwort: PASSWORT })
+  expect(f.status, JSON.stringify(f.body)).toBe(200)
+  const zeit = Date.parse((await (await r.get('/health')).json()).time)
+  const b = await api(r, 'commands', 'account.zweiter_faktor.bestaetigen', { code: totp(f.body.geheimnis, zeit) })
+  expect(b.status, JSON.stringify(b.body)).toBe(200)
+  return f.body.geheimnis as string
+}

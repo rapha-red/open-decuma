@@ -482,7 +482,26 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
                 .with_state(fake),
         );
     }
-    routes(app, false).merge(dev)
+    let einrichtung = Router::new()
+        .route("/dev/einrichtungslink", post(einrichtungslink))
+        .with_state(app.clone());
+    routes(app, false).merge(dev).merge(einrichtung)
+}
+
+/// `decuma einrichtungslink` of a dev instance, for the browser tests of the first access.
+async fn einrichtungslink(State(app): State<App>) -> Result<Json<serde_json::Value>, String> {
+    let call = Call {
+        actor: Actor::System { name: "dev".into() },
+        session: None,
+        address: None,
+        sprache: Default::default(),
+        target: Target::Account(AccountId(Uuid::nil())),
+        name: "installation.einrichtungscode_erzeugen".into(),
+        payload: serde_json::json!({}),
+        idempotency_key: None,
+        begruendung: None,
+    };
+    app.exec.execute(call).await.map(Json).map_err(|e| e.to_string())
 }
 
 async fn eingang_webhook(

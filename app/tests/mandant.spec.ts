@@ -1,7 +1,7 @@
 // Mandant: Privat with two Personen, questionnaire and readiness, switcher, table, flags, deletion.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { test, expect, a11y, api, konto, keinQuerscrollen, PASSWORT } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, faktorAn, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 import { ROUTES } from '../src/lib/routes'
 import { S } from '../src/lib/strings'
@@ -128,6 +128,7 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
 
   // The list of API-Schlüssel uses the same table, without export menu.
   const alpha = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Alpha Muster GmbH').mandant_id
+  await faktorAn(page.request)
   for (const n of ['Shop', 'Zeiterfassung']) await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: n, freigabeklassen: [] }, { 'Decuma-Mandant': alpha })
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), alpha)
   await page.goto('/#/konto/automatisierung/schnittstellen/schluessel?q=Shop')
@@ -170,6 +171,7 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
 
 test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, danach fehlt er im Umschalter', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Bleibt Muster GmbH' })
+  await faktorAn(page.request)
   const zweiter = (await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Weg Muster UG', mandantenart: 'juristische_person' })).body.mandant_id
   await page.goto('/#/konto/unternehmen')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), zweiter)

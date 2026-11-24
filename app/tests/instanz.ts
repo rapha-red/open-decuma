@@ -5,10 +5,10 @@ import { resolve } from 'node:path'
 
 export const BIN = process.env.DECUMA_BIN ?? resolve(import.meta.dirname, '../../target/debug/decuma')
 
-export function starte(args: string[] = []): Promise<{ url: string; stop: () => Promise<void> }> {
+export function starte(args: string[] = [], env: Record<string, string> = {}): Promise<{ url: string; stop: () => Promise<void> }> {
   // The OCR fake answers only for files the test registered (PUT /dev/lesung); any other Beleg is
   // stored unread, as without a provider.
-  const child = spawn(BIN, ['dev', '--seed', 'muster-gmbh', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DECUMA_LESUNG: 'fake' } })
+  const child = spawn(BIN, ['dev', '--seed', 'muster-gmbh', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DECUMA_LESUNG: 'fake', ...env } })
   const stop = () =>
     new Promise<void>((done) => {
       if (child.exitCode !== null) return done()

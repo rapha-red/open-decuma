@@ -1,0 +1,54 @@
+// Self-hosted first access (ADR 0036): the Einrichtungslink creates the first Account without a
+// confirmation mail, offers the second factor and leads into the onboarding; a used link says so;
+// closed registration shows no "Registrieren". Its own instance with registration closed.
+import { test as basis, expect, a11y, neueAdresse, totp, keinQuerscrollen, PASSWORT } from './hilfe'
+import { starte } from './instanz'
+
+const test = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte([], { DECUMA_REGISTRIERUNG: 'geschlossen' })
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+
+test('Einrichtungslink: Account ohne Bestätigungsmail, zweiter Faktor, Onboarding; der Link gilt einmal', async ({ page }) => {
+  const { link } = await (await page.request.post('/dev/einrichtungslink')).json()
+  const ziel = link.slice(link.indexOf('/#/'))
+  await page.goto(ziel)
+  await expect(page.getByRole('heading', { name: 'Decuma einrichten' })).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByLabel('E-Mail-Adresse').fill(neueAdresse())
+  await page.getByLabel(/^Passwort$/).fill(PASSWORT)
+  await page.getByRole('button', { name: 'Account anlegen' }).click()
+  await expect(page).toHaveURL(/#\/einrichtung\/zweiter-faktor$/)
+  await expect(page.getByRole('heading', { name: 'Zweiten Faktor einrichten' })).toBeVisible()
+  const geheimnis = (await page.getByTestId('totp-geheimnis').innerText()).trim()
+  const zeit = Date.parse((await (await page.request.get('/health')).json()).time)
+  await page.getByLabel('Code', { exact: true }).fill(totp(geheimnis, zeit))
+  await page.getByRole('button', { name: 'Bestätigen' }).click()
+  await page.getByLabel('Ich habe die Codes gesichert').check()
+  await a11y(page)
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page).toHaveURL(/#\/start$/)
+
+  // The same link again: used.
+  await page.goto(ziel)
+  await expect(page.getByRole('heading', { name: 'Dieser Einrichtungslink wurde schon verwendet' })).toBeVisible()
+  await expect(page.getByText('docker compose exec decuma decuma einrichtungslink')).toBeVisible()
+  await a11y(page)
+})
+
+test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrieren sagt, was los ist', async ({ page }) => {
+  await page.goto('/#/anmelden')
+  await expect(page.getByText('Neue Personen kommen über eine Einladung des Inhabers dazu.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Registrieren' })).toHaveCount(0)
+  await page.goto('/#/registrieren')
+  await expect(page.getByRole('heading', { name: 'Registrierung ist geschlossen' })).toBeVisible()
+  await a11y(page)
+})
