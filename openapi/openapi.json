@@ -292,6 +292,14 @@
               "null"
             ]
           },
+          "handelsregister": {
+            "default": null,
+            "description": "Register court and number (\"Amtsgericht Musterstadt HRB 12345\"): BT-30 of an e-invoice.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "iban": {
             "default": null,
             "type": [
@@ -22531,7 +22539,7 @@
             "cookie": []
           }
         ],
-        "summary": "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.",
+        "summary": "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.",
         "tags": [
           "rechnung"
         ],

@@ -1577,7 +1577,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block. */
+        /** An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns. */
         post: operations["rechnung.einliefern"];
         delete?: never;
         options?: never;
@@ -3807,6 +3807,11 @@ export interface components {
             bic?: string | null;
             /** @default null */
             email?: string | null;
+            /**
+             * @description Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+             * @default null
+             */
+            handelsregister?: string | null;
             /** @default null */
             iban?: string | null;
             /** @default null */

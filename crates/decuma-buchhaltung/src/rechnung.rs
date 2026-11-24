@@ -725,14 +725,23 @@ pub(crate) async fn absender(ctx: &mut Ctx, betrieb: Uuid) -> Result<Absender, E
         .transpose()
         .map_err(internal)?
         .unwrap_or_default();
-    let (name, stnr, ustid): (String, Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
-            .bind(ctx.target.id())
-            .fetch_one(ctx.db())
-            .await?;
+    type Stamm = (String, Option<String>, Option<String>, Option<String>, Option<String>);
+    let (name, stnr, ustid, gericht, nummer): Stamm = sqlx::query_as(
+        "select anzeigename, steuernummer, ust_idnr, registergericht, registernummer from mandant where mandant_id = $1",
+    )
+    .bind(ctx.target.id())
+    .fetch_one(ctx.db())
+    .await?;
     a.name = a.name.filter(|s| !s.is_empty()).or(Some(name));
     a.steuernummer = a.steuernummer.filter(|s| !s.is_empty()).or(stnr);
     a.ust_idnr = a.ust_idnr.filter(|s| !s.is_empty()).or(ustid);
+    // BT-30 from the register entry of the master data ("Amtsgericht Musterstadt HRB 12345").
+    let register = match (gericht, nummer) {
+        (Some(g), Some(n)) if !n.trim().is_empty() => Some(format!("{} {}", g.trim(), n.trim()).trim().to_string()),
+        (None, Some(n)) if !n.trim().is_empty() => Some(n.trim().to_string()),
+        _ => None,
+    };
+    a.handelsregister = a.handelsregister.filter(|s| !s.is_empty()).or(register);
     Ok(a)
 }
 
@@ -2578,7 +2587,7 @@ pub struct Einliefern;
 
 impl Command for Einliefern {
     const NAME: &'static str = "rechnung.einliefern";
-    const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.";
+    const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = RechnungEinliefern;
