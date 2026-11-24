@@ -1,0 +1,108 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/e-rechnung-pflicht.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-pflicht-001"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 1); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Ergebnis“"
+norm = "§ 27 Abs. 38 Nr. 1 UStG; BMF vom 15.10.2024, Rn. 63"
+gegeben = { leistung_ausgefuehrt = "2026-11-20", rechnung_uebermittelt = "2026-11-24", gesamtumsatz_vorjahr = "2000000.00" }
+erwartet = { e_rechnung_pflicht = false, erlaubt = ["E-Rechnung", "Papier", "anderes elektronisches Format mit Zustimmung"], zustimmung = "formlos, auch konkludent oder über Geschäftsbedingungen", pdf_ohne_zustimmung = "nicht zulässig" }
+
+[[fall]]
+id = "re-pflicht-002"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 2)"
+norm = "§ 27 Abs. 38 Nr. 2 UStG („nicht mehr als 800 000 Euro“)"
+gegeben = { leistung_ausgefuehrt = "2027-02-10", rechnung_uebermittelt = "2027-02-15", gesamtumsatz_vorjahr = "800000.00" }
+erwartet = { e_rechnung_pflicht = false, erlaubt = ["E-Rechnung", "Papier", "anderes elektronisches Format mit Zustimmung"] }
+
+[[fall]]
+id = "re-pflicht-003"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 2)"
+norm = "§ 27 Abs. 38 Nr. 2, § 14 Abs. 2 Satz 2 Nr. 1 UStG"
+gegeben = { leistung_ausgefuehrt = "2027-02-10", rechnung_uebermittelt = "2027-02-15", gesamtumsatz_vorjahr = "800000.01", edi = false }
+erwartet = { e_rechnung_pflicht = true, erlaubt = ["E-Rechnung"] }
+
+[[fall]]
+id = "re-pflicht-004"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 3)"
+norm = "§ 27 Abs. 38 Nr. 3 UStG; BMF vom 15.10.2024, Rn. 65"
+gegeben = { leistung_ausgefuehrt = "2027-02-10", rechnung_ausgestellt = "2027-02-15", gesamtumsatz_vorjahr = "5000000.00", edi = true, zustimmung_des_empfaengers = true }
+erwartet = { e_rechnung_pflicht = false, erlaubt = ["E-Rechnung", "EDI mit Zustimmung"] }
+
+[[fall]]
+id = "re-pflicht-005"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitte „Stichtage der Ausstellungspflicht“ (Folgerung für den Jahreswechsel) und „Offen“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Umsatz aus 2026, Rechnung erst 2027 übermittelt) und „Anwendung auf eine Dienstleistungs-GmbH“ (Ausgangsseite)"
+norm = "§ 27 Abs. 38 Nr. 1 und 2 UStG; BMF vom 15.10.2024, Rn. 63 und 64"
+gegeben = { leistung_ausgefuehrt = "2026-12-15", rechnung_uebermittelt = "2027-01-05", gesamtumsatz_vorjahr = "300000.00" }
+erwartet = { e_rechnung_pflicht = true, erlaubt = ["E-Rechnung"], kennzeichnung = "Folgerung aus dem Wortlaut, keine Verwaltungsaussage" }
+
+[[fall]]
+id = "re-pflicht-006"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (zwei Bedingungen an das Datum; ab 01.01.2028)"
+norm = "§ 27 Abs. 38 Nr. 2 UStG"
+gegeben = { leistung_ausgefuehrt = "2027-12-10", rechnung_uebermittelt = "2028-01-10", gesamtumsatz_vorjahr = "300000.00" }
+erwartet = { e_rechnung_pflicht = true, erlaubt = ["E-Rechnung"] }
+
+[[fall]]
+id = "re-pflicht-007"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (letzte Tabellenzeile)"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG"
+gegeben = { leistung_ausgefuehrt = "2028-01-05", rechnung_uebermittelt = "2028-01-10", gesamtumsatz_vorjahr = "50000.00" }
+erwartet = { e_rechnung_pflicht = true, erlaubt = ["E-Rechnung"] }
+
+[[fall]]
+id = "re-pflicht-008"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (Rn. 64)"
+norm = "§ 27 Abs. 38 Nr. 2 UStG; BMF vom 15.10.2024, Rn. 64"
+gegeben = { leistung_ausgefuehrt = "2027-03-01", rechnung_uebermittelt = "2027-03-05", gesamtumsatz_vorjahr_der_gesellschaft = "500000.00", gesamtumsatz_vorjahr_der_uebrigen_gesellschaften_des_organkreises = "400000.00", edi = false }
+erwartet = { massgeblicher_gesamtumsatz = "900000.00", e_rechnung_pflicht = true }
+
+[[fall]]
+id = "re-pflicht-009"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (letzter Absatz: zu prüfen, nicht zu unterstellen) und „Offen“"
+norm = "§ 27 Abs. 38 Nr. 2 UStG"
+erwartet_ablehnung = true
+gegeben = { leistung_ausgefuehrt = "2027-01-20", gesamtumsatz_vorjahr = "nicht erfasst", gewuenscht = "PDF-Rechnung" }
+
+[[fall]]
+id = "re-pflicht-010"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Anwendungsbereich: nur inländisches B2B“"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; Abschnitt 14.1 Abs. 4 und 6 UStAE"
+gegeben = { leistung_ausgefuehrt = "2028-03-01", empfaenger = [{ nr = 1, beschreibung = "Unternehmer im Inland, steuerpflichtige Leistung" }, { nr = 2, beschreibung = "Unternehmer in einem anderen EU-Staat" }, { nr = 3, beschreibung = "Unternehmer im Drittland" }, { nr = 4, beschreibung = "Verbraucher im Inland" }, { nr = 5, beschreibung = "Unternehmer im Inland, Leistung steuerfrei nach § 4 Nr. 12 UStG" }] }
+erwartet = { ergebnis = [{ nr = 1, e_rechnung_pflicht = true }, { nr = 2, e_rechnung_pflicht = false }, { nr = 3, e_rechnung_pflicht = false }, { nr = 4, e_rechnung_pflicht = false }, { nr = 5, e_rechnung_pflicht = false }] }
+
+[[fall]]
+id = "re-pflicht-011"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Ausnahmen auf Dauer) und „Rechtsgrundlagen“ (§ 33 Satz 4 UStDV, UStAE 14.6 Abs. 4)"
+norm = "§ 33 Satz 1 und 4 UStDV; Abschnitt 14.6 Abs. 4 UStAE"
+gegeben = { leistung_ausgefuehrt = "2028-03-01", rechnungen = [{ nr = 1, gesamtbetrag_brutto = "250.00" }, { nr = 2, gesamtbetrag_brutto = "250.01" }] }
+erwartet = { ergebnis = [{ nr = 1, e_rechnung_pflicht = false, erlaubt = ["E-Rechnung", "Papier", "anderes elektronisches Format mit Zustimmung"] }, { nr = 2, e_rechnung_pflicht = true }] }
+
+[[fall]]
+id = "re-pflicht-012"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitte „Die zwei Pflichten nicht verwechseln“ und „Anwendungsbereich“ (letzte Zeile); kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Rechnung, § 34a UStDV und § 14c UStG“"
+norm = "§ 34a Satz 4, § 34 UStDV; BMF vom 15.10.2024, Rn. 62"
+gegeben = { leistung_ausgefuehrt = "2028-03-01", aussteller = [{ nr = 1, beschreibung = "Kleinunternehmer (§ 19 UStG), Rechnung über 2.000,00" }, { nr = 2, beschreibung = "Beförderungsunternehmer, Fahrausweis über 400,00" }] }
+erwartet = { ergebnis = [{ nr = 1, e_rechnung_pflicht = false }, { nr = 2, e_rechnung_pflicht = false }], kleinunternehmer_muss_e_rechnungen_empfangen_koennen = true }
+
+[[fall]]
+id = "re-pflicht-013"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Die zwei Pflichten nicht verwechseln“"
+norm = "BMF vom 15.10.2024, Rn. 40, 42 und 62; Abschnitt 14.1 Abs. 5 UStAE"
+gegeben = { empfaenger = { art = "inländischer Unternehmer", verlangt = "Papier statt E-Rechnung" }, eingangsrechnung = { format = "XRechnung", datum = "2026-03-01" } }
+erwartet = { empfangspflicht_seit = "2025-01-01", ausnahmen = "keine", anspruch_auf_sonstige_rechnung = false, empfangsweg = "ein normales E-Mail-Postfach genügt" }
+
+[[fall]]
+id = "re-pflicht-014"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (BMF vom 15.10.2026, Rn. 2)"
+norm = "BMF vom 15.10.2026, Rn. 2"
+gegeben = { gesamtumsatz_vorjahr = "300000.00", anzahlungsrechnung = { uebermittelt = "2027-11-10" }, leistung_ausgefuehrt = "2028-02-01" }
+erwartet = { anzahlungsrechnung_e_rechnung_pflicht = false, schlussrechnung_e_rechnung_pflicht = true }
+
+[[fall]]
+id = "re-pflicht-015"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitte „Formate“ und „Offen“ (Factur-X); kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „Folgen für die Software“ (lehnt ab, Nr. 2)"
+norm = "§ 14 Abs. 1 Satz 6 UStG; BMF vom 15.10.2024, Rn. 25 und 30"
+gegeben = { dateien = ["XRechnung (UBL)", "XRechnung (CII)", "ZUGFeRD 2.5.2, Profil EN 16931", "ZUGFeRD, Profil MINIMUM", "ZUGFeRD, Profil BASIC-WL", "PDF ohne eingebetteten Datensatz"] }
+erwartet = { ergebnis = [{ datei = "XRechnung (UBL)", e_rechnung = true }, { datei = "XRechnung (CII)", e_rechnung = true }, { datei = "ZUGFeRD 2.5.2, Profil EN 16931", e_rechnung = true }, { datei = "ZUGFeRD, Profil MINIMUM", e_rechnung = false, als_rechnung_erzeugt = false }, { datei = "ZUGFeRD, Profil BASIC-WL", e_rechnung = false, als_rechnung_erzeugt = false }, { datei = "PDF ohne eingebetteten Datensatz", e_rechnung = false, einordnung = "sonstige Rechnung" }], offen = ["Ob die Ausnahme auch für die gleichnamigen Factur-X-Profile gilt, ist in der kb nicht verifiziert"] }

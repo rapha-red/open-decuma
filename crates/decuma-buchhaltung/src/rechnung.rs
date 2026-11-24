@@ -127,6 +127,9 @@ pub struct Absender {
     pub steuernummer: Option<String>,
     #[serde(default)]
     pub ust_idnr: Option<String>,
+    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+    #[serde(default)]
+    pub handelsregister: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -264,7 +267,7 @@ pub fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
         ),
         "erloes_ausfuhr" => (
             "steuerbefreiung",
-            "Steuerfreie Ausfuhr",
+            "Steuerfreie Ausfuhrlieferung",
             "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE",
         ),
         "erloes_steuerfrei" => (
@@ -503,8 +506,16 @@ pub(crate) fn summen(pos: &[Position]) -> Summen {
 
 /// What § 14 Abs. 4 Satz 1 UStG (§ 34a UStDV for a Kleinunternehmer, § 14a Abs. 1 Satz 3 UStG
 /// for an EU business) needs and the Rechnung lacks; the product sets date, number, amounts and
-/// notes itself.
-fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool, en: bool) -> Vec<FehlendeAngabe> {
+/// notes itself. A Kleinunternehmer needs no time of the service (§ 34a UStDV; Abschnitt 14.7a
+/// Abs. 1 Satz 2, 14.5 Abs. 14 UStAE; kb rechnungsanforderungen-vorsteuer.md).
+pub fn fehlend(
+    a: &Absender,
+    k: &Geschaeftspartner,
+    pos: &[Position],
+    leistung: bool,
+    ku: bool,
+    en: bool,
+) -> Vec<FehlendeAngabe> {
     let mut f = vec![];
     let mut fehlt = |feld: String, de: String, eng: String| {
         f.push(FehlendeAngabe {
@@ -563,7 +574,7 @@ fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool
             );
         }
     }
-    if !leistung {
+    if !leistung && !ku {
         fehlt(
             "leistungsdatum".into(),
             "Leistungsdatum oder Leistungszeitraum (Entwurf)".into(),
@@ -908,7 +919,10 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     let en = ctx.sprache == Sprache::En;
     let format = format_von(ctx, &r, &kunde, r.leistungstag().unwrap_or(ctx.heute())).await?;
     let mut fehlend_ = if r.ausgestellt_am.is_none() {
-        fehlend(&absender, &kunde, &r.positionen, r.leistungstag().is_some(), en)
+        let ku = regeln::status(ctx, r.leistungstag().unwrap_or(ctx.heute()))
+            .await?
+            .kleinunternehmer;
+        fehlend(&absender, &kunde, &r.positionen, r.leistungstag().is_some(), ku, en)
     } else {
         vec![]
     };
@@ -1714,6 +1728,17 @@ pub fn frist_14a(leistung: NaiveDate) -> NaiveDate {
     NaiveDate::from_ymd_opt(n.year(), n.month(), 15).expect("date")
 }
 
+/// The notice for a Rechnung issued after the day of § 14a UStG (en, de); none when in time.
+pub fn frist_14a_warnung(leistung: NaiveDate, rechnungsdatum: NaiveDate) -> Option<(String, String)> {
+    let frist = frist_14a(leistung);
+    (rechnungsdatum > frist).then(|| {
+        (
+            format!("This Rechnung was due by {} (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG; the 15th, not moved for a weekend or holiday). Issued later it stays valid and the turnover keeps its period; missing the day is no administrative offence (Abschnitt 14a.1 Abs. 3 Satz 4 UStAE).", datum_text(frist)),
+            format!("Diese Rechnung war bis {} auszustellen (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG; der 15., ohne Verschiebung bei Wochenende oder Feiertag). Später ausgestellt bleibt sie gültig, der Umsatz behält seinen Zeitraum; das Versäumen ist keine Ordnungswidrigkeit (Abschnitt 14a.1 Abs. 3 Satz 4 UStAE).", datum_text(frist)),
+        )
+    })
+}
+
 /// Teilleistungen with an Entgelt agreed per month (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3
 /// UStG; Abschnitt 13.1 Abs. 4 Satz 2, 13.4 UStAE; kb soll-und-istversteuerung.md): a period of
 /// whole months, the net amount an equal price per month to the cent; one part per month,
@@ -1961,7 +1986,7 @@ pub fn e_rechnung_lage(leistung: NaiveDate, uebermittelt: NaiveDate, elektronisc
 /// for a Kleinunternehmer (§ 34a Satz 4 UStDV), not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE),
 /// not for turnovers tax-free under § 4 Nr. 8 to 29 UStG (§ 14 Abs. 2 Satz 2 Nr. 1 UStG), and only
 /// for services after 31.12.2024 (§ 27 Abs. 38 UStG).
-fn e_pflicht(k: &Geschaeftspartner, pos: &[Position], leistung: NaiveDate, brutto: Betrag, ku: bool) -> bool {
+pub fn e_pflicht(k: &Geschaeftspartner, pos: &[Position], leistung: NaiveDate, brutto: Betrag, ku: bool) -> bool {
     k.sitz == Sitz::Inland
         && k.kundenart == Some(Kundenart::Unternehmer)
         && !ku
@@ -2035,11 +2060,13 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         })
         .collect();
     let (_, mut hinweise) = behandeln(ctx, &kunde, &eingabe, tag).await?;
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
     let f = fehlend(
         &a,
         &kunde,
         &r.positionen,
         r.leistungstag().is_some(),
+        ku,
         ctx.sprache == Sprache::En,
     );
     if !f.is_empty() {
@@ -2051,6 +2078,21 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         .next(format!("Enter: {liste}"))
         .next_de(format!("Eintragen: {liste}")));
     }
+    // § 34a UStDV: a Kleinunternehmer's Rechnung needs no time of the service; the books take the
+    // Rechnungsdatum, the Rechnung prints none (kb rechnungsanforderungen-vorsteuer.md).
+    let zum_buchen = if ku && r.leistungstag().is_none() {
+        ctx.warn(
+            "leistungsdatum_fehlt_oder_in_der_zukunft",
+            "Without a date of the service the books take the Rechnungsdatum as the day of the service; enter the date of the service if it lies in another month.",
+            "Ohne Leistungsdatum nimmt die Buchführung das Rechnungsdatum als Tag der Leistung; trage das Leistungsdatum ein, wenn die Leistung in einem anderen Monat erbracht wurde.",
+        );
+        Roh {
+            leistungsdatum: Some(datum),
+            ..r.clone()
+        }
+    } else {
+        r.clone()
+    };
     let original = match r.storno_von.or(r.korrektur_von) {
         Some(o) => {
             let o = roh(ctx, o).await?;
@@ -2060,33 +2102,41 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         None => None,
     };
     let (nummer, zaehler) = naechste_nummer(ctx, r.betrieb_id, datum.year()).await?;
-    // The number identifies the Rechnung of the Unternehmer, over all its Betriebe (§ 14 Abs. 4
-    // Satz 1 Nr. 4 UStG; Abschnitt 14.5 Abs. 11 Satz 4 UStAE).
-    let vergeben: bool = sqlx::query_scalar(
-        "select exists(select 1 from rechnung where nummer = $1 and quelle is null and betrieb_id <> $2)",
-    )
-    .bind(&nummer)
-    .bind(r.betrieb_id)
-    .fetch_one(ctx.db())
-    .await?;
+    // The number identifies the Rechnung of the Unternehmer, over all its Betriebe and sources
+    // (§ 14 Abs. 4 Satz 1 Nr. 4 UStG; Abschnitt 14.5 Abs. 11 Satz 4 UStAE).
+    let vergeben: bool = sqlx::query_scalar("select exists(select 1 from rechnung where nummer = $1 and id <> $2)")
+        .bind(&nummer)
+        .bind(r.id)
+        .fetch_one(ctx.db())
+        .await?;
     if vergeben {
         return Err(Error::new(
             Code::Conflict,
-            format!("the number {nummer} is taken by the Nummernkreis of another Betrieb"),
+            format!("the number {nummer} is given already (another Nummernkreis or an uploaded Rechnung)"),
         )
         .de(format!(
-            "Die Nummer {nummer} ist im Nummernkreis eines anderen Betriebs schon vergeben."
+            "Die Nummer {nummer} ist schon vergeben (in einem anderen Nummernkreis oder bei einer hochgeladenen Rechnung)."
         ))
         .next("Give this Betrieb a pattern of its own in the Rechnungsangaben (for example a prefix).")
         .next_de("Diesem Betrieb in den Rechnungsangaben ein eigenes Muster geben (etwa ein Präfix)"));
     }
     let ziel = zahlungsziel(ctx, &kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
     let faellig = datum + Duration::days(ziel.into());
-    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
     let format = format_von(ctx, &r, &kunde, tag).await?;
     let brutto = summen(&r.positionen).brutto;
     if format == EFormat::Pdf && e_pflicht(&kunde, &r.positionen, tag, brutto, ku) {
         hinweise.extend(e_rechnung_warnen(ctx, tag, datum, true));
+    }
+    // kb e-rechnung-erzeugen 3.2: without the seller's USt-IdNr. an export is category E, said so.
+    if format != EFormat::Pdf
+        && a.ust_idnr.as_deref().is_none_or(|u| u.trim().is_empty())
+        && r.positionen.iter().any(|p| p.kategorie == "erloes_ausfuhr")
+    {
+        ctx.warn(
+            "ausfuhr_ohne_ust_idnr",
+            "Without the company's USt-IdNr. the export stands in the e-invoice as a tax-free supply (category E) instead of an export (category G); with the USt-IdNr. in the company data it is category G.",
+            "Ohne USt-IdNr. des Unternehmens steht die Ausfuhr in der E-Rechnung als steuerfreie Leistung (Kategorie E) statt als Ausfuhr (Kategorie G); mit der USt-IdNr. in den Unternehmensdaten wird es Kategorie G.",
+        );
     }
     // kb umsatzsteuer/ust-idnr-pruefung.md: warn for an igL and a § 3a Abs. 2 service, never block;
     // kb rechnungsanforderungen-vorsteuer.md: such a Rechnung is due by the 15th of the next month.
@@ -2095,13 +2145,8 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         .any(|p| matches!(p.kategorie.as_str(), "erloes_eu_unternehmer" | "erloes_igl"))
     {
         partner::warnen_ustid_am(ctx, &kunde, tag);
-        let frist = frist_14a(tag);
-        if datum > frist {
-            ctx.warn(
-                "rechnung_nach_frist_14a",
-                &format!("This Rechnung is due by {} (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG); issued later it stays valid, the turnover keeps its period.", datum_text(frist)),
-                &format!("Diese Rechnung war bis {} auszustellen (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG); später ausgestellt bleibt sie gültig, der Umsatz behält seinen Zeitraum.", datum_text(frist)),
-            );
+        if let Some((en, de)) = frist_14a_warnung(tag, datum) {
+            ctx.warn("rechnung_nach_frist_14a", &en, &de);
         }
     }
     let wirkung = match (r.art.as_str(), r.grund.as_deref()) {
@@ -2197,11 +2242,11 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         ("korrektur", Some(o)) => {
             let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
             crate::journal::stornieren_am(ctx, alt, am).await?;
-            Some(buchen(ctx, &r, &kunde, &nummer, datum, &seiten, Some(alt), am).await?)
+            Some(buchen(ctx, &zum_buchen, &kunde, &nummer, datum, &seiten, Some(alt), am).await?)
         }
         // § 31 Abs. 5 UStDV: a document that corrects the details only; no Buchung.
         ("berichtigung", Some(_)) => None,
-        _ => Some(buchen(ctx, &r, &kunde, &nummer, datum, &seiten, None, None).await?),
+        _ => Some(buchen(ctx, &zum_buchen, &kunde, &nummer, datum, &seiten, None, None).await?),
     };
     sqlx::query(
         "update rechnung set nummer = $2, zaehler = $3, rechnungsdatum = $4, faellig_am = $5, kunde = $6, absender = $7,
@@ -2481,6 +2526,54 @@ fn schwanz(n: &str) -> (&str, Option<u64>) {
     (&n[..i], n[i..].parse().ok())
 }
 
+/// A number against the numbers the Unternehmer has given (kb rechnungsanforderungen-vorsteuer.md,
+/// "Rechnungsnummer"): a number given before is refused (§ 14 Abs. 4 Satz 1 Nr. 4 UStG, in any
+/// Nummernkreis); otherwise the numbers missing in its series (the same text before the numeric
+/// tail), a notice only (Abschnitt 14.5 Abs. 10 Satz 4 UStAE).
+pub fn nummer_pruefen(bestand: &[String], nummer: &str) -> Result<Vec<String>, Error> {
+    if bestand.iter().any(|b| b == nummer) {
+        return Err(Error::new(Code::Conflict, format!("the number {nummer} is given already"))
+            .de(format!("Die Rechnungsnummer {nummer} ist schon vergeben; eine zweite Rechnung mit dieser Nummer wird nicht gespeichert."))
+            .next("Check whether this Rechnung is in Decuma already; otherwise give it its own number.")
+            .next_de("Prüfen, ob die Rechnung schon in Decuma ist; sonst ihre eigene Nummer angeben"));
+    }
+    let (vor, Some(n)) = schwanz(nummer) else {
+        return Ok(vec![]);
+    };
+    let da: std::collections::BTreeSet<u64> = bestand
+        .iter()
+        .map(|x| schwanz(x))
+        .filter(|(v, _)| *v == vor)
+        .filter_map(|(_, m)| m)
+        .chain([n])
+        .collect();
+    let (Some(&von), Some(&bis)) = (da.first(), da.last()) else {
+        return Ok(vec![]);
+    };
+    let breite = nummer.len() - vor.len();
+    // ponytail: capped at 11; the notice names ten and "...".
+    Ok((von..bis)
+        .filter(|x| !da.contains(x))
+        .take(11)
+        .map(|x| format!("{vor}{x:0breite$}"))
+        .collect())
+}
+
+/// Whether the pattern of a Nummernkreis can be told apart from the other Nummernkreise of the
+/// Unternehmer (Abschnitt 14.5 Abs. 11 UStAE): not when it reads the same apart from the width of
+/// the number.
+pub fn muster_unterscheidbar(muster: &str, andere: &[String]) -> bool {
+    let form = |m: &str| {
+        let mut s = m.to_string();
+        while let Some(i) = s.find("{nummer:") {
+            let ende = s[i..].find('}').map_or(s.len() - 1, |e| i + e);
+            s.replace_range(i..=ende, "{nummer}");
+        }
+        s
+    };
+    !andere.iter().any(|a| form(a) == form(muster))
+}
+
 pub struct Einliefern;
 
 impl Command for Einliefern {
@@ -2531,35 +2624,16 @@ impl Command for Einliefern {
                 "Das Leistungsdatum fehlt oder liegt in der Zukunft; es entscheidet über den Meldezeitraum.",
             );
         }
-        let bestand: Vec<String> = alle_roh(ctx)
-            .await?
-            .into_iter()
-            .filter(|r| r.quelle.as_deref() == Some(quelle.as_str()))
-            .filter_map(|r| r.nummer)
-            .collect();
-        if bestand.contains(&nummer) {
+        let bestand: Vec<String> = alle_roh(ctx).await?.into_iter().filter_map(|r| r.nummer).collect();
+        let fehlen = nummer_pruefen(&bestand, &nummer)?;
+        if !fehlen.is_empty() {
+            let mehr = if fehlen.len() > 10 { " ..." } else { "" };
+            let liste = fehlen.iter().take(10).cloned().collect::<Vec<_>>().join(", ");
             ctx.warn(
-                "nummer_schon_vorhanden",
-                &format!("the number {nummer} exists already from {quelle}; saved anyway"),
-                &format!("Die Nummer {nummer} gibt es aus {quelle} schon; trotzdem gespeichert."),
+                "luecke_in_der_nummernfolge",
+                &format!("missing in the series of {quelle}: {liste}{mehr}"),
+                &format!("In der Folge von {quelle} fehlen: {liste}{mehr}"),
             );
-        } else if let (vor, Some(n)) = schwanz(&nummer) {
-            let hoechste = bestand
-                .iter()
-                .map(|x| schwanz(x))
-                .filter(|(v, _)| *v == vor)
-                .filter_map(|(_, m)| m)
-                .max();
-            if let Some(m) = hoechste.filter(|m| n > m + 1) {
-                let breite = nummer.len() - vor.len();
-                let fehlen: Vec<String> = (m + 1..n).take(10).map(|x| format!("{vor}{x:0breite$}")).collect();
-                let mehr = if n - m - 1 > 10 { " ..." } else { "" };
-                ctx.warn(
-                    "luecke_in_der_nummernfolge",
-                    &format!("missing in the series of {quelle}: {}{mehr}", fehlen.join(", ")),
-                    &format!("In der Folge von {quelle} fehlen: {}{mehr}", fehlen.join(", ")),
-                );
-            }
         }
         let e = RechnungEingabe {
             rechnung_id: None,
@@ -2855,6 +2929,20 @@ impl Command for AngabenSetzenCmd {
                 "the pattern needs {nummer} or {nummer:4}",
                 "Das Muster braucht {nummer} oder {nummer:4}.",
             ));
+        }
+        if let Some(m) = &p.muster {
+            let andere: Vec<String> = sqlx::query_scalar("select muster from rechnungsangaben where betrieb_id <> $1")
+                .bind(b)
+                .fetch_all(ctx.db())
+                .await?;
+            if !muster_unterscheidbar(m, &andere) {
+                return Err(validation(
+                    "another Betrieb's Nummernkreis has this pattern; their Rechnungen could not be told apart (Abschnitt 14.5 Abs. 11 UStAE)",
+                    "Ein anderer Betrieb hat dieses Muster schon; die Rechnungen beider Nummernkreise ließen sich nicht unterscheiden (Abschnitt 14.5 Abs. 11 UStAE).",
+                )
+                .next("Add a distinguishing mark to the pattern, for example a prefix.")
+                .next_de("Dem Muster ein unterscheidendes Merkmal geben, etwa ein Präfix"));
+            }
         }
         if p.naechste_nummer.is_some_and(|n| n < 1) {
             return Err(validation(

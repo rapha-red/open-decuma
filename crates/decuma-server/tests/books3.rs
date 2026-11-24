@@ -589,11 +589,12 @@ async fn mandatory_content_per_kind() {
     i.ende().await;
 }
 
-/// An own Rechnung uploaded keeps its number; the same number again warns nummer_schon_vorhanden,
-/// a number that skips two warns luecke_in_der_nummernfolge naming them; both are saved. Another
-/// source with the same number does not warn.
+/// An own Rechnung uploaded keeps its number; the same number again, from any source, is refused
+/// (§ 14 Abs. 4 Satz 1 Nr. 4 UStG); a number that skips two warns luecke_in_der_nummernfolge naming
+/// them and is saved (Abschnitt 14.5 Abs. 10 Satz 4 UStAE). A second Betrieb cannot take a pattern
+/// that reads like the first one's (Abschnitt 14.5 Abs. 11 UStAE).
 #[tokio::test(flavor = "multi_thread")]
-async fn own_numbers_are_judged_per_source() {
+async fn own_numbers_are_unique_and_gaps_warn() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("eigen@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
@@ -613,8 +614,8 @@ async fn own_numbers_are_judged_per_source() {
         (Some("ALT-0001"), Some(true))
     );
     assert!(codes(&r).is_empty(), "{r}");
-    let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
-    assert_eq!(codes(&r), ["nummer_schon_vorhanden"]);
+    let (s, f) = i.cmd(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
+    assert_eq!((s, f["code"].as_str()), (409, Some("conflict")), "{f}");
     let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0004", None)).await;
     assert_eq!(codes(&r), ["luecke_in_der_nummernfolge"]);
     assert!(
@@ -623,12 +624,12 @@ async fn own_numbers_are_judged_per_source() {
             .unwrap()
             .contains("ALT-0002, ALT-0003")
     );
-    let r = i
-        .ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", Some("Shop")))
+    let (s, _) = i
+        .cmd(&t, &m, "rechnung.einliefern", lade("ALT-0001", Some("Shop")))
         .await;
-    assert!(codes(&r).is_empty(), "another source: {r}");
+    assert_eq!(s, 409, "another source, the same number");
     let l = i.q(&t, &m, "rechnung.liste", json!({})).await;
-    assert_eq!(l["gesamt"], 4);
+    assert_eq!(l["gesamt"], 2);
     // A repeated idempotency key with another payload.
     let (p1, p2) = (lade("S-1", Some("Shop")), lade("S-2", Some("Shop")));
     let send = |p: Value| {

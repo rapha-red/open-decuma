@@ -19,6 +19,8 @@ pub struct Ergebnis {
     pub abweichend: Vec<String>,
     /// Disagreements because the product has no rule or input for the case.
     pub nicht_abbildbar: usize,
+    /// Cases whose oracle did not run (no `DECUMA_ORAKEL=1`).
+    pub uebersprungen: usize,
     pub fehler: Vec<String>,
 }
 
@@ -294,10 +296,10 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
 
 pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
     let dir = crate::wurzel().join("tests/cases").join(verzeichnis);
-    let lauf: fn(&Regeln, &Value) -> Result<(), String> = if verzeichnis == "katalog-fristen" {
-        fristen_fall
-    } else {
-        op_fall
+    let lauf: fn(&Regeln, &Value) -> Result<(), String> = match verzeichnis {
+        "katalog-fristen" => fristen_fall,
+        "katalog-rechnungen" => crate::katalog_rechnungen::fall,
+        _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
         .ok()
@@ -326,6 +328,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         bestanden: 0,
         abweichend: vec![],
         nicht_abbildbar: 0,
+        uebersprungen: 0,
         fehler: urteil_fehler,
     };
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
@@ -351,6 +354,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 res = Err("duplicate id".into());
             }
             match (res, bekannt.get(&id)) {
+                (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => e.bestanden += 1,
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
                     e.nicht_abbildbar += 1

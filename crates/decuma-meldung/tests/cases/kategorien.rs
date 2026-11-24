@@ -94,6 +94,14 @@ fn schluessel(label: &str) -> Option<&'static str> {
         "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)" => {
             "software_drittland"
         }
+        "Werbung bei einem Anbieter aus einem anderen EU-Staat (die Steuer schuldest du)" => "werbung_eu",
+        "Werbung bei einem Anbieter außerhalb der EU (die Steuer schuldest du)" => "werbung_drittland",
+        "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)" => {
+            "plattform_eu"
+        }
+        "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)" => {
+            "plattform_drittland"
+        }
         "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)" => "ohne_steuerausweis",
         "Leistung an Kunden in Deutschland, 19 Prozent" => "erloes_inland_19",
         "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)" => "erloes_kleinunternehmer",
@@ -216,6 +224,16 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     };
     if !k.steuerschluessel.values().any(|v| v == soll) {
         return Err(format!("{s}: keys {:?}, expected {soll}", k.steuerschluessel));
+    }
+    // § 13b only under a condition (the fee is taxable): the Kategorie asks, preselects nothing and
+    // offers the answer without an entry (kat-aus-022, 023).
+    if e.behandlung.starts_with("§ 13b") && e.kennzahlen.iter().any(|kz| kz.bedingung.is_some()) {
+        let ohne = k.steuerschluessel.values().any(|v| v == "VST_KEINE");
+        if k.nachfrage.is_none() || k.vorschlag.is_some() || !ohne {
+            return Err(format!(
+                "{s}: § 13b only if the fee is taxable: the Kategorie must ask, preselect nothing and offer VST_KEINE"
+            ));
+        }
     }
     let regel = r.schluessel.iter().find(|x| x.schluessel == soll).ok_or("key")?;
     if regel.zusammenfassende_meldung != e.zusammenfassende_meldung {

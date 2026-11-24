@@ -1,0 +1,115 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/kategorien-und-codes.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-code-001"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“, „3.2 Befreiungsgründe: Text und VATEX-Code“ und „Folgen für die Software“ (rechnet, Nr. 4)"
+norm = "EN 16931: BR-S-10, BR-E-10, BR-AE-10, BR-IC-10, BR-G-10, BR-O-10; VATEX 9.0"
+gegeben = { steuerfaelle = ["Regelsatz", "ermäßigter Satz", "Kleinunternehmer", "Steuerschuldnerschaft des Leistungsempfängers", "innergemeinschaftliche Lieferung", "Ausfuhrlieferung", "nicht steuerbar"] }
+erwartet = { zuordnung = [{ steuerfall = "Regelsatz", bt118 = "S", satz = "19", bt120 = "keiner", bt121 = "keiner" }, { steuerfall = "ermäßigter Satz", bt118 = "S", satz = "7", bt120 = "keiner", bt121 = "keiner" }, { steuerfall = "Kleinunternehmer", bt118 = "E", satz = "0", bt120 = "Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG", bt121 = "keiner", zusaetzlich = "derselbe Text in BT-33" }, { steuerfall = "Steuerschuldnerschaft des Leistungsempfängers", bt118 = "AE", satz = "0", bt120 = "Steuerschuldnerschaft des Leistungsempfängers", bt121 = "VATEX-EU-AE" }, { steuerfall = "innergemeinschaftliche Lieferung", bt118 = "K", satz = "0", bt120 = "Steuerfreie innergemeinschaftliche Lieferung", bt121 = "VATEX-EU-IC" }, { steuerfall = "Ausfuhrlieferung", bt118 = "G", satz = "0", bt120 = "Steuerfreie Ausfuhrlieferung", bt121 = "VATEX-EU-G" }, { steuerfall = "nicht steuerbar", bt118 = "O", satz = "kein Satz auf der Position", bt120 = "nicht steuerbar", bt121 = "VATEX-EU-O" }], anmerkung_text = "Für K lässt die kb auch „Steuerfrei nach § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG“ zu; für G ist „Steuerfreie Ausfuhrlieferung“ seit 24.11.2026 der feste Text der kb („Exporte außerhalb der EU“ ist die Wiedergabe des Regeltexts). Verglichen werden Kategorie und Code, der Text nur auf Vorhandensein." }
+
+[[fall]]
+id = "re-code-002"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „3.2 Befreiungsgründe“ (Zu beachten, letzter Punkt)"
+norm = "§ 14a Abs. 1 UStG; EN 16931: BR-AE-2"
+gegeben = { steuerfall = "sonstige Leistung an EU-Unternehmer, Leistungsort dort" }
+erwartet = { bt118 = "AE", bt121 = "VATEX-EU-AE", pflicht = ["Kennung des Verkäufers (BT-31, BT-32 oder BT-63)", "USt-IdNr. des Erwerbers (BT-48)"], nicht = "O" }
+
+[[fall]]
+id = "re-code-003"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“ (Zeile K) und „Folgen für die Software“ (prüft, Nr. 5)"
+norm = "EN 16931: BR-IC-2, BR-IC-11, BR-IC-12"
+gegeben = { steuerfall = "innergemeinschaftliche Lieferung", entwuerfe = [{ nr = 1, ust_idnr_erwerber = true, lieferdatum = "2026-11-20", bestimmungsland = "FR" }, { nr = 2, ust_idnr_erwerber = true, lieferdatum = "fehlt", bestimmungsland = "FR" }, { nr = 3, ust_idnr_erwerber = true, lieferdatum = "2026-11-20", bestimmungsland = "fehlt" }, { nr = 4, ust_idnr_erwerber = false, lieferdatum = "2026-11-20", bestimmungsland = "FR" }] }
+erwartet = { ergebnis = [{ nr = 1, ausgestellt = true }, { nr = 2, ausgestellt = false, regel = "BR-IC-11" }, { nr = 3, ausgestellt = false, regel = "BR-IC-12" }, { nr = 4, ausgestellt = false, regel = "BR-IC-2" }] }
+
+[[fall]]
+id = "re-code-004"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“ und „Folgen für die Software“ (lehnt ab, Nr. 3 und 4)"
+norm = "EN 16931: BR-E-10, BR-AE-10, BR-S-10, BR-AE-9"
+gegeben = { entwuerfe = [{ nr = 1, bt118 = "E", bt120 = "leer", bt121 = "leer" }, { nr = 2, bt118 = "AE", bt120 = "leer", bt121 = "leer" }, { nr = 3, bt118 = "S", satz = "19", bt120 = "steuerfrei" }, { nr = 4, bt118 = "AE", bt117 = "209.00" }] }
+erwartet = { ergebnis = [{ nr = 1, ausgestellt = false, regel = "BR-E-10" }, { nr = 2, ausgestellt = false, regel = "BR-AE-10" }, { nr = 3, ausgestellt = false, regel = "BR-S-10" }, { nr = 4, ausgestellt = false, regel = "BR-AE-9" }] }
+
+[[fall]]
+id = "re-code-005"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“ (Zeile O), „3.2 Befreiungsgründe“ (Zu beachten: nicht steuerbare sonstige Leistung an einen Unternehmer im Drittland) und „Folgen für die Software“ (prüft, Nr. 9); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Zur Dienstleistung an einen Unternehmer im Drittland)"
+norm = "EN 16931: BR-O-02, BR-O-03, BR-O-04, BR-O-10, BR-CO-26; XRechnung: BR-DE-16; § 14 Abs. 2 Satz 2 Nr. 1, Abs. 4 Satz 1 Nr. 2 UStG; Abschnitt 14.1 Abs. 20 Satz 1 UStAE"
+gegeben = { steuerfall = "nicht steuerbar, Leistungsort im Ausland", empfaenger = "Unternehmer im Drittland", eingaben = [{ nr = 1, kennung_des_verkaeufers = "Steuernummer und Handelsregisternummer" }, { nr = 2, kennung_des_verkaeufers = "Steuernummer und USt-IdNr., beide sollen in die Datei" }, { nr = 3, kennung_des_verkaeufers = "nur USt-IdNr., keine Steuernummer angegeben" }] }
+erwartet = { bt118 = "O", bt121 = "VATEX-EU-O", bt120 = "nicht steuerbar", leer = ["BT-31", "BT-63", "BT-48"], e_rechnung_pflicht = false, ergebnis = [{ nr = 1, datei = "erzeugt", bt32 = "Steuernummer", bt30 = "Handelsregisternummer" }, { nr = 2, datei = "erzeugt ohne BT-31", bt32 = "Steuernummer" }, { nr = 3, datei = "nicht erzeugt", angebot = ["Steuernummer angeben", "sonstige Rechnung (PDF oder Papier) mit USt-IdNr."], nicht = ["BT-31 in Kategorie O", "Ausweichen auf Kategorie AE, E oder G"] }] }
+
+[[fall]]
+id = "re-code-006"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „3.2 Befreiungsgründe“ (letzte Tabellenzeile)"
+norm = "EN 16931: BR-E-10; § 14 Abs. 4 Satz 1 Nr. 8 UStG"
+gegeben = { steuerfall = "steuerfrei ohne Vorsteuerabzug", befreiungsvorschrift = "§ 4 Nr. 12 UStG" }
+erwartet = { bt118 = "E", satz = "0", bt120_vorhanden = true, bt120_nennt_die_vorschrift = true, bt121 = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "re-typ-001"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „4.4 Rechnungstypen BT-3“ (Tabelle)"
+norm = "UNTDID 1001; XRechnung 3.0.2: BR-DE-17, BR-DE-26; CEN: BR-CL-01"
+gegeben = { vorgaenge = ["Rechnung", "Teilrechnung oder Abschlagsrechnung", "Anzahlungsrechnung", "Rechnungsberichtigung oder Stornorechnung zu einer bestimmten Rechnung", "kaufmännische Gutschrift", "Gutschrift im Sinne des § 14 Abs. 2 UStG"] }
+erwartet = { typ = [{ vorgang = "Rechnung", bt3 = "380" }, { vorgang = "Teilrechnung oder Abschlagsrechnung", bt3 = "326" }, { vorgang = "Anzahlungsrechnung", bt3 = "386" }, { vorgang = "Rechnungsberichtigung oder Stornorechnung zu einer bestimmten Rechnung", bt3 = "384" }, { vorgang = "kaufmännische Gutschrift", bt3 = "381" }, { vorgang = "Gutschrift im Sinne des § 14 Abs. 2 UStG", bt3 = "389" }] }
+
+[[fall]]
+id = "re-typ-002"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „4.4 Rechnungstypen BT-3“ (letzter Absatz) und „Folgen für die Software“ (prüft, Nr. 8)"
+norm = "§ 31 Abs. 5 UStDV; XRechnung 3.0.2: BR-DE-26"
+gegeben = { urspruengliche_rechnung = { nummer = "RE-2026-0001", bt112 = "1308.99" }, entwuerfe = [{ nr = 1, bt3 = "384", bt25 = "RE-2026-0001", bt112 = "-1308.99" }, { nr = 2, bt3 = "384", bt25 = "leer", bt112 = "-1308.99" }] }
+erwartet = { ergebnis = [{ nr = 1, ausgestellt = true }, { nr = 2, ausgestellt = false }] }
+
+[[fall]]
+id = "re-typ-003"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „4.4 Rechnungstypen BT-3“ (letzter Absatz) und „Offene Punkte“"
+norm = "UNTDID 1001 (381); BMF vom 15.10.2026, Rn. 20 und 21"
+erwartet_status = "nicht_berechenbar"
+gegeben = { vorgang = "kaufmännische Gutschrift über 100,00 netto zum Regelsatz", gewuenschter_typ = "381" }
+
+[[fall]]
+id = "re-typ-004"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „4.4 Rechnungstypen BT-3“ (rechtlicher Rahmen) und „Folgen für die Software“ (lehnt ab, Nr. 8); kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Entscheidungstabelle“ (Fall d)"
+norm = "§ 31 Abs. 5 UStDV; BMF vom 15.10.2024, Rn. 49; Abschnitt 14.11 Abs. 1 Satz 7 UStAE"
+erwartet_ablehnung = true
+gegeben = { rechnung = { nummer = "RE-2026-0001", format = "E-Rechnung", ausgestellt = true }, gewuenscht = "Anschrift des Empfängers in der ausgestellten Datei ändern" }
+
+[[fall]]
+id = "re-typ-005"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „4.4 Rechnungstypen BT-3“ (rechtlicher Rahmen, vierter Punkt)"
+norm = "§ 17 UStG; BMF vom 15.10.2025, Rn. 51a"
+gegeben = { ereignis = "Kunde zahlt unter Abzug von 2 Prozent Skonto" }
+erwartet = { berichtigungsdokument_erforderlich = false, steuerliche_folge = "Änderung der Bemessungsgrundlage im Zeitraum der gekürzten Zahlung (siehe ../offene-posten/ und ../umsatzsteuer-voranmeldung/)" }
+
+[[fall]]
+id = "re-nummer-001"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Rechtsgrundlagen“ (§ 14 Abs. 4 Satz 1 Nr. 4 UStG)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 4 UStG"
+erwartet_ablehnung = true
+gegeben = { vergeben = ["RE-2026-0001"], neue_rechnung = { nummer = "RE-2026-0001" } }
+
+[[fall]]
+id = "re-nummer-002"
+quelle_kb = "kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Wortlaut der Quellen zu dieser Tabelle“ (Abschnitt 14.11 Abs. 1 Satz 5 UStAE)"
+norm = "§ 31 Abs. 5 UStDV; Abschnitt 14.11 Abs. 1 Satz 5 UStAE"
+gegeben = { berichtigungsdokument = { bezug = "RE-2026-0001", eigene_rechnungsnummer = "keine" } }
+erwartet = { bezug_spezifisch_und_eindeutig = true, eigene_rechnungsnummer_erforderlich = false }
+
+[[fall]]
+id = "re-nummer-003"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Rechnungsnummer: einmalig, Nummernkreise, Lücken“ und „Kleinbetragsrechnung und Fahrausweis“ (was fehlen darf); kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Rechnung, § 34a UStDV und § 14c UStG“ (nicht verlangt)"
+norm = "§ 33 Satz 1, § 34a Satz 1 UStDV; Abschnitt 14.5 Abs. 14 UStAE"
+gegeben = { rechnungen = ["Kleinbetragsrechnung über 59,50", "Rechnung eines Kleinunternehmers über 2.000,00", "Rechnung über 500,00 mit Steuerausweis"] }
+erwartet = { rechnungsnummer_pflicht = [{ rechnung = "Kleinbetragsrechnung über 59,50", pflicht = false }, { rechnung = "Rechnung eines Kleinunternehmers über 2.000,00", pflicht = false }, { rechnung = "Rechnung über 500,00 mit Steuerausweis", pflicht = true }] }
+
+[[fall]]
+id = "re-nummer-004"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Rechnungsnummer: einmalig, Nummernkreise, Lücken“ (Tabelle Folgen für die Software)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 4 UStG; Abschnitt 14.5 Abs. 10 Satz 4, Abs. 11 UStAE; GoBD Rz. 36, 40"
+gegeben = { vergeben = ["RE-2026-0001", "RE-2026-0002", "RE-2026-0004", "GS-2026-0001"], vorhaben = [{ nr = 1, was = "nächste Rechnung RE-2026-0005 ausstellen, obwohl RE-2026-0003 fehlt" }, { nr = 2, was = "Nummernkreis GS- neben RE- weiterführen" }, { nr = 3, was = "zweiten Nummernkreis ohne unterscheidendes Merkmal anlegen, der wieder mit 0001 beginnt und dieselbe Schreibweise RE-2026-nnnn hat" }] }
+erwartet = { ergebnis = [{ nr = 1, ausgestellt = true, vorsteuerabzug_des_empfaengers_beruehrt = false }, { nr = 2, zulaessig = true }, { nr = 3, abgelehnt = true }] }
+
+[[fall]]
+id = "re-code-007"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „3.2 Befreiungsgründe“ (Zu beachten: Ausfuhrlieferung, G oder E) und „Folgen für die Software“ (prüft, Nr. 9)"
+norm = "EN 16931: BR-G-02, BR-G-10, BR-E-02, BR-E-10; VATEX 9.0; § 14 Abs. 4 Satz 1 Nr. 8 UStG"
+gegeben = { steuerfall = "steuerfrei mit Vorsteuerabzug (Ausfuhrlieferung)", eingaben = [{ nr = 1, kennung_des_verkaeufers = "USt-IdNr." }, { nr = 2, kennung_des_verkaeufers = "nur Steuernummer, keine USt-IdNr." }] }
+erwartet = { ergebnis = [{ nr = 1, bt118 = "G", bt120 = "Steuerfreie Ausfuhrlieferung", bt121 = "VATEX-EU-G", bt31 = "USt-IdNr." }, { nr = 2, bt118 = "E", bt120 = "Steuerfreie Ausfuhrlieferung", bt121 = "keiner", bt32 = "Steuernummer" }] }

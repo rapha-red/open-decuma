@@ -13,6 +13,7 @@ mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_fristen;
+mod katalog_rechnungen;
 mod kategorien;
 mod regeln;
 mod struktur;
@@ -392,10 +393,11 @@ fn main() {
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
-    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten"]
-        .into_iter()
-        .map(|d| (d, katalog_fristen::alle(&r, d)))
-        .collect();
+    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> =
+        ["katalog-fristen", "katalog-offene-posten", "katalog-rechnungen"]
+            .into_iter()
+            .map(|d| (d, katalog_fristen::alle(&r, d)))
+            .collect();
     for (d, k) in &weitere {
         bestanden += k.bestanden;
         durchgefallen += k.fehler.len();
@@ -441,12 +443,17 @@ fn main() {
     );
     for (d, k) in &weitere {
         println!(
-            "oracle cases ({d}): {} ported, {} pass, {} disagree, of them {} without a rule or input in the product (others: {})",
+            "oracle cases ({d}): {} ported, {} pass, {} disagree, of them {} without a rule or input in the product (others: {}){}",
             k.n,
             k.bestanden,
             k.abweichend.len() + k.nicht_abbildbar,
             k.nicht_abbildbar,
-            k.abweichend.join(", ")
+            k.abweichend.join(", "),
+            if k.uebersprungen > 0 {
+                format!(", {} skipped (oracle not configured)", k.uebersprungen)
+            } else {
+                String::new()
+            }
         );
     }
     let (inv_ok, inv_fehler) = invarianten::alle(&r);

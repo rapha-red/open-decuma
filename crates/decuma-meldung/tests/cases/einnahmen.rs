@@ -33,7 +33,7 @@ pub fn golden_datei(name: &str, inhalt: &[u8]) -> Result<(), String> {
     )
 }
 
-fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
+pub(crate) fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
     let (_, _, v) = r
         .roh
         .iter()
@@ -51,7 +51,7 @@ fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-fn formate(r: &Regeln) -> Vec<erechnung::Format> {
+pub(crate) fn formate(r: &Regeln) -> Vec<erechnung::Format> {
     let (_, _, v) = r
         .roh
         .iter()

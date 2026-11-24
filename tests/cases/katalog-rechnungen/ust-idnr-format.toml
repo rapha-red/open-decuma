@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/ust-idnr-format.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-idnr-001"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeile Deutschland, letzter Punkt)"
+norm = "Merkblatt des BZSt zum Aufbau der USt-IdNr.; § 27a UStG"
+gegeben = { eingaben = ["DE123456789", "DE12345678", "DE1234567890", "DE12345678A"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, false, false, false] }
+
+[[fall]]
+id = "re-idnr-002"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Folgen für die Software“ (erster Punkt)"
+norm = "Merkblatt des BZSt zum Aufbau der USt-IdNr."
+gegeben = { eingaben = ["de 123 456 789", "DK 12 34 56 78", "atu-12345678"] }  # leakguard: allow
+erwartet = { normalisiert = ["DE123456789", "DK12345678", "ATU12345678"], format_in_ordnung = [true, true, true] }  # leakguard: allow
+
+[[fall]]
+id = "re-idnr-003"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Tabelle und die zwei Punkte darunter)"
+norm = "Merkblatt des BZSt; Tabelle der Europäischen Kommission zu VIES"
+gegeben = { eingaben = ["EL123456789", "GR123456789", "XI123456789", "XIGD123", "CH123456789"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, false, true, true, false], anzahl_kennzeichen = 28 }
+
+[[fall]]
+id = "re-idnr-004"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Tabelle)"
+norm = "Merkblatt des BZSt zum Aufbau der USt-IdNr."
+gegeben = { kennzeichen = ["BE", "DK", "DE", "EE", "FI", "EL", "IT", "HR", "LV", "LU", "MT", "PL", "PT", "SE", "SK", "SI", "HU"] }
+erwartet = { stellen_nur_ziffern = [{ kennzeichen = "BE", stellen = 10 }, { kennzeichen = "DK", stellen = 8 }, { kennzeichen = "DE", stellen = 9 }, { kennzeichen = "EE", stellen = 9 }, { kennzeichen = "FI", stellen = 8 }, { kennzeichen = "EL", stellen = 9 }, { kennzeichen = "IT", stellen = 11 }, { kennzeichen = "HR", stellen = 11 }, { kennzeichen = "LV", stellen = 11 }, { kennzeichen = "LU", stellen = 8 }, { kennzeichen = "MT", stellen = 8 }, { kennzeichen = "PL", stellen = 10 }, { kennzeichen = "PT", stellen = 9 }, { kennzeichen = "SE", stellen = 12 }, { kennzeichen = "SK", stellen = 10 }, { kennzeichen = "SI", stellen = 8 }, { kennzeichen = "HU", stellen = 8 }], zusatz = ["SE: die beiden letzten Stellen sind immer 01"] }
+
+[[fall]]
+id = "re-idnr-005"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeilen BG, CZ, LT, RO)"
+norm = "Merkblatt des BZSt; Tabelle der Europäischen Kommission zu VIES"
+gegeben = { eingaben = ["BG123456789", "BG12345678", "CZ12345678", "CZ1234567", "LT123456789012", "LT1234567890", "RO12", "RO1234567890", "RO0123456789", "RO12345678901"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, false, true, false, true, false, true, true, false, false] }
+
+[[fall]]
+id = "re-idnr-006"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeilen AT, CY, SE)"
+norm = "Merkblatt des BZSt zum Aufbau der USt-IdNr."
+gegeben = { eingaben = ["ATU12345678", "AT123456789", "CY12345678X", "CY123456789", "SE123456789001", "SE123456789012"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, false, true, false, true, false] }
+
+[[fall]]
+id = "re-idnr-007"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeilen FR, ES, IE, NL)"
+norm = "Merkblatt des BZSt; Tabelle der Europäischen Kommission zu VIES"
+gegeben = { eingaben = ["FR12345678901", "FRAB123456789", "FR1234567890", "ESX1234567X", "ES123456789", "ES1234X6789", "IE1X23456A", "IE1234567AB", "IE12345678", "NL123456789B01", "NL12345+789*01", "NL12345678901"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, true, false, true, true, false, true, true, false, true, true, false] }
+
+[[fall]]
+id = "re-idnr-008"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitte „Ergebnis“ (zweiter Punkt) und „Folgen für die Software“ (erster und zweiter Punkt)"
+norm = "§ 18e UStG; Merkblatt des BZSt"
+gegeben = { eingaben = ["DE000000000", "DE999999999"] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, true], pruefziffer_gerechnet = false, zustand_nach_formatpruefung = "Format in Ordnung, USt-IdNr. nicht bestätigt" }
+
+[[fall]]
+id = "re-idnr-009"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Folgen für die Software“ (erster, sechster und siebter Punkt)"
+norm = "§ 18e UStG; Abschnitt 18e.1 UStAE"
+gegeben = { geschaeftspartner = [{ nr = 1, lage = "Formatverstoß bei der Eingabe" }, { nr = 2, lage = "Format in Ordnung, Bestätigungsdienst nicht erreichbar" }, { nr = 3, lage = "Format in Ordnung, Abfrage meldet ungültig" }] }
+erwartet = { ergebnis = [{ nr = 1, sperre = false }, { nr = 2, sperre = false, zustand = "USt-IdNr. nicht bestätigt", wiederholung_angeboten = true, sofortige_wiederholung_in_schleife = false }, { nr = 3, sperre = false, warnung_mit_statustext = true, bewusste_entscheidung_fuer_den_steuerschluessel = true }] }
+
+[[fall]]
+id = "re-idnr-010"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeile Belgien)"
+norm = "Merkblatt des BZSt zum Aufbau der USt-IdNr."
+gegeben = { eingabe = "BE123456789" }  # leakguard: allow
+erwartet = { format_in_ordnung_wie_eingegeben = false, selbsttaetige_ergaenzung = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "re-idnr-011"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitte „Ergebnis“ (fünfter Punkt) und „Folgen für die Software“ (Deutsche USt-IdNrn.)"
+norm = "§ 18e Nr. 1 und 3 UStG"
+gegeben = { geschaeftspartner = { land = "DE" } }
+erwartet = { formatpruefung = true, abfrage_beim_bzst = false }

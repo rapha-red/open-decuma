@@ -1,0 +1,101 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/ausgangsrechnung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-ausgang-001"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Rechtsgrundlagen“ (§ 14 Abs. 4 Satz 1 UStG) und „Pflichthinweise auf Ausgangsrechnungen je Fall“ (erste Zeile)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1 bis 8 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", angaben = ["Name und Anschrift des leistenden Unternehmers (1)", "Name und Anschrift des Leistungsempfängers (1)", "Steuernummer oder USt-IdNr. des leistenden Unternehmers (2)", "Ausstellungsdatum (3)", "Rechnungsnummer (4)", "Menge und Art der Leistung (5)", "Zeitpunkt der Leistung (6)", "Entgelt nach Steuersätzen (7)", "Steuersatz und Steuerbetrag (8)"] }
+erwartet = { vollstaendig = true, pflichthinweis = "keiner" }
+
+[[fall]]
+id = "re-ausgang-002"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Rechtsgrundlagen“ (§ 14 Abs. 4 Satz 1 UStG); kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „Folgen für die Software“ (prüft vor dem Ausstellen, Nr. 1)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4, 5, 6 und 8 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", basis = "Angaben wie re-ausgang-001, jeweils ohne die genannte Angabe", entwuerfe = [{ nr = 1, ohne = "Anschrift des Leistungsempfängers" }, { nr = 2, ohne = "Steuernummer und USt-IdNr. des leistenden Unternehmers" }, { nr = 3, ohne = "Rechnungsnummer" }, { nr = 4, ohne = "Art der Leistung (nur „Leistungen laut Vereinbarung“ ohne Bezeichnung)" }, { nr = 5, ohne = "Zeitpunkt der Leistung" }, { nr = 6, ohne = "Steuersatz" }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 1 UStG: vollständige Anschrift des Leistungsempfängers" }, { nr = 2, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 2 UStG: Steuernummer oder USt-IdNr." }, { nr = 3, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 4 UStG: Rechnungsnummer" }, { nr = 4, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 5 UStG: Umfang und Art der sonstigen Leistung" }, { nr = 5, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: Zeitpunkt der Leistung" }, { nr = 6, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG: Steuersatz" }], ausgestellt = false }
+
+[[fall]]
+id = "re-ausgang-003"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (zweite Zeile, Wortlaut § 14a Abs. 1)"
+norm = "§ 14a Abs. 1 Satz 1 bis 3 UStG; Abschnitt 14a.1 Abs. 2, 3 und 6 UStAE"
+gegeben = { steuerfall = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", leistung_ausgefuehrt = "2026-11-20", angaben = ["alle Angaben des § 14 Abs. 4 Satz 1 Nr. 1 bis 7 UStG", "USt-IdNr. des leistenden Unternehmers", "USt-IdNr. des Leistungsempfängers", "Angabe „Steuerschuldnerschaft des Leistungsempfängers“", "kein Steuerbetrag"] }
+erwartet = { vollstaendig = true, pflichthinweis = "Steuerschuldnerschaft des Leistungsempfängers", zulaessige_fassung_in_anderer_amtssprache = "Reverse charge", steuerbetrag = "keiner", rechnung_spaetestens = "2026-12-15" }
+
+[[fall]]
+id = "re-ausgang-004"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (zweite Zeile, Folgen für die Software); kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „Folgen für die Software“ (lehnt ab, Nr. 3)"
+norm = "§ 14a Abs. 1 Satz 1 und 3 UStG; § 14c Abs. 1 UStG"
+gegeben = { steuerfall = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", entwuerfe = [{ nr = 1, mangel = "USt-IdNr. des Leistungsempfängers fehlt" }, { nr = 2, mangel = "Angabe „Steuerschuldnerschaft des Leistungsempfängers“ fehlt" }, { nr = 3, mangel = "19 Prozent deutsche Umsatzsteuer ausgewiesen" }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = false, fehlt = "§ 14a Abs. 1 Satz 3 UStG: USt-IdNr. des Leistungsempfängers" }, { nr = 2, vollstaendig = false, fehlt = "§ 14a Abs. 1 Satz 1 UStG: Angabe „Steuerschuldnerschaft des Leistungsempfängers“" }, { nr = 3, abgelehnt = true }], ausgestellt = false }
+
+[[fall]]
+id = "re-ausgang-005"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (dritte Zeile)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 3 Satz 1 und 2 UStG; Abschnitt 14a.1 Abs. 4 Satz 1, Abschnitt 6a.3 Abs. 1 Satz 2 UStAE"
+gegeben = { steuerfall = "innergemeinschaftliche Lieferung", lieferung_ausgefuehrt = "2026-11-20", entwuerfe = [{ nr = 1, ust_idnr_beider_seiten = true }, { nr = 2, ust_idnr_beider_seiten = true }, { nr = 3, ust_idnr_beider_seiten = false }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = true, steuerbetrag = "keiner", rechnung_spaetestens = "2026-12-15" }, { nr = 2, vollstaendig = false, fehlt = "Hinweis auf die Steuerbefreiung", folge = "Der Belegnachweis lässt sich mit der Rechnung nicht führen" }, { nr = 3, vollstaendig = false, fehlt = "§ 14a Abs. 3 Satz 2 UStG: USt-IdNr. des Unternehmers und des Leistungsempfängers" }] }
+
+[[fall]]
+id = "re-ausgang-006"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (vierte Zeile, „Zur Dienstleistung an einen Unternehmer im Drittland“, Folgen für die Software)"
+norm = "§ 14 Abs. 2 Satz 1, § 14a Abs. 1 Satz 1 UStG; Abschnitt 14.1 Abs. 20 Satz 1, Abschnitt 14c.1 Abs. 1 Satz 7 Nr. 4 UStAE"
+gegeben = { steuerfall = "nicht steuerbar, Leistungsort im Ausland", empfaenger = "Unternehmer im Drittland" }
+erwartet = { steuerbetrag = "keiner", gesetzlicher_pflichthinweis = "keiner nach deutschem Recht", gesetzter_hinweis = "Nicht im Inland steuerbare Leistung (Leistungsort nach § 3a Abs. 2 UStG beim Leistungsempfänger)", nicht_als_hinweis = ["steuerfrei", "Steuerschuldnerschaft des Leistungsempfängers als deutsche Pflichtangabe"], bei_steuerausweis = "abgelehnt: unrichtiger Steuerausweis nach § 14c Abs. 1 UStG" }
+
+[[fall]]
+id = "re-ausgang-007"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (fünfte Zeile)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 Satz 4 bis 6 UStAE"
+gegeben = { steuerfall = "steuerfrei mit Vorsteuerabzug (Ausfuhrlieferung)", entwuerfe = [{ nr = 1 }, { nr = 2 }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = true, steuerbetrag = "keiner" }, { nr = 2, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG: Hinweis auf die Steuerbefreiung" }] }
+
+[[fall]]
+id = "re-ausgang-008"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Rechnung, § 34a UStDV und § 14c UStG“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (sechste Zeile und „Zum Kleinunternehmer, was die Rechnung braucht und was nicht“)"
+norm = "§ 34a Satz 1 UStDV; § 19 Abs. 1 Satz 2 UStG; Abschnitt 14.5 Abs. 14, Abschnitt 14.7a Abs. 1 Satz 2 und 4 UStAE"
+gegeben = { steuerfall = "steuerfrei als Kleinunternehmer", angaben = ["Name und Anschrift beider Seiten", "Steuernummer", "Ausstellungsdatum", "Menge und Art der Leistung", "Entgelt in einer Summe", "Hinweis „steuerfreier Kleinunternehmer“"] }
+erwartet = { vollstaendig = true, steuersatz_und_steuerbetrag = "keine", pflicht_zur_angabe_der_ust_idnr = false, rechnungsnummer_pflicht = false, leistungszeitpunkt_pflicht = false, ohne_hinweis = "unvollständig: § 34a Satz 1 Nr. 5 UStDV" }
+
+[[fall]]
+id = "re-ausgang-009"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Rechnung, § 34a UStDV und § 14c UStG“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“ (Ausgangsseite)"
+norm = "§ 14c Abs. 1 UStG; Abschnitt 14c.1 Abs. 2 Satz 1, Abschnitt 14c.2 Abs. 1 Satz 10 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }, entwuerfe = [{ nr = 1, beschreibung = "Rechnung über 500,00 mit 19 Prozent und 95,00 Steuer" }, { nr = 2, beschreibung = "Kleinbetragsrechnung über 59,50 mit der Angabe 19 %" }] }
+
+[[fall]]
+id = "re-ausgang-010"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (siebte Zeile)"
+norm = "§ 14a Abs. 5 UStG; Abschnitt 13b.14 Abs. 1 Satz 3 bis 5 UStAE"
+gegeben = { steuerfall = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers", entwuerfe = [{ nr = 1, steuerausweis = false }, { nr = 2, steuerausweis = false }, { nr = 3, steuerausweis = true }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = true }, { nr = 2, vollstaendig = false, fehlt = "§ 14a Abs. 5 UStG: Angabe „Steuerschuldnerschaft des Leistungsempfängers“", rechtsfolge = "Der Empfänger bleibt trotzdem Steuerschuldner" }, { nr = 3, abgelehnt = true }] }
+
+[[fall]]
+id = "re-ausgang-011"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Folgen für die Software)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 1, 3 und 5 UStG; § 34a Satz 1 Nr. 5 UStDV"
+gegeben = { steuerfaelle = ["steuerpflichtige Inlandsleistung", "sonstige Leistung an EU-Unternehmer, Leistungsort dort", "innergemeinschaftliche Lieferung", "nicht steuerbar, Leistungsort im Ausland", "Ausfuhrlieferung", "steuerfrei als Kleinunternehmer", "Inlandsumsatz mit Steuerschuld des Leistungsempfängers"] }
+erwartet = { freitext_ersetzt_den_hinweis = false }
+
+[[fall]]
+id = "re-ausgang-012"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Rechtsgrundlagen“ (§ 14 Abs. 4 Satz 1 Nr. 10 UStG); kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „2.3 Pflichtangaben nach UStG und ihre Felder“"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 10 UStG"
+gegeben = { abrechnung_durch = "Leistungsempfänger", entwuerfe = [{ nr = 1, angabe_gutschrift = true }, { nr = 2, angabe_gutschrift = false }] }
+erwartet = { ergebnis = [{ nr = 1, vollstaendig = true }, { nr = 2, vollstaendig = false, fehlt = "§ 14 Abs. 4 Satz 1 Nr. 10 UStG: Angabe „Gutschrift“" }] }
+
+[[fall]]
+id = "re-ausgang-013"
+quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitte „Inhalt einer Mahnung“ und „Umsatzsteuer“"
+norm = "Abschnitt 1.3 Abs. 6 UStAE; § 286 Abs. 1 BGB"
+gegeben = { hauptforderung_brutto = "1190.00", verzugszinsen = "25.00", mahnkosten = "5.00" }
+erwartet = { umsatzsteuer_auf_zinsen_und_mahnkosten = "0.00", dokument_ist_rechnung = false, getrennt_ausgewiesen = ["Hauptforderung 1190.00", "Zinsen 25.00 mit Zinssatz, Zeitraum und Rechenweg", "Mahnkosten 5.00"] }
+
+[[fall]]
+id = "re-ausgang-014"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Zur Frist bis zum 15. Tag des Folgemonats)"
+norm = "§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG; Abschnitt 14a.1 Abs. 3 Satz 4 UStAE; § 26a Abs. 2 Nr. 1 UStG"
+gegeben = { steuerfall = "innergemeinschaftliche Lieferung", leistung_ausgefuehrt = "2026-07-20", rechnung_ausgestellt = "2026-08-20" }
+erwartet = { rechnung_spaetestens = "2026-08-15", kennzeichnung = "ohne Wochenendverschiebung gerechnet", ausgestellt = true, ordnungswidrigkeit_nach_26a_ustg = false, moeglicher_spaeterer_tag = { status = "nicht_berechenbar" } }
