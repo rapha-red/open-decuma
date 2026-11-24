@@ -280,6 +280,9 @@ impl I {
         panic!("the outbox does not settle");
     }
     async fn beleg(&self, t: &str, m: &str, n: &str, brutto: &str) -> Value {
+        self.beleg_am(t, m, n, brutto, "2026-04-01").await
+    }
+    async fn beleg_am(&self, t: &str, m: &str, n: &str, brutto: &str, datum: &str) -> Value {
         let bytes = pdf(n);
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
         self.fake.setzen(
@@ -287,8 +290,8 @@ impl I {
             json!({
                 "belegart": { "wert": "rechnung", "zustand": "gelesen" },
                 "aussteller": { "wert": "Energie Muster AG", "zustand": "gelesen" },
-                "belegdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
-                "leistungsdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+                "belegdatum": { "wert": datum, "zustand": "gelesen" },
+                "leistungsdatum": { "wert": datum, "zustand": "gelesen" },
                 "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
                 "brutto": { "wert": brutto, "zustand": "gelesen" },
             }),
@@ -2097,5 +2100,286 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
         .await;
     assert_eq!((s1, &a1), (s2, &a2));
     assert_eq!(a1["code"], "not_found");
+    i.ende().await;
+}
+
+/// The Buchung a Regel posted for a Vorgang.
+async fn regel_buchung(db: &mut PgConnection, vorgang: &Value) -> String {
+    let id: Uuid = sqlx::query_scalar(
+        "select id from buchung where vorgang_id = $1 and storno_von is null order by nummer limit 1",
+    )
+    .bind(vorgang.as_str().unwrap().parse::<Uuid>().unwrap())
+    .fetch_one(db)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+/// rn-08, rn-11, rn-13 to rn-19, rn-21: each skip reason leaves its Buchung untouched and lists it
+/// with the reason and what it depends on; a transmitted period is skipped by default (with the
+/// remark "unverzüglich" where tax was understated) and included only by a human with the Freigabe
+/// capability and the second factor, and only once the rule data allow it (rn-17); a Freigabe of
+/// an untransmitted Meldung becomes void.
+#[tokio::test]
+async fn what_a_ruecknahme_skips_stays_and_is_listed() {
+    let i = start().await;
+    let (t, m) = i.gmbh("skip@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        .await;
+    // The Regel books Eingangsrechnungen as open (Verbindlichkeit).
+    let b0 = i.beleg(&t, &m, "K-0", "119.00").await;
+    let mut e0 = erfassung(&b0, "K-0", "119.00");
+    e0["bezahlt"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.erfassen", e0).await;
+    i.zustellen().await;
+    let e = i
+        .q(
+            &t,
+            &m,
+            "regel.entwurf_aus_vorgang",
+            json!({ "vorgang_id": b0["vorgang_id"] }),
+        )
+        .await;
+    let id = i.ok(&t, &m, "regel.anlegen", json!({ "regel": e["regel"] })).await["regel_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    let april = i.beleg_am(&t, &m, "A-1", "119.00", "2026-04-01").await;
+    i.zustellen().await;
+    i.clock.set("2026-05-06T09:00:00Z".parse().unwrap());
+    let t = i.anmelden("skip@example.com").await;
+    let mai: Vec<Value> = {
+        let mut v = vec![];
+        for n in ["M-geteilt", "M-bar", "M-bank", "M-frei"] {
+            v.push(i.beleg_am(&t, &m, n, "121.00", "2026-05-05").await);
+        }
+        v
+    };
+    i.zustellen().await;
+    // rn-08: one case a person confirmed.
+    i.ok(
+        &t,
+        &m,
+        "freigaberichtlinie.zelle_setzen",
+        json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "fragt_nach" }),
+    )
+    .await;
+    let best = i.beleg_am(&t, &m, "M-best", "121.00", "2026-05-06").await;
+    i.zustellen().await;
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bestaetigung.annehmen",
+        json!({ "bestaetigung_id": offen["zeilen"][0]["bestaetigung_id"] }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "freigaberichtlinie.zelle_setzen",
+        json!({ "freigabeklasse": "ledger_write", "spalte": "regel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    i.clock.set("2026-06-04T09:00:00Z".parse().unwrap());
+    let t = i.anmelden("skip@example.com").await;
+    let juni = i.beleg_am(&t, &m, "J-1", "130.00", "2026-06-03").await;
+    i.zustellen().await;
+    i.clock.set("2026-07-10T09:00:00Z".parse().unwrap());
+    let t = i.anmelden("skip@example.com").await;
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    let mut db = i.admin().await;
+    // rn-14: a person books on the Beleg of a Buchung of the Regel too.
+    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-05-05", "text": "Nachtrag", "belege": [mai[0]["beleg_id"]],
+        "zeilen": [{ "konto": "6815", "seite": "soll", "betrag": "10.00" }, { "konto": "1800", "seite": "haben", "betrag": "10.00" }] })).await;
+    // rn-13: a person pays one in cash; rn-11: a person matches a bank payment to another.
+    let bar = regel_buchung(&mut db, &mai[1]["vorgang_id"]).await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": bar }], "datum": "2026-05-10", "weg": "bar" }),
+    )
+    .await;
+    let bank = regel_buchung(&mut db, &mai[2]["vorgang_id"]).await;
+    let konto = i.ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" })).await;
+    let u = i.ok(&t, &m, "bankumsaetze.einliefern", json!({ "bankkonto_id": konto["bankkonto_id"],
+        "anfangssaldo": { "betrag": "1000.00", "datum": "2026-05-12" }, "endsaldo": { "betrag": "879.00", "datum": "2026-05-12" },
+        "umsaetze": [{ "buchungstag": "2026-05-12", "betrag": "-121.00", "name": "Energie Muster AG", "verwendungszweck": "M-bank" }] })).await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u["umsatz_ids"][0], "posten": [bank] }),
+    )
+    .await;
+    // rn-15, rn-16: April is transmitted; rn-21: June is freigegeben, not transmitted.
+    i.ok(&t, &m, "meldung.extern_erfassen", json!({ "meldung": "ustva-2026-04", "uebermittelt_am": "2026-05-08", "transferticket": "et-april", "werte": { "83": "0.00" } })).await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.freigeben",
+        json!({ "meldung": "ustva-2026-06", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }),
+    )
+    .await;
+
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    let mut nach: std::collections::BTreeMap<String, (Value, Value)> = Default::default();
+    for (n, b) in [
+        ("april", &april),
+        ("geteilt", &mai[0]),
+        ("bar", &mai[1]),
+        ("bank", &mai[2]),
+        ("frei", &mai[3]),
+        ("juni", &juni),
+        ("best", &best),
+    ] {
+        let bid = regel_buchung(&mut db, &b["vorgang_id"]).await;
+        let f = v["faelle"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["buchung_id"] == bid)
+            .unwrap_or_else(|| panic!("{n}: {v}"));
+        nach.insert(n.into(), (f["grund"].clone(), f["bezug"].clone()));
+    }
+    assert_eq!(nach["april"].0, "zeitraum_festgeschrieben", "rn-15");
+    assert_eq!(nach["april"].1, "ustva-2026-04");
+    assert_eq!(nach["geteilt"].0, "beleg_geteilt", "rn-14");
+    assert_eq!(nach["bar"].0, "folgebuchung", "rn-13");
+    assert_eq!(nach["bank"].0, "posten_ausgeglichen", "rn-11");
+    assert!(
+        nach["bank"].1.as_str().unwrap().starts_with("Buchung "),
+        "names the payment"
+    );
+    assert_eq!(nach["best"].0, "von_person_bestaetigt", "rn-08");
+    assert_eq!(
+        (nach["frei"].0.clone(), nach["juni"].0.clone()),
+        (Value::Null, Value::Null)
+    );
+    let w: Vec<&Value> = v["warnungen"].as_array().unwrap().iter().collect();
+    let text = |c: &str| {
+        w.iter()
+            .find(|x| x["code"] == c)
+            .map(|x| x["text"].as_str().unwrap().to_string())
+            .unwrap_or_default()
+    };
+    assert!(
+        text("festgeschrieben_unberuehrt").contains("unverzüglich"),
+        "rn-16: {v}"
+    );
+    assert!(text("festgeschrieben_unberuehrt").contains("§ 153 Abs. 1 AO"));
+    assert!(!text("freigabe_verfaellt").is_empty(), "rn-21 in the preview");
+    let april_z = v["zeitraeume"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["meldung"] == "ustva-2026-04")
+        .unwrap();
+    assert_eq!(
+        (april_z["uebersprungen"].as_bool(), april_z["vorsteuer"].as_str()),
+        (Some(true), Some("19.00")),
+        "the difference per Meldung"
+    );
+    // rn-18, rn-19: who may include the transmitted period.
+    let inkl = json!({ "festgeschrieben": ["ustva-2026-04"] });
+    let p = json!({ "regel_id": id, "auswahl": inkl, "vorschau_hash": "egal", "begruendung": "falsch" });
+    let (tm, _) = i
+        .mitglied(&t, &m, "ohne@example.com", json!({ "verwalten": true }))
+        .await;
+    let (s, r) = i.cmd(&tm, &m, "regel.zuruecknehmen", p.clone()).await;
+    assert_eq!(r["code"], "needs_human", "rn-18 team member without Freigabe: {s} {r}");
+    let (tf, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "mitfreigabe@example.com",
+            json!({ "verwalten": true, "freigabe": true }),
+        )
+        .await;
+    let (_, r) = i.cmd(&tf, &m, "regel.zuruecknehmen", p.clone()).await;
+    assert_eq!(r["code"], "second_factor_required", "rn-19: {r}");
+    // Without the rule data the Inhaber's inclusion changes nothing: April stays skipped.
+    let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
+    assert_eq!(
+        (vi["anzahl"].clone(), vi["uebersprungen"].clone()),
+        (v["anzahl"].clone(), v["uebersprungen"].clone())
+    );
+    // The Rücknahme: two Stornos, every skipped Buchung untouched, the June Freigabe void.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsche Kategorie" }),
+        )
+        .await;
+    assert_eq!(r["anzahl"], 2, "{r}");
+    assert!(codes(&r).contains(&"freigabe_verfaellt".into()), "rn-21: {r}");
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+        .await;
+    assert_eq!(l["zustand"], "entwurf", "rn-21");
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from buchung s join buchung b on b.id = s.storno_von where b.actor->>'kind' = 'regel'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(n, 2, "skipped Buchungen are untouched");
+    // rn-17: with the rule data, the Inhaber includes April: the Storno counts in April, the
+    // Meldung needs a Berichtigung, the transmitted values stay.
+    let dir = format!("{}/../../tests/fixtures/regelwerk/storno", env!("CARGO_MANIFEST_DIR"));
+    decuma_regelwerk::laden(
+        &i.app.exec.pool,
+        &decuma_regelwerk::verzeichnis(std::path::Path::new(&dir)).unwrap(),
+        i.clock.now(),
+    )
+    .await
+    .unwrap();
+    let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
+    assert_eq!(vi["anzahl"], 1, "{vi}");
+    let gesendet: i64 = sqlx::query_scalar("select count(*) from uebermittlung")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let r = i.ok(&t, &m, "regel.zuruecknehmen", json!({ "regel_id": id, "auswahl": inkl, "vorschau_hash": vi["vorschau_hash"], "begruendung": "falsche Kategorie" })).await;
+    assert!(codes(&r).contains(&"berichtigung_noetig".into()), "{r}");
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    assert_eq!(l["zustand"], "berichtigung_noetig");
+    let md: chrono::NaiveDate = sqlx::query_scalar("select z.meldedatum from buchungszeile z join buchung s on s.id = z.buchung_id where s.storno_von::text = $1 and z.meldedatum is not null limit 1")
+        .bind(regel_buchung(&mut db, &april["vorgang_id"]).await)
+        .fetch_one(&mut db).await.unwrap();
+    assert_eq!(
+        md.to_string(),
+        "2026-04-01",
+        "the Storno counts in the original's period"
+    );
+    let jetzt: i64 = sqlx::query_scalar("select count(*) from uebermittlung")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(jetzt, gesendet, "the transmitted Meldungsstand is unchanged");
     i.ende().await;
 }

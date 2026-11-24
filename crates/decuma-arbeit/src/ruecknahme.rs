@@ -432,12 +432,15 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     .bind(&ids)
     .fetch_all(ctx.db())
     .await?;
-    let vorgaenge: Vec<Uuid> = buchung.values().filter_map(|b| b.3).collect();
+    // Live Buchungen that share a Vorgang or a Beleg with one of them: (that one, other, number).
     let geschwister: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
-        "select b.vorgang_id, b.id, b.nummer from buchung b where b.vorgang_id = any($1) and b.storno_von is null
-           and not exists (select 1 from buchung s where s.storno_von = b.id)",
+        "select a.id, b.id, b.nummer from buchung a join buchung b on b.id <> a.id and b.storno_von is null
+           and (b.vorgang_id = a.vorgang_id or exists (select 1 from buchung_beleg x join buchung_beleg y on y.beleg_id = x.beleg_id
+                  where x.buchung_id = a.id and y.buchung_id = b.id))
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+         where a.id = any($1)",
     )
-    .bind(&vorgaenge)
+    .bind(&ids)
     .fetch_all(ctx.db())
     .await?;
     let fest: Vec<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
@@ -561,10 +564,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                     "folgeregel",
                     alle_regeln.get(r2).map_or(r2.to_string(), |x| x.0.clone()),
                 ))
-            } else if let Some(g) = geschwister
-                .iter()
-                .find(|g| Some(g.0) == f.vorgang_id && g.1 != f.buchung_id && !rein.contains(&g.1))
-            {
+            } else if let Some(g) = geschwister.iter().find(|g| g.0 == f.buchung_id && !rein.contains(&g.1)) {
                 Some(("beleg_geteilt", format!("Buchung {}", g.2)))
             } else {
                 None

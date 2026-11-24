@@ -32,6 +32,9 @@ pub enum Art {
     ERechnung,
     /// Formats of the USt-IdNr. per member state (Books 3).
     Ustid,
+    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
+    /// presence lets a Rücknahme include transmitted periods. No version ships yet.
+    Storno,
 }
 
 impl Art {
@@ -46,6 +49,7 @@ impl Art {
             Art::Zins => "zins",
             Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",
+            Art::Storno => "storno",
         }
     }
 }

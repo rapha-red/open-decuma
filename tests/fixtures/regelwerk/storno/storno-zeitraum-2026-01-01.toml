@@ -1,0 +1,18 @@
+# Synthetic rule data for tests only: switches on the inclusion of transmitted periods in a
+# Rücknahme (Work 1b). The real version arrives with its kb section and primary source.
+art = "storno"
+kennung = "zeitraum"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://example.org/synthetisch"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = false
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "falsch_gebucht"
+zeitraum = "ursprung"
