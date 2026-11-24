@@ -1507,13 +1507,13 @@ async fn uebermittlung_anlegen(
     Ok(id)
 }
 
-/// Sends the released Meldungsstand on a way: by hand it renders the input sheet and waits for
-/// the Transferticket.
+/// Starts the Übermittlung of the released Meldungsstand on a way: by hand it renders the input
+/// sheet, the person files in the portal, and the Übermittlung waits for the Transferticket.
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
     const NAME: &'static str = "meldung.uebermitteln";
-    const DESCRIPTION: &'static str = "Sends the released Meldungsstand on a way of transmission. By hand in Mein ELSTER it renders the input sheet; the Übermittlung waits for the Transferticket.";
+    const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = UebermittelnPayload;
     type Output = Uebermittelt;
