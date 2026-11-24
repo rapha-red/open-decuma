@@ -83,6 +83,8 @@ Commands:
           A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
   arbeitnehmer.anlegen
           Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.
+  arbeitnehmer.liste
+          The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankkonto.aendern
@@ -329,12 +331,18 @@ Commands:
           Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
   krankenkasse.anlegen
           Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.
+  krankenkasse.liste
+          The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.
   kurs.erfassen
           Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
   kurs.liste
           The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
+  lohn.einstellungen
+          The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
   lohn.einstellungen_setzen
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+  lohnkonto.lesen
+          The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
   lohnlauf.abrechnen
           Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren.
   lohnlauf.korrigieren

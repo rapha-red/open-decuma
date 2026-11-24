@@ -243,6 +243,35 @@ async fn muster_januar_end_to_end() {
     );
     assert_eq!(zweiter["next_step"], "Lauf korrigieren", "{zweiter}");
 
+    // The master data and the Lohnkonto as read: the screens and agents see what was stored.
+    let l = i.q(&t, &m, "arbeitnehmer.liste", json!({})).await.1;
+    assert_eq!(
+        (
+            &l["arbeitnehmer"][1]["name"],
+            &l["arbeitnehmer"][1]["staende"][0]["stand"]["arbeitslohn"]
+        ),
+        (&json!("Anna Beispiel"), &json!("5000.00")),
+        "{l}"
+    );
+    let k = i
+        .q(
+            &t,
+            &m,
+            "lohnkonto.lesen",
+            json!({ "arbeitnehmer_id": anna, "jahr": 2026 }),
+        )
+        .await
+        .1;
+    assert_eq!(
+        (
+            &k["zeilen"][0]["monat"],
+            &k["zeilen"][0]["lohnsteuer"],
+            &k["summe"]["nettolohn"]
+        ),
+        (&json!("2026-01"), &json!("782.41"), &json!("3059.68")),
+        "{k}"
+    );
+
     // The Buchungen: 3730 Haben 2154.32, 3740 Haben 1087.50 + 1190.00, 3720 Haben 7758.18.
     for (konto, haben) in [
         ("3730", "2154.32"),
@@ -786,6 +815,12 @@ async fn anmeldung_als_meldung() {
         (&json!("2"), &json!("6251.73"), &json!("211.23"), &json!("6462.96")),
         "{q}"
     );
+    // R2: an unchanged staff computes Kennzahl 86 without a Rückfrage.
+    assert_eq!(
+        (&q["rueckfrage_zahl_arbeitnehmer"], &q["freigabe_fehlt"]),
+        (&Value::Null, &Value::Null),
+        "{q}"
+    );
     assert_eq!(
         (
             &q["frist"],
@@ -818,10 +853,10 @@ async fn anmeldung_als_meldung() {
     assert_eq!(s, 200, "{r}");
     assert_eq!(
         r["rueckfrage_zahl_arbeitnehmer"],
-        json!({ "vorschlag": 3, "bestaetigt": null })
+        json!({ "vorschlag": 3, "bestaetigt": null, "am_ende": 3, "beschaeftigt": 3, "mit_lohn": 3 })
     );
     assert_eq!(r["freigabe_fehlt"]["code"], "zahl_arbeitnehmer_bestaetigen");
-    let (s, _) = i
+    let (s, r) = i
         .cmd(
             &t,
             &m,
@@ -829,7 +864,8 @@ async fn anmeldung_als_meldung() {
             json!({ "zeitraum": "2026-Q3", "hash": r["stand_hash"], "geprueft": true }),
         )
         .await;
-    assert_eq!(s, 409);
+    // R2: the Freigabe is refused while the Rückfrage on Kennzahl 86 is open.
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     i.ok(
         &t,
         &m,
@@ -955,7 +991,7 @@ async fn quartal_mit_leerem_monat_und_liste() {
         &t,
         &m,
         "lohn.einstellungen_setzen",
-        einstellungen("2026-01-01", Value::Null),
+        einstellungen("2025-12-01", Value::Null),
     )
     .await;
     i.ok(
@@ -992,12 +1028,13 @@ async fn quartal_mit_leerem_monat_und_liste() {
         (&json!("Muster-Steuernummer"), &json!("2026-04-10"))
     );
 
-    // The Steuernummer of the lohnsteuerliche Betriebsstätte replaces the Mandant's.
+    // The Steuernummer of the lohnsteuerliche Betriebsstätte replaces the Mandant's (from the
+    // start of the period: a change inside it is refused below).
     i.ok(
         &t,
         &m,
         "lohn.einstellungen_setzen",
-        einstellungen("2026-01-02", json!("Muster-LSt-Steuernummer")),
+        einstellungen("2026-01-01", json!("Muster-LSt-Steuernummer")),
     )
     .await;
     let q = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", q1.clone()).await.1;
@@ -1035,6 +1072,33 @@ async fn quartal_mit_leerem_monat_und_liste() {
             &json!("2026-04-10")
         ),
         "{l}"
+    );
+
+    // One Betriebsstätte per Anmeldung (requirements answer 8): the settings hold exactly one, and
+    // a second Finanzamt from inside the period is never merged into this Anmeldung.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "lohn.einstellungen_setzen",
+            json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true,
+                    "betriebsstaetten": [{ "lohnsteuer_finanzamt": "Finanzamt Beispielstadt" }] } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let mut anders = einstellungen("2026-02-01", json!("Muster-LSt-Steuernummer-2"));
+    anders["einstellungen"]["lohnsteuer_finanzamt"] = json!("Finanzamt Beispielstadt");
+    i.ok(&t, &m, "lohn.einstellungen_setzen", anders).await;
+    let (s, r) = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q1" }))
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (
+            422,
+            Some("Neues Finanzamt und Steuernummer ab Beginn eines Anmeldungszeitraums eintragen")
+        ),
+        "{r}"
     );
     i.ende().await;
 }
