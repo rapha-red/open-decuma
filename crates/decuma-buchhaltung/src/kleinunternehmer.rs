@@ -168,19 +168,10 @@ pub fn vereinnahmt(zahlungen: &[(NaiveDate, Betrag)]) -> Result<std::collections
     Ok(jahre)
 }
 
-/// The day the business began, as the master data state it.
-async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
-    Ok(sqlx::query_scalar(
-        "select max(gueltig_ab) from stammdaten_verlauf where feld = 'taetigkeit_beginn' and wert = 'true'::jsonb",
-    )
-    .fetch_one(ctx.db())
-    .await?)
-}
-
 /// The limit of the running year: the lower one in the year of foundation (Abschnitt 19.1 Abs. 3 UStAE).
 async fn grenze_des_jahres(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, &'static str, Grenzen), Error> {
     let g = grenzen(ctx, jahr).await?;
-    let gruendung = taetigkeit_beginn(ctx).await?.is_some_and(|d| d.year() == jahr);
+    let gruendung = crate::taetigkeit_ab(ctx).await?.is_some_and(|d| d.year() == jahr);
     let (betrag, art) = g.werte.des_jahres(gruendung);
     Ok((betrag, art, g))
 }
@@ -606,7 +597,7 @@ impl Command for Status {
         )
         .fetch_one(ctx.db())
         .await?;
-        let beginn = taetigkeit_beginn(ctx).await?;
+        let beginn = crate::taetigkeit_beginn(ctx).await?;
         let (grenze, art, g) = grenze_des_jahres(ctx, jahr).await?;
         let summe = gesamtumsatz(ctx, jahr).await?;
         let vorjahr = vorjahresumsatz(ctx, jahr).await?;
@@ -652,8 +643,8 @@ impl Command for Status {
         ];
         if beginn.is_none() {
             folgen.push(f(
-                "The day the business began is missing in the master data; the year is checked against the limit of a year that is not the year of foundation.",
-                "Der Beginn der Tätigkeit fehlt in den Stammdaten; geprüft wird gegen die Grenze eines Jahres, das nicht das Gründungsjahr ist.",
+                "The day the business began is missing in the master data; the business counts from the year of its first Buchung. Enter the Beginn der Tätigkeit of the Betrieb.",
+                "Der Beginn der Tätigkeit fehlt in den Stammdaten; der Betrieb zählt ab dem Jahr seiner ersten Buchung. Trag den Beginn der Tätigkeit des Betriebs ein.",
                 "Abschnitt 19.1 Abs. 3 UStAE",
             ));
         }
