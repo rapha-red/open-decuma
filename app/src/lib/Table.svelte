@@ -41,7 +41,7 @@
   import { tip } from './tip'
   import Refusal from './Refusal.svelte'
   import Icon from './Icon.svelte'
-  import { liste as laden, csv as exportieren, type ListName } from './liste'
+  import { liste as laden, csv as exportieren, datei, type ListName } from './liste'
 
   let {
     label,
@@ -175,6 +175,8 @@
         {#if menu}
           <div class="menu-items">
             <button type="button" onclick={() => ((menu = false), exportieren(liste, params, csv!).catch((e) => (error = e)))}>CSV</button>
+            <button type="button" onclick={() => ((menu = false), datei(liste, params, 'xlsx').catch((e) => (error = e)))}>Excel</button>
+            <button type="button" onclick={() => ((menu = false), datei(liste, params, 'pdf').catch((e) => (error = e)))}>PDF</button>
             {#each exporte as [label, fn] (label)}<button type="button" onclick={() => ((menu = false), fn().catch((e) => (error = e)))}>{label}</button>{/each}
           </div>
         {/if}

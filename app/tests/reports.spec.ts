@@ -28,7 +28,7 @@ test('Drill-down: Übersicht, Kennzahl Umsatz, GuV-Position, Konto, Buchung, Bel
 
   await page.getByTestId('kz-umsatz').click()
   await expect(page).toHaveURL(new RegExp(`#/auswertungen/guv\\?.*${JAHR}`))
-  const guv = page.getByRole('table', { name: /2026/ })
+  const guv = page.locator('.baum')
   await guv.getByRole('button', { name: 'Umsatzerlöse auf- oder zuklappen' }).click()
   await guv.locator('a.konto').first().click()
   await expect(page).toHaveURL(new RegExp(`#/auswertungen/guv/\\d+\\?.*${JAHR}`))
@@ -68,6 +68,10 @@ test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BW
   await expect(page.getByTestId('susa-soll')).toHaveText(await page.getByTestId('susa-haben').textContent() ?? '')
   await a11y(page)
   await keinQuerscrollen(page)
+  // The export is the same query with a format, produced by the instance.
+  await page.getByRole('button', { name: 'Exportieren' }).click()
+  const [datei] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()])
+  expect(datei.suggestedFilename()).toMatch(/\.xlsx$/)
 
   for (const tab of ['bwa', 'kostenstellen', 'liquiditaet', 'offene-posten']) {
     await page.goto(`/#/auswertungen/${tab}?zr=eigen&${JAHR}`)

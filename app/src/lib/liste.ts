@@ -6,7 +6,7 @@ import type { ListParams, Page } from './Table.svelte'
 export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste' | 'eingang.liste' | 'belege.liste' | 'journal.liste' | 'bankumsatz.liste' | 'offene_posten.liste' | 'verlauf.liste' | 'kostenstelle.liste'
 type Liste<T> = { zeilen: T[]; gesamt: number; alle: number; seite: number; pro_seite: number; csv: string | null }
 
-export function abfrage(p: Partial<ListParams>, format?: 'csv'): Schemas['Listenabfrage'] {
+export function abfrage(p: Partial<ListParams>, format?: 'csv' | 'xlsx' | 'pdf'): Schemas['Listenabfrage'] {
   return {
     text: p.q,
     von: p.von,
@@ -28,6 +28,12 @@ export async function liste<T>(name: ListName, p: Partial<ListParams>): Promise<
 export async function csv(name: ListName, p: ListParams, datei: string) {
   const r = (await query(name, abfrage({ ...p, seite: undefined, pro: undefined }, 'csv'))) as unknown as Liste<unknown>
   speichern(new Blob([r.csv ?? ''], { type: 'text/csv' }), datei)
+}
+
+/** Every row of the list as Excel or PDF, produced by the instance (the same file an agent gets). */
+export async function datei(name: ListName, p: ListParams, format: 'xlsx' | 'pdf') {
+  const r = (await query(name, abfrage({ ...p, seite: undefined, pro: undefined }, format))) as unknown as { datei?: { dateiname: string; medientyp: string; inhalt: string } | null }
+  if (r.datei) speichern(new Blob([Uint8Array.from(atob(r.datei.inhalt), (c) => c.charCodeAt(0))], { type: r.datei.medientyp }), r.datei.dateiname)
 }
 
 export function speichern(blob: Blob, datei: string) {
