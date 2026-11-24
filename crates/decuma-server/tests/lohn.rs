@@ -219,7 +219,7 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
     )
 }
 
-fn abrechnung<'a>(r: &'a Value, nr: u64) -> &'a Value {
+fn abrechnung(r: &Value, nr: u64) -> &Value {
     r["ergebnis"]["abrechnungen"]
         .as_array()
         .unwrap()
