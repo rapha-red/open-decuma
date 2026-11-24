@@ -170,6 +170,7 @@ pub enum Builtin {
         #[arg(long)]
         seed: Option<String>,
         /// The instance time (RFC 3339); it stands still until moved through PUT /dev/clock.
+        /// Second-factor codes are also accepted at the real time, for an authenticator app.
         #[arg(long)]
         clock: Option<DateTime<Utc>>,
         #[arg(long, default_value = "127.0.0.1:0")]
@@ -337,6 +338,10 @@ impl App {
             .with(objekte)
             .with_arc(ablage)
             .with(einstellungen);
+        if dev {
+            // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
+            services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
+        }
         let post: Arc<dyn Post> = if dev {
             let sammler = Arc::new(Sammler::default());
             services = services.with_arc(sammler.clone());

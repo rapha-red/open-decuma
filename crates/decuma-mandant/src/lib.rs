@@ -150,6 +150,19 @@ pub fn totp_code(secret_b32: &str, at: DateTime<Utc>) -> Option<String> {
     Some(format!("{:06}", totp(&secret, at)))
 }
 
+/// The real clock, a service of `decuma dev` only: its instance time may stand still (`--clock`),
+/// while an authenticator app shows the code of the real time.
+pub struct TotpEchtzeit(pub std::sync::Arc<dyn decuma_core::Clock>);
+
+/// The code at the instance time, or in `decuma dev` also at the real time.
+pub(crate) fn totp_passt_ctx(ctx: &decuma_commands::Ctx, secret_b32: &str, code: &str) -> bool {
+    totp_passt(secret_b32, code, ctx.now)
+        || ctx
+            .services
+            .get::<TotpEchtzeit>()
+            .is_ok_and(|uhr| totp_passt(secret_b32, code, uhr.0.now()))
+}
+
 /// Accepts the code of the current step and of one step before or after (clock drift).
 pub(crate) fn totp_passt(secret_b32: &str, code: &str, now: DateTime<Utc>) -> bool {
     let Ok(secret) = data_encoding::BASE32_NOPAD.decode(secret_b32.as_bytes()) else {

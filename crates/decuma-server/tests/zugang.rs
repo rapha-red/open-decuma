@@ -1301,6 +1301,18 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
             .0,
         200
     );
+    // A dev instance (clock frozen in March 2026) also takes the code of the real time.
+    assert_eq!(
+        i.cmd(
+            "sitzung.anmelden",
+            None,
+            None,
+            anmelden(Some(code(decuma_server::SystemClock.now())))
+        )
+        .await
+        .0,
+        200
+    );
     let (s, r) = i
         .cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].to_uppercase())))
         .await;

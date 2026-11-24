@@ -7,7 +7,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token, totp_passt};
+use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token, totp_passt_ctx};
 
 /// Lifetime of a session.
 pub const SITZUNG_DAUER: Duration = Duration::days(14);
@@ -307,7 +307,7 @@ impl Command for Anmelden {
                     .next_de("Gib den Code deiner Authenticator-App oder einen Wiederherstellungscode ein."));
             };
             let ok =
-                totp.as_deref().is_some_and(|s| totp_passt(s, code, ctx.now)) || code_einloesen(ctx, id, code).await?;
+                totp.as_deref().is_some_and(|s| totp_passt_ctx(ctx, s, code)) || code_einloesen(ctx, id, code).await?;
             if !ok {
                 fehler_merken(ctx, Some(id)).await;
                 return Err(code_wrong());
@@ -620,7 +620,7 @@ impl Command for ZweiterFaktorBestaetigen {
             .bind(account.0)
             .fetch_one(ctx.db())
             .await?;
-        if !geheimnis.is_some_and(|g| totp_passt(&g, &p.code, ctx.now)) {
+        if !geheimnis.is_some_and(|g| totp_passt_ctx(ctx, &g, &p.code)) {
             return Err(Error::new(Code::Validation, "the code does not match"));
         }
         sqlx::query("update account set totp_aktiv = true where account_id = $1")
