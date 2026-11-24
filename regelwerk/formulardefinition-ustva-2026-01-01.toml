@@ -463,8 +463,9 @@ bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbetr
 # The excess over the tax owed (§ 14c Abs. 1: shown minus owed, the tax owed stays in the line of
 # the turnover) or the whole amount shown (Abs. 2), in the period the invoice is issued (§ 13
 # Abs. 1 Nr. 3 UStG), also under Istversteuerung (kb umsatzsteuer/storno-und-14c.md, Entscheidungstabelle
-# b1 and c, "Voranmeldung 2026"; catalog ustva-kor-14c-001, 002, 005). A reduction of it is not
-# booked here (kb: its entry is not settled).
+# b1 and c, "Voranmeldung 2026"; catalog ustva-kor-14c-001, 002, 005). A reduction after the
+# correction is a Soll line in the period it is due: the sum of the period, negative with a minus
+# (kb "Minderung der Kennzahl 69", inference; catalog ustva-kor-14c-004, 006 to 008).
 auswahl = [{ schluessel = ["UST_14C"], rolle = "steuer", plus = "haben" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 47; Anleitung USt 1 E 2026 zu Zeile 47; § 14c Abs. 1 und 2 UStG"
 [eintrag.quelle]

@@ -1231,10 +1231,12 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     i.ende().await;
 }
 
-/// § 14c UStG as Commands (kb umsatzsteuer/storno-und-14c.md, "Folgen für die Software", b1 and c):
-/// a Korrektur "Steuer zu hoch" puts the excess into Kennzahl 69 from the issue and gates the period
-/// the corrected Rechnung reaches the recipient; a Storno "unberechtigter Steuerausweis" takes the
-/// turnover out and keeps the whole tax in Kennzahl 69; the Finanzamt's consent gates its period.
+/// § 14c UStG as Commands (kb umsatzsteuer/storno-und-14c.md, "Minderung der Kennzahl 69" and
+/// "Buchung der Steuer nach § 14c UStG"): a Korrektur "Steuer zu hoch" that lowers the amount keeps
+/// the original gross as base with the excess in Kennzahl 69 and takes both back in the period the
+/// corrected Rechnung reaches the recipient; a Storno "unberechtigter Steuerausweis" books the whole
+/// tax against an expense chosen once; the Finanzamt's consent reduces Kennzahl 69 of the period it
+/// names. Konto 3851 is empty after both corrections.
 #[tokio::test(flavor = "multi_thread")]
 async fn tax_shown_too_high_or_without_right() {
     let i = start("2026-03-02T09:00:00Z").await;
@@ -1242,15 +1244,18 @@ async fn tax_shown_too_high_or_without_right() {
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "1000.00").await;
     let werte = |l: &Value| -> Value { l["stand"]["werte"].clone() };
-    let gesperrt = |l: &Value| {
-        l["pruefungen"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p["code"] == "kz69_berichtigung" && p["ok"] == false)
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let saldo = |konto: &'static str| {
+        sqlx::query_scalar::<_, Option<decuma_core::Betrag>>(
+            "select sum(case when seite = 'haben' then betrag else -betrag end) from buchungszeile where konto = $1",
+        )
+        .bind(konto)
     };
 
-    // b1: 19 % shown for a turnover owed at 7 %, the gross unchanged (1,190.00).
+    // b1: 19 % shown for a turnover owed at 7 %; corrected to 1,000.00 + 7 % (1,070.00), unpaid,
+    // received on 02.04.: Kz 86 1,112.15 / 77.85 and Kz 69 112.15 in March, taken back in April.
     let r1 = i.rechnung(&t, &m, &k, &p, "1").await;
     let (s, e) = i
         .cmd(
@@ -1271,7 +1276,7 @@ async fn tax_shown_too_high_or_without_right() {
         )
         .await;
     i.ok(&t, &m, "rechnung.entwurf_aendern", json!({ "rechnung_id": ko["rechnung_id"], "kunde_id": k, "leistungsdatum": "2026-03-02",
-        "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1112.15", "kategorie": "erloes_inland_7", "steuersatz": "7" }] }))
+        "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "kategorie": "erloes_inland_7", "steuersatz": "7" }] }))
         .await;
     i.ok(
         &t,
@@ -1295,13 +1300,26 @@ async fn tax_shown_too_high_or_without_right() {
         ),
         "{maerz}"
     );
-    assert!(!gesperrt(&maerz));
-    assert!(gesperrt(
-        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
-            .await
-    ));
+    let april = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    let w = werte(&april);
+    assert_eq!(
+        (&w["86"], &w["z14.steuer"], &w["69"], &w["83"]),
+        (&json!("-112"), &json!("-7.85"), &json!("-112.15"), &json!("-120.00")),
+        "{april}"
+    );
+    assert!(
+        april["pruefungen"].as_array().unwrap().iter().all(|p| p["ok"] == true),
+        "computed, not gated: {april}"
+    );
+    assert_eq!(
+        saldo("3851").fetch_one(&mut db).await.unwrap().unwrap_or_default(),
+        decuma_core::Betrag::ZERO
+    );
 
-    // c: an invoice to the wrong recipient, reversed; the consent of the Finanzamt names May.
+    // c: an invoice to the wrong recipient, reversed; the expense Konto is asked once; the consent of
+    // the Finanzamt names May.
     let r2 = i.rechnung(&t, &m, &k, &p, "1").await;
     let (s, _) = i
         .cmd(
@@ -1313,12 +1331,30 @@ async fn tax_shown_too_high_or_without_right() {
         )
         .await;
     assert_eq!(s, 409, "only after the Storno");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
+        )
+        .await;
+    assert_eq!(s, 422, "the expense Konto is asked: {e}");
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis", "aufwandskonto": "4400" }),
+        )
+        .await;
+    assert_eq!(s, 422, "never a revenue Konto");
     let st = i
         .ok(
             &t,
             &m,
             "rechnung.stornieren",
-            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
+            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis", "aufwandskonto": "7650" }),
         )
         .await;
     i.ok(
@@ -1337,6 +1373,20 @@ async fn tax_shown_too_high_or_without_right() {
         (&json!("302.15"), &json!("380.00"), None),
         "{w}"
     );
+    assert_eq!(
+        saldo("7650").fetch_one(&mut db).await.unwrap(),
+        Some("-190.00".parse().unwrap())
+    );
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.zustimmung_14c_erfassen",
+            json!({ "rechnung_id": r2["rechnung_id"],
+            "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.01" }),
+        )
+        .await;
+    assert_eq!(s, 422, "never more than the tax shown");
     i.ok(
         &t,
         &m,
@@ -1345,9 +1395,18 @@ async fn tax_shown_too_high_or_without_right() {
         "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.00" }),
     )
     .await;
-    assert!(gesperrt(
+    let w = werte(
         &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
-            .await
-    ));
+            .await,
+    );
+    assert_eq!((&w["69"], &w["83"]), (&json!("-190.00"), &json!("-190.00")), "{w}");
+    assert_eq!(
+        saldo("3851").fetch_one(&mut db).await.unwrap().unwrap_or_default(),
+        decuma_core::Betrag::ZERO
+    );
+    assert_eq!(
+        saldo("7650").fetch_one(&mut db).await.unwrap().unwrap_or_default(),
+        decuma_core::Betrag::ZERO
+    );
     i.ende().await;
 }

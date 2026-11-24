@@ -69,16 +69,18 @@ erklaerung_auch_kleinunternehmer = false
 norm = "§ 12 Abs. 2, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
 
 # Tax owed only because an invoice shows it (§ 14c UStG): no Bemessungsgrundlage, the line is the
-# tax itself (Kennzahl 69). Konto 3800 "Umsatzsteuer ohne Satz im Konto" (kb
+# tax itself (Kennzahl 69). Konto 3851, the lists' own Konto for Kennzahl 69 (kb
 # accounting/konten-je-funktion-skr03-skr04.md). Its period is the issue of the invoice under Soll
-# and Ist alike (kb umsatzsteuer/storno-und-14c.md, Fall b1 and c, Fall f).
+# and Ist alike (kb umsatzsteuer/storno-und-14c.md, Fall b1 and c, Fall f); a reduction after the
+# correction is a line on the other side in the period it is due, so Kennzahl 69 of that period
+# can be negative (kb "Minderung der Kennzahl 69": inference, reservation list of ADR 0039).
 [[eintrag]]
 schluessel = "UST_14C"
 bezeichnung = "In einer Rechnung unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG)"
 richtung = "ausgang"
 behandlung = "geschuldet nach § 14c UStG: der Mehrbetrag über der geschuldeten Steuer (Abs. 1) oder der ganze ausgewiesene Betrag (Abs. 2); ohne Bemessungsgrundlage"
 steuer_schuldet = "leistender"
-konto_steuer = "3800"
+konto_steuer = "3851"
 meldezeitraum = "rechnung"
 zeitraum_auch_bei_ist = true
 zusammenfassende_meldung = false

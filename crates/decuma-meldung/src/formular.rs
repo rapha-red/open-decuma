@@ -511,26 +511,6 @@ pub fn kz70(d: &Definition, von: NaiveDate, bis: NaiveDate, wechsel: Option<Naiv
     (w >= von || d.param("kz70_folgemeldungen") == Ok("wiederholen")).then_some(w)
 }
 
-/// A reduction of Kennzahl 69 due in this period (§ 14c UStG: the corrected Rechnung reached the
-/// recipient, or the Finanzamt agreed to the correction for this period): how it is entered no
-/// source settles (kb storno-und-14c.md, Offene Punkte), so the period is gated (ADR 0039).
-pub fn kz69_berichtigung_offen(sp: Sprache, betrag: Betrag) -> Pruefung {
-    let b = betrag.to_string().replace('.', ",");
-    Pruefung {
-        code: "kz69_berichtigung".into(),
-        kennzahl: Some("69".into()),
-        ok: false,
-        text: match sp {
-            Sprache::De => format!(
-                "In diesem Zeitraum mindert sich die nach § 14c UStG geschuldete Steuer um {b} €. Wie diese Minderung einzutragen ist, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
-            ),
-            Sprache::En => format!(
-                "In this period the tax owed under § 14c UStG is reduced by EUR {betrag}. How this reduction is entered Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
-            ),
-        },
-    }
-}
-
 /// Kennzahl 70 after a change by the limit whose crossing turnover was performed on another day
 /// than its Entgelt was received: whether the "Datum des Umsatzes" is the one or the other no source
 /// settles (kb kleinunternehmer-19-ustg.md, open point); it is gated (ADR 0039).

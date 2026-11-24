@@ -377,18 +377,6 @@ pub(crate) async fn berechnen(
     .bind(z.bis)
     .fetch_all(ctx.db())
     .await?;
-    let berichtigungen: Vec<Betrag> = sqlx::query_scalar(
-        "select betrag from steuerausweis_berichtigung where tag between $1 and $2 order by erfasst_am",
-    )
-    .bind(z.von)
-    .bind(z.bis)
-    .fetch_all(ctx.db())
-    .await?;
-    for b in berichtigungen {
-        ergebnis
-            .pruefungen
-            .push(formular::kz69_berichtigung_offen(ctx.sprache, b));
-    }
     for (d, mehr) in ueber {
         let mehr: Betrag = mehr.parse().unwrap_or_default();
         ergebnis

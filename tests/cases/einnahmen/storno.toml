@@ -47,7 +47,7 @@ tag = 2026-05-04
 [[fall]]
 id = "einnahmen.storno.steuer_zu_hoch"
 titel = "Steuer zu hoch ausgewiesen"
-klasse = "b1 as a Korrektur: the original and its correction count in the original period, the excess shown in Kz 69 from the issue; its reduction is gated in the period the corrected Rechnung reaches the recipient."
+klasse = "b1 as a Korrektur: the original and its correction count in the original period, the excess shown in Kz 69 from the issue; its reduction counts in the period the corrected Rechnung reaches the recipient (rechnung::minderung_14c_tag)."
 quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software (Auswahl „Der Steuerbetrag oder Steuersatz war von Anfang an falsch“)"
 norm = "§ 14c Abs. 1 Satz 2 UStG; Abschnitt 14c.1 Abs. 5 UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"

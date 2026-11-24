@@ -1696,7 +1696,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the Meldung of that period is filed by hand. */
+        /** Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed). */
         post: operations["rechnung.zustimmung_14c_erfassen"];
         delete?: never;
         options?: never;
@@ -7713,6 +7713,12 @@ export interface components {
             vorgang_zustand?: string | null;
         };
         StornoPayload: {
+            /**
+             * @description unberechtigter_steuerausweis: the expense Konto that carries the tax owed (for example 7650
+             *     Sonstige Betriebssteuern or 6300 Sonstige betriebliche Aufwendungen). Asked once, then kept.
+             * @default null
+             */
+            aufwandskonto?: string | null;
             /**
              * Format: date
              * @description entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day

@@ -223,12 +223,12 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
-schluessel = "3800"
-bezeichnung = "Umsatzsteuer ohne Satz im Konto"
+schluessel = "3851"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG, Kennzahl 69)"
 klasse = 3
 art = "steuer"
 posten = "Passiva C. 8. (davon aus Steuern)"
-norm = "§ 266 Abs. 3 C. 8. HGB; § 14c UStG"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 14c UStG; § 22 Abs. 2 Nr. 4 UStG"
 steuerschluessel = "UST_14C"
 nummer_geprueft = true
 [eintrag.quelle]
@@ -669,3 +669,17 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+
+# The expense of tax shown without right (§ 14c Abs. 2 UStG) where the person chooses it (kb
+# umsatzsteuer/storno-und-14c.md, "Buchung der Steuer nach § 14c UStG": 7650 or 6300, StB-Frage).
+[[eintrag]]
+schluessel = "7650"
+bezeichnung = "Sonstige Betriebssteuern"
+klasse = 7
+art = "aufwand"
+posten = "GuV 16."
+norm = "§ 275 Abs. 2 Nr. 16 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
