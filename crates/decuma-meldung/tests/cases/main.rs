@@ -12,6 +12,7 @@ mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
+mod katalog_bankformate;
 mod katalog_fristen;
 mod katalog_lohn;
 mod katalog_rechnungen;
@@ -400,6 +401,7 @@ fn main() {
         "katalog-offene-posten",
         "katalog-lohn",
         "katalog-rechnungen",
+        "katalog-bankformate",
     ]
     .into_iter()
     .map(|d| (d, katalog_fristen::alle(&r, d)))

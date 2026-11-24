@@ -631,7 +631,7 @@ fn zwei(b: Betrag) -> Betrag {
 /// The identity of each line: booking day, amount, reference text and its rank among the identical
 /// lines of that day in the file (the "position" of the ticket, counted per day so that
 /// overlapping statements match; ADR 0027).
-fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
+pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
     let mut gesehen: std::collections::HashMap<(NaiveDate, Betrag, &str), u32> = Default::default();
     zeilen
         .iter()
@@ -643,6 +643,81 @@ fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
             sha256(format!("{}|{}|{}|{}", z.buchungstag, zwei(z.betrag), z.verwendungszweck, rang).as_bytes())
         })
         .collect()
+}
+
+/// Which lines of a statement are new (their places in it), after the continuity checks; pure, so
+/// that a refusal leaves nothing. `gehalten`: booking day, amount and kennung of every line held for
+/// the Bankkonto.
+// ponytail: every line of the Bankkonto is read per import; a range query once accounts hold years.
+pub fn einordnen(
+    anfangssaldo: Betrag,
+    eroeffnet_am: NaiveDate,
+    gehalten: &[(NaiveDate, Betrag, Vec<u8>)],
+    a: &Auszug,
+) -> Result<Vec<usize>, Error> {
+    let erster = a.zeilen.iter().map(|z| z.buchungstag).min().unwrap_or(a.ende.datum);
+    let letzter = a.zeilen.iter().map(|z| z.buchungstag).max().unwrap_or(a.ende.datum);
+    // Balance continuity: a rule of the product, not of the law. The kb derives "CLBD of one
+    // statement = OPBD of the next" from the meaning of the codes and marks it unverified as a
+    // rule of the DK; the product requires it so that a gap in the bank data fails loudly.
+    let davor: Vec<_> = gehalten.iter().filter(|g| g.0 < erster).collect();
+    let vorher_am = davor.iter().map(|g| g.0).max();
+    let gehalten_saldo = Saldo {
+        betrag: anfangssaldo + davor.iter().map(|g| g.1).sum::<Betrag>(),
+        datum: vorher_am.unwrap_or(eroeffnet_am),
+    };
+    if gehalten_saldo.betrag != a.anfang.betrag {
+        let (gb, gd, fb, fd) = (
+            gehalten_saldo.betrag,
+            gehalten_saldo.datum,
+            a.anfang.betrag,
+            a.anfang.datum,
+        );
+        let erst = if vorher_am.is_some() {
+            ""
+        } else {
+            " (the opening balance of the Bankkonto)"
+        };
+        let erst_de = if vorher_am.is_some() {
+            ""
+        } else {
+            " (der Anfangssaldo des Bankkontos)"
+        };
+        return Err(konflikt(
+            format!(
+                "the opening balance of the file, {fb} on {fd}, does not continue the balance of the lines held, {gb} on {gd}{erst}; nothing of the file is imported. Statements must follow without a gap: a rule of this product, so that a missing statement is noticed"
+            ),
+            format!(
+                "Der Anfangssaldo der Datei, {fb} zum {fd}, schließt nicht an den Saldo der vorhandenen Umsätze an, {gb} zum {gd}{erst_de}; nichts aus der Datei wird importiert. Kontoauszüge müssen lückenlos aufeinander folgen: eine Regel dieses Produkts, damit ein fehlender Auszug auffällt."
+            ),
+        )
+        .next(format!("Import the missing statement first (the lines after {gd} and before {erster}), then this file again."))
+        .next_de(format!("Fehlenden Kontoauszug zuerst importieren (die Umsätze nach dem {gd} und vor dem {erster}), dann diese Datei erneut.")));
+    }
+    let ids = kennungen(&a.zeilen);
+    let neu: Vec<usize> = (0..ids.len())
+        .filter(|&i| !gehalten.iter().any(|g| g.2 == ids[i]))
+        .collect();
+    // The lines held for the days of the file plus the new ones must lead to its closing balance: a
+    // line held for these days that the file does not have (or the reverse) is a conflict, never merged.
+    let danach = anfangssaldo
+        + gehalten.iter().filter(|g| g.0 <= letzter).map(|g| g.1).sum::<Betrag>()
+        + neu.iter().map(|&i| a.zeilen[i].betrag).sum::<Betrag>();
+    if danach != a.ende.betrag {
+        return Err(konflikt(
+            format!(
+                "the lines held from {erster} to {letzter} lead to {danach}, the file closes with {} on {}; nothing of the file is imported",
+                a.ende.betrag, a.ende.datum
+            ),
+            format!(
+                "Die vorhandenen Umsätze vom {erster} bis {letzter} führen zu {danach}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert.",
+                a.ende.betrag, a.ende.datum
+            ),
+        )
+        .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bankumsatz.liste)."))
+        .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
+    }
+    Ok(neu)
 }
 
 /// Checks and stores one Einlieferung of lines; refused as a whole, nothing of it is stored.
@@ -699,45 +774,12 @@ async fn einspielen(
             ),
         ));
     }
-    let erster = a.zeilen.iter().map(|z| z.buchungstag).min().unwrap_or(a.ende.datum);
-    let letzter = a.zeilen.iter().map(|z| z.buchungstag).max().unwrap_or(a.ende.datum);
-    // Balance continuity: a rule of the product, not of the law. The kb derives "CLBD of one
-    // statement = OPBD of the next" from the meaning of the codes and marks it unverified as a
-    // rule of the DK; the product requires it so that a gap in the bank data fails loudly.
-    let (vorher, vorher_am): (Option<Betrag>, Option<NaiveDate>) = sqlx::query_as(
-        "select sum(betrag), max(buchungstag) from bankumsatz where bankkonto_id = $1 and buchungstag < $2",
-    )
-    .bind(k.bankkonto_id)
-    .bind(erster)
-    .fetch_one(ctx.db())
-    .await?;
-    let gehalten = Saldo {
-        betrag: k.anfangssaldo + vorher.unwrap_or_default(),
-        datum: vorher_am.unwrap_or(k.eroeffnet_am),
-    };
-    if gehalten.betrag != a.anfang.betrag {
-        let (gb, gd, fb, fd) = (gehalten.betrag, gehalten.datum, a.anfang.betrag, a.anfang.datum);
-        let erst = if vorher_am.is_some() {
-            ""
-        } else {
-            " (the opening balance of the Bankkonto)"
-        };
-        let erst_de = if vorher_am.is_some() {
-            ""
-        } else {
-            " (der Anfangssaldo des Bankkontos)"
-        };
-        return Err(konflikt(
-            format!(
-                "the opening balance of the file, {fb} on {fd}, does not continue the balance of the lines held, {gb} on {gd}{erst}; nothing of the file is imported. Statements must follow without a gap: a rule of this product, so that a missing statement is noticed"
-            ),
-            format!(
-                "Der Anfangssaldo der Datei, {fb} zum {fd}, schließt nicht an den Saldo der vorhandenen Umsätze an, {gb} zum {gd}{erst_de}; nichts aus der Datei wird importiert. Kontoauszüge müssen lückenlos aufeinander folgen: eine Regel dieses Produkts, damit ein fehlender Auszug auffällt."
-            ),
-        )
-        .next(format!("Import the missing statement first (the lines after {gd} and before {erster}), then this file again."))
-        .next_de(format!("Fehlenden Kontoauszug zuerst importieren (die Umsätze nach dem {gd} und vor dem {erster}), dann diese Datei erneut.")));
-    }
+    let gehalten: Vec<(NaiveDate, Betrag, Vec<u8>)> =
+        sqlx::query_as("select buchungstag, betrag, kennung from bankumsatz where bankkonto_id = $1")
+            .bind(k.bankkonto_id)
+            .fetch_all(ctx.db())
+            .await?;
+    let neu_pos = einordnen(k.anfangssaldo, k.eroeffnet_am, &gehalten, &a)?;
     let ablage = ctx.services.get::<Ablage>()?;
     let hash = ablage.ablegen(ctx, datei, medientyp).await?;
     let einlieferung = Uuid::new_v4();
@@ -783,17 +825,9 @@ async fn einspielen(
         }
     };
     let ids = kennungen(&a.zeilen);
-    let bekannt: Vec<Vec<u8>> =
-        sqlx::query_scalar("select kennung from bankumsatz where bankkonto_id = $1 and kennung = any($2)")
-            .bind(k.bankkonto_id)
-            .bind(&ids)
-            .fetch_all(ctx.db())
-            .await?;
     let mut neu = vec![];
-    for (pos, (z, kennung)) in a.zeilen.iter().zip(&ids).enumerate() {
-        if bekannt.contains(kennung) {
-            continue;
-        }
+    for pos in neu_pos {
+        let (z, kennung) = (&a.zeilen[pos], &ids[pos]);
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
@@ -817,29 +851,6 @@ async fn einspielen(
         .execute(ctx.db())
         .await?;
         neu.push(id);
-    }
-    // The lines now held for the days of the file must lead to its closing balance: a line held
-    // for these days that the file does not have (or the reverse) is a conflict, never merged.
-    let bis: Option<Betrag> =
-        sqlx::query_scalar("select sum(betrag) from bankumsatz where bankkonto_id = $1 and buchungstag <= $2")
-            .bind(k.bankkonto_id)
-            .bind(letzter)
-            .fetch_one(ctx.db())
-            .await?;
-    let danach = k.anfangssaldo + bis.unwrap_or_default();
-    if danach != a.ende.betrag {
-        return Err(konflikt(
-            format!(
-                "the lines held from {erster} to {letzter} lead to {danach}, the file closes with {} on {}; nothing of the file is imported",
-                a.ende.betrag, a.ende.datum
-            ),
-            format!(
-                "Die vorhandenen Umsätze vom {erster} bis {letzter} führen zu {danach}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert.",
-                a.ende.betrag, a.ende.datum
-            ),
-        )
-        .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bankumsatz.liste)."))
-        .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
     }
     crate::abgleich::nach_import(ctx, &neu).await?;
     if !neu.is_empty() {
@@ -886,6 +897,9 @@ pub struct DateiImport {
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default)]
     pub profil_id: Option<Uuid>,
+    /// The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
+    #[serde(default)]
+    pub kodierung: Option<bankformat::Kodierung>,
 }
 
 pub struct BankdateiImportieren;
@@ -928,7 +942,7 @@ impl Command for BankdateiImportieren {
             Some(id) => Some(profil(ctx, id).await?.profil),
             None => None,
         };
-        let a = bankformat::lesen(&bytes, pr.as_ref())?;
+        let a = bankformat::ein_auszug(bankformat::lesen(&bytes, pr.as_ref(), p.kodierung)?)?;
         let medientyp = match a.format {
             "camt.053.001.08" => "application/xml",
             "csv" => "text/csv",
@@ -1003,6 +1017,7 @@ impl Command for BankumsaetzeEinliefern {
                 iban: t(&u.iban),
                 verwendungszweck: t(&u.verwendungszweck).unwrap_or_default(),
                 bankreferenz: t(&u.bankreferenz),
+                ..Default::default()
             });
         }
         // The delivery itself is the Beleg: stored as the JSON it arrived as.
@@ -1010,6 +1025,8 @@ impl Command for BankumsaetzeEinliefern {
         let a = Auszug {
             format: "api",
             iban: None,
+            konto: None,
+            nummer: None,
             anfang: p.anfangssaldo,
             ende: p.endsaldo,
             zeilen,

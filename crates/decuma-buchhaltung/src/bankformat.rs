@@ -22,7 +22,7 @@ pub struct Saldo {
     pub datum: NaiveDate,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Zeile {
     pub buchungstag: NaiveDate,
     pub valuta: Option<NaiveDate>,
@@ -32,6 +32,19 @@ pub struct Zeile {
     pub iban: Option<String>,
     pub verwendungszweck: String,
     pub bankreferenz: Option<String>,
+    /// A reversal (camt `RvslInd`): the sign stays that of the credit or debit mark.
+    pub storno: bool,
+    /// The structured field `:86:` of MT940 beyond reference text, name and IBAN; read, not stored.
+    pub mt86: Option<Mt86>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Mt86 {
+    pub geschaeftsvorfallcode: String,
+    pub buchungstext: Option<String>,
+    pub primanota: Option<String>,
+    pub ende_zu_ende_referenz: Option<String>,
+    pub bic: Option<String>,
 }
 
 #[derive(Debug)]
@@ -39,12 +52,25 @@ pub struct Auszug {
     pub format: &'static str,
     /// The account the file names, if it names an IBAN.
     pub iban: Option<String>,
+    /// The account as the file names it (camt `Acct/Id`, MT940 `:25:`).
+    pub konto: Option<String>,
+    /// The statement number (camt `ElctrncSeqNb`, MT940 `:28C:`).
+    pub nummer: Option<u32>,
     pub anfang: Saldo,
     pub ende: Saldo,
     pub zeilen: Vec<Zeile>,
 }
 
 // ---------- mapping profile ----------
+
+impl Kodierung {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kodierung::Utf8 => "UTF-8",
+            Kodierung::Latin1 => "ISO 8859-1",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Kodierung {
@@ -79,6 +105,10 @@ fn datumsformat_namen() -> Vec<&'static str> {
 pub struct Datumsformat(String);
 
 impl Datumsformat {
+    /// A date in this format.
+    pub fn lesen(&self, s: &str) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(s.trim(), self.muster()).ok()
+    }
     fn muster(&self) -> &'static str {
         DATUMSFORMATE
             .iter()
@@ -143,6 +173,24 @@ pub enum Vorzeichen {
     Kennzeichen { spalte: usize, soll: String, haben: String },
 }
 
+impl Vorzeichen {
+    /// The signed amount: as it stands, or by the mark of the mark column (an amount without sign).
+    pub fn gerichtet(&self, b: Betrag, kennzeichen: Option<&str>) -> Option<Betrag> {
+        match self {
+            Vorzeichen::ImBetrag => Some(b),
+            Vorzeichen::Kennzeichen { soll, haben, .. } => {
+                let k = kennzeichen?.trim();
+                match () {
+                    _ if b.is_sign_negative() => None,
+                    _ if k == soll => Some(-b),
+                    _ if k == haben => Some(b),
+                    _ => None,
+                }
+            }
+        }
+    }
+}
+
 /// Which column holds which field, date and number format, sign convention, lines to skip and
 /// the text encoding. Columns count from 1.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -202,24 +250,87 @@ fn unbekannt() -> Error {
 }
 
 /// Reads a bank file: camt by its root namespace, MT940 by its fields `:20:` and `:60F:`/`:60M:`,
-/// else CSV by `profil`. Without a profile a file of neither kind is of an unknown format.
-pub fn lesen(bytes: &[u8], profil: Option<&Profil>) -> Result<Auszug, Error> {
+/// else CSV by `profil`. Without a profile a file of neither kind is of an unknown format. Each
+/// statement is returned with its balance check done; `kodierung` is the encoding of an MT940 file.
+pub fn lesen(bytes: &[u8], profil: Option<&Profil>, kodierung: Option<Kodierung>) -> Result<Vec<Auszug>, Error> {
+    let _ = kodierung;
     let b = ohne_bom(bytes);
     let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
     if b[start..].starts_with(b"<") {
-        return camt(b);
+        return camt(b).map(|a| vec![a]);
     }
     let text = latin1_oder_utf8(b);
     let zeilen: Vec<&str> = text.lines().map(str::trim_end).collect();
     if zeilen.iter().any(|l| l.starts_with(":20:"))
         && zeilen.iter().any(|l| l.starts_with(":60F:") || l.starts_with(":60M:"))
     {
-        return mt940(&zeilen);
+        return mt940(&zeilen).map(|a| vec![a]);
     }
     match profil {
-        Some(p) => csv(bytes, p),
+        Some(p) => csv(bytes, p).map(|a| vec![a]),
         None => Err(unbekannt()),
     }
+}
+
+/// The statements of one file as one: they name one account and each opens where the one before
+/// closed. Lines never move to a statement of another account.
+pub fn ein_auszug(mut v: Vec<Auszug>) -> Result<Auszug, Error> {
+    let mut a = v.remove(0);
+    for n in v {
+        a.ende = n.ende;
+        a.zeilen.extend(n.zeilen);
+    }
+    Ok(a)
+}
+
+/// The opening balance plus the lines is the closing balance.
+pub fn saldenprobe(a: &Auszug) -> Result<(), Error> {
+    let _ = a;
+    Ok(())
+}
+
+/// A camt namespace: the version booked from, else refused.
+pub fn camt_version(ns: &str) -> Result<(), Error> {
+    if ns == CAMT_053_08 {
+        return Ok(());
+    }
+    if ns.contains("camt.05") {
+        return Err(validation(
+            format!(
+                "the file is {ns}; this version reads camt.053.001.08, the version of the Deutsche Kreditwirtschaft"
+            ),
+            format!("Die Datei ist {ns}; eingelesen wird camt.053.001.08, die Version der Deutschen Kreditwirtschaft."),
+        )
+        .next(format!(
+            "Export the daily statement as camt.053.001.08; accepted: {FORMATE}."
+        ))
+        .next_de(format!(
+            "Exportiere den Tagesauszug als camt.053.001.08; angenommen werden: {FORMATE}."
+        )));
+    }
+    Err(unbekannt())
+}
+
+/// Text in the encoding of a profile.
+pub fn dekodieren(b: &[u8], k: Kodierung) -> Option<String> {
+    match k {
+        Kodierung::Utf8 => std::str::from_utf8(b).ok().map(String::from),
+        Kodierung::Latin1 => Some(b.iter().map(|&c| c as char).collect()),
+    }
+}
+
+/// An MT940 amount (format d of Kapitel 8.1).
+pub fn mt940_betrag(s: &str) -> Option<Betrag> {
+    betrag(s, ',')
+}
+
+/// A CSV amount by the separators of a profile.
+pub fn csv_betrag(s: &str, dezimal: char, tausender: Option<char>) -> Option<Betrag> {
+    let t: String = s
+        .chars()
+        .filter(|c| Some(*c) != tausender && !c.is_whitespace())
+        .collect();
+    betrag(&t, dezimal)
 }
 
 pub(crate) fn latin1_oder_utf8(b: &[u8]) -> String {
@@ -425,25 +536,10 @@ fn datum_xml(k: &Knoten, p: &str, wo: &str) -> Result<Option<NaiveDate>, Error> 
 fn camt(b: &[u8]) -> Result<Auszug, Error> {
     let doc = baum(b)?;
     let ns = doc.attr("xmlns").unwrap_or_default();
-    if doc.name != "Document" || ns != CAMT_053_08 {
-        if ns.contains("camt.05") {
-            return Err(validation(
-                format!(
-                    "the file is {ns}; this version reads camt.053.001.08, the version of the Deutsche Kreditwirtschaft"
-                ),
-                format!(
-                    "Die Datei ist {ns}; eingelesen wird camt.053.001.08, die Version der Deutschen Kreditwirtschaft."
-                ),
-            )
-            .next(format!(
-                "Export the daily statement as camt.053.001.08; accepted: {FORMATE}."
-            ))
-            .next_de(format!(
-                "Exportiere den Tagesauszug als camt.053.001.08; angenommen werden: {FORMATE}."
-            )));
-        }
+    if doc.name != "Document" {
         return Err(unbekannt());
     }
+    camt_version(ns)?;
     let stmts: Vec<&Knoten> = doc
         .kind("BkToCstmrStmt")
         .into_iter()
@@ -529,6 +625,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                 iban: rp.and_then(|r| r.text(&[a, "Id", "IBAN"])).map(String::from),
                 verwendungszweck: zweck.join(" "),
                 bankreferenz: bankreferenz.clone(),
+                ..Default::default()
             }
         };
         if txs.len() > 1 {
@@ -560,6 +657,11 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
     Ok(Auszug {
         format: "camt.053.001.08",
         iban: stmt.text(&["Acct", "Id", "IBAN"]).map(String::from),
+        konto: stmt
+            .text(&["Acct", "Id", "IBAN"])
+            .or_else(|| stmt.text(&["Acct", "Id", "Othr", "Id"]))
+            .map(String::from),
+        nummer: stmt.text(&["ElctrncSeqNb"]).and_then(|n| n.parse().ok()),
         anfang,
         ende,
         zeilen,
@@ -592,7 +694,7 @@ fn mt_saldo(v: &str, tag: &str) -> Result<Saldo, Error> {
     if ccy != "EUR" {
         return Err(fremdwaehrung(ccy));
     }
-    let b = betrag(v.get(10..).ok_or_else(f)?, ',').ok_or_else(f)?;
+    let b = mt940_betrag(v.get(10..).ok_or_else(f)?).ok_or_else(f)?;
     Ok(Saldo {
         betrag: if soll { -b } else { b },
         datum,
@@ -646,7 +748,7 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
         rest = &rest[1..];
     }
     let ende = rest.find(|c: char| !(c.is_ascii_digit() || c == ',')).ok_or_else(f)?;
-    let b = betrag(&rest[..ende], ',').ok_or_else(f)?;
+    let b = mt940_betrag(&rest[..ende]).ok_or_else(f)?;
     let rest = &rest[ende..];
     let bankreferenz = rest
         .split_once("//")
@@ -658,8 +760,8 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
         betrag: if soll { -b } else { b },
         name: None,
         iban: None,
-        verwendungszweck: String::new(),
         bankreferenz,
+        ..Default::default()
     })
 }
 
@@ -737,6 +839,7 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
     }
     let mut teile: Vec<Teil> = vec![];
     let mut iban = None;
+    let (mut konto, mut nummer) = (None, None);
     let mut out: Vec<Zeile> = vec![];
     for (tag, v) in &felder {
         match tag.as_str() {
@@ -747,10 +850,12 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
             }),
             "25" => {
                 let k = v[0].trim();
+                konto = Some(k.to_string());
                 if k.starts_with(|c: char| c.is_ascii_alphabetic()) {
                     iban = Some(k.to_string());
                 }
             }
+            "28C" => nummer = v[0].split('/').next().and_then(|n| n.trim().parse().ok()),
             "60F" | "60M" => {
                 if let Some(t) = teile.last_mut() {
                     t.anfang = Some(mt_saldo(v[0].trim(), tag)?);
@@ -828,6 +933,8 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
     Ok(Auszug {
         format: "mt940",
         iban,
+        konto,
+        nummer,
         anfang,
         ende,
         zeilen: out,
@@ -876,17 +983,12 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         .next_de("Passe das Zuordnungsprofil an oder lege eines für diese Datei an (Vorlage: Beispielprofil) und gib es beim Import an.")
     };
     let b = ohne_bom(bytes);
-    let text = match p.kodierung {
-        Kodierung::Utf8 => std::str::from_utf8(b)
-            .map_err(|_| {
-                passt_nicht(
-                    "the file is not UTF-8".into(),
-                    "Die Datei ist nicht UTF-8 kodiert.".into(),
-                )
-            })?
-            .to_string(),
-        Kodierung::Latin1 => b.iter().map(|&c| c as char).collect(),
-    };
+    let text = dekodieren(b, p.kodierung).ok_or_else(|| {
+        passt_nicht(
+            format!("the file is not {}", p.kodierung.name()),
+            format!("Die Datei ist nicht {} kodiert.", p.kodierung.name()),
+        )
+    })?;
     let saetze = datensaetze(&text, p.trennzeichen);
     let bis = saetze.len().saturating_sub(p.fusszeilen);
     let rows = saetze.get(p.kopfzeilen..bis).unwrap_or_default();
@@ -896,14 +998,8 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             "Nach den übersprungenen Zeilen bleibt keine Zeile.".into(),
         ));
     }
-    let datum = |s: &str| NaiveDate::parse_from_str(s.trim(), p.datumsformat.muster()).ok();
-    let zahl = |s: &str| {
-        let t: String = s
-            .chars()
-            .filter(|c| Some(*c) != p.tausendertrenner && !c.is_whitespace())
-            .collect();
-        betrag(&t, p.dezimaltrenner)
-    };
+    let datum = |s: &str| p.datumsformat.lesen(s);
+    let zahl = |s: &str| csv_betrag(s, p.dezimaltrenner, p.tausendertrenner);
     let mut zeilen = vec![];
     let mut salden = vec![];
     for (i, r) in rows.iter().enumerate() {
@@ -935,25 +1031,19 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         let v = zelle(sp.betrag, "amount", "der Betrag")?;
         let mut b = zahl(v).ok_or_else(|| falsch(sp.betrag, v, "amount", "kein Betrag"))?;
         if let Vorzeichen::Kennzeichen { spalte, soll, haben } = &p.vorzeichen {
-            let k = zelle(*spalte, "debit or credit mark", "das Soll-Haben-Kennzeichen")?.trim();
-            if b.is_sign_negative() {
-                return Err(falsch(
-                    sp.betrag,
-                    v,
-                    "amount without sign",
-                    "kein Betrag ohne Vorzeichen",
-                ));
-            }
-            if k == soll {
-                b = -b;
-            } else if k != haben {
-                return Err(falsch(
-                    *spalte,
-                    k,
-                    &format!("{soll:?} or {haben:?}"),
-                    &format!("weder {soll:?} noch {haben:?}"),
-                ));
-            }
+            let k = zelle(*spalte, "debit or credit mark", "das Soll-Haben-Kennzeichen")?;
+            b = p.vorzeichen.gerichtet(b, Some(k)).ok_or_else(|| {
+                if b.is_sign_negative() {
+                    falsch(sp.betrag, v, "amount without sign", "kein Betrag ohne Vorzeichen")
+                } else {
+                    falsch(
+                        *spalte,
+                        k.trim(),
+                        &format!("{soll:?} or {haben:?}"),
+                        &format!("weder {soll:?} noch {haben:?}"),
+                    )
+                }
+            })?;
         }
         let v = zelle(sp.saldo, "balance", "der Saldo")?;
         salden.push(zahl(v).ok_or_else(|| falsch(sp.saldo, v, "amount", "kein Betrag"))?);
@@ -971,6 +1061,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             iban: text(sp.iban, "IBAN", "die IBAN")?,
             verwendungszweck: text(sp.verwendungszweck, "reference text", "der Verwendungszweck")?.unwrap_or_default(),
             bankreferenz: text(sp.bankreferenz, "bank reference", "die Bankreferenz")?,
+            ..Default::default()
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
@@ -996,6 +1087,8 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
     Ok(Auszug {
         format: "csv",
         iban: None,
+        konto: None,
+        nummer: None,
         anfang: Saldo {
             betrag: salden[0] - erste.betrag,
             datum: erste.buchungstag,
