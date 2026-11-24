@@ -4,9 +4,6 @@
 
 # Engine findings: the source settles the value, the engine does otherwise.
 
-[[abweichung]]
-id = "ustva-ber-003"
-herleitung = "Berichtigung: the Meldungsstand leaves out every Kennzahl without value (formular::werte), so a value reported before that falls to zero is not sent as 0. The catalog requires the zero in a corrected return."
 
 [[abweichung]]
 id = "ustva-ist-007"

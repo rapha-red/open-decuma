@@ -501,8 +501,12 @@ pub fn text(w: &Wert) -> String {
     }
 }
 
-/// The values of the Meldungsstand: every field with a value, and the required ones always.
-pub fn werte(d: &Definition, r: &Ergebnis) -> BTreeMap<String, String> {
+/// The values of the Meldungsstand: every field with a value, and the required ones always; a
+/// field without a value stays empty, not 0. In a Berichtigung (`vorher`: the values of the
+/// transmitted version it corrects) a Kennzahl reported before that falls to zero is sent as 0
+/// (kb rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz": a Nullwert only in a
+/// Berichtigung).
+pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, String>>) -> BTreeMap<String, String> {
     let pflicht: BTreeSet<&str> = d
         .pruefungen
         .iter()
@@ -511,7 +515,11 @@ pub fn werte(d: &Definition, r: &Ergebnis) -> BTreeMap<String, String> {
         .collect();
     r.werte
         .iter()
-        .filter(|w| !w.gemeldet.is_zero() || pflicht.contains(w.feld.schluessel.as_str()))
+        .filter(|w| {
+            !w.gemeldet.is_zero()
+                || pflicht.contains(w.feld.schluessel.as_str())
+                || w.feld.kennzahl.is_some() && vorher.is_some_and(|v| v.contains_key(&w.feld.schluessel))
+        })
         .map(|w| (w.feld.schluessel.clone(), text(w)))
         .collect()
 }
@@ -712,7 +720,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         );
         assert_eq!(zeilen("2"), [(5, b("10.00"))], "line 6 belongs to April");
         assert_eq!(
-            werte(&def, &r),
+            werte(&def, &r, None),
             BTreeMap::from([
                 ("1".into(), "900".into()),
                 ("1.steuer".into(), "171.00".into()),

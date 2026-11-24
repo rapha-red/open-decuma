@@ -347,7 +347,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         return Err("a Meldung is due, expected none".into());
     }
     let ergebnis = rechnen(r, &g, &z, &zeilen);
-    let werte = formular::werte(&r.def, &ergebnis);
+    let werte = formular::werte(&r.def, &ergebnis, None);
     let mut diff = vec![];
     let alle: BTreeSet<&String> = werte.keys().chain(e.werte.keys()).collect();
     for k in alle {

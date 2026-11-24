@@ -128,7 +128,7 @@ fn storno_netto_null(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
             .collect();
         let g = gegeben("2026-03", bs);
         for k in ["2026-03", "2026-04"] {
-            let w = formular::werte(&r.def, &meldung(r, &g, k)?);
+            let w = formular::werte(&r.def, &meldung(r, &g, k)?, None);
             if w.len() != 1 || w["83"] != "0.00" {
                 return Err(format!("{k} {g:?}: {w:?}"));
             }
@@ -150,7 +150,7 @@ fn hash_deterministisch(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
         let b = ustva::buchen(r, &g).map_err(|e| e.message)?;
         let mut zeilen = ustva::lesen(r, &g, &zr, &b);
         let stand = |zeilen: &[formular::Zeile]| {
-            let w = formular::werte(&r.def, &ustva::rechnen(r, &g, &zr, zeilen));
+            let w = formular::werte(&r.def, &ustva::rechnen(r, &g, &zr, zeilen), None);
             decuma_meldung::hash(&decuma_meldung::stand_json(&r.def, &None, &zr, 1, &w))
         };
         let vorher = stand(&zeilen);
@@ -174,7 +174,7 @@ fn hash_deterministisch(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
             ..Default::default()
         });
     }
-    let w = formular::werte(&r.def, &meldung(r, &g, "2026-03")?);
+    let w = formular::werte(&r.def, &meldung(r, &g, "2026-03")?, None);
     let stand = decuma_meldung::stand_json(&r.def, &None, &zr, 1, &w);
     let text = String::from_utf8(serde_jcs::to_vec(&stand).unwrap()).unwrap();
     crate::golden(

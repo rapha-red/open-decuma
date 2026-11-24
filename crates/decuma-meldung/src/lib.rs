@@ -337,6 +337,7 @@ pub(crate) async fn berechnen(
     steuernummer: &Option<String>,
     ist_fest: Option<bool>,
     abzug: Option<Betrag>,
+    vorher: Option<&BTreeMap<String, String>>,
 ) -> Result<Berechnet, Error> {
     let (version, def) = definition(ctx, z.von).await?;
     let zeilen = zeilen(ctx, z, ist_fest).await?;
@@ -362,7 +363,7 @@ pub(crate) async fn berechnen(
             sprache: ctx.sprache,
         },
     );
-    let werte = formular::werte(&def, &ergebnis);
+    let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
     let stand = stand_json(&def, steuernummer, z, nummer, &werte);
     let hash = hash(&stand);
     Ok(Berechnet {
@@ -615,13 +616,14 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
     let fest = gesendet.last().map(|g| g.ist);
-    let mut b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
+    let vorher = gesendet.last().map(|g| g.werte.clone());
+    let mut b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug, vorher.as_ref()).await?;
     let mut abweichend = false;
     if let Some(g) = gesendet.last() {
         abweichend = kennzahlwerte(&b.def, &g.werte) != kennzahlwerte(&b.def, &b.werte);
         if !abweichend {
             nummer = letzte;
-            b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug).await?;
+            b = berechnen(ctx, &z, nummer, &steuernummer, fest, abzug, vorher.as_ref()).await?;
         }
     }
     if gesendet.is_empty() && !kleinunternehmer_meldet(ctx, &z, &b.zeilen).await? {

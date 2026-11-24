@@ -526,7 +526,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         return Ok(None);
     }
     let mut ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
-    let mut werte = formular::werte(&r.def, &ergebnis);
+    let mut werte = formular::werte(&r.def, &ergebnis, None);
     // A transmitted period: a new version (Kennzahl 10) when the values differ (meldung::stand).
     if let Some(u) = k.gegeben.uebermittelt.as_ref().filter(|u| u.zeitraum == periode) {
         let jetzt = decuma_meldung::kennzahlwerte(&r.def, &werte);
@@ -534,7 +534,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         if jetzt != vorher {
             g.berichtigt = true;
             ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
-            werte = formular::werte(&r.def, &ergebnis);
+            werte = formular::werte(&r.def, &ergebnis, Some(&u.kennzahlen));
         }
     }
     Ok(Some(Lauf { werte, ergebnis }))
