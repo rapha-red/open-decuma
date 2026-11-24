@@ -213,7 +213,7 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
             ),
         ));
     }
-    if let Some(o) = s.e.offen.iter().find(|o| o.sperrt) {
+    if let Some(o) = s.e.offen.iter().find(|o| o.sperrt()) {
         return Some((
             schritt(o.code, o.text_en, o.text, "#/privat/est".into()),
             conflict(
@@ -500,7 +500,7 @@ impl Command for Freigeben {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        if ctx.heute() >= s.e.pflicht.frist {
+        if s.e.pflicht.frist.is_some_and(|f| ctx.heute() >= f) {
             ctx.warn(
                 "frist_abgelaufen",
                 "The deadline has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",

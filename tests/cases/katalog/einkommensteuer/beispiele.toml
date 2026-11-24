@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/beispiele.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 504e927). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Die drei durchgerechneten Beispiele der Wissensbasis von den Eingaben bis zur Abrechnung, Veranlagungszeitraum 2025.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -43,11 +43,10 @@ eingang_bis = "2029-12-31"
 
 [[fall]]
 id = "est-bsp-002"
-klasse = "Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: eigene Vorsorgeaufwendungen, gemeinsam bezahlte Aufwendungen auf Antrag je zur Hälfte, Grundtarif, zumutbare Belastung nach dem eigenen Gesamtbetrag der Einkünfte; bestimmt bis zu Steuer A und B je Person, das Ergebnis der Günstigerprüfung und alles danach ist offen."
-quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitt „Einzelveranlagung zum Vergleich“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“"
-norm = "§ 26a Abs. 1 und 2, § 31 Satz 4, § 32a Abs. 1 EStG"
+klasse = "Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: eigene Vorsorgeaufwendungen, gemeinsam bezahlte Aufwendungen auf Antrag je zur Hälfte, Grundtarif, zumutbare Belastung nach dem eigenen Gesamtbetrag der Einkünfte, Günstigerprüfung je Elternteil (A Freibeträge, B Kindergeld); Vergleich mit der Zusammenveranlagung als Hinweis."
+quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025.md, Abschnitte „Einzelveranlagung zum Vergleich“ und „Ergebnis des Vergleichs“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Einzelveranlagung, § 26a EStG“"
+norm = "§ 26a Abs. 1 und 2, § 31 Satz 4, § 32 Abs. 6 Satz 1, § 32a Abs. 1 EStG; R 31 Abs. 3 Satz 2 EStR; H 31 EStH 2025"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
-kandidaten = ["Prüfung je Elternteil getrennt (Rechnung der kb): Person A Freibeträge, zu versteuerndes Einkommen 39.856, festzusetzende Einkommensteuer 8.654,00; Person B Kindergeld, 26.538, 3.191,00; zusammen 11.845,00, Zusammenveranlagung 249,00 günstiger", "Träfe das nicht zu, ändert sich nach der kb die Steuer von Person A um höchstens 42 Euro"]
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung von Ehegatten"
@@ -56,10 +55,11 @@ person_a = { bruttoarbeitslohn = "60000.00", lohnsteuer = "10000.00", rentenvers
 person_b = { bruttoarbeitslohn = "36000.00", lohnsteuer = "4500.00", rentenversicherung_arbeitnehmer = "3348.00", rentenversicherung_arbeitgeber = "3348.00", krankenversicherung = "2900.00", pflegeversicherung = "650.00", arbeitslosenversicherung = "470.00", entfernung_km = 8, arbeitstage_betrieb = 200, kontofuehrung = "16.00" }
 gemeinsam = { kind = "8 Jahre, ganzes Jahr im Haushalt", kinderbetreuung = "3000.00", spenden = "500.00", krankheitskosten = "1500.00", handwerker_arbeitskosten = "1000.00", haushaltsnahe_dienstleistungen_arbeitskosten = "500.00", haftpflicht = "100.00", kirchensteuer = false }
 [fall.erwartet]
-person_a = { gesamtbetrag_der_einkuenfte = "57394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1631", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "44656.00", steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "10000.00" }
-person_b = { gesamtbetrag_der_einkuenfte = "34770.00", sonderausgaben = "8232.00", zumutbare_belastung = "889", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "26538.00", steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "4500.00" }
-festzusetzende_einkommensteuer = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
-unterschied_zur_zusammenveranlagung = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+person_a = { gesamtbetrag_der_einkuenfte = "57394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1631", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "44656.00", steuer_a = "8846", steuer_b = "7274", entlastung = "1572", halbes_kindergeld = "1530", ergebnis_guenstigerpruefung = "Freibeträge", zu_versteuerndes_einkommen = "39856", tarifliche_einkommensteuer = "7274", hinzurechnung_kindergeld = "1530.00", ermaessigung_35a = "150.00", festzusetzende_einkommensteuer = "8654.00", bemessungsgrundlage_solidaritaetszuschlag = "7124", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer = "10000.00", erstattung = "1346.00" }
+person_b = { gesamtbetrag_der_einkuenfte = "34770.00", sonderausgaben = "8232.00", zumutbare_belastung = "889", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "26538.00", steuer_a = "3341", steuer_b = "2077", entlastung = "1264", halbes_kindergeld = "1530", ergebnis_guenstigerpruefung = "Kindergeld", zu_versteuerndes_einkommen = "26538", tarifliche_einkommensteuer = "3341", hinzurechnung_kindergeld = "0.00", ermaessigung_35a = "150.00", festzusetzende_einkommensteuer = "3191.00", bemessungsgrundlage_solidaritaetszuschlag = "1927", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer = "4500.00", erstattung = "1309.00" }
+summe_festzusetzende_einkommensteuer = "11845.00"
+erstattung_zusammen = "2655.00"
+zusammenveranlagung_guenstiger_um = "249.00"
 
 [[fall]]
 id = "est-bsp-003"
@@ -101,21 +101,21 @@ unterschied_zum_basisbeispiel = { zu_versteuerndes_einkommen = "7700", festzuset
 
 [[fall]]
 id = "est-bsp-004"
-klasse = "Erweiterter Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: jeder hat die selbst erzielten Einkünfte (Nebenbetrieb bei A, Wohnung bei B); bestimmt bis zu Steuer A und B, danach offen wie im Basisbeispiel."
+klasse = "Erweiterter Muster-Haushalt 2025, Einzelveranlagung zum Vergleich: jeder hat die selbst erzielten Einkünfte (Nebenbetrieb bei A, Wohnung bei B); Günstigerprüfung je Elternteil; A zahlt nach, B erhält eine Erstattung."
 quelle_kb = "kb/einkommensteuer/beispiel-muster-haushalt-2025-erweitert.md, Abschnitt „Einzelveranlagung zum Vergleich“"
-norm = "§ 26a Abs. 1 und 2, § 31 Satz 4 EStG"
+norm = "§ 26a Abs. 1 und 2, § 31 Satz 4, § 32 Abs. 6 Satz 1, § 32a Abs. 1 EStG; R 31 Abs. 3 Satz 2 EStR; H 31 EStH 2025"
 amtlich = "BMF, Lohn- und Einkommensteuerrechner, Berechnung der Einkommensteuer, Abruf 2026-11-24 (Tarifwerte, Solidaritätszuschlag); Bayerisches Landesamt für Steuern, Berechnung der zumutbaren Belastung, Abruf 2026-11-24 (zumutbare Belastung)"
-kandidaten = ["Prüfung je Elternteil getrennt (Rechnung der kb): Person A Freibeträge, 45.856, festzusetzende Einkommensteuer 10.631,00, Nachzahlung 631,00; Person B Kindergeld, 28.238, 3.658,00, Erstattung 842,00; zusammen 14.289,00, Zusammenveranlagung 301,00 günstiger"]
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung von Ehegatten"
 antrag_haelftige_aufteilung = true
 basis = "Eingaben wie est-bsp-003"
 [fall.erwartet]
-person_a = { gesamtbetrag_der_einkuenfte = "63394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1871", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "50656.00", steuer_a = "10924", steuer_b = "9251", entlastung = "1673", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "10000.00" }
-person_b = { gesamtbetrag_der_einkuenfte = "36470.00", sonderausgaben = "8232.00", zumutbare_belastung = "940", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "28238.00", steuer_a = "3808", steuer_b = "2515", entlastung = "1293", halbes_kindergeld = "1530", ermaessigung_35a = "150.00", anzurechnende_lohnsteuer = "4500.00" }
-festzusetzende_einkommensteuer = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
-unterschied_zur_zusammenveranlagung = { status = "nicht_berechenbar", grund = "Die kb führt als [nicht verifiziert], ob das Finanzamt die Günstigerprüfung bei Einzelveranlagung von Ehegatten je Elternteil getrennt entscheidet (kb/einkommensteuer/zusammenveranlagung.md, Offene Punkte)." }
+person_a = { gesamtbetrag_der_einkuenfte = "63394.00", sonderausgaben = "12738.00", zumutbare_belastung = "1871", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "50656.00", steuer_a = "10924", steuer_b = "9251", entlastung = "1673", halbes_kindergeld = "1530", ergebnis_guenstigerpruefung = "Freibeträge", zu_versteuerndes_einkommen = "45856", tarifliche_einkommensteuer = "9251", hinzurechnung_kindergeld = "1530.00", ermaessigung_35a = "150.00", festzusetzende_einkommensteuer = "10631.00", bemessungsgrundlage_solidaritaetszuschlag = "9101", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer = "10000.00", nachzahlung = "631.00" }
+person_b = { gesamtbetrag_der_einkuenfte = "36470.00", sonderausgaben = "8232.00", zumutbare_belastung = "940", abzug_aussergewoehnliche_belastungen = "0.00", einkommen = "28238.00", steuer_a = "3808", steuer_b = "2515", entlastung = "1293", halbes_kindergeld = "1530", ergebnis_guenstigerpruefung = "Kindergeld", zu_versteuerndes_einkommen = "28238", tarifliche_einkommensteuer = "3808", hinzurechnung_kindergeld = "0.00", ermaessigung_35a = "150.00", festzusetzende_einkommensteuer = "3658.00", bemessungsgrundlage_solidaritaetszuschlag = "2365", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer = "4500.00", erstattung = "842.00" }
+summe_festzusetzende_einkommensteuer = "14289.00"
+erstattung_saldiert = "211.00"
+zusammenveranlagung_guenstiger_um = "301.00"
 
 [[fall]]
 id = "est-bsp-005"

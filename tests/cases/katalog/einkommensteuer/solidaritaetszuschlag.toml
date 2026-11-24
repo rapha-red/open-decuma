@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/solidaritaetszuschlag.toml of the knowledge base
-# (decuma-plugin 3f0377d). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 504e927). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Solidaritätszuschlag zur Einkommensteuer 2025 und 2026: Freigrenze, Milderungszone, voller Satz, Cent.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -187,3 +187,19 @@ hinzugerechnetes_kindergeld = "3060.00"
 [fall.erwartet]
 bemessungsgrundlage = "20092"
 solidaritaetszuschlag = "0.00"
+
+[[fall]]
+id = "est-solz-014"
+klasse = "Kirchensteuer ohne Besonderheiten: 9 Prozent (in Bayern und Baden-Württemberg 8 Prozent) der Einkommensteuer mit Kinderfreibeträgen nach Abzug von § 35a EStG; aus einer Bemessungsgrundlage in vollen Euro entstehen keine Bruchteile eines Cents, eine Rundungsfrage stellt sich nicht."
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Kirchensteuer“"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuergesetze der Länder (Satz)"
+anmerkung = "Kappung, Mindestbetrag und besonderes Kirchgeld bleiben offen (est-offen-012)."
+[fall.gegeben]
+jahr = 2025
+steuer_mit_freibetraegen = "9062"
+ermaessigung_35a = "300.00"
+kappung_oder_kirchgeld = false
+[fall.erwartet]
+bemessungsgrundlage = "8762"
+kirchensteuer_9_prozent = "788.58"
+kirchensteuer_8_prozent = "700.96"

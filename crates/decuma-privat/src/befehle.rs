@@ -62,6 +62,9 @@ pub struct EinstellenPayload {
     /// The cases outside the scope answered with yes (keys of `ausserhalb_fragen`).
     #[serde(default)]
     pub ausserhalb: Option<Vec<String>>,
+    /// Correction of Person A of the form (a Person id); null: the rule of the form.
+    #[serde(default)]
+    pub person_a: Option<Option<Uuid>>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -114,6 +117,21 @@ impl Command for ErklaerungEinstellen {
             return Err(validation(format!("unknown case {k}"), format!("Unbekannter Fall {k}")));
         }
         let haelftig = p.haelftig.unwrap_or(g.haelftig);
+        if let Some(Some(a)) = p.person_a
+            && !g.personen.iter().any(|x| x.id == a)
+        {
+            return Err(validation(
+                "person_a: no Person of this Mandant",
+                "person_a: keine Person dieses Mandanten",
+            ));
+        }
+        if let Some(a) = p.person_a {
+            sqlx::query("update est_erklaerung set person_a = $2 where jahr = $1")
+                .bind(p.jahr)
+                .bind(a)
+                .execute(ctx.db())
+                .await?;
+        }
         let art_text = art.map(|a| {
             serde_json::to_value(a)
                 .unwrap_or_default()
@@ -589,12 +607,12 @@ async fn warnungen(
             &format!(
                 "With this entry the Erklärung is mandatory ({}); it is due on {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             &format!(
                 "Mit dieser Angabe ist die Erklärung Pflicht ({}); sie ist bis {} abzugeben.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         );
     }
@@ -606,7 +624,7 @@ async fn warnungen(
     for o in neu {
         let code = match o.code {
             "steuerfreier_teil_ersatzweise" => "steuerfreier_teil_ersatzweise",
-            _ if o.sperrt => "fachlich_zu_beurteilen",
+            _ if o.sperrt() => "fachlich_zu_beurteilen",
             _ => continue,
         };
         ctx.warn(code, o.text_en, o.text);
@@ -945,11 +963,12 @@ pub struct Einfach {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstFrist")]
 pub struct Frist {
-    pub datum: chrono::NaiveDate,
+    /// None while the duty cannot be determined (an open Rückfrage).
+    pub datum: Option<chrono::NaiveDate>,
     /// pflicht, antrag, nicht_bestimmbar.
     pub art: PflichtArt,
     pub fall: String,
-    /// offen, heute, abgelaufen.
+    /// offen, heute, abgelaufen, unbestimmt.
     pub lage: String,
     pub text: String,
 }
@@ -1095,32 +1114,38 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         offene.push(Punkt {
             code: o.code.into(),
             text: offen_text(o, sp),
-            sperrt: o.sperrt,
+            sperrt: o.sperrt(),
             abschnitt: None,
         });
     }
     let heute = ctx.heute();
-    let lage = match heute.cmp(&e.pflicht.frist) {
-        std::cmp::Ordering::Less => "offen",
-        std::cmp::Ordering::Equal => "heute",
-        std::cmp::Ordering::Greater => "abgelaufen",
+    let lage = match e.pflicht.frist.map(|f| heute.cmp(&f)) {
+        None => "unbestimmt",
+        Some(std::cmp::Ordering::Less) => "offen",
+        Some(std::cmp::Ordering::Equal) => "heute",
+        Some(std::cmp::Ordering::Greater) => "abgelaufen",
     };
     let frist_text = match lage {
+        "unbestimmt" => tx(
+            sp,
+            "Whether the Erklärung is mandatory depends on an open question; no deadline is shown until it is answered.",
+            "Ob die Erklärung Pflicht ist, hängt an einer offenen Frage; bis zur Antwort nennt das Programm keine Frist.",
+        ),
         "offen" => tx(
             sp,
-            format!("Due on {}.", datum_text(e.pflicht.frist, sp)),
-            format!("Abgabe bis {}.", datum_text(e.pflicht.frist, sp)),
+            format!("Due on {}.", datum_opt(e.pflicht.frist, sp)),
+            format!("Abgabe bis {}.", datum_opt(e.pflicht.frist, sp)),
         ),
         "heute" => tx(sp, "Due today.", "Heute ist der letzte Tag der Abgabe."),
         _ => tx(
             sp,
             format!(
                 "The deadline {} has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",
-                datum_text(e.pflicht.frist, sp)
+                datum_opt(e.pflicht.frist, sp)
             ),
             format!(
                 "Die Frist {} ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).",
-                datum_text(e.pflicht.frist, sp)
+                datum_opt(e.pflicht.frist, sp)
             ),
         ),
     };
@@ -1481,33 +1506,27 @@ fn regel_hinweise(
             format!(
                 "An Einkommensteuererklärung is mandatory ({}); it is due on {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             format!(
                 "Eine Einkommensteuererklärung ist abzugeben ({}), bis {}.",
                 e.pflicht.fall,
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         ),
         PflichtArt::Antrag => (
             format!(
                 "The Erklärung is an Antrag (§ 46 Abs. 2 Nr. 8 EStG); it must arrive by {}.",
-                datum_text(e.pflicht.frist, Sprache::En)
+                datum_opt(e.pflicht.frist, Sprache::En)
             ),
             format!(
                 "Die Erklärung ist ein Antrag (§ 46 Abs. 2 Nr. 8 EStG); sie muss bis {} eingehen.",
-                datum_text(e.pflicht.frist, Sprache::De)
+                datum_opt(e.pflicht.frist, Sprache::De)
             ),
         ),
         PflichtArt::NichtBestimmbar => (
-            format!(
-                "Whether the Erklärung is mandatory cannot be determined from your entries; the earlier deadline {} is shown.",
-                datum_text(e.pflicht.frist, Sprache::En)
-            ),
-            format!(
-                "Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben nicht bestimmen; gezeigt ist die frühere Frist {}.",
-                datum_text(e.pflicht.frist, Sprache::De)
-            ),
+            "Whether the Erklärung is mandatory cannot be determined from your entries yet; answer the open question, then the deadline is shown.".to_string(),
+            "Ob die Erklärung Pflicht ist, lässt sich aus deinen Angaben noch nicht bestimmen; beantworte die offene Frage, dann steht hier die Frist.".to_string(),
         ),
     };
     push(

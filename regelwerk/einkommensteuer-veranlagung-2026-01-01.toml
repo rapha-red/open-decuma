@@ -59,3 +59,16 @@ wert = { pauschbetrag = "102", besteuerungsanteil_ab = 2005, besteuerungsanteil 
 url = "https://www.gesetze-im-internet.de/estg/__22.html"
 abgerufen_am = 2026-11-23
 
+
+# Roundings the statutes leave open: the configured rule is one named variant of the case catalog
+# (testfaelle/einkommensteuer/rundung.toml); worst case a difference of one euro per amount.
+[[eintrag]]
+schluessel = "rundung"
+norm = "§ 82b EStDV; § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa Satz 4 EStG; § 35 Abs. 1 EStG; § 37 EStG"
+# internal (ADR 0039, not shown): no source settles these roundings; centgenau follows the wording
+# of the statutes (difference, quotient without rounding).
+verifiziert = false
+wert = { verteilung = "centgenau", steuerfreier_teil = "centgenau", hoechstbetrag_35 = "cent", vorauszahlung = "centgenau" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estdv_1955/__82b.html"
+abgerufen_am = 2026-11-24
