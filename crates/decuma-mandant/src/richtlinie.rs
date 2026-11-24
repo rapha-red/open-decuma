@@ -92,7 +92,8 @@ pub fn ist_lohn(name: &str) -> bool {
 /// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
 pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     let mut r = vec![];
-    if ist_lohn(entry.name) {
+    // The export of the whole Mandant holds the payroll tables and their Command-Log entries.
+    if ist_lohn(entry.name) || entry.name == "mandant.exportieren" {
         r.push("lohn");
     }
     if entry.kind == Kind::Query {
@@ -153,9 +154,54 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
 
 /// A team member may run the entry with these rights (`not_allowed` naming the capability).
 fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
+    // "Nur lesen" switches off working, not seeing: a query keeps "Sieht Lohn".
+    let rechte = Rechte {
+        nur_lesen: rechte.nur_lesen && entry.kind == Kind::Command,
+        ..*rechte
+    };
     match rechte_fuer(entry).into_iter().find(|r| !rechte.hat(r)) {
         None => Ok(()),
         Some(r) => Err(recht_fehlt(entry, Some(r))),
+    }
+}
+
+/// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
+/// created the API-Schlüssel (none when revoked). None when nothing limits it: the Inhaber and his
+/// keys, a Regel, the Agent, the installation.
+async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
+    let Target::Mandant(m) = target else {
+        return Ok(None);
+    };
+    let account = match actor {
+        Actor::Human { account_id } => Some(account_id.0),
+        Actor::ApiSchluessel { id } => {
+            sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                .bind(id)
+                .fetch_optional(&mut *db)
+                .await?
+                .flatten()
+        }
+        _ => None,
+    };
+    match account {
+        Some(a) if !ist_inhaber(db, m.0, a).await? => Ok(Some(zugriff_rechte(db, a).await?.unwrap_or_default())),
+        _ => Ok(None),
+    }
+}
+
+/// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
+pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
+}
+
+/// Whether the Actor of the context could run the entry itself (`not_allowed` naming the
+/// capability): what a team member sets up to run later (a Regel) stays within their rights.
+pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry) -> Result<(), Error> {
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    match grenze(ctx.db(), &actor, target).await? {
+        Some(rechte) => recht_pruefen(entry, &rechte),
+        None => Ok(()),
     }
 }
 
@@ -258,28 +304,9 @@ impl Policy for Richtlinie {
         entry: &'a Entry,
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
-            let Target::Mandant(m) = target else {
-                return Ok(());
-            };
-            // The Account whose Zugriff limits the query: a team member, or the member who created
-            // the API-Schlüssel.
-            let account = match actor {
-                Actor::Human { account_id } => Some(account_id.0),
-                Actor::ApiSchluessel { id } => {
-                    sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
-                        .bind(id)
-                        .fetch_optional(&mut *db)
-                        .await?
-                        .flatten()
-                }
-                _ => None,
-            };
-            match account {
-                Some(a) if !ist_inhaber(db, m.0, a).await? => {
-                    let rechte = zugriff_rechte(db, a).await?.unwrap_or_default();
-                    recht_pruefen(entry, &rechte)
-                }
-                _ => Ok(()),
+            match grenze(db, actor, target).await? {
+                Some(rechte) => recht_pruefen(entry, &rechte),
+                None => Ok(()),
             }
         })
     }

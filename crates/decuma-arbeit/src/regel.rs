@@ -230,6 +230,16 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
     aus_zeile(r.ok_or_else(|| Error::new(Code::NotFound, "no such Regel").de("Diese Regel gibt es nicht."))?)
 }
 
+/// A team member sets up only what they could run themselves: the Regel acts later as a Regel,
+/// past the member's rights ("Sieht Lohn", Freigabe, Verwalten).
+async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
+    let registry = ctx.registry.clone();
+    match registry.get(&r.aktion.command) {
+        Some(e) => decuma_mandant::richtlinie::im_rahmen(ctx, e).await,
+        None => Ok(()),
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
@@ -246,6 +256,7 @@ impl Command for Anlegen {
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
+        im_rahmen(ctx, &p.regel).await?;
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into regel (mandant_id, id, name, art, ausloeser, bedingung, aktion, aktiv, erstellt_am, geaendert_am)
@@ -284,6 +295,7 @@ impl Command for Aendern {
         lesen(ctx, p.regel_id).await?;
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
+        im_rahmen(ctx, &p.regel).await?;
         sqlx::query(
             "update regel set name = $2, art = $3, ausloeser = $4, bedingung = $5, aktion = $6, geaendert_am = $7,
                pausiert_grund = case when pausiert_grund = 'schleife' then 'von_hand' else pausiert_grund end
@@ -322,6 +334,7 @@ impl Command for Aktivieren {
     async fn handle(p: AktivierenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         let r = lesen(ctx, p.regel_id).await?;
         crate::schluessel_klasse(ctx, r.regel.klasse(&ctx.registry.clone())).await?;
+        im_rahmen(ctx, &r.regel).await?;
         if r.pausiert_grund.as_deref() == Some("schleife") {
             return Err(Error::new(
                 Code::Conflict,

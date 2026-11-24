@@ -69,7 +69,24 @@ async fn darf_aendern(ctx: &mut Ctx, z: &Zugriff, neu: Option<&Rechte>) -> Resul
     if neu.is_some_and(|n| n.freigabe != z.rechte.freigabe) {
         return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
     }
+    if neu.is_some_and(|n| n.lohn && !z.rechte.lohn) {
+        lohn_weitergeben(ctx, ich).await?;
+    }
     Ok(())
+}
+
+/// "Sieht Lohn" is granted only by a person who holds it (else the right would not limit anyone).
+async fn lohn_weitergeben(ctx: &mut Ctx, ich: Uuid) -> Result<(), Error> {
+    let eigene = crate::richtlinie::zugriff_rechte(ctx.db(), ich)
+        .await?
+        .unwrap_or_default();
+    if eigene.lohn {
+        Ok(())
+    } else {
+        Err(legt_der_inhaber_fest(
+            "only a person who sees payroll grants the capability lohn",
+        ))
+    }
 }
 
 /// The ceiling of persons per Mandant (`DECUMA_TEAM_MAX`), unset in the open layer.
@@ -695,6 +712,11 @@ impl Command for Einladen {
     async fn handle(p: EinladenPayload, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
         if p.rechte.is_some_and(|r| r.freigabe) && mitglied(ctx).await?.is_some() {
             return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
+        }
+        if p.rechte.is_some_and(|r| r.lohn)
+            && let Some(ich) = mitglied(ctx).await?
+        {
+            lohn_weitergeben(ctx, ich).await?;
         }
         let email = normalise_email(&p.email);
         if !email.contains('@') {

@@ -371,8 +371,8 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(i.cmd(&tm, &m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
     assert_eq!(
         i.cmd(&tm, &m, "mandant.exportieren", json!({})).await.0,
-        200,
-        "the books include exports"
+        403,
+        "the export of the whole Mandant holds payroll"
     );
     let (s, r) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
@@ -1844,7 +1844,7 @@ async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
     for e in i.app.exec.registry.iter() {
         let r = decuma_mandant::richtlinie::rechte_fuer(e);
         assert_eq!(
-            decuma_mandant::richtlinie::ist_lohn(e.name),
+            decuma_mandant::richtlinie::ist_lohn(e.name) || e.name == "mandant.exportieren",
             r.contains(&"lohn"),
             "{}",
             e.name
@@ -1853,5 +1853,88 @@ async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
             assert!(r.contains(&"freigabe"), "{}", e.name);
         }
     }
+    i.ende().await;
+}
+
+/// "Sieht Lohn" holds on every other way to payroll (audit of Lohn 1): the Verlauf entry of a payroll
+/// Command, the export of the whole Mandant, a Regel that would run a payroll Command later, and
+/// granting the right itself. "Nur lesen" keeps the view of payroll.
+#[tokio::test]
+async fn sieht_lohn_holds_on_every_other_way() {
+    let i = start().await;
+    let (t, m) = i.gmbh("lohnaudit@example.com").await;
+    i.ok(&t, &m, "krankenkasse.anlegen", json!({ "gueltig_ab": "2026-01-01", "name": "Muster-Krankenkasse",
+        "betriebsnummer": "00000001", "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }))
+        .await;
+    let (ohne, _) = i
+        .mitglied(&t, &m, "ohne@example.com", json!({ "verwalten": true }))
+        .await;
+    let (mit, mit_z) = i
+        .mitglied(&t, &m, "mit@example.com", json!({ "verwalten": true, "lohn": true }))
+        .await;
+    let (_, dritter_z) = i
+        .mitglied(&t, &m, "dritter@example.com", json!({ "verwalten": true }))
+        .await;
+    let v = i.q(&t, &m, "verlauf.liste", json!({})).await;
+    let seq = v["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["command"] == "krankenkasse.anlegen")
+        .unwrap()["seq"]
+        .clone();
+    let lesen = |tk: String| {
+        let seq = seq.clone();
+        let m = m.clone();
+        let i = &i;
+        async move {
+            i.post(
+                "/v1/queries/verlauf.lesen",
+                &tk,
+                Some(&m),
+                json!({ "payload": { "seq": seq } }),
+            )
+            .await
+        }
+    };
+    let (s, r) = lesen(ohne.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert_eq!(lesen(mit.clone()).await.0, 200);
+    assert_eq!(i.cmd(&ohne, &m, "mandant.exportieren", json!({})).await.0, 403);
+    assert_eq!(i.cmd(&mit, &m, "mandant.exportieren", json!({})).await.0, 200);
+    let regel = json!({ "regel": { "name": "Lauf", "art": "automatisierung", "ausloeser": "vorgang.bereit",
+        "aktion": { "command": "lohnlauf.korrigieren", "payload": {} } } });
+    let (s, r) = i.cmd(&ohne, &m, "regel.anlegen", regel.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert_eq!(i.cmd(&mit, &m, "regel.anlegen", regel).await.0, 200);
+    let (s, r) = i
+        .cmd(
+            &ohne,
+            &m,
+            "zugriff.einladen",
+            json!({ "email": "zweit@example.com", "rechte": { "verwalten": true, "lohn": true } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let lohn = json!({ "zugriff_id": dritter_z, "rechte": { "verwalten": true, "lohn": true } });
+    assert_eq!(i.cmd(&ohne, &m, "zugriff.rechte_setzen", lohn.clone()).await.0, 403);
+    assert_eq!(i.cmd(&mit, &m, "zugriff.rechte_setzen", lohn).await.0, 200);
+    i.ok(
+        &t,
+        &m,
+        "zugriff.nur_lesen",
+        json!({ "zugriff_id": mit_z, "nur_lesen": true }),
+    )
+    .await;
+    let (s, r) = i
+        .post(
+            "/v1/queries/lohnlauf.lesen",
+            &mit,
+            Some(&m),
+            json!({ "payload": { "monat": "2026-01" } }),
+        )
+        .await;
+    assert!(s != 403, "{r}");
+    assert_eq!(lesen(mit.clone()).await.0, 200);
     i.ende().await;
 }
