@@ -104,6 +104,7 @@ pub struct CodesErzeugen;
 
 impl Command for CodesErzeugen {
     const NAME: &'static str = "account.wiederherstellungscodes_erzeugen";
+    const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.";
     const SCOPE: Scope = Scope::Account;

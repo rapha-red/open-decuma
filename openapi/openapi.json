@@ -25883,7 +25883,7 @@
           "idempotent": false,
           "kind": "command",
           "scope": "account",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },

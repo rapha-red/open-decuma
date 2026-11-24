@@ -2174,3 +2174,48 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
     );
     i.db.drop().await.unwrap();
 }
+
+/// architecture.md section 12: a session that has not presented the second factor does not pass a
+/// marked Command. Switching the factor on ends every other session of the Account.
+#[tokio::test]
+async fn a_session_from_before_the_second_factor_cannot_pass_a_marked_command() {
+    let i = start().await;
+    let (_, t) = i.account("vorher@example.com").await;
+    let anmelden = json!({ "email": "vorher@example.com", "passwort": PASSWORT });
+    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
+    let vorher = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let neu = json!({ "passwort": PASSWORT, "neues_passwort": "Anderes-Passwort-0815" });
+    assert_eq!(
+        i.cmd("account.passwort_aendern", Some(&vorher), None, neu.clone())
+            .await
+            .0,
+        401,
+        "the session from before is ended"
+    );
+    assert_eq!(
+        i.query("account.lesen", Some(&t), None, json!({})).await.0,
+        200,
+        "the session that switched it on stays"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// D-256: new recovery codes stand in for the second factor, so creating them carries the mark.
+#[tokio::test]
+async fn recovery_codes_need_the_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("codes@example.com").await;
+    let (s, r) = i
+        .cmd(
+            "account.wiederherstellungscodes_erzeugen",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
+    i.db.drop().await.unwrap();
+}

@@ -641,6 +641,16 @@ impl Command for ZweiterFaktorBestaetigen {
             .bind(account.0)
             .execute(ctx.db())
             .await?;
+        // A session that never presented the factor must not pass a marked Command: every other
+        // session of the Account ends; signing in again asks for the code.
+        sqlx::query(
+            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
+        )
+        .bind(account.0)
+        .bind(ctx.now)
+        .bind(ctx.session)
+        .execute(ctx.db())
+        .await?;
         Ok(Ok_ { ok: true })
     }
 }
