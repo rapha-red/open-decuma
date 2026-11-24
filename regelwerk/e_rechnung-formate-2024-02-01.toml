@@ -1,0 +1,46 @@
+# E-invoice formats the product writes (Books 3, crate decuma-buchhaltung, module erechnung;
+# kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte 1 und 4). Per entry:
+# version, kennung (BT-24 Specification identifier), prozess (BT-23, XRechnung only), and the
+# code lists the writer uses with their versions. XRechnung 3.0 stays in force at least until
+# 31.07.2027; before XRechnung 4.0 takes effect this file gets a new version (kb, "Beim
+# Versionswechsel").
+art = "e_rechnung"
+kennung = "formate"
+gueltig_ab = 2024-02-01
+
+[quelle]
+url = "https://xeinkauf.de/xrechnung/versionen-und-bundles/"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # identifiers read from the kb, which read the specification and the official examples
+zweite_ableitung = true # every written file passes the KoSIT validator or Mustang (format cases)
+golden_tests = true
+
+[[eintrag]]
+schluessel = "xrechnung"
+version = "3.0.2"
+kennung = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+prozess = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+[eintrag.quelle]
+url = "https://xeinkauf.de/app/uploads/2024/07/XRechnung-v3.0.2.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "zugferd_en16931"
+version = "2.5.2"
+profil = "EN 16931"
+kennung = "urn:cen.eu:en16931:2017"
+[eintrag.quelle]
+url = "https://www.ferd-net.de/publikationen-produkte/publikationen/detailseite/zugferd-252-deutsch"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+# Code lists used: EAS 17.0 (EM), VATEX 9.0 (VATEX-EU-AE, -IC, -G), UNTDID 1001 (380, 381, 384),
+# UNTDID 4461 (58), UN/ECE Rec. 20 (HUR, C62).
+schluessel = "codelisten"
+eas = "17.0"
+vatex = "9.0"
+[eintrag.quelle]
+url = "https://ec.europa.eu/digital-building-blocks/sites/display/DIGITAL/Registry+of+supporting+artefacts+to+implement+EN16931"
+abgerufen_am = 2026-11-24

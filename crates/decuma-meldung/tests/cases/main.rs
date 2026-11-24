@@ -7,6 +7,7 @@
 //! and the golden files.
 
 mod abdeckung;
+mod einnahmen;
 mod fristen;
 mod grenze;
 mod invarianten;
@@ -265,7 +266,9 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
-const DOMAENEN: [(&str, Runner); 3] = [
+// einnahmen first: its writer cases produce the files the oracle checks (target/orakel/).
+const DOMAENEN: [(&str, Runner); 4] = [
+    ("einnahmen", einnahmen::fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
     ("kleinunternehmer", grenze::fall),

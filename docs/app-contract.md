@@ -544,7 +544,7 @@ Treatment of a position (kb `umsatzsteuer/saas-erloese-und-stripe.md`, `umsatzst
 | Kleinunternehmer on the Leistungsdatum (any Kunde) | `erloes_kleinunternehmer` | "Steuerfrei nach § 19 UStG (Kleinunternehmer)" (§ 34a UStDV) |
 | Kunde `sitz: inland` | the Produkt's Kategorie | none |
 | Kunde `sitz: eu`, `unternehmer` with `ust_idnr`, `art: leistung` | `erloes_eu_unternehmer` | "Steuerschuldnerschaft des Leistungsempfängers" (§ 14a Abs. 1 UStG) |
-| Kunde `sitz: drittland`, `unternehmer`, `art: leistung` | `erloes_drittland_unternehmer` | "Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)" |
+| Kunde `sitz: drittland`, `unternehmer`, `art: leistung` | `erloes_drittland_unternehmer` | "Nicht im Inland steuerbare Leistung (Leistungsort nach § 3a Abs. 2 UStG beim Leistungsempfänger)" (no statutory note; the kb's neutral sentence) |
 | any other (a consumer abroad, an EU Kunde without USt-IdNr., a Lieferung abroad) | not derived: `validation`, the position needs a `kategorie` (the place of a B2C service abroad depends on the 10,000 euro threshold, § 3a Abs. 5 UStG) | |
 
 `erloes_kunde_schuldet_steuer` chosen by hand carries "Steuerschuldnerschaft des Leistungsempfängers" (§ 14a Abs. 5 UStG). The tax-free Kategorien carry the note of § 14 Abs. 4 Satz 1 Nr. 8 UStG (code `steuerbefreiung`, Abschnitt 14.5 Abs. 20 UStAE): `erloes_igl` "Steuerfreie innergemeinschaftliche Lieferung", `erloes_ausfuhr` "Steuerfreie Ausfuhr", `erloes_steuerfrei` "Steuerfreie Leistung".

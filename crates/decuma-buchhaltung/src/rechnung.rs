@@ -231,7 +231,7 @@ fn rund(b: Betrag) -> Betrag {
 
 const RC_HINWEIS: &str = "Steuerschuldnerschaft des Leistungsempfängers";
 
-fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
+pub fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
     let (code, text, norm) = match k {
         "erloes_kleinunternehmer" => (
             "kleinunternehmer",
@@ -258,12 +258,12 @@ fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
             "Steuerfreie Leistung",
             "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; Abschnitt 14.5 Abs. 20 UStAE",
         ),
-        // [nicht verifiziert] wording of the product: the kb names no note for a service to a
-        // business outside the EU (open point of ADR 0029).
+        // kb rechnungsanforderungen-vorsteuer.md, "Pflichthinweise je Fall": no statutory note;
+        // the kb's neutral sentence, never "steuerfrei" and never a tax.
         "erloes_drittland_unternehmer" => (
             "nicht_steuerbar",
-            "Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)",
-            "§ 3a Abs. 2 UStG",
+            "Nicht im Inland steuerbare Leistung (Leistungsort nach § 3a Abs. 2 UStG beim Leistungsempfänger)",
+            "§ 3a Abs. 2 UStG; Abschnitt 14.1 Abs. 20 Satz 1 UStAE",
         ),
         _ => return None,
     };
@@ -1482,6 +1482,46 @@ pub fn ein_zeitraum(vaz: &str, a: NaiveDate, b: NaiveDate) -> bool {
         }
 }
 
+/// The last day to issue a Rechnung for an EU § 3a Abs. 2 service or an innergemeinschaftliche
+/// Lieferung: the 15th of the month after the performance (§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1
+/// UStG; kb rechnungsanforderungen-vorsteuer.md, "Pflichthinweise je Fall").
+pub fn frist_14a(leistung: NaiveDate) -> NaiveDate {
+    let n = leistung.checked_add_months(chrono::Months::new(1)).expect("date");
+    NaiveDate::from_ymd_opt(n.year(), n.month(), 15).expect("date")
+}
+
+/// Teilleistungen with an Entgelt agreed per month (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3
+/// UStG; Abschnitt 13.1 Abs. 4 Satz 2, 13.4 UStAE; kb soll-und-istversteuerung.md): a period of
+/// whole months, the net amount an equal price per month to the cent; one part per month,
+/// executed at its last day. Anything else is refused, never spread by assumption.
+pub fn teilleistungen(von: NaiveDate, bis: NaiveDate, netto: Betrag) -> Result<Vec<(NaiveDate, Betrag)>, Error> {
+    let monatsende = |d: NaiveDate| {
+        d.with_day(1)
+            .and_then(|e| e.checked_add_months(chrono::Months::new(1)))
+            .and_then(|e| e.pred_opt())
+            .expect("date")
+    };
+    let ganz = von.day() == 1 && bis == monatsende(bis) && bis > von;
+    let monate = (bis.year() - von.year()) * 12 + bis.month() as i32 - von.month() as i32 + 1;
+    let anteil = netto / Betrag::from(monate.max(1));
+    if !ganz || rund(anteil) != anteil {
+        return Err(validation(
+            "Teilleistungen need a period of whole months and a net amount that is the same price for each month to the cent",
+            "Teilleistungen brauchen einen Zeitraum aus ganzen Monaten und einen Nettobetrag, der für jeden Monat derselbe Preis auf den Cent ist.",
+        )
+        .next("Give the period from the first to the last day of the months and the monthly price as the price of the position, the number of months as its quantity.")
+        .next_de("Zeitraum vom Ersten bis zum Letzten der Monate angeben, den Monatspreis als Preis und die Zahl der Monate als Menge"));
+    }
+    Ok((0..monate)
+        .map(|i| {
+            (
+                monatsende(von.checked_add_months(chrono::Months::new(i as u32)).expect("date")),
+                anteil,
+            )
+        })
+        .collect())
+}
+
 /// A sonstige Leistung is executed when completed, a Dauerleistung at its end, unless parts with
 /// prices of their own were agreed (Teilleistungen: § 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG,
 /// Abschnitt 13.1 Abs. 3 Satz 2 UStAE). The product does not hold that fact, so a period over
@@ -2573,61 +2613,6 @@ impl Command for AlsGesendetMarkieren {
 
 #[cfg(test)]
 mod tests {
-    /// Every case file of the treatment: given -> expected Kategorie or "nicht_ableitbar".
-    #[test]
-    fn treatment_cases() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases/einnahmen");
-        let mut n = 0;
-        for f in std::fs::read_dir(&dir).unwrap() {
-            let p = f.unwrap().path();
-            if !p.file_name().unwrap().to_string_lossy().starts_with("behandlung-") {
-                continue;
-            }
-            #[derive(serde::Deserialize)]
-            struct Fall {
-                quelle: String,
-                norm: String,
-                gegeben: super::Ableitung,
-                erwartet: String,
-            }
-            let f: Fall = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-            assert!(!f.quelle.is_empty() && !f.norm.is_empty(), "{p:?} cites kb and norm");
-            let ist = super::kategorie_ableiten(&f.gegeben).unwrap_or_else(|_| "nicht_ableitbar".into());
-            assert_eq!(ist, f.erwartet, "{p:?}");
-            n += 1;
-        }
-        assert!(n >= 9, "{n} cases");
-    }
-
-    /// The notes (hinweis-*.toml) and the period gate (zeitraum-*.toml).
-    #[test]
-    fn note_and_period_cases() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases/einnahmen");
-        let mut n = 0;
-        for f in std::fs::read_dir(&dir).unwrap() {
-            let p = f.unwrap().path();
-            let name = p.file_name().unwrap().to_string_lossy().to_string();
-            let t: toml::Table = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-            let s = |k: &str| t[k].as_str().unwrap().to_string();
-            let ist = if name.starts_with("hinweis-") {
-                super::hinweis_der_kategorie(&s("kategorie")).map_or("keiner".into(), |h| h.code)
-            } else if name.starts_with("zeitraum-") {
-                let d = |k: &str| t[k].as_datetime().unwrap().to_string().parse().unwrap();
-                let ein = super::ein_zeitraum(&s("voranmeldungszeitraum"), d("von"), d("bis"));
-                (if ein { "ausgestellt" } else { "verweigert" }).into()
-            } else {
-                continue;
-            };
-            assert!(
-                !s("quelle").is_empty() && !s("norm").is_empty(),
-                "{p:?} cites kb and norm"
-            );
-            assert_eq!(ist, s("erwartet"), "{p:?}");
-            n += 1;
-        }
-        assert!(n >= 6, "{n} cases");
-    }
-
     #[test]
     fn number_patterns() {
         assert_eq!(super::nummer_nach("RE-{jahr}-{nummer:4}", 2026, 7), "RE-2026-0007");

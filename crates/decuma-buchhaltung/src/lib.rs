@@ -10,6 +10,7 @@ pub mod abgleich;
 pub mod bank;
 pub mod bankformat;
 pub mod eingang;
+pub mod erechnung;
 pub mod erfassung;
 pub mod journal;
 pub mod kleinunternehmer;

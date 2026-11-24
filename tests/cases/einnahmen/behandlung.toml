@@ -1,0 +1,149 @@
+# Treatment of a position without a chosen Kategorie (rechnung::kategorie_ableiten).
+
+[[fall]]
+id = "einnahmen.behandlung.drittland_unternehmer"
+titel = "A business outside the EU"
+klasse = "A business outside the EU: place at the recipient, not taxable at home."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 3a Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "drittland"
+kundenart = "unternehmer"
+ust_idnr = false
+art = "leistung"
+[fall.erwartet]
+kategorie = "erloes_drittland_unternehmer"
+
+[[fall]]
+id = "einnahmen.behandlung.eu_ohne_ustidnr"
+titel = "An EU Kunde without USt-IdNr. counts as a consumer (UStAE 3a.2 Abs. 9 Satz 9)"
+klasse = "An EU Kunde without USt-IdNr. counts as a consumer (UStAE 3a.2 Abs. 9 Satz 9): not decided."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 3a Abs. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "eu"
+kundenart = "unternehmer"
+ust_idnr = false
+art = "leistung"
+[fall.erwartet]
+kategorie = "nicht_ableitbar"
+
+[[fall]]
+id = "einnahmen.behandlung.eu_unternehmer"
+titel = "An EU business with USt-IdNr"
+klasse = "An EU business with USt-IdNr.: place at the recipient, the recipient owes the tax."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 3a Abs. 2 UStG; § 14a Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "eu"
+kundenart = "unternehmer"
+ust_idnr = true
+art = "leistung"
+produkt_kategorie = "erloes_inland_19"
+[fall.erwartet]
+kategorie = "erloes_eu_unternehmer"
+
+[[fall]]
+id = "einnahmen.behandlung.inland_freie_zeile"
+titel = "A free line at home with a rate"
+klasse = "A free line at home with a rate: the inland Kategorie of that rate."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 12 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "inland"
+kundenart = "verbraucher"
+ust_idnr = false
+art = "leistung"
+satz = "19"
+[fall.erwartet]
+kategorie = "erloes_inland_19"
+
+[[fall]]
+id = "einnahmen.behandlung.inland_ohne_satz"
+titel = "A free line without Produkt and rate"
+klasse = "A free line without Produkt and rate: the rule does not decide."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "inland"
+kundenart = "unternehmer"
+ust_idnr = false
+art = "leistung"
+[fall.erwartet]
+kategorie = "nicht_ableitbar"
+
+[[fall]]
+id = "einnahmen.behandlung.inland_produkt"
+titel = "A Kunde at home"
+klasse = "A Kunde at home: the Produkt's Kategorie (Leistungsort Deutschland)."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 3a Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "inland"
+kundenart = "unternehmer"
+ust_idnr = false
+art = "leistung"
+produkt_kategorie = "erloes_inland_7"
+[fall.erwartet]
+kategorie = "erloes_inland_7"
+
+[[fall]]
+id = "einnahmen.behandlung.kleinunternehmer"
+titel = "A Kleinunternehmer"
+klasse = "A Kleinunternehmer: tax-free under § 19 UStG for every Kunde."
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md, Folgen für die Software Nr. 4"
+norm = "§ 19 Abs. 1 UStG; § 34a UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+[fall.gegeben]
+kleinunternehmer = true
+sitz = "eu"
+kundenart = "unternehmer"
+ust_idnr = true
+art = "leistung"
+produkt_kategorie = "erloes_inland_19"
+[fall.erwartet]
+kategorie = "erloes_kleinunternehmer"
+
+[[fall]]
+id = "einnahmen.behandlung.lieferung_ausland"
+titel = "A Lieferung abroad (Ausfuhr, innergemeinschaftliche Lieferung) needs facts the product does not hold"
+klasse = "A Lieferung abroad (Ausfuhr, innergemeinschaftliche Lieferung) needs facts the product does not hold: the person chooses the Kategorie."
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md (FREI_IGL, FREI_MIT_VST)"
+norm = "§ 4 Nr. 1, § 6, § 6a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__6a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "eu"
+kundenart = "unternehmer"
+ust_idnr = true
+art = "lieferung"
+[fall.erwartet]
+kategorie = "nicht_ableitbar"
+
+[[fall]]
+id = "einnahmen.behandlung.verbraucher_ausland"
+titel = "A consumer abroad"
+klasse = "A consumer abroad: the place depends on the 10,000 euro threshold; the person chooses."
+quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
+norm = "§ 3a Abs. 5 Satz 1 und 3 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+kleinunternehmer = false
+sitz = "drittland"
+kundenart = "verbraucher"
+ust_idnr = false
+art = "leistung"
+[fall.erwartet]
+kategorie = "nicht_ableitbar"

@@ -1,0 +1,260 @@
+//! Domain `einnahmen` (Books 3, ADR 0029): the pure rules of Rechnung and Mahnwesen against the
+//! case files in `tests/cases/einnahmen/`. The topic is the second part of the id.
+
+use chrono::NaiveDate;
+use decuma_buchhaltung::mahnung::{self, ZinsEintrag, Zinsdaten};
+use decuma_buchhaltung::{erechnung, rechnung};
+use decuma_core::Betrag;
+use decuma_regelwerk::Art;
+use serde::Deserialize;
+
+use crate::{Fall, Gedeckt, erwartet, gegeben, regeln::Regeln};
+
+fn zinsdaten(r: &Regeln) -> Zinsdaten {
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::Zins && k == "basiszins")
+        .expect("zins basiszins");
+    let e: Vec<ZinsEintrag> = serde_json::from_value(v.clone()).unwrap();
+    Zinsdaten::aus(e, String::new(), NaiveDate::MIN).unwrap()
+}
+
+/// A written file for the validators (`target/orakel/<name>`, not committed: it carries the
+/// example's identifiers) and its SHA-256 as the golden file `tests/cases/golden/<name>.sha256`.
+pub fn golden_datei(name: &str, inhalt: &[u8]) -> Result<(), String> {
+    use sha2::Digest;
+    let dir = crate::wurzel().join("target/orakel");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(name), inhalt).map_err(|e| e.to_string())?;
+    crate::golden(
+        &format!("{name}.sha256"),
+        &format!("{}\n", hex::encode(sha2::Sha256::digest(inhalt))),
+    )
+}
+
+fn formate(r: &Regeln) -> Vec<erechnung::Format> {
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::ERechnung && k == "formate")
+        .expect("e_rechnung formate");
+    v.as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|x| serde_json::from_value(x.clone()).ok())
+        .collect()
+}
+
+fn gleich<T: PartialEq + std::fmt::Debug>(ist: T, soll: T) -> Result<Gedeckt, String> {
+    if ist == soll {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("engine {ist:?}, expected {soll:?}"))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KategorieSoll {
+    kategorie: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HinweisGegeben {
+    kategorie: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HinweisSoll {
+    code: String,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZeitraumGegeben {
+    voranmeldungszeitraum: String,
+    von: NaiveDate,
+    bis: NaiveDate,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZeitraumSoll {
+    ergebnis: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZinsGegeben {
+    grundlage: Betrag,
+    ab: NaiveDate,
+    bis: NaiveDate,
+    aufschlag: String,
+    zahlungen: Vec<(NaiveDate, Betrag)>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ZinsSoll {
+    abschnitte: Vec<String>,
+    betrag: String,
+}
+
+pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    let thema = f.id.split('.').nth(1).unwrap_or_default();
+    match thema {
+        "behandlung" => {
+            let g: rechnung::Ableitung = gegeben(f)?;
+            let e: KategorieSoll = erwartet(f)?;
+            gleich(
+                rechnung::kategorie_ableiten(&g).unwrap_or_else(|_| "nicht_ableitbar".into()),
+                e.kategorie,
+            )
+        }
+        "hinweis" => {
+            let g: HinweisGegeben = gegeben(f)?;
+            let e: HinweisSoll = erwartet(f)?;
+            let h = rechnung::hinweis_der_kategorie(&g.kategorie);
+            gleich(h.as_ref().map_or("keiner", |h| h.code.as_str()), e.code.as_str())?;
+            match (&e.text, &h) {
+                (Some(t), Some(h)) => gleich(h.text.as_str(), t.as_str()),
+                _ => Ok(Gedeckt::new()),
+            }
+        }
+        "zeitraum" => {
+            let g: ZeitraumGegeben = gegeben(f)?;
+            let e: ZeitraumSoll = erwartet(f)?;
+            let ein = rechnung::ein_zeitraum(&g.voranmeldungszeitraum, g.von, g.bis);
+            gleich(if ein { "ausgestellt" } else { "verweigert" }, e.ergebnis.as_str())
+        }
+        "zinsen" => {
+            let g: ZinsGegeben = gegeben(f)?;
+            let e: ZinsSoll = erwartet(f)?;
+            let d = zinsdaten(r);
+            let auf = if g.aufschlag == "verbraucher" {
+                d.aufschlag_verbraucher
+            } else {
+                d.aufschlag_unternehmer
+            };
+            let z = mahnung::zinsen(g.grundlage, &g.zahlungen, g.ab, g.bis, auf, &d);
+            let txt = |x: Option<Betrag>| x.map_or("-".to_string(), |b| b.normalize().to_string());
+            let teile: Vec<String> = z
+                .abschnitte
+                .iter()
+                .map(|a| {
+                    format!(
+                        "{} {} {}",
+                        a.tage,
+                        txt(a.satz),
+                        a.betrag.map_or("-".into(), |b| b.to_string())
+                    )
+                })
+                .collect();
+            gleich(
+                (teile, z.betrag.map_or("-".into(), |b| b.to_string())),
+                (e.abschnitte, e.betrag),
+            )
+        }
+        "frist14a" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                leistung: NaiveDate,
+                rechnungsdatum: NaiveDate,
+            }
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                spaetestens: NaiveDate,
+                verspaetet: bool,
+            }
+            let g: G = gegeben(f)?;
+            let s = rechnung::frist_14a(g.leistung);
+            gleich(
+                E {
+                    spaetestens: s,
+                    verspaetet: g.rechnungsdatum > s,
+                },
+                erwartet(f)?,
+            )
+        }
+        "teilleistung" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                von: NaiveDate,
+                bis: NaiveDate,
+                netto: Betrag,
+            }
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                #[serde(default)]
+                teile: Vec<(NaiveDate, Betrag)>,
+                #[serde(default)]
+                abgelehnt: bool,
+            }
+            let g: G = gegeben(f)?;
+            let ist = match rechnung::teilleistungen(g.von, g.bis, g.netto) {
+                Ok(teile) => E {
+                    teile,
+                    abgelehnt: false,
+                },
+                Err(_) => E {
+                    teile: vec![],
+                    abgelehnt: true,
+                },
+            };
+            gleich(ist, erwartet(f)?)
+        }
+        "erechnung" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                syntax: String,
+                datei: String,
+                beleg: erechnung::Beleg,
+                /// A mutation: (from, to) replaced once in the written file.
+                #[serde(default)]
+                ersetze: Option<(String, String)>,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                #[serde(default)]
+                geschrieben: bool,
+                #[serde(default)]
+                abgelehnt: Option<String>,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            let syntax = match g.syntax.as_str() {
+                "xrechnung_ubl" => erechnung::Syntax::XrechnungUbl,
+                "xrechnung_cii" => erechnung::Syntax::XrechnungCii,
+                _ => erechnung::Syntax::Zugferd,
+            };
+            match (erechnung::schreiben(&g.beleg, &formate(r), syntax), e.abgelehnt) {
+                (Ok(mut x), None) if e.geschrieben => {
+                    if let Some((von, zu)) = &g.ersetze {
+                        if !x.contains(von.as_str()) {
+                            return Err(format!("mutation: {von:?} not in the file"));
+                        }
+                        x = x.replacen(von.as_str(), zu, 1);
+                    }
+                    golden_datei(&g.datei, x.as_bytes())?;
+                    Ok(Gedeckt::new())
+                }
+                (Err(x), Some(t)) if x.message_de.as_deref().unwrap_or_default().contains(t.as_str()) => {
+                    Ok(Gedeckt::new())
+                }
+                (ist, _) => Err(format!("writer: {:?}", ist.map(|_| "written").map_err(|x| x.message))),
+            }
+        }
+        t => Err(format!("unknown topic {t}")),
+    }
+}

@@ -1,0 +1,44 @@
+# Teilleistungen: an Entgelt agreed per month splits a Leistungszeitraum into one part per month,
+# each executed at the end of its month (rechnung::teilleistungen).
+
+[[fall]]
+id = "einnahmen.teilleistung.quartal_monatspreis"
+titel = "Wartungsvertrag mit Monatspreis, abgerechnet für ein Quartal"
+klasse = "A monthly price invoiced for a quarter: one part per month at the month's end, each with its share."
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG; Abschnitt 13.1 Abs. 4 Satz 2, Abschnitt 13.4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+von = 2026-10-01
+bis = 2026-12-31
+netto = "3000.00"
+[fall.erwartet]
+teile = [["2026-10-31", "1000.00"], ["2026-11-30", "1000.00"], ["2026-12-31", "1000.00"]]
+
+[[fall]]
+id = "einnahmen.teilleistung.kein_monatspreis"
+titel = "Betrag, der sich nicht in gleiche Monatspreise teilt"
+klasse = "A net amount that is no whole number of equal monthly prices to the cent is no monthly price: refused, nothing is spread by assumption."
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 3 UStG; Abschnitt 13.4 Satz 2 und 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+von = 2026-10-01
+bis = 2026-12-31
+netto = "1000.00"
+[fall.erwartet]
+abgelehnt = true
+
+[[fall]]
+id = "einnahmen.teilleistung.angebrochener_monat"
+titel = "Zeitraum, der nicht am Monatsersten beginnt"
+klasse = "A period that is no run of whole months has no monthly parts: refused."
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Zeitpunkt der Leistung bei Dauerleistungen und Teilleistungen"
+norm = "Abschnitt 13.1 Abs. 4 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+von = 2026-10-15
+bis = 2026-12-31
+netto = "3000.00"
+[fall.erwartet]
+abgelehnt = true

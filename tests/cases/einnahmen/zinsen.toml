@@ -1,0 +1,69 @@
+# Interest per section (mahnung::zinsen); a section is "Tage Satz Betrag".
+
+[[fall]]
+id = "einnahmen.zinsen.jahreswechsel"
+titel = "A new section begins on 1 January even when the Basiszinssatz stays (1.27 on both sides)"
+klasse = "A new section begins on 1 January even when the Basiszinssatz stays (1.27 on both sides)."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md, Formel für Verzugszinsen (Abschnitt)"
+norm = "§ 247 Abs. 1 BGB; § 288 Abs. 2 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__247.html"
+[fall.gegeben]
+grundlage = "1000.00"
+ab = "2025-12-20"
+bis = "2026-01-10"
+aufschlag = "unternehmer"
+zahlungen = []
+[fall.erwartet]
+abschnitte = ["12 10.27 3.38", "10 10.27 2.81"]
+betrag = "6.19"
+
+[[fall]]
+id = "einnahmen.zinsen.kb_beispiel"
+titel = "The worked example"
+klasse = "The worked example: 5,950.00 in Verzug from 02.04.2026 to 31.08.2026, plus 9 points."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md, Anwendung (Beispiel)"
+norm = "§ 288 Abs. 2 BGB; § 247 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+[fall.gegeben]
+grundlage = "5950.00"
+ab = "2026-04-02"
+bis = "2026-08-31"
+aufschlag = "unternehmer"
+zahlungen = []
+[fall.erwartet]
+abschnitte = ["90 10.27 150.67", "62 10.52 106.32"]
+betrag = "256.99"
+
+[[fall]]
+id = "einnahmen.zinsen.ohne_basiszins"
+titel = "A half-year without a Basiszinssatz in the rule data is not computed"
+klasse = "A half-year without a Basiszinssatz in the rule data is not computed."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md, Folgen für die Software (Basiszinssatz als Regeldaten)"
+norm = "§ 247 Abs. 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__247.html"
+[fall.gegeben]
+grundlage = "100.00"
+ab = "2027-01-02"
+bis = "2027-01-31"
+aufschlag = "unternehmer"
+zahlungen = []
+[fall.erwartet]
+abschnitte = ["30 - -"]
+betrag = "-"
+
+[[fall]]
+id = "einnahmen.zinsen.teilzahlung"
+titel = "A payment ends a section"
+klasse = "A payment ends a section; the remainder is the base of the next."
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md, Formel für Verzugszinsen (Abschnitt)"
+norm = "§ 288 Abs. 1 BGB; § 289 Satz 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+[fall.gegeben]
+grundlage = "1190.00"
+ab = "2026-07-01"
+bis = "2026-07-31"
+aufschlag = "verbraucher"
+zahlungen = [["2026-07-10", "190.00"]]
+[fall.erwartet]
+abschnitte = ["10 6.52 2.13", "21 6.52 3.75"]
+betrag = "5.88"
