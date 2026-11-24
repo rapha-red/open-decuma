@@ -1128,11 +1128,14 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         if !g.erledigt.iter().any(|x| x == a) {
             offene.push(Punkt {
                 code: "abschnitt_offen".into(),
-                text: tx(
-                    sp,
-                    format!("Section {a} is not done yet."),
-                    format!("Der Abschnitt {a} ist noch nicht erledigt."),
-                ),
+                text: {
+                    let (en, de) = abschnitt_name(a);
+                    tx(
+                        sp,
+                        format!("Section \"{en}\" is not done yet."),
+                        format!("Der Abschnitt „{de}“ ist noch nicht erledigt."),
+                    )
+                },
                 sperrt: false,
                 abschnitt: Some((*a).into()),
             });
@@ -1254,6 +1257,25 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         angaben: g.angaben,
         ergebnis: e,
     })
+}
+
+/// The name of a section of the interview as the app shows it (en, de).
+fn abschnitt_name(a: &str) -> (&'static str, &'static str) {
+    match a {
+        "personen" => ("Personen", "Personen"),
+        "arbeit" => ("Work", "Arbeit"),
+        "wege" => ("Commute and home office", "Wege und Homeoffice"),
+        "arbeitsmittel" => ("Work equipment and training", "Arbeitsmittel und Fortbildung"),
+        "vorsorge" => ("Insurance and provision", "Versicherungen und Vorsorge"),
+        "kinder" => ("Children", "Kinder"),
+        "spenden" => ("Donations and Kirchensteuer", "Spenden und Kirchensteuer"),
+        "haushalt" => ("Household and tradesmen", "Haushalt und Handwerker"),
+        "agb" => ("Außergewöhnliche Belastungen", "Außergewöhnliche Belastungen"),
+        "vermietung" => ("Letting", "Vermietung"),
+        "renten" => ("Pensions", "Renten"),
+        "betriebe" => ("Betriebe", "Betriebe"),
+        _ => ("Closing check", "Abschlussprüfung"),
+    }
 }
 
 fn relevante_abschnitte(g: &Geladen) -> Vec<&'static str> {

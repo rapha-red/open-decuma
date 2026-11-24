@@ -535,6 +535,18 @@ async fn einzelveranlagung_has_two_meldungen() {
     .await;
     let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
     assert!(e["aufteilung_35a_a"].is_null());
+    // An open section is named as the app names it, not by its key.
+    let texte: Vec<&str> = e["offene_punkte"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["code"] == "abschnitt_offen")
+        .map(|p| p["text"].as_str().unwrap())
+        .collect();
+    assert!(
+        texte.contains(&"Der Abschnitt „Wege und Homeoffice“ ist noch nicht erledigt."),
+        "{texte:?}"
+    );
     let namen: Vec<&str> = e["meldungen"]
         .as_array()
         .unwrap()
