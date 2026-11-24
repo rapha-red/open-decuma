@@ -59,7 +59,8 @@ erwartet = { ergebnis = [{ nr = 1, ausgestellt = true, pruefbericht_gespeichert 
 
 [[fall]]
 id = "re-format-008"
-quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „6.3 PDF/A“ und „Offene Punkte“"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „6.3 PDF/A“, „7 Beispiel Muster GmbH“ und „Offene Punkte“"
 norm = "ZUGFeRD 2.5.2 / Factur-X 1.09.2"
-erwartet_status = "nicht_berechenbar"
-gegeben = { datei = "ZUGFeRD 2.5.2, Profil EN 16931, aus der Standardrechnung" }
+orakel = "scripts/orakel/e-rechnung-pruefen.sh: Mustang CLI 2.26.0 (PDF/A-3 über das enthaltene veraPDF, eingebetteter Datensatz gegen Schema und Schematron seines Profils), lokal ausgeführt"
+gegeben = { datei = "vom Produkt erzeugte hybride Rechnung, ZUGFeRD 2.5.2, Profil EN 16931, aus der Standardrechnung des Beispiels in Abschnitt 7 der kb", aufruf = "scripts/orakel/e-rechnung-pruefen.sh <datei.pdf>" }
+erwartet = { ergebnis = "angenommen", ausgabe = "OK <datei.pdf>", rueckgabewert = 0, nicht_gedeckt = ["Gleichheit der Beträge in Sichtkomponente und Datensatz (eigene Prüfung des Produkts)", "amtliche Bestätigung der Trägerdatei"] }

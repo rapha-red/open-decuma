@@ -115,6 +115,27 @@ pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     Ok(summe.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero))
 }
 
+/// The Gesamtumsatz of the year before `jahr` as recorded in the master data (stammdaten.ab_setzen
+/// `gesamtumsatz_vorjahr`, valid from 1 January of `jahr`); none when not recorded.
+pub async fn gesamtumsatz_erfasst(ctx: &mut Ctx, jahr: i32) -> Result<Option<Betrag>, Error> {
+    let w: Option<serde_json::Value> = sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = 'gesamtumsatz_vorjahr' and gueltig_ab = make_date($1, 1, 1)
+         order by erfasst_am desc limit 1",
+    )
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(w.and_then(|v| serde_json::from_value(v).ok()))
+}
+
+/// The Gesamtumsatz of the year before `jahr`: as recorded, else from the books.
+async fn vorjahresumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+    match gesamtumsatz_erfasst(ctx, jahr).await? {
+        Some(b) => Ok(b),
+        None => gesamtumsatz(ctx, jahr - 1).await,
+    }
+}
+
 /// The day the business began, as the master data state it.
 async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
     Ok(sqlx::query_scalar(
@@ -243,7 +264,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
         return Ok(());
     }
     let Ok(g) = grenzen(ctx, jahr).await else { return Ok(()) };
-    let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
+    let vorjahr = vorjahresumsatz(ctx, jahr).await?;
     if lage(vorjahr, g.werte.vorjahr, None).is_none() {
         return Ok(());
     }
@@ -541,7 +562,7 @@ impl Command for Status {
         let beginn = taetigkeit_beginn(ctx).await?;
         let (grenze, art, g) = grenze_des_jahres(ctx, jahr).await?;
         let summe = gesamtumsatz(ctx, jahr).await?;
-        let vorjahr = gesamtumsatz(ctx, jahr - 1).await?;
+        let vorjahr = vorjahresumsatz(ctx, jahr).await?;
         let rueckfrage = match offene(ctx).await? {
             Some((_, v)) => crate::eingang::vorgang(ctx, v)
                 .await?

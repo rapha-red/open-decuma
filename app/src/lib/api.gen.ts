@@ -3731,6 +3731,13 @@ export interface components {
              * @default null
              */
             finanzamt_land?: components["schemas"]["Land"] | null;
+            /**
+             * @description The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`
+             *     1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices
+             *     and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
+             * @default null
+             */
+            gesamtumsatz_vorjahr?: string | number | null;
             /** Format: date */
             gueltig_ab: string;
             /** @default null */
@@ -5642,6 +5649,14 @@ export interface components {
             abgerufen_am: string;
             konto: string;
             /**
+             * @description A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
+             *     a tax-free payment service books like a bank fee).
+             * @default {}
+             */
+            konto_je_schluessel?: {
+                [key: string]: string;
+            };
+            /**
              * @description The question a capture must answer before it books (whether and what tax the Beleg
              *     shows): no rate is taken by default, not even the only one.
              * @default null
@@ -7519,6 +7534,7 @@ export interface components {
             datum: string;
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
+            gesamtumsatz_vorjahr?: string | number | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
             steuer_vorjahr?: string | number | null;

@@ -670,6 +670,50 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             )?;
             soll("note", hinweis("erloes_inland_19"), None)
         }
+        "re-ausgang-002" => {
+            // 1, 2, 5: the content check names the field; 3 and 6: number and rate are set by the
+            // product on issuing and cannot be missing; 4: a vague description warns and the
+            // Rechnung is complete; 7: an empty description is refused.
+            let ohne_anschrift = serde_json::from_value::<Geschaeftspartner>({
+                let mut k = serde_json::to_value(&inland).unwrap();
+                k["strasse"] = json!(null);
+                k
+            })
+            .unwrap();
+            soll(
+                "nr 1",
+                fehlt(&voll, &ohne_anschrift, "erloes_inland_19", true, false),
+                vec!["kunde.strasse".to_string()],
+            )?;
+            soll(
+                "nr 2",
+                fehlt(&absender(false, false), &inland, "erloes_inland_19", true, false),
+                vec!["absender.steuernummer".to_string()],
+            )?;
+            soll(
+                "nr 5",
+                fehlt(&voll, &inland, "erloes_inland_19", false, false),
+                vec!["leistungsdatum".to_string()],
+            )?;
+            soll(
+                "nr 4: warned, complete",
+                (
+                    rechnung::beschreibung_vage("Leistungen laut Vereinbarung"),
+                    fehlt(&voll, &inland, "erloes_inland_19", true, false),
+                ),
+                (true, vec![]),
+            )?;
+            soll(
+                "nr 7: empty refused",
+                rechnung::bezeichnung_von(1, Some("  "), None).is_err(),
+                true,
+            )?;
+            soll(
+                "nr 4 not refused",
+                nr(e, 4)?.get("vollstaendig").and_then(Value::as_bool),
+                Some(true),
+            )
+        }
         "re-ausgang-003" => {
             soll(
                 "missing",
@@ -813,6 +857,23 @@ fn pflicht_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+        "re-pflicht-009" => {
+            // No Gesamtumsatz recorded: the PDF is refused, the next step names both ways.
+            let lage = rechnung::e_rechnung_lage(leistung, leistung, true);
+            match rechnung::pdf_pruefen(&lage, None, true) {
+                Err(x)
+                    if x.next_step_de
+                        .as_deref()
+                        .is_some_and(|n| n.contains("Vorjahresumsatz erfassen")) =>
+                {
+                    Ok(())
+                }
+                x => Err(format!(
+                    "PDF without the previous year's turnover: {:?}",
+                    x.map_err(|e| e.message)
+                )),
+            }
+        }
         "re-pflicht-010" => {
             for x in liste(g, "empfaenger") {
                 let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
@@ -954,6 +1015,8 @@ fn format_fall(id: &str, e: &Value) -> Result<(), String> {
             ("xrechnung-kleinunternehmer-cii.xml", None),
         ],
         "re-format-005" => &[("xrechnung-ohne-bt29-cii.xml", Some("BR-CO-26"))],
+        // Owner decision 2026-11-24: the hybrid invoice the product writes, through Mustang and veraPDF.
+        "re-format-008" => &[("zugferd-standard.pdf", None)],
         "re-format-006" => &[
             ("xrechnung-reverse-charge-ubl.xml", None),
             ("xrechnung-reverse-charge-cii.xml", None),

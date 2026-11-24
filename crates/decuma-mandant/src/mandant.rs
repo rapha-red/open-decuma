@@ -460,6 +460,11 @@ pub struct AbPayload {
     /// (§ 18 Abs. 2 UStG).
     #[serde(default)]
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
+    /// The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`
+    /// 1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices
+    /// and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
+    #[serde(default)]
+    pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
 }
 
 pub struct StammdatenAbSetzen;
@@ -470,6 +475,18 @@ impl Command for StammdatenAbSetzen {
     type Payload = AbPayload;
     type Output = AbPayload;
     async fn handle(p: AbPayload, ctx: &mut Ctx) -> Result<AbPayload, Error> {
+        if p.gesamtumsatz_vorjahr.is_some()
+            && ((p.gueltig_ab.month(), p.gueltig_ab.day()) != (1, 1)
+                || p.gesamtumsatz_vorjahr.is_some_and(|b| b.is_sign_negative()))
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "gesamtumsatz_vorjahr is the turnover of the previous calendar year (0 or more), valid from 1 January",
+            )
+            .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
+            .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
+            .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(Error::new(
                 Code::Validation,
@@ -593,6 +610,7 @@ impl Command for StammdatenAbSetzen {
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
             ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
             ("steuer_vorjahr", json!(p.steuer_vorjahr)),
+            ("gesamtumsatz_vorjahr", json!(p.gesamtumsatz_vorjahr)),
             (
                 "finanzamt_land",
                 serde_json::to_value(p.finanzamt_land).map_err(internal)?,
@@ -743,6 +761,7 @@ pub struct StammdatenAmTag {
     pub kleinunternehmer_verzicht: Option<bool>,
     pub taetigkeit_beginn: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
+    pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
 }
 
 pub struct StammdatenGueltig;
@@ -778,6 +797,7 @@ impl Command for StammdatenGueltig {
             kleinunternehmer_verzicht: serde_json::from_value(get("kleinunternehmer_verzicht")).map_err(internal)?,
             taetigkeit_beginn: serde_json::from_value(get("taetigkeit_beginn")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
+            gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
         })
     }
 }

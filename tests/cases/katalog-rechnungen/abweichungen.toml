@@ -3,11 +3,6 @@
 # fails the run.
 
 [[abweichung]]
-id = "re-ausgang-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: drafts 1, 2 and 5 are refused by the content check (rechnung::fehlend lists Anschrift, Steuernummer or USt-IdNr., Leistungsdatum); number and rate (3, 6) cannot be missing, the product sets them on issuing; whether a description says enough (4, only \"Leistungen laut Vereinbarung\") the product does not judge."
-
-[[abweichung]]
 id = "re-ausgang-009"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the refusal of a position with tax on a Kleinunternehmer's Rechnung runs in rechnung.ausstellen (validation, next step \"Position ohne Steuer (Kleinunternehmer) anlegen\"), proved by crates/decuma-server/tests/books3.rs."
@@ -103,11 +98,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the validator runs in the local test suite on the writers' files (format cases), not at issuing, and no validation report is stored; before issuing the product checks the file by its own rules (erechnung::gruppen)."
 
 [[abweichung]]
-id = "re-format-008"
-urteil = "produktentscheidung"
-herleitung = "The ZUGFeRD PDF/A-3 is written (ADR 0029) and accepted by Mustang with veraPDF in the local oracle run (einnahmen.format.standard_zugferd_pdf); the catalog leaves the PDF/A carrier open because the kb ran no veraPDF."
-
-[[abweichung]]
 id = "re-idnr-009"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the USt-IdNr. port never blocks and keeps the state (einnahmen.ustidnr cases and books3.rs)."
@@ -146,11 +136,6 @@ herleitung = "Not built: no EDI procedure (§ 27 Abs. 38 Nr. 3 UStG)."
 id = "re-pflicht-008"
 urteil = "nicht_gebaut"
 herleitung = "Not built: no Organschaft; the Gesamtumsatz of an Organkreis is not held."
-
-[[abweichung]]
-id = "re-pflicht-009"
-urteil = "rueckfrage"
-herleitung = "For a service of 2027 without a recorded Gesamtumsatz 2026 the product issues the PDF with the warning e_rechnung (condition named) instead of asking first or writing an e-invoice; the catalog expects no other Rechnung before the number is known. Our derivation: whether a PDF is allowed depends on a fact outside the product, so a Rückfrage (or the Gesamtumsatz in the Mandant's master data) is the kb's reading; product decision pending."
 
 [[abweichung]]
 id = "re-pflicht-012"

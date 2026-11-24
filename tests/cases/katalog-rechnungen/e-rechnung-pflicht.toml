@@ -60,10 +60,10 @@ erwartet = { massgeblicher_gesamtumsatz = "900000.00", e_rechnung_pflicht = true
 
 [[fall]]
 id = "re-pflicht-009"
-quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Stichtage der Ausstellungspflicht“ (letzter Absatz: zu prüfen, nicht zu unterstellen) und „Offen“"
-norm = "§ 27 Abs. 38 Nr. 2 UStG"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitte „Stichtage der Ausstellungspflicht“ (Tabelle Nr. 2, Wortlaut, letzter Absatz: zu prüfen, nicht zu unterstellen) und „Vorgabe für das Produkt: strukturierte Rechnung als Standard“"
+norm = "§ 14 Abs. 1 Satz 5, Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 Nr. 2 UStG"
 erwartet_ablehnung = true
-gegeben = { leistung_ausgefuehrt = "2027-01-20", gesamtumsatz_vorjahr = "nicht erfasst", gewuenscht = "PDF-Rechnung" }
+gegeben = { leistung_ausgefuehrt = "2027-01-20", empfaenger = "Unternehmer, Inland", gesamtumsatz_vorjahr = "nicht erfasst", gewuenscht = "PDF-Rechnung ohne strukturierten Datensatz" }
 
 [[fall]]
 id = "re-pflicht-010"

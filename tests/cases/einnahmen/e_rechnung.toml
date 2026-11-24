@@ -143,3 +143,68 @@ uebermittelt = 2028-01-12
 elektronisch = false
 [fall.erwartet]
 lage = "e_rechnung_pflicht"
+
+# A plain PDF for a service of 2027 (§ 27 Abs. 38 Nr. 2 UStG; owner decision 2026-11-24): only with
+# the Gesamtumsatz of the previous year recorded and at most 800,000 euro, and the recipient's
+# consent (the Kunde's format pdf). Otherwise refused; the structured Rechnung is always allowed.
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2027_umsatz_unbekannt"
+titel = "PDF 2027 ohne erfassten Vorjahresumsatz"
+klasse = "The condition of Nr. 2 cannot be judged: refused, next step record the turnover or issue the structured Rechnung."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 2 UStG; § 19 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2027-03-10
+uebermittelt = 2027-03-12
+zustimmung = true
+[fall.erwartet]
+erlaubt = false
+naechster_schritt = "Vorjahresumsatz erfassen oder die strukturierte Rechnung ausstellen"
+
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2027_an_der_grenze"
+titel = "PDF 2027 mit Vorjahresumsatz 800.000,00 und Zustimmung"
+klasse = "At the limit (not more than 800,000 euro) with consent the PDF is allowed."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2027-03-10
+uebermittelt = 2027-03-12
+vorjahr = "800000.00"
+zustimmung = true
+[fall.erwartet]
+erlaubt = true
+
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2027_ueber_der_grenze"
+titel = "PDF 2027 mit Vorjahresumsatz 800.000,01"
+klasse = "One cent above the limit: the e-invoice is required, the PDF refused."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 2 UStG; § 14 Abs. 2 Satz 2 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2027-03-10
+uebermittelt = 2027-03-12
+vorjahr = "800000.01"
+zustimmung = true
+[fall.erwartet]
+erlaubt = false
+naechster_schritt = "Die strukturierte Rechnung ausstellen"
+
+[[fall]]
+id = "einnahmen.e_rechnung.nur_pdf_2027_ohne_zustimmung"
+titel = "PDF 2027 unter der Grenze ohne Zustimmung"
+klasse = "Within the limit but without the recipient's consent: refused."
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = 2027-03-10
+uebermittelt = 2027-03-12
+vorjahr = "500000.00"
+zustimmung = false
+[fall.erwartet]
+erlaubt = false
+naechster_schritt = "Die strukturierte Rechnung ausstellen"

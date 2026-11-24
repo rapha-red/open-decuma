@@ -196,6 +196,21 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 (e.abschnitte, e.betrag),
             )
         }
+        "beschreibung" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                bezeichnung: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                vage: bool,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            gleich(rechnung::beschreibung_vage(&g.bezeichnung), e.vage)
+        }
         "frist14a" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -320,6 +335,37 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 rechnung::e_format(g.wunsch, g.leitweg_id, g.sitz, Some(g.kundenart), g.kleinunternehmer),
                 e.format,
             )
+        }
+        "e_rechnung" if f.id.contains(".nur_pdf_") => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                leistung: NaiveDate,
+                uebermittelt: NaiveDate,
+                #[serde(default)]
+                vorjahr: Option<Betrag>,
+                zustimmung: bool,
+            }
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                erlaubt: bool,
+                #[serde(default)]
+                naechster_schritt: Option<String>,
+            }
+            let g: G = gegeben(f)?;
+            let lage = rechnung::e_rechnung_lage(g.leistung, g.uebermittelt, true);
+            let ist = match rechnung::pdf_pruefen(&lage, g.vorjahr, g.zustimmung) {
+                Ok(()) => E {
+                    erlaubt: true,
+                    naechster_schritt: None,
+                },
+                Err(x) => E {
+                    erlaubt: false,
+                    naechster_schritt: x.next_step_de,
+                },
+            };
+            gleich(ist, erwartet(f)?)
         }
         "e_rechnung" => {
             #[derive(Deserialize)]

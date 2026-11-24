@@ -182,12 +182,23 @@ pub struct KategorieRegel {
     /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
     #[serde(default)]
     pub vorschlag: Option<String>,
+    /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
+    /// a tax-free payment service books like a bank fee).
+    #[serde(default)]
+    pub konto_je_schluessel: BTreeMap<String, String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
+}
+
+impl KategorieRegel {
+    /// The Konto of a line booked with this Steuerschlüssel.
+    pub fn konto_fuer(&self, schluessel: &str) -> &str {
+        self.konto_je_schluessel.get(schluessel).unwrap_or(&self.konto)
+    }
 }
 
 /// The keys valid on a day.

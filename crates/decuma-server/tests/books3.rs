@@ -1240,3 +1240,55 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     assert_eq!(n, 2, "creation and the explicit query");
     i.ende().await;
 }
+
+/// § 27 Abs. 38 Nr. 2 UStG (owner decision 2026-11-24): a plain PDF for a service of 2027 to a
+/// business at home is refused while the Gesamtumsatz of the previous year is not recorded; with
+/// it recorded within the limit and the Kunde's consent (format pdf) it is issued.
+#[tokio::test(flavor = "multi_thread")]
+async fn pdf_for_2027_needs_the_recorded_turnover() {
+    let i = start("2027-03-02T09:00:00Z").await;
+    let (t, m) = i.mandant("pdf2027@example.com", false).await;
+    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf" })).await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k, "leistungsdatum": "2027-03-01",
+                "positionen": [{ "bezeichnung": "Beratung", "menge": "4", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
+        )
+        .await;
+    let (s, f) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (s, f["next_step"].as_str()),
+        (
+            422,
+            Some("Vorjahresumsatz erfassen oder die strukturierte Rechnung ausstellen")
+        ),
+        "{f}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-01-01", "gesamtumsatz_vorjahr": "500000.00" }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(r["format"], "pdf", "{r}");
+    i.ende().await;
+}

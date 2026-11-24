@@ -36,6 +36,16 @@
             "default": null,
             "description": "The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO)."
           },
+          "gesamtumsatz_vorjahr": {
+            "default": null,
+            "description": "The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`\n1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices\nand the Kleinunternehmer limit of the previous year (instead of the sum of the books).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "gueltig_ab": {
             "format": "date",
             "type": "string"
@@ -6248,6 +6258,14 @@
           "konto": {
             "type": "string"
           },
+          "konto_je_schluessel": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is\na tax-free payment service books like a bank fee).",
+            "type": "object"
+          },
           "nachfrage": {
             "default": null,
             "description": "The question a capture must answer before it books (whether and what tax the Beleg\nshows): no rate is taken by default, not even the only one.",
@@ -12050,6 +12068,14 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "gesamtumsatz_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
             ]
           },
           "kleinunternehmer": {

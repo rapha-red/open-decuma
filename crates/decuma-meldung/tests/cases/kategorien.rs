@@ -57,6 +57,9 @@ struct Erwartet {
     zusammenfassende_meldung: bool,
     guv_posten: toml::Value,
     konto_skr04: toml::Value,
+    /// The answer "tax-free payment service" of a platform fee: its Konto and position.
+    #[serde(default)]
+    bei_steuerfreier_zahlungsleistung: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -232,6 +235,33 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
         if k.nachfrage.is_none() || k.vorschlag.is_some() || !ohne {
             return Err(format!(
                 "{s}: § 13b only if the fee is taxable: the Kategorie must ask, preselect nothing and offer VST_KEINE"
+            ));
+        }
+        // The tax-free payment service books on its own Konto and position (kat-aus-022, 023).
+        let frei = e
+            .bei_steuerfreier_zahlungsleistung
+            .as_ref()
+            .ok_or("bei_steuerfreier_zahlungsleistung")?;
+        let nr = frei
+            .get("konto_skr04")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let konto = konten
+            .iter()
+            .find(|x| x.nummer == k.konto_fuer("VST_KEINE"))
+            .ok_or("Konto")?;
+        let posten: String = konto.posten.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let soll_p: String = format!(
+            "GuV{}",
+            frei.get("guv_posten").and_then(toml::Value::as_str).unwrap_or_default()
+        )
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+        if konto.nummer != nr || posten != soll_p {
+            return Err(format!(
+                "{s}: VST_KEINE on {} ({}), catalog {nr} ({soll_p})",
+                konto.nummer, konto.posten
             ));
         }
     }

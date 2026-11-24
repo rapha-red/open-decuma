@@ -388,17 +388,7 @@ pub(crate) async fn behandeln(
             }
             None => None,
         };
-        let bezeichnung = e
-            .bezeichnung
-            .clone()
-            .filter(|s| !s.trim().is_empty())
-            .or(produkt.as_ref().map(|p| p.name.clone()))
-            .ok_or_else(|| {
-                validation(
-                    format!("position {n} needs a Produkt or a bezeichnung"),
-                    format!("Position {n} braucht ein Produkt oder eine Bezeichnung."),
-                )
-            })?;
+        let bezeichnung = bezeichnung_von(n, e.bezeichnung.as_deref(), produkt.as_ref().map(|p| p.name.as_str()))?;
         let art = produkt.as_ref().map_or(ProduktArt::Leistung, |p| p.art);
         let satz_gegeben = e.steuersatz.or(produkt.as_ref().and_then(|p| p.steuersatz));
         let kname = match &e.kategorie {
@@ -1991,6 +1981,83 @@ pub fn e_rechnung_lage(leistung: NaiveDate, uebermittelt: NaiveDate, elektronisc
     }
 }
 
+/// The Gesamtumsatz of the previous year up to which § 27 Abs. 38 Nr. 2 UStG allows another
+/// Rechnung for a service of 2027 (kb accounting/e-rechnung.md, "Stichtage der Ausstellungspflicht").
+const UMSATZGRENZE_NR_2: i64 = 800_000;
+
+/// Whether a plain PDF may go to a business at home for a service of 2027 (§ 27 Abs. 38 Nr. 2
+/// UStG; owner decision 2026-11-24): only with the Gesamtumsatz of the previous year recorded and
+/// at most 800,000 euro, and the recipient's consent. The structured Rechnung is always allowed.
+pub fn pdf_pruefen(lage: &ERechnungLage, vorjahr: Option<Betrag>, zustimmung: bool) -> Result<(), Error> {
+    if *lage != ERechnungLage::Umsatzgrenze {
+        return Ok(());
+    }
+    let strukturiert = |en: &str, de: &str| {
+        validation(en.to_string(), de.to_string())
+            .next("Issue the structured Rechnung (ZUGFeRD or XRechnung for the Kunde).")
+            .next_de("Die strukturierte Rechnung ausstellen")
+    };
+    match vorjahr {
+        None => Err(validation(
+            "for a service of 2027 a Rechnung other than the structured one is allowed only with a Gesamtumsatz of the previous year of at most 800,000 euro (§ 27 Abs. 38 Nr. 2 UStG); it is not recorded",
+            "Für eine Leistung aus 2027 ist eine andere als die strukturierte Rechnung nur zulässig, wenn der Gesamtumsatz des Vorjahres höchstens 800.000 Euro betrug (§ 27 Abs. 38 Nr. 2 UStG); er ist nicht erfasst.",
+        )
+        .next("Record the previous year's turnover or issue the structured Rechnung.")
+        .next_de("Vorjahresumsatz erfassen oder die strukturierte Rechnung ausstellen")),
+        Some(v) if v > Betrag::from(UMSATZGRENZE_NR_2) => Err(strukturiert(
+            "the Gesamtumsatz of the previous year exceeds 800,000 euro: a service of 2027 needs the structured Rechnung (§ 27 Abs. 38 Nr. 2 UStG)",
+            "Der Gesamtumsatz des Vorjahres liegt über 800.000 Euro: eine Leistung aus 2027 braucht die strukturierte Rechnung (§ 27 Abs. 38 Nr. 2 UStG).",
+        )),
+        Some(_) if !zustimmung => Err(strukturiert(
+            "a PDF for a service of 2027 needs the recipient's consent (§ 27 Abs. 38 Nr. 2 UStG)",
+            "Eine PDF-Rechnung für eine Leistung aus 2027 braucht die Zustimmung des Empfängers (§ 27 Abs. 38 Nr. 2 UStG).",
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// The description of position `n`: its own, else the Produkt's; an empty one is refused
+/// (§ 14 Abs. 4 Satz 1 Nr. 5 UStG).
+pub fn bezeichnung_von(n: usize, eigene: Option<&str>, produkt: Option<&str>) -> Result<String, Error> {
+    eigene
+        .filter(|s| !s.trim().is_empty())
+        .or(produkt)
+        .map(String::from)
+        .ok_or_else(|| {
+            validation(
+                format!("position {n} needs a Produkt or a bezeichnung"),
+                format!("Position {n} braucht ein Produkt oder eine Bezeichnung."),
+            )
+        })
+}
+
+/// A description that says nothing about the kind and scope of the service (§ 14 Abs. 4 Satz 1
+/// Nr. 5 UStG): no letter at all, or one of a few generic phrases without a reference. A notice,
+/// never a refusal (owner decision 2026-11-24); an empty one is refused when the position is made.
+pub fn beschreibung_vage(b: &str) -> bool {
+    // ponytail: a fixed list of phrases; widen it when the notice misses real cases.
+    const ALLGEMEIN: [&str; 10] = [
+        "leistung",
+        "leistungen",
+        "dienstleistung",
+        "dienstleistungen",
+        "leistungen laut vereinbarung",
+        "leistung laut vereinbarung",
+        "leistungen lt. vereinbarung",
+        "wie besprochen",
+        "diverses",
+        "sonstiges",
+    ];
+    let t: String = b
+        .trim()
+        .trim_end_matches('.')
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    !t.chars().any(char::is_alphabetic) || ALLGEMEIN.contains(&t.as_str())
+}
+
 /// Whether the e-invoice obligation reaches this Rechnung at all: between businesses at home, not
 /// for a Kleinunternehmer (§ 34a Satz 4 UStDV), not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE),
 /// not for turnovers tax-free under § 4 Nr. 8 to 29 UStG (§ 14 Abs. 2 Satz 2 Nr. 1 UStG), and only
@@ -2134,7 +2201,20 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let format = format_von(ctx, &r, &kunde, tag).await?;
     let brutto = summen(&r.positionen).brutto;
     if format == EFormat::Pdf && e_pflicht(&kunde, &r.positionen, tag, brutto, ku) {
-        hinweise.extend(e_rechnung_warnen(ctx, tag, datum, true));
+        let lage = e_rechnung_lage(tag, datum, true);
+        if lage == ERechnungLage::Umsatzgrenze {
+            let vorjahr = crate::kleinunternehmer::gesamtumsatz_erfasst(ctx, tag.year()).await?;
+            pdf_pruefen(&lage, vorjahr, kunde.e_rechnung == Some(EFormat::Pdf))?;
+        } else {
+            hinweise.extend(e_rechnung_warnen(ctx, tag, datum, true));
+        }
+    }
+    for p in r.positionen.iter().filter(|p| beschreibung_vage(&p.bezeichnung)) {
+        ctx.warn(
+            "leistungsbeschreibung_unklar",
+            &format!("Position {}: the description does not say the kind and scope of the service, or refer clearly to another document that does (§ 14 Abs. 4 Satz 1 Nr. 5 UStG).", p.pos),
+            &format!("Position {}: Die Bezeichnung nennt weder Art und Umfang der Leistung noch verweist sie eindeutig auf ein anderes Dokument, das sie nennt (§ 14 Abs. 4 Satz 1 Nr. 5 UStG).", p.pos),
+        );
     }
     // kb e-rechnung-erzeugen 3.2: without the seller's USt-IdNr. an export is category E, said so.
     if format != EFormat::Pdf

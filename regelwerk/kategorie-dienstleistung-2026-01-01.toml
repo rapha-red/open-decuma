@@ -177,15 +177,17 @@ abgerufen_am = 2026-11-24
 # Fees of marketplaces, app stores and booking platforms (kb reverse-charge-eingangsleistungen.md,
 # "Ergebnis"; Abschnitt 3a.7 Abs. 1 Satz 4, 3a.3 Abs. 9 Nr. 2 UStAE): § 13b only for a taxable fee;
 # a payment service tax-free under § 4 Nr. 8 UStG gets no entry. The provider's document decides,
-# so the capture asks and preselects nothing (kat-aus-022, 023). Konto and GuV position are open
-# in the kb (5 b or 8); the § 13b Konto of the catalog's candidates is used.
+# so the capture asks and preselects nothing (kat-aus-022, 023). Owner decision 2026-11-24: the
+# taxable fee on the § 13b Konto (the catalog's candidate), the tax-free payment service on the
+# Konto of the bank fees (6855, GuV 8); a fee tax-free for another reason is not booked here.
 [[eintrag]]
 schluessel = "plattform_eu"
 satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
 richtung = "ausgabe"
 konto = "5923"
 steuerschluessel = { "19" = "RC_EU_19", "0" = "VST_KEINE" }
-nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich."
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
@@ -197,7 +199,8 @@ satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die 
 richtung = "ausgabe"
 konto = "5925"
 steuerschluessel = { "19" = "RC_AUSLAND_19", "0" = "VST_KEINE" }
-nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich."
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
 kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
