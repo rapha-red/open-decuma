@@ -996,6 +996,7 @@ fn idnr_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
 }
 
 fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::rechnungspruefung::{self as rp, EmpfaengerAntwort, EmpfaengerWirkung};
     use decuma_buchhaltung::regeln::{steuer_aus_brutto, steuer_aus_netto};
     match id {
         "re-eingang-005" => {
@@ -1030,6 +1031,115 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     betrag(s(e, "steuer_13b").unwrap_or_default()),
                     betrag(s(e, "vorsteuer").unwrap_or_default()),
                 ),
+            )
+        }
+        // Wrong or inaccurate recipient (verdict 7a): whether the Mandant is clearly identifiable
+        // is the person's answer to the Rückfrage `empfaenger_weicht_ab`; its effect is the
+        // engine's. The catalog's warning wording follows its finding per invoice, which is the
+        // person's statement: compared is the effect (Vorsteuer, Rückfrage), not the wording.
+        "re-eingang-017" => {
+            for x in liste(g, "rechnungen") {
+                let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let antwort = (x.get("eindeutig_feststellbar").and_then(Value::as_bool) == Some(true))
+                    .then_some(EmpfaengerAntwort::WirSindGemeint);
+                let vst = match antwort.map(rp::empfaenger_wirkung) {
+                    Some(EmpfaengerWirkung::MitVorsteuer) => Some(Betrag::from(190)),
+                    _ => None,
+                };
+                let soll_n = nr(e, n)?;
+                soll(
+                    &format!("nr {n}"),
+                    (vst.is_some(), vst.unwrap_or_default(), antwort.is_none()),
+                    (
+                        soll_n.get("vorsteuerabzug").and_then(Value::as_bool) == Some(true),
+                        betrag(s(soll_n, "vorsteuer").unwrap_or_default()),
+                        soll_n.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                    ),
+                )?;
+                if s(soll_n, "warnung").is_none() {
+                    return Err(format!("nr {n}: the engine warns, the catalog names no warning"));
+                }
+            }
+            Ok(())
+        }
+        "re-eingang-018" => {
+            let r = g.get("rechnung").ok_or("rechnung")?;
+            let (netto, steuer) = (
+                betrag(s(r, "netto").unwrap_or_default()),
+                betrag(s(r, "steuer").unwrap_or_default()),
+            );
+            soll("without an answer", s(e, "ohne_antwort"), Some("keine Buchung"))?;
+            for a in liste(g, "antworten") {
+                let n = a.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let text = s(a, "antwort").unwrap_or_default();
+                let code = if text.starts_with("Wir sind gemeint") {
+                    EmpfaengerAntwort::WirSindGemeint
+                } else if text.contains("nicht für uns") {
+                    EmpfaengerAntwort::NichtFuerUns
+                } else {
+                    EmpfaengerAntwort::FuerUnsAndererEmpfaenger
+                };
+                let soll_n = nr(e, n)?;
+                let betraege = |seite: &str| -> Vec<Betrag> {
+                    liste(soll_n, seite)
+                        .iter()
+                        .map(|l| betrag(s(l, "betrag").unwrap_or_default()))
+                        .collect()
+                };
+                let kz66: Vec<Betrag> = liste(soll_n, "umsatzsteuer")
+                    .iter()
+                    .filter(|u| s(u, "kennzahl") == Some("66"))
+                    .map(|u| betrag(s(u, "vorsteuer").unwrap_or_default()))
+                    .collect();
+                match rp::empfaenger_wirkung(code) {
+                    EmpfaengerWirkung::MitVorsteuer => soll(
+                        &format!("answer {n}"),
+                        (vec![netto, steuer], vec![netto + steuer], vec![steuer]),
+                        (betraege("soll"), betraege("haben"), kz66),
+                    )?,
+                    EmpfaengerWirkung::OhneVorsteuer => soll(
+                        &format!("answer {n}"),
+                        (vec![netto + steuer], vec![netto + steuer], vec![], true),
+                        (
+                            betraege("soll"),
+                            betraege("haben"),
+                            kz66,
+                            s(soll_n, "aufgabe").is_some(),
+                        ),
+                    )?,
+                    EmpfaengerWirkung::KeinBetriebsaufwand => soll(
+                        &format!("answer {n}"),
+                        Some(false),
+                        soll_n.get("betriebsaufwand").and_then(Value::as_bool),
+                    )?,
+                }
+            }
+            Ok(())
+        }
+        "re-eingang-019" => {
+            // The facts are those of re-eingang-018 (basis); the period is open at the source, so
+            // both months are offered and none is chosen.
+            let datei: toml::Table = toml::from_str(
+                &std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog-rechnungen/eingangsrechnung.toml"))
+                    .map_err(|x| x.to_string())?,
+            )
+            .map_err(|x| x.to_string())?;
+            let basis = datei["fall"]
+                .as_array()
+                .and_then(|a| a.iter().find(|f| s(f, "id") == Some("re-eingang-018")))
+                .and_then(|f| f.get("gegeben")?.get("rechnung").cloned())
+                .ok_or("basis re-eingang-018")?;
+            let tag = |v: &Value, k: &str| {
+                s(v, k)
+                    .and_then(|x| x.parse::<chrono::NaiveDate>().ok())
+                    .ok_or(k.to_string())
+            };
+            let zugang = tag(g.get("berichtigung").ok_or("berichtigung")?, "zugang")?;
+            let [a, b] = rp::zeitraeume_nach_berichtigung(tag(&basis, "rechnungsdatum")?, zugang);
+            soll(
+                "two periods offered",
+                (a != b, a.format("%Y-%m").to_string(), b.format("%Y-%m").to_string()),
+                (true, "2026-03".to_string(), "2026-06".to_string()),
             )
         }
         x => Err(format!("not expressible: no rule for {x}")),

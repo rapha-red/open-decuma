@@ -255,6 +255,16 @@ pub(crate) async fn erfassen(
         Umgerechnet::Euro(u) => u,
         Umgerechnet::KursFehlt(x) => return Ok(x),
     };
+    // An invoice made out to someone other than the Mandant (verdict 7a): asked, never decided.
+    let weicht_ab = match d.empfaenger.as_deref().filter(|x| !x.trim().is_empty()) {
+        Some(x) if e.eigenbeleg.is_none() => !empfaenger_ist_mandant(ctx, betrieb, x).await?,
+        _ => false,
+    };
+    let empfaenger_antwort = if weicht_ab {
+        empfaenger_antwort(ctx, &e).await?
+    } else {
+        None
+    };
     let heute = ctx.heute();
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
@@ -355,7 +365,8 @@ pub(crate) async fn erfassen(
         } else {
             status_einnahme.clone()?
         };
-        let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?;
+        let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
+            && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);
         if e.erstattung && regel.meldezeitraum != "keine" {
             return Err(validation(
                 format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
@@ -653,6 +664,60 @@ pub(crate) async fn erfassen(
         });
     }
 
+    if weicht_ab {
+        use crate::rechnungspruefung::{EMPFAENGER_RUECKFRAGE, EmpfaengerAntwort as A};
+        let wer = d.empfaenger.clone().unwrap_or_default();
+        match empfaenger_antwort {
+            None if vorsteuer_aus_rechnung => {
+                sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                    .bind(vorgang)
+                    .bind(json(&Vorschlag {
+                        satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                        erfassung: e.clone(),
+                    })?)
+                    .execute(ctx.db())
+                    .await?;
+                let r = eingang::rueckfrage_anlegen(
+                    ctx,
+                    vorgang,
+                    EMPFAENGER_RUECKFRAGE,
+                    &A::CODES,
+                    serde_json::json!({
+                        "frage_de": format!("Die Rechnung nennt „{wer}“ als Empfänger, nicht dich. Was trifft zu?"),
+                        "frage_en": format!("The invoice names \"{wer}\" as recipient, not you. Which applies?"),
+                        "empfaenger": wer,
+                    }),
+                )
+                .await?;
+                return Ok(Erfasst {
+                    buchung_id: None,
+                    nummer: None,
+                    vorgang_id: vorgang,
+                    beleg_id: beleg,
+                    belegdaten_id,
+                    rueckfrage_id: Some(r),
+                });
+            }
+            Some(A::WirSindGemeint) => ctx.warn(
+                "empfaenger_weicht_ab",
+                &format!("The invoice names \"{wer}\" as recipient; you answered that you are meant. Vorsteuer is taken."),
+                &format!("Die Rechnung nennt „{wer}“ als Empfänger; du hast geantwortet, dass du gemeint bist. Die Vorsteuer wird abgezogen."),
+            ),
+            Some(A::FuerUnsAndererEmpfaenger) => ctx.warn(
+                "empfaenger_weicht_ab",
+                &format!("The invoice is made out to \"{wer}\": booked without Vorsteuer. Request a corrected invoice from the issuer."),
+                &format!("Die Rechnung ist auf „{wer}“ ausgestellt: ohne Vorsteuer gebucht. Fordere beim Aussteller eine berichtigte Rechnung an."),
+            ),
+            Some(A::NichtFuerUns) => {
+                return Err(validation(
+                    "the performance was not for this business: no Beleg of the business, nothing is booked",
+                    "Die Leistung war nicht für diesen Betrieb: kein Beleg des Betriebs, es wird nichts gebucht.",
+                ));
+            }
+            None => {}
+        }
+    }
+
     let text = e.text.clone().unwrap_or_else(|| {
         let mut t = d.aussteller.clone().unwrap_or_default();
         if let Some(n) = &d.rechnungsnummer {
@@ -749,6 +814,42 @@ pub(crate) async fn erfassen(
         belegdaten_id,
         rueckfrage_id: None,
     })
+}
+
+/// Whether the recipient named on the invoice is the Mandant or its Betrieb by name.
+async fn empfaenger_ist_mandant(ctx: &mut Ctx, betrieb: Uuid, empfaenger: &str) -> Result<bool, Error> {
+    let (a, b): (String, String) = sqlx::query_as(
+        "select m.anzeigename, b.bezeichnung from mandant m join betrieb b on b.mandant_id = m.mandant_id where b.id = $1",
+    )
+    .bind(betrieb)
+    .fetch_one(ctx.db())
+    .await?;
+    Ok(crate::rechnungspruefung::empfaenger_ist(empfaenger, &[&a, &b]))
+}
+
+/// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.
+async fn empfaenger_antwort(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+) -> Result<Option<crate::rechnungspruefung::EmpfaengerAntwort>, Error> {
+    let vorgang = match (e.vorgang_id, e.beleg_id) {
+        (Some(v), _) => Some(v),
+        (None, Some(b)) => sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+            .bind(b)
+            .fetch_optional(ctx.db())
+            .await?
+            .flatten(),
+        _ => None,
+    };
+    let Some(v) = vorgang else { return Ok(None) };
+    let a: Option<String> = sqlx::query_scalar(
+        "select antwort from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'beantwortet' order by beantwortet_am desc limit 1",
+    )
+    .bind(v)
+    .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(a.as_deref().and_then(crate::rechnungspruefung::EmpfaengerAntwort::aus))
 }
 
 async fn beleg_ist_eigen(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {

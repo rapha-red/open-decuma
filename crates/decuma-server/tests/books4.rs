@@ -935,3 +935,49 @@ async fn kleindifferenz() {
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "81").await["exakt"]), b("2000.00"));
     i.ende().await;
 }
+
+/// Wrong recipient (verdict 7a; catalog re-eingang-017 and -018): an invoice with Vorsteuer that
+/// names someone else is not booked until the person answers the Rückfrage; "we are meant" books
+/// Kz 66, "for us, made out to someone else" books the gross expense without Vorsteuer, "not for
+/// us" closes the Vorgang without a Buchung. The Mandant's own name asks nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_recipient_rueckfrage() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("empfaenger@example.org", "juristische_person", "soll", false)
+        .await;
+    let erfasse = |nr: &str, empfaenger: &str, beleg: &Value| {
+        json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2026-10-10",
+            "leistungsdatum": "2026-10-05", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-10-10",
+            "empfaenger": empfaenger, "zeilen": [{ "kategorie": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } })
+    };
+    let bel = i.beleg(&t, &m, "ER-0").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", erfasse("ER-0", "muster gmbh", &bel))
+        .await;
+    assert!(r["buchung_id"].is_string(), "own name: booked at once {r}");
+    for (nr, antwort) in [
+        ("ER-1", "wir_sind_gemeint"),
+        ("ER-2", "fuer_uns_anderer_empfaenger"),
+        ("ER-3", "nicht_fuer_uns"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i
+            .ok(&t, &m, "buchung.erfassen", erfasse(nr, "Erika Beispiel", &bel))
+            .await;
+        assert!(r["buchung_id"].is_null() && r["rueckfrage_id"].is_string(), "{nr}: {r}");
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "rueckfrage.beantworten",
+                json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": antwort }),
+            )
+            .await;
+        assert_eq!(a["buchung_id"].is_string(), antwort != "nicht_fuer_uns", "{nr}: {a}");
+    }
+    // ER-0 and ER-1 deduct 190.00 each; ER-2 none.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("380.00"));
+    i.ende().await;
+}

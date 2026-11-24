@@ -155,6 +155,72 @@ pub fn warnung(e: &Ergebnis) -> Option<(String, String)> {
     ))
 }
 
+/// The Rückfrage when an incoming invoice names someone other than the Mandant as recipient
+/// (verdict 7a; kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer
+/// Rechnungsempfänger"). Whether the Mandant is still clearly identifiable is the person's
+/// judgement; the product asks and never decides.
+pub const EMPFAENGER_RUECKFRAGE: &str = "empfaenger_weicht_ab";
+
+/// The answers to `empfaenger_weicht_ab`, as their codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EmpfaengerAntwort {
+    /// We are meant; only the spelling or the address differs (Abschnitt 15.2a Abs. 3 UStAE).
+    WirSindGemeint,
+    /// The performance was for us, the invoice is made out to someone else.
+    FuerUnsAndererEmpfaenger,
+    /// The performance was not for us.
+    NichtFuerUns,
+}
+
+impl EmpfaengerAntwort {
+    pub const CODES: [&'static str; 3] = ["wir_sind_gemeint", "fuer_uns_anderer_empfaenger", "nicht_fuer_uns"];
+    pub fn aus(code: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(code.into())).ok()
+    }
+}
+
+/// What an answer does to the capture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmpfaengerWirkung {
+    /// Booked with Vorsteuer (Kennzahl 66); the warning stays.
+    MitVorsteuer,
+    /// The gross amount is the expense, nothing in Kennzahl 66; the task is to request a corrected
+    /// invoice from the issuer.
+    OhneVorsteuer,
+    /// No Beleg of the business: not booked.
+    KeinBetriebsaufwand,
+}
+
+pub fn empfaenger_wirkung(a: EmpfaengerAntwort) -> EmpfaengerWirkung {
+    match a {
+        EmpfaengerAntwort::WirSindGemeint => EmpfaengerWirkung::MitVorsteuer,
+        EmpfaengerAntwort::FuerUnsAndererEmpfaenger => EmpfaengerWirkung::OhneVorsteuer,
+        EmpfaengerAntwort::NichtFuerUns => EmpfaengerWirkung::KeinBetriebsaufwand,
+    }
+}
+
+/// Whether the recipient of the invoice is one of the Mandant's names, letters and digits only
+/// and without case; anything else is asked.
+pub fn empfaenger_ist(empfaenger: &str, namen: &[&str]) -> bool {
+    let n = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    namen.iter().any(|x| !n(x).is_empty() && n(x) == n(empfaenger))
+}
+
+/// After a corrected invoice from the same issuer referring to the original: the period of the
+/// Vorsteuer is open at the source (re-eingang-019). Both months are offered, the month of the
+/// original invoice (with a corrected Voranmeldung) and the month the correction arrived; the
+/// person chooses, the product never does.
+pub fn zeitraeume_nach_berichtigung(rechnung: chrono::NaiveDate, zugang: chrono::NaiveDate) -> [chrono::NaiveDate; 2] {
+    use chrono::Datelike;
+    [rechnung.with_day(1).unwrap(), zugang.with_day(1).unwrap()]
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BelegPayload {
