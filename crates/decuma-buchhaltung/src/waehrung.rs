@@ -8,7 +8,6 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::regeln;
 use crate::{actor_json, internal, validation};
 
 #[derive(Deserialize)]
@@ -39,21 +38,29 @@ fn monat_text(m: NaiveDate) -> String {
 }
 
 async fn aus_regeln(ctx: &mut Ctx, monat: NaiveDate) -> Result<Vec<Kurs>, Error> {
-    let Ok(v) = regeln::version(ctx, "kurs", "umsatzsteuer", monat).await else {
-        return Ok(vec![]);
-    };
-    let e: Vec<KursRegel> = v.eintraege()?;
-    Ok(e.into_iter()
-        .map(|k| Kurs {
+    // One version per run of scripts/bmf-kurse.py (kennung `bmf_<jahr>_<monat>`); the newest
+    // publication first, so its value wins where two list the same month.
+    let rows: Vec<(String, String, serde_json::Value)> = sqlx::query_as(
+        "select kennung, quelle_url, inhalt from regelwerk_version where art = 'kurs' and gueltig_ab <= $1
+         and (gueltig_bis is null or gueltig_bis >= $1) order by kennung desc",
+    )
+    .bind(monat)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for (_, url, inhalt) in rows {
+        let e: Vec<KursRegel> = serde_json::from_value(inhalt).map_err(internal)?;
+        out.extend(e.into_iter().map(|k| Kurs {
             waehrung: k.waehrung,
             monat: k.monat,
             kurs: k.kurs,
             quelle: "regelwerk".into(),
             fundstelle: k.fundstelle,
-            quelle_url: Some(v.quelle_url.clone()),
+            quelle_url: Some(url.clone()),
             veroeffentlicht_am: None,
-        })
-        .collect())
+        }));
+    }
+    Ok(out)
 }
 
 type EingabeRow = (String, NaiveDate, Betrag, NaiveDate, String);

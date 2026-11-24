@@ -1263,6 +1263,16 @@
     {
       "als": "account",
       "auf": "mandant",
+      "command": "kasse.anlegen",
+      "payload": {
+        "name": "Kasse",
+        "anfangsbestand": "200.00",
+        "eroeffnet_am": "2026-01-01"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
       "command": "buchung.erfassen",
       "payload": {
         "eigenbeleg": {

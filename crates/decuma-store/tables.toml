@@ -58,6 +58,8 @@ buchung_partner = "the Geschäftspartner of an immutable Buchung"
 kurs_eingabe = "a rate entered from the official publication is a fact; a correction is not offered"
 umrechnung = "the conversion of an immutable Buchung"
 forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchung"
+kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
+kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]

@@ -9,7 +9,8 @@
 # equity. The full chart follows with the reports and year-end tickets. Books 4 (#124) adds the
 # Konten of Bewirtung, Aufmerksamkeiten, Skonti, Forderungsverluste, low-value assets and the
 # Sammelposten, other Betriebs- und Geschäftsausstattung, Privatentnahmen and the exchange
-# differences of a payment in a foreign currency (4840, 6880), each checked against the
+# differences of a payment in a foreign currency (4840, 6880), the Geldtransit of the Kassenbuch
+# (1460) and sonstige betriebliche Erträge (4830, for a Kassenüberschuss), each checked against the
 # same list; the list marks 6930 to 6936 as Forderungsverluste of usual amount and 2100 for
 # Einzelunternehmen and Personengesellschaften.
 #
@@ -152,6 +153,18 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "1460"
+bezeichnung = "Geldtransit zwischen Kasse und Bank"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 4."
+norm = "§ 266 Abs. 2 B. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "1600"
@@ -477,6 +490,18 @@ art = "ertrag"
 posten = "GuV 1."
 norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
 steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4830"
+bezeichnung = "Sonstige betriebliche Erträge"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"

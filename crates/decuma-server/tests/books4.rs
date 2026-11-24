@@ -665,3 +665,120 @@ async fn bewirtung_and_the_invoice_check() {
     assert_eq!(p["kleinbetrag"], false, "{p}");
     i.ende().await;
 }
+
+/// Kassenbuch (D-279, kb buchfuehrung/kassenbuch-und-bargeld.md, "Folgen für die Software"):
+/// "bar" without a Kasse is refused; with one each entry is numbered without gaps with a running
+/// balance; an entry that would bring a day below zero is `conflict`, also when it is a late entry
+/// before a later outflow; the application role cannot update an entry; the balance of the Kasse
+/// Konto equals the running balance; a Storno entry reverses an entry; a Kassensturz books the
+/// difference with an Eigenbeleg; a GmbH has no Privatentnahme; the new tables are exported.
+#[tokio::test(flavor = "multi_thread")]
+async fn kassenbuch() {
+    let i = start("2026-10-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("kasse@example.org", "natuerliche_person", "soll", false)
+        .await;
+    let bon = |nr: &str, tag: &str, brutto: &str| {
+        json!({ "eigenbeleg": { "begruendung": format!("Quittung {nr} verloren"), "empfaenger": "Postfiliale", "zweck": "Briefmarken" },
+                "belegdaten": { "belegdatum": tag, "zeilen": [{ "kategorie": "ohne_steuerausweis", "brutto": brutto }] } })
+    };
+    let mut e = bon("K-1", "2026-10-05", "17.00");
+    e["bezahlt"] = json!("bar");
+    let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
+    assert!(
+        s == 422 && r["next_step"].as_str().unwrap().contains("kasse.anlegen"),
+        "{r}"
+    );
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "kasse.anlegen",
+            json!({ "name": "Ladenkasse", "anfangsbestand": "50.00", "eroeffnet_am": "2026-10-01" }),
+        )
+        .await;
+    let kasse = k["kasse_id"].clone();
+    let eb = json!({ "begruendung": "Einlage aus privatem Geld", "empfaenger": "Kasse", "zweck": "Wechselgeld" });
+    i.ok(&t, &m, "kassenbuch.eintragen", json!({ "kasse_id": kasse, "art": "privateinlage", "datum": "2026-10-02", "betrag": "200.00", "eigenbeleg": eb })).await;
+    i.ok(&t, &m, "kassenbuch.eintragen", json!({ "kasse_id": kasse, "art": "betriebsausgabe", "datum": "2026-10-05", "erfassung": bon("K-2", "2026-10-05", "17.00") })).await;
+    let r = i.ok(&t, &m, "kassenbuch.eintragen", json!({ "kasse_id": kasse, "art": "geldtransit", "datum": "2026-10-15", "betrag": "230.00", "zur_bank": true, "eigenbeleg": eb })).await;
+    assert_eq!(r["bestand"], "3.00", "{r}");
+    // A late entry on 2026-10-04 that takes 20.00 leaves 10-04 at 230.00 but brings 10-15 below zero.
+    let (s, r) = i
+        .cmd(&t, &m, "kassenbuch.eintragen", json!({ "kasse_id": kasse, "art": "betriebsausgabe", "datum": "2026-10-04", "erfassung": bon("K-3", "2026-10-04", "20.00") }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    let buch = i.q(&t, &m, "kassenbuch.lesen", json!({ "kasse_id": kasse })).await;
+    let nr: Vec<i64> = buch["eintraege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["nummer"].as_i64().unwrap())
+        .collect();
+    assert_eq!(nr, [1, 2, 3], "gapless, the refused entry left nothing");
+    assert_eq!(buch["endbestand"], "3.00");
+    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "1600" })).await;
+    assert_eq!(
+        dec(&blatt["endsaldo"]) + b("50.00"),
+        b("3.00"),
+        "the Kasse Konto plus the fixed opening balance (no Buchung, as for a Bankkonto) equals the running balance"
+    );
+    let erste = buch["eintraege"][1]["eintrag_id"].as_str().unwrap().to_string();
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app)
+        .await
+        .unwrap();
+    let mandant: decuma_core::Uuid = m.parse().unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, false)")
+        .bind(mandant.to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let u = sqlx::query("update kassenbuch_eintrag set betrag = 1 where id = $1::uuid")
+        .bind(&erste)
+        .execute(&mut db)
+        .await;
+    assert!(u.is_err(), "the application role cannot change an entry");
+    let r = i
+        .ok(&t, &m, "kassenbuch.stornieren", json!({ "eintrag_id": erste }))
+        .await;
+    assert_eq!(r["bestand"], "20.00", "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "kassensturz.erfassen",
+            json!({ "kasse_id": kasse, "datum": "2026-10-20", "gezaehlt": "19.50", "buchen": true }),
+        )
+        .await;
+    assert_eq!(
+        (r["differenz"].as_str(), r["eintrag"]["bestand"].as_str()),
+        (Some("-0.50"), Some("19.50")),
+        "{r}"
+    );
+    let tabellen = decuma_server::export::tabellen(&mut db).await.unwrap();
+    for n in [
+        "kasse",
+        "kassenbuch_eintrag",
+        "kurs_eingabe",
+        "umrechnung",
+        "forderungsausfall",
+    ] {
+        assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
+    }
+    let (t2, m2) = i
+        .mandant("kasse-gmbh@example.org", "juristische_person", "soll", false)
+        .await;
+    let k2 = i
+        .ok(
+            &t2,
+            &m2,
+            "kasse.anlegen",
+            json!({ "name": "Kasse", "anfangsbestand": "100.00", "eroeffnet_am": "2026-10-01" }),
+        )
+        .await;
+    let (s, _) = i
+        .cmd(&t2, &m2, "kassenbuch.eintragen", json!({ "kasse_id": k2["kasse_id"], "art": "privatentnahme", "datum": "2026-10-02", "betrag": "10.00", "eigenbeleg": eb }))
+        .await;
+    assert_eq!(s, 422);
+    i.ende().await;
+}

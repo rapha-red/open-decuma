@@ -770,7 +770,7 @@ impl Command for ZahlungErfassen {
                 })?;
                 let (konto, bankkonto) = match p.weg {
                     Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
-                    Weg::Bar => ("1600".to_string(), None),
+                    Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
                     Weg::PrivatAusgelegt => {
                         return Err(validation(
                             "revenue is not paid out privately; choose bank or bar",
@@ -780,6 +780,10 @@ impl Command for ZahlungErfassen {
                 };
                 let (buchung_id, nummer) =
                     crate::ausfall::nachzahlung(ctx, &op, betrag, p.datum, p.weg, &konto, bankkonto, vec![]).await?;
+                if p.weg == Weg::Bar {
+                    let k = crate::kasse::fuer_bar(ctx, Some(&konto)).await?;
+                    crate::kasse::nach_buchung(ctx, &k, p.datum, &op.text, None, buchung_id).await?;
+                }
                 let st = staende(ctx, &[op.posten_id]).await?;
                 return Ok(ZahlungErfasst {
                     buchung_id,
@@ -817,7 +821,7 @@ impl Command for ZahlungErfassen {
         }
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
-            Weg::Bar => ("1600".to_string(), None),
+            Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
             Weg::PrivatAusgelegt if art == Art::Forderung => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",
@@ -850,7 +854,22 @@ impl Command for ZahlungErfassen {
             let t: Vec<_> = posten.iter().map(|(o, _)| o.text.clone()).collect();
             format!("Zahlung {}", t.join(", "))
         });
-        let g = buchen(ctx, &teile, p.datum, p.weg, &konto, bankkonto, extra, vec![], text).await?;
+        let g = buchen(
+            ctx,
+            &teile,
+            p.datum,
+            p.weg,
+            &konto,
+            bankkonto,
+            extra,
+            vec![],
+            text.clone(),
+        )
+        .await?;
+        if p.weg == Weg::Bar {
+            let k = crate::kasse::fuer_bar(ctx, Some(&konto)).await?;
+            crate::kasse::nach_buchung(ctx, &k, p.datum, &text, None, g.buchung_id).await?;
+        }
         let ids: Vec<Uuid> = posten.iter().map(|(o, _)| o.posten_id).collect();
         let mut st = staende(ctx, &ids).await?;
         for (s, (_, b)) in st.iter_mut().zip(&posten) {

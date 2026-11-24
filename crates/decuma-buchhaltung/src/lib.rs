@@ -16,6 +16,7 @@ pub mod erechnung;
 pub mod erechnung_lesen;
 pub mod erfassung;
 pub mod journal;
+pub mod kasse;
 pub mod kleinunternehmer;
 pub mod mahnung;
 pub mod partner;
@@ -61,6 +62,12 @@ pub fn commands() -> Vec<Entry> {
         entry::<waehrung::KursErfassen>(),
         entry::<waehrung::KursListe>(),
         entry::<ausfall::ForderungAusbuchen>(),
+        entry::<kasse::KasseAnlegen>(),
+        entry::<kasse::KasseListe>(),
+        entry::<kasse::Eintragen>(),
+        entry::<kasse::Stornieren>(),
+        entry::<kasse::KassensturzErfassen>(),
+        entry::<kasse::Lesen>(),
         entry::<rechnungspruefung::Lesen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),

@@ -52,3 +52,41 @@ create table forderungsausfall (
 );
 select decuma_mandant_table('forderungsausfall');
 select decuma_insert_only('forderungsausfall');
+
+-- The Kassenbuch (D-279): a Kasse with a fixed opening balance, its entries insert-only.
+create table kasse (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  betrieb_id uuid not null,
+  name text not null check (name <> ''),
+  konto text not null,
+  anfangsbestand numeric(15, 2) not null check (anfangsbestand >= 0),
+  eroeffnet_am date not null,
+  angelegt_am timestamptz not null,
+  primary key (mandant_id, id),
+  unique (mandant_id, konto)
+);
+select decuma_mandant_table('kasse');
+select decuma_insert_only('kasse');
+
+create table kassenbuch_eintrag (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  kasse_id uuid not null,
+  nummer bigint not null check (nummer > 0),
+  datum date not null,
+  erfasst_am timestamptz not null,
+  art text not null check (art in ('betriebseinnahme', 'betriebsausgabe', 'privateinlage', 'privatentnahme',
+                                   'geldtransit', 'tagesabschluss', 'kassendifferenz', 'storno')),
+  betrag numeric(15, 2) not null check (betrag <> 0),
+  text text not null,
+  beleg_id uuid,
+  buchung_id uuid not null,
+  storno_von uuid,
+  actor jsonb not null,
+  primary key (mandant_id, id),
+  unique (mandant_id, kasse_id, nummer),
+  unique (mandant_id, storno_von)
+);
+select decuma_mandant_table('kassenbuch_eintrag');
+select decuma_insert_only('kassenbuch_eintrag');

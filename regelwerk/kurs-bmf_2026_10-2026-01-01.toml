@@ -1,0 +1,2046 @@
+# BMF monthly average exchange rates for the Umsatzsteuer (§ 16 Abs. 6 Satz 1 UStG), 2026,
+# January to October: written by scripts/bmf-kurse.py from the BMF overview (D-280,
+# kb umsatzsteuer/waehrungsumrechnung.md). Per entry: waehrung (ISO 4217), monat (YYYY-MM),
+# kurs (units per euro; euro = amount / kurs), fundstelle (the BMF-Schreiben of the month).
+art = "kurs"
+kennung = "bmf_2026_10"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Umrechnungskurse/2026-11-02-umsatzsteuer-umrechnungskurse-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # read from the BMF overview by scripts/bmf-kurse.py
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "AUD-2026-01"
+waehrung = "AUD"
+monat = "2026-01"
+kurs = "1.7304"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "AUD-2026-02"
+waehrung = "AUD"
+monat = "2026-02"
+kurs = "1.6763"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "AUD-2026-03"
+waehrung = "AUD"
+monat = "2026-03"
+kurs = "1.6470"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "AUD-2026-04"
+waehrung = "AUD"
+monat = "2026-04"
+kurs = "1.6489"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "AUD-2026-05"
+waehrung = "AUD"
+monat = "2026-05"
+kurs = "1.6258"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "AUD-2026-06"
+waehrung = "AUD"
+monat = "2026-06"
+kurs = "1.6391"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "AUD-2026-07"
+waehrung = "AUD"
+monat = "2026-07"
+kurs = "1.6396"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "AUD-2026-08"
+waehrung = "AUD"
+monat = "2026-08"
+kurs = "1.6325"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "AUD-2026-09"
+waehrung = "AUD"
+monat = "2026-09"
+kurs = "1.6166"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "AUD-2026-10"
+waehrung = "AUD"
+monat = "2026-10"
+kurs = "1.6032"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "BRL-2026-01"
+waehrung = "BRL"
+monat = "2026-01"
+kurs = "6.2674"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "BRL-2026-02"
+waehrung = "BRL"
+monat = "2026-02"
+kurs = "6.1529"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "BRL-2026-03"
+waehrung = "BRL"
+monat = "2026-03"
+kurs = "6.0498"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "BRL-2026-04"
+waehrung = "BRL"
+monat = "2026-04"
+kurs = "5.8830"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "BRL-2026-05"
+waehrung = "BRL"
+monat = "2026-05"
+kurs = "5.8191"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "BRL-2026-06"
+waehrung = "BRL"
+monat = "2026-06"
+kurs = "5.8989"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "BRL-2026-07"
+waehrung = "BRL"
+monat = "2026-07"
+kurs = "5.8449"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "BRL-2026-08"
+waehrung = "BRL"
+monat = "2026-08"
+kurs = "5.9684"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "BRL-2026-09"
+waehrung = "BRL"
+monat = "2026-09"
+kurs = "5.9227"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "BRL-2026-10"
+waehrung = "BRL"
+monat = "2026-10"
+kurs = "5.7430"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "CAD-2026-01"
+waehrung = "CAD"
+monat = "2026-01"
+kurs = "1.6173"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "CAD-2026-02"
+waehrung = "CAD"
+monat = "2026-02"
+kurs = "1.6140"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "CAD-2026-03"
+waehrung = "CAD"
+monat = "2026-03"
+kurs = "1.5848"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "CAD-2026-04"
+waehrung = "CAD"
+monat = "2026-04"
+kurs = "1.6097"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "CAD-2026-05"
+waehrung = "CAD"
+monat = "2026-05"
+kurs = "1.6027"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "CAD-2026-06"
+waehrung = "CAD"
+monat = "2026-06"
+kurs = "1.6165"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "CAD-2026-07"
+waehrung = "CAD"
+monat = "2026-07"
+kurs = "1.6119"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "CAD-2026-08"
+waehrung = "CAD"
+monat = "2026-08"
+kurs = "1.6123"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "CAD-2026-09"
+waehrung = "CAD"
+monat = "2026-09"
+kurs = "1.6073"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "CAD-2026-10"
+waehrung = "CAD"
+monat = "2026-10"
+kurs = "1.5839"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "CHF-2026-01"
+waehrung = "CHF"
+monat = "2026-01"
+kurs = "0.9272"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "CHF-2026-02"
+waehrung = "CHF"
+monat = "2026-02"
+kurs = "0.9140"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "CHF-2026-03"
+waehrung = "CHF"
+monat = "2026-03"
+kurs = "0.9094"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "CHF-2026-04"
+waehrung = "CHF"
+monat = "2026-04"
+kurs = "0.9213"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "CHF-2026-05"
+waehrung = "CHF"
+monat = "2026-05"
+kurs = "0.9149"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "CHF-2026-06"
+waehrung = "CHF"
+monat = "2026-06"
+kurs = "0.9205"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "CHF-2026-07"
+waehrung = "CHF"
+monat = "2026-07"
+kurs = "0.9256"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "CHF-2026-08"
+waehrung = "CHF"
+monat = "2026-08"
+kurs = "0.9362"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "CHF-2026-09"
+waehrung = "CHF"
+monat = "2026-09"
+kurs = "0.9430"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "CHF-2026-10"
+waehrung = "CHF"
+monat = "2026-10"
+kurs = "0.9282"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "CNY-2026-01"
+waehrung = "CNY"
+monat = "2026-01"
+kurs = "8.1806"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "CNY-2026-02"
+waehrung = "CNY"
+monat = "2026-02"
+kurs = "8.1682"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "CNY-2026-03"
+waehrung = "CNY"
+monat = "2026-03"
+kurs = "7.9703"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "CNY-2026-04"
+waehrung = "CNY"
+monat = "2026-04"
+kurs = "8.0005"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "CNY-2026-05"
+waehrung = "CNY"
+monat = "2026-05"
+kurs = "7.9352"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "CNY-2026-06"
+waehrung = "CNY"
+monat = "2026-06"
+kurs = "7.8045"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "CNY-2026-07"
+waehrung = "CNY"
+monat = "2026-07"
+kurs = "7.7371"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "CNY-2026-08"
+waehrung = "CNY"
+monat = "2026-08"
+kurs = "7.8092"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "CNY-2026-09"
+waehrung = "CNY"
+monat = "2026-09"
+kurs = "7.7242"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "CNY-2026-10"
+waehrung = "CNY"
+monat = "2026-10"
+kurs = "7.4883"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "CZK-2026-01"
+waehrung = "CZK"
+monat = "2026-01"
+kurs = "24.278"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "CZK-2026-02"
+waehrung = "CZK"
+monat = "2026-02"
+kurs = "24.260"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "CZK-2026-03"
+waehrung = "CZK"
+monat = "2026-03"
+kurs = "24.438"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "CZK-2026-04"
+waehrung = "CZK"
+monat = "2026-04"
+kurs = "24.381"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "CZK-2026-05"
+waehrung = "CZK"
+monat = "2026-05"
+kurs = "24.313"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "CZK-2026-06"
+waehrung = "CZK"
+monat = "2026-06"
+kurs = "24.208"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "CZK-2026-07"
+waehrung = "CZK"
+monat = "2026-07"
+kurs = "24.207"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "CZK-2026-08"
+waehrung = "CZK"
+monat = "2026-08"
+kurs = "24.179"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "CZK-2026-09"
+waehrung = "CZK"
+monat = "2026-09"
+kurs = "24.296"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "CZK-2026-10"
+waehrung = "CZK"
+monat = "2026-10"
+kurs = "24.367"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "DKK-2026-01"
+waehrung = "DKK"
+monat = "2026-01"
+kurs = "7.4703"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "DKK-2026-02"
+waehrung = "DKK"
+monat = "2026-02"
+kurs = "7.4702"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "DKK-2026-03"
+waehrung = "DKK"
+monat = "2026-03"
+kurs = "7.4717"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "DKK-2026-04"
+waehrung = "DKK"
+monat = "2026-04"
+kurs = "7.4728"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "DKK-2026-05"
+waehrung = "DKK"
+monat = "2026-05"
+kurs = "7.4728"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "DKK-2026-06"
+waehrung = "DKK"
+monat = "2026-06"
+kurs = "7.4744"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "DKK-2026-07"
+waehrung = "DKK"
+monat = "2026-07"
+kurs = "7.4752"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "DKK-2026-08"
+waehrung = "DKK"
+monat = "2026-08"
+kurs = "7.4755"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "DKK-2026-09"
+waehrung = "DKK"
+monat = "2026-09"
+kurs = "7.4752"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "DKK-2026-10"
+waehrung = "DKK"
+monat = "2026-10"
+kurs = "7.4746"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "GBP-2026-01"
+waehrung = "GBP"
+monat = "2026-01"
+kurs = "0.86828"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "GBP-2026-02"
+waehrung = "GBP"
+monat = "2026-02"
+kurs = "0.87032"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "GBP-2026-03"
+waehrung = "GBP"
+monat = "2026-03"
+kurs = "0.86631"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "GBP-2026-04"
+waehrung = "GBP"
+monat = "2026-04"
+kurs = "0.86933"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "GBP-2026-05"
+waehrung = "GBP"
+monat = "2026-05"
+kurs = "0.86565"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "GBP-2026-06"
+waehrung = "GBP"
+monat = "2026-06"
+kurs = "0.86372"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "GBP-2026-07"
+waehrung = "GBP"
+monat = "2026-07"
+kurs = "0.85392"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "GBP-2026-08"
+waehrung = "GBP"
+monat = "2026-08"
+kurs = "0.85606"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "GBP-2026-09"
+waehrung = "GBP"
+monat = "2026-09"
+kurs = "0.85813"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "GBP-2026-10"
+waehrung = "GBP"
+monat = "2026-10"
+kurs = "0.84282"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "HKD-2026-01"
+waehrung = "HKD"
+monat = "2026-01"
+kurs = "9.1523"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "HKD-2026-02"
+waehrung = "HKD"
+monat = "2026-02"
+kurs = "9.2421"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "HKD-2026-03"
+waehrung = "HKD"
+monat = "2026-03"
+kurs = "9.0461"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "HKD-2026-04"
+waehrung = "HKD"
+monat = "2026-04"
+kurs = "9.1703"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "HKD-2026-05"
+waehrung = "HKD"
+monat = "2026-05"
+kurs = "9.1436"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "HKD-2026-06"
+waehrung = "HKD"
+monat = "2026-06"
+kurs = "9.0272"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "HKD-2026-07"
+waehrung = "HKD"
+monat = "2026-07"
+kurs = "8.9526"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "HKD-2026-08"
+waehrung = "HKD"
+monat = "2026-08"
+kurs = "9.0920"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "HKD-2026-09"
+waehrung = "HKD"
+monat = "2026-09"
+kurs = "9.0301"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "HKD-2026-10"
+waehrung = "HKD"
+monat = "2026-10"
+kurs = "8.7895"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "HUF-2026-01"
+waehrung = "HUF"
+monat = "2026-01"
+kurs = "384.18"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "HUF-2026-02"
+waehrung = "HUF"
+monat = "2026-02"
+kurs = "378.61"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "HUF-2026-03"
+waehrung = "HUF"
+monat = "2026-03"
+kurs = "389.19"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "HUF-2026-04"
+waehrung = "HUF"
+monat = "2026-04"
+kurs = "368.96"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "HUF-2026-05"
+waehrung = "HUF"
+monat = "2026-05"
+kurs = "358.23"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "HUF-2026-06"
+waehrung = "HUF"
+monat = "2026-06"
+kurs = "353.94"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "HUF-2026-07"
+waehrung = "HUF"
+monat = "2026-07"
+kurs = "359.47"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "HUF-2026-08"
+waehrung = "HUF"
+monat = "2026-08"
+kurs = "363.38"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "HUF-2026-09"
+waehrung = "HUF"
+monat = "2026-09"
+kurs = "364.93"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "HUF-2026-10"
+waehrung = "HUF"
+monat = "2026-10"
+kurs = "365.77"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "IDR-2026-01"
+waehrung = "IDR"
+monat = "2026-01"
+kurs = "19757.02"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "IDR-2026-02"
+waehrung = "IDR"
+monat = "2026-02"
+kurs = "19896.39"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "IDR-2026-03"
+waehrung = "IDR"
+monat = "2026-03"
+kurs = "19561.24"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "IDR-2026-04"
+waehrung = "IDR"
+monat = "2026-04"
+kurs = "20083.87"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "IDR-2026-05"
+waehrung = "IDR"
+monat = "2026-05"
+kurs = "20538.00"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "IDR-2026-06"
+waehrung = "IDR"
+monat = "2026-06"
+kurs = "20614.71"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "IDR-2026-07"
+waehrung = "IDR"
+monat = "2026-07"
+kurs = "20564.00"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "IDR-2026-08"
+waehrung = "IDR"
+monat = "2026-08"
+kurs = "20641.11"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "IDR-2026-09"
+waehrung = "IDR"
+monat = "2026-09"
+kurs = "20426.18"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "IDR-2026-10"
+waehrung = "IDR"
+monat = "2026-10"
+kurs = "20164.79"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "ILS-2026-01"
+waehrung = "ILS"
+monat = "2026-01"
+kurs = "3.6916"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "ILS-2026-02"
+waehrung = "ILS"
+monat = "2026-02"
+kurs = "3.6699"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "ILS-2026-03"
+waehrung = "ILS"
+monat = "2026-03"
+kurs = "3.5988"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "ILS-2026-04"
+waehrung = "ILS"
+monat = "2026-04"
+kurs = "3.5438"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "ILS-2026-05"
+waehrung = "ILS"
+monat = "2026-05"
+kurs = "3.3830"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "ILS-2026-06"
+waehrung = "ILS"
+monat = "2026-06"
+kurs = "3.3802"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "ILS-2026-07"
+waehrung = "ILS"
+monat = "2026-07"
+kurs = "3.4629"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "ILS-2026-08"
+waehrung = "ILS"
+monat = "2026-08"
+kurs = "3.4671"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "ILS-2026-09"
+waehrung = "ILS"
+monat = "2026-09"
+kurs = "3.4907"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "ILS-2026-10"
+waehrung = "ILS"
+monat = "2026-10"
+kurs = "3.4576"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "INR-2026-01"
+waehrung = "INR"
+monat = "2026-01"
+kurs = "106.6826"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "INR-2026-02"
+waehrung = "INR"
+monat = "2026-02"
+kurs = "107.3203"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "INR-2026-03"
+waehrung = "INR"
+monat = "2026-03"
+kurs = "107.3446"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "INR-2026-04"
+waehrung = "INR"
+monat = "2026-04"
+kurs = "109.4829"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "INR-2026-05"
+waehrung = "INR"
+monat = "2026-05"
+kurs = "111.5368"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "INR-2026-06"
+waehrung = "INR"
+monat = "2026-06"
+kurs = "109.3451"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "INR-2026-07"
+waehrung = "INR"
+monat = "2026-07"
+kurs = "109.4158"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "INR-2026-08"
+waehrung = "INR"
+monat = "2026-08"
+kurs = "110.6529"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "INR-2026-09"
+waehrung = "INR"
+monat = "2026-09"
+kurs = "109.9142"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "INR-2026-10"
+waehrung = "INR"
+monat = "2026-10"
+kurs = "107.0116"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "ISK-2026-01"
+waehrung = "ISK"
+monat = "2026-01"
+kurs = "146.32"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "ISK-2026-02"
+waehrung = "ISK"
+monat = "2026-02"
+kurs = "144.75"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "ISK-2026-03"
+waehrung = "ISK"
+monat = "2026-03"
+kurs = "144.04"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "ISK-2026-04"
+waehrung = "ISK"
+monat = "2026-04"
+kurs = "143.73"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "ISK-2026-05"
+waehrung = "ISK"
+monat = "2026-05"
+kurs = "143.55"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "ISK-2026-06"
+waehrung = "ISK"
+monat = "2026-06"
+kurs = "143.94"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "ISK-2026-07"
+waehrung = "ISK"
+monat = "2026-07"
+kurs = "143.27"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "ISK-2026-08"
+waehrung = "ISK"
+monat = "2026-08"
+kurs = "141.76"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "ISK-2026-09"
+waehrung = "ISK"
+monat = "2026-09"
+kurs = "139.25"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "ISK-2026-10"
+waehrung = "ISK"
+monat = "2026-10"
+kurs = "136.46"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "JPY-2026-01"
+waehrung = "JPY"
+monat = "2026-01"
+kurs = "183.94"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "JPY-2026-02"
+waehrung = "JPY"
+monat = "2026-02"
+kurs = "183.45"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "JPY-2026-03"
+waehrung = "JPY"
+monat = "2026-03"
+kurs = "183.40"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "JPY-2026-04"
+waehrung = "JPY"
+monat = "2026-04"
+kurs = "186.21"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "JPY-2026-05"
+waehrung = "JPY"
+monat = "2026-05"
+kurs = "184.71"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "JPY-2026-06"
+waehrung = "JPY"
+monat = "2026-06"
+kurs = "185.11"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "JPY-2026-07"
+waehrung = "JPY"
+monat = "2026-07"
+kurs = "185.54"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "JPY-2026-08"
+waehrung = "JPY"
+monat = "2026-08"
+kurs = "184.10"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "JPY-2026-09"
+waehrung = "JPY"
+monat = "2026-09"
+kurs = "180.04"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "JPY-2026-10"
+waehrung = "JPY"
+monat = "2026-10"
+kurs = "176.91"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "KRW-2026-01"
+waehrung = "KRW"
+monat = "2026-01"
+kurs = "1710.38"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "KRW-2026-02"
+waehrung = "KRW"
+monat = "2026-02"
+kurs = "1712.39"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "KRW-2026-03"
+waehrung = "KRW"
+monat = "2026-03"
+kurs = "1723.13"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "KRW-2026-04"
+waehrung = "KRW"
+monat = "2026-04"
+kurs = "1734.05"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "KRW-2026-05"
+waehrung = "KRW"
+monat = "2026-05"
+kurs = "1740.27"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "KRW-2026-06"
+waehrung = "KRW"
+monat = "2026-06"
+kurs = "1762.32"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "KRW-2026-07"
+waehrung = "KRW"
+monat = "2026-07"
+kurs = "1702.16"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "KRW-2026-08"
+waehrung = "KRW"
+monat = "2026-08"
+kurs = "1626.41"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "KRW-2026-09"
+waehrung = "KRW"
+monat = "2026-09"
+kurs = "1563.92"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "KRW-2026-10"
+waehrung = "KRW"
+monat = "2026-10"
+kurs = "1497.12"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "MXN-2026-01"
+waehrung = "MXN"
+monat = "2026-01"
+kurs = "20.7288"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "MXN-2026-02"
+waehrung = "MXN"
+monat = "2026-02"
+kurs = "20.3806"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "MXN-2026-03"
+waehrung = "MXN"
+monat = "2026-03"
+kurs = "20.5284"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "MXN-2026-04"
+waehrung = "MXN"
+monat = "2026-04"
+kurs = "20.4023"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "MXN-2026-05"
+waehrung = "MXN"
+monat = "2026-05"
+kurs = "20.2055"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "MXN-2026-06"
+waehrung = "MXN"
+monat = "2026-06"
+kurs = "20.0105"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "MXN-2026-07"
+waehrung = "MXN"
+monat = "2026-07"
+kurs = "19.9487"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "MXN-2026-08"
+waehrung = "MXN"
+monat = "2026-08"
+kurs = "19.7814"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "MXN-2026-09"
+waehrung = "MXN"
+monat = "2026-09"
+kurs = "19.8457"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "MXN-2026-10"
+waehrung = "MXN"
+monat = "2026-10"
+kurs = "20.6419"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "MYR-2026-01"
+waehrung = "MYR"
+monat = "2026-01"
+kurs = "4.7262"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "MYR-2026-02"
+waehrung = "MYR"
+monat = "2026-02"
+kurs = "4.6261"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "MYR-2026-03"
+waehrung = "MYR"
+monat = "2026-03"
+kurs = "4.5687"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "MYR-2026-04"
+waehrung = "MYR"
+monat = "2026-04"
+kurs = "4.6484"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "MYR-2026-05"
+waehrung = "MYR"
+monat = "2026-05"
+kurs = "4.6121"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "MYR-2026-06"
+waehrung = "MYR"
+monat = "2026-06"
+kurs = "4.6866"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "MYR-2026-07"
+waehrung = "MYR"
+monat = "2026-07"
+kurs = "4.6614"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "MYR-2026-08"
+waehrung = "MYR"
+monat = "2026-08"
+kurs = "4.7125"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "MYR-2026-09"
+waehrung = "MYR"
+monat = "2026-09"
+kurs = "4.6862"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "MYR-2026-10"
+waehrung = "MYR"
+monat = "2026-10"
+kurs = "4.5727"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "NOK-2026-01"
+waehrung = "NOK"
+monat = "2026-01"
+kurs = "11.6670"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "NOK-2026-02"
+waehrung = "NOK"
+monat = "2026-02"
+kurs = "11.3206"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "NOK-2026-03"
+waehrung = "NOK"
+monat = "2026-03"
+kurs = "11.1657"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "NOK-2026-04"
+waehrung = "NOK"
+monat = "2026-04"
+kurs = "11.0332"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "NOK-2026-05"
+waehrung = "NOK"
+monat = "2026-05"
+kurs = "10.7936"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "NOK-2026-06"
+waehrung = "NOK"
+monat = "2026-06"
+kurs = "11.0338"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "NOK-2026-07"
+waehrung = "NOK"
+monat = "2026-07"
+kurs = "11.0822"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "NOK-2026-08"
+waehrung = "NOK"
+monat = "2026-08"
+kurs = "10.9274"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "NOK-2026-09"
+waehrung = "NOK"
+monat = "2026-09"
+kurs = "10.8003"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "NOK-2026-10"
+waehrung = "NOK"
+monat = "2026-10"
+kurs = "10.5914"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "NZD-2026-01"
+waehrung = "NZD"
+monat = "2026-01"
+kurs = "2.0090"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "NZD-2026-02"
+waehrung = "NZD"
+monat = "2026-02"
+kurs = "1.9683"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "NZD-2026-03"
+waehrung = "NZD"
+monat = "2026-03"
+kurs = "1.9762"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "NZD-2026-04"
+waehrung = "NZD"
+monat = "2026-04"
+kurs = "2.0000"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "NZD-2026-05"
+waehrung = "NZD"
+monat = "2026-05"
+kurs = "1.9786"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "NZD-2026-06"
+waehrung = "NZD"
+monat = "2026-06"
+kurs = "1.9914"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "NZD-2026-07"
+waehrung = "NZD"
+monat = "2026-07"
+kurs = "1.9768"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "NZD-2026-08"
+waehrung = "NZD"
+monat = "2026-08"
+kurs = "1.9623"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "NZD-2026-09"
+waehrung = "NZD"
+monat = "2026-09"
+kurs = "1.9961"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "NZD-2026-10"
+waehrung = "NZD"
+monat = "2026-10"
+kurs = "1.9877"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "PHP-2026-01"
+waehrung = "PHP"
+monat = "2026-01"
+kurs = "69.479"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "PHP-2026-02"
+waehrung = "PHP"
+monat = "2026-02"
+kurs = "68.790"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "PHP-2026-03"
+waehrung = "PHP"
+monat = "2026-03"
+kurs = "68.874"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "PHP-2026-04"
+waehrung = "PHP"
+monat = "2026-04"
+kurs = "70.609"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "PHP-2026-05"
+waehrung = "PHP"
+monat = "2026-05"
+kurs = "71.650"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "PHP-2026-06"
+waehrung = "PHP"
+monat = "2026-06"
+kurs = "70.462"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "PHP-2026-07"
+waehrung = "PHP"
+monat = "2026-07"
+kurs = "70.335"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "PHP-2026-08"
+waehrung = "PHP"
+monat = "2026-08"
+kurs = "71.236"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "PHP-2026-09"
+waehrung = "PHP"
+monat = "2026-09"
+kurs = "72.097"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "PHP-2026-10"
+waehrung = "PHP"
+monat = "2026-10"
+kurs = "70.769"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "PLN-2026-01"
+waehrung = "PLN"
+monat = "2026-01"
+kurs = "4.2127"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "PLN-2026-02"
+waehrung = "PLN"
+monat = "2026-02"
+kurs = "4.2184"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "PLN-2026-03"
+waehrung = "PLN"
+monat = "2026-03"
+kurs = "4.2715"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "PLN-2026-04"
+waehrung = "PLN"
+monat = "2026-04"
+kurs = "4.2502"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "PLN-2026-05"
+waehrung = "PLN"
+monat = "2026-05"
+kurs = "4.2412"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "PLN-2026-06"
+waehrung = "PLN"
+monat = "2026-06"
+kurs = "4.2568"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "PLN-2026-07"
+waehrung = "PLN"
+monat = "2026-07"
+kurs = "4.3179"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "PLN-2026-08"
+waehrung = "PLN"
+monat = "2026-08"
+kurs = "4.3096"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "PLN-2026-09"
+waehrung = "PLN"
+monat = "2026-09"
+kurs = "4.3445"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "PLN-2026-10"
+waehrung = "PLN"
+monat = "2026-10"
+kurs = "4.3813"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "RON-2026-01"
+waehrung = "RON"
+monat = "2026-01"
+kurs = "5.0919"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "RON-2026-02"
+waehrung = "RON"
+monat = "2026-02"
+kurs = "5.0945"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "RON-2026-03"
+waehrung = "RON"
+monat = "2026-03"
+kurs = "5.0954"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "RON-2026-04"
+waehrung = "RON"
+monat = "2026-04"
+kurs = "5.0991"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "RON-2026-05"
+waehrung = "RON"
+monat = "2026-05"
+kurs = "5.2296"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "RON-2026-06"
+waehrung = "RON"
+monat = "2026-06"
+kurs = "5.2421"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "RON-2026-07"
+waehrung = "RON"
+monat = "2026-07"
+kurs = "5.2372"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "RON-2026-08"
+waehrung = "RON"
+monat = "2026-08"
+kurs = "5.2493"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "RON-2026-09"
+waehrung = "RON"
+monat = "2026-09"
+kurs = "5.2633"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "RON-2026-10"
+waehrung = "RON"
+monat = "2026-10"
+kurs = "5.3392"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "SEK-2026-01"
+waehrung = "SEK"
+monat = "2026-01"
+kurs = "10.6815"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "SEK-2026-02"
+waehrung = "SEK"
+monat = "2026-02"
+kurs = "10.6351"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "SEK-2026-03"
+waehrung = "SEK"
+monat = "2026-03"
+kurs = "10.7614"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "SEK-2026-04"
+waehrung = "SEK"
+monat = "2026-04"
+kurs = "10.8348"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "SEK-2026-05"
+waehrung = "SEK"
+monat = "2026-05"
+kurs = "10.8613"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "SEK-2026-06"
+waehrung = "SEK"
+monat = "2026-06"
+kurs = "10.9548"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "SEK-2026-07"
+waehrung = "SEK"
+monat = "2026-07"
+kurs = "11.0458"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "SEK-2026-08"
+waehrung = "SEK"
+monat = "2026-08"
+kurs = "11.0232"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "SEK-2026-09"
+waehrung = "SEK"
+monat = "2026-09"
+kurs = "11.2329"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "SEK-2026-10"
+waehrung = "SEK"
+monat = "2026-10"
+kurs = "11.1530"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "SGD-2026-01"
+waehrung = "SGD"
+monat = "2026-01"
+kurs = "1.5027"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "SGD-2026-02"
+waehrung = "SGD"
+monat = "2026-02"
+kurs = "1.4979"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "SGD-2026-03"
+waehrung = "SGD"
+monat = "2026-03"
+kurs = "1.4790"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "SGD-2026-04"
+waehrung = "SGD"
+monat = "2026-04"
+kurs = "1.4933"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "SGD-2026-05"
+waehrung = "SGD"
+monat = "2026-05"
+kurs = "1.4891"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "SGD-2026-06"
+waehrung = "SGD"
+monat = "2026-06"
+kurs = "1.4833"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "SGD-2026-07"
+waehrung = "SGD"
+monat = "2026-07"
+kurs = "1.4746"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "SGD-2026-08"
+waehrung = "SGD"
+monat = "2026-08"
+kurs = "1.4796"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "SGD-2026-09"
+waehrung = "SGD"
+monat = "2026-09"
+kurs = "1.4652"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "SGD-2026-10"
+waehrung = "SGD"
+monat = "2026-10"
+kurs = "1.4338"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "THB-2026-01"
+waehrung = "THB"
+monat = "2026-01"
+kurs = "36.735"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "THB-2026-02"
+waehrung = "THB"
+monat = "2026-02"
+kurs = "36.960"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "THB-2026-03"
+waehrung = "THB"
+monat = "2026-03"
+kurs = "37.298"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "THB-2026-04"
+waehrung = "THB"
+monat = "2026-04"
+kurs = "37.784"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "THB-2026-05"
+waehrung = "THB"
+monat = "2026-05"
+kurs = "37.951"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "THB-2026-06"
+waehrung = "THB"
+monat = "2026-06"
+kurs = "37.874"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "THB-2026-07"
+waehrung = "THB"
+monat = "2026-07"
+kurs = "38.259"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "THB-2026-08"
+waehrung = "THB"
+monat = "2026-08"
+kurs = "38.270"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "THB-2026-09"
+waehrung = "THB"
+monat = "2026-09"
+kurs = "38.240"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "THB-2026-10"
+waehrung = "THB"
+monat = "2026-10"
+kurs = "37.692"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "TRY-2026-01"
+waehrung = "TRY"
+monat = "2026-01"
+kurs = "50.7458"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "TRY-2026-02"
+waehrung = "TRY"
+monat = "2026-02"
+kurs = "51.6771"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "TRY-2026-03"
+waehrung = "TRY"
+monat = "2026-03"
+kurs = "51.0938"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "TRY-2026-04"
+waehrung = "TRY"
+monat = "2026-04"
+kurs = "52.4489"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "TRY-2026-05"
+waehrung = "TRY"
+monat = "2026-05"
+kurs = "53.1584"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "TRY-2026-06"
+waehrung = "TRY"
+monat = "2026-06"
+kurs = "53.3090"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "TRY-2026-07"
+waehrung = "TRY"
+monat = "2026-07"
+kurs = "53.7599"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "TRY-2026-08"
+waehrung = "TRY"
+monat = "2026-08"
+kurs = "55.5105"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "TRY-2026-09"
+waehrung = "TRY"
+monat = "2026-09"
+kurs = "56.0149"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "TRY-2026-10"
+waehrung = "TRY"
+monat = "2026-10"
+kurs = "55.4170"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "USD-2026-01"
+waehrung = "USD"
+monat = "2026-01"
+kurs = "1.1738"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "USD-2026-02"
+waehrung = "USD"
+monat = "2026-02"
+kurs = "1.1824"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "USD-2026-03"
+waehrung = "USD"
+monat = "2026-03"
+kurs = "1.1558"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "USD-2026-04"
+waehrung = "USD"
+monat = "2026-04"
+kurs = "1.1706"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "USD-2026-05"
+waehrung = "USD"
+monat = "2026-05"
+kurs = "1.1673"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "USD-2026-06"
+waehrung = "USD"
+monat = "2026-06"
+kurs = "1.1518"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "USD-2026-07"
+waehrung = "USD"
+monat = "2026-07"
+kurs = "1.1417"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "USD-2026-08"
+waehrung = "USD"
+monat = "2026-08"
+kurs = "1.1593"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "USD-2026-09"
+waehrung = "USD"
+monat = "2026-09"
+kurs = "1.1513"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "USD-2026-10"
+waehrung = "USD"
+monat = "2026-10"
+kurs = "1.1202"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"
+
+[[eintrag]]
+schluessel = "ZAR-2026-01"
+waehrung = "ZAR"
+monat = "2026-01"
+kurs = "19.1152"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "ZAR-2026-02"
+waehrung = "ZAR"
+monat = "2026-02"
+kurs = "18.9206"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "ZAR-2026-03"
+waehrung = "ZAR"
+monat = "2026-03"
+kurs = "19.3533"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "ZAR-2026-04"
+waehrung = "ZAR"
+monat = "2026-04"
+kurs = "19.3554"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "ZAR-2026-05"
+waehrung = "ZAR"
+monat = "2026-05"
+kurs = "19.2317"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "ZAR-2026-06"
+waehrung = "ZAR"
+monat = "2026-06"
+kurs = "18.8681"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "ZAR-2026-07"
+waehrung = "ZAR"
+monat = "2026-07"
+kurs = "18.8035"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "ZAR-2026-08"
+waehrung = "ZAR"
+monat = "2026-08"
+kurs = "18.7357"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "ZAR-2026-09"
+waehrung = "ZAR"
+monat = "2026-09"
+kurs = "18.6640"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "ZAR-2026-10"
+waehrung = "ZAR"
+monat = "2026-10"
+kurs = "18.5546"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"

@@ -465,6 +465,11 @@ pub(crate) async fn erfassen(
             format!("Die Zeilen ergeben {brutto_summe} brutto, der Beleg nennt {b}."),
         );
     }
+    // Cash goes through the Kassenbuch of a Kasse (D-279): "bar" needs one.
+    let kasse_bar = match e.bezahlt {
+        Some(Bezahlt::Bar) => Some(crate::kasse::fuer_bar(ctx, bank.as_ref().map(|(k, _)| k.as_str())).await?),
+        _ => None,
+    };
     let ausgabe = richtung.as_deref() == Some("ausgabe");
     let gegenkonto = match e.bezahlt {
         None | Some(Bezahlt::NochOffen) => {
@@ -475,7 +480,7 @@ pub(crate) async fn erfassen(
             }
         }
         Some(Bezahlt::Bank) => bank.as_ref().map_or("1800", |(k, _)| k.as_str()),
-        Some(Bezahlt::Bar) => "1600",
+        Some(Bezahlt::Bar) => kasse_bar.as_ref().map_or("1600", |k| k.konto.as_str()),
         Some(Bezahlt::PrivatAusgelegt) => {
             if !ausgabe {
                 return Err(validation(
@@ -664,6 +669,14 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    // A capture "bar" from outside the Kassenbuch writes its entry; kassenbuch.eintragen writes its own.
+    if let Some(k) = kasse_bar.as_ref().filter(|_| bank.is_none()) {
+        let t: String = sqlx::query_scalar("select text from buchung where id = $1")
+            .bind(buchung_id)
+            .fetch_one(ctx.db())
+            .await?;
+        crate::kasse::nach_buchung(ctx, k, belegdatum, &t, Some(beleg), buchung_id).await?;
+    }
     if let Some((k, betraege)) = umrechnung {
         crate::waehrung::eintragen(ctx, buchung_id, &k, betraege).await?;
         if k.quelle == "person" {

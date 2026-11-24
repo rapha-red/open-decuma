@@ -390,6 +390,13 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         "{r}"
     );
 
+    i.ok(
+        &t,
+        &m,
+        "kasse.anlegen",
+        json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
+    )
+    .await;
     let eigen = |key: &str| {
         json!({ "eigenbeleg": { "begruendung": "Quittung verloren", "empfaenger": "Parkhaus", "zweck": "Parken" },
                 "bezahlt": "bar",

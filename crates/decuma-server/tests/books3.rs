@@ -905,6 +905,13 @@ async fn mahnungen_walk_through_the_levels() {
     i.ok(
         &t,
         &m,
+        "kasse.anlegen",
+        json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
         "zahlung.erfassen",
         json!({ "posten": [{ "posten_id": r["posten_id"], "betrag": "190.00" }], "datum": "2026-03-24", "weg": "bar" }),
     )
