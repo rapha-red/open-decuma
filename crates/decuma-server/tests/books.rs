@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use base64::Engine;
 use decuma_cli::Client;
 use decuma_core::{SettableClock, Uuid};
 use decuma_ports::LesungFake;
