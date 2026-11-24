@@ -1020,7 +1020,9 @@ fn rechnung(
         for k in &kinder {
             fb += ab::freibetraege_kind(p, k.monate, splitting && k.zu_beiden)?;
             let voll = ab::kindergeld(p, k.monate)?;
-            kg += if splitting { voll } else { voll / dec(2) };
+            // § 31 Satz 4 EStG: parents not assessed together count the Kindergeld in the measure of
+            // the Kinderfreibetrag, also a child of one spouse only under the Zusammenveranlagung.
+            kg += if splitting && k.zu_beiden { voll } else { voll / dec(2) };
         }
         for o in guenstiger_offen(kinder.len(), zwei && !splitting) {
             push(&mut r.offen, o);

@@ -37,6 +37,32 @@ geburtsdatum = "1961-01-02"
 bruttoarbeitslohn = "30000"
 
 [[fall]]
+id = "est.audit.stiefkind-kindergeld-haelftig"
+titel = "Zusammenveranlagung mit dem Kind nur eines Ehegatten: Kindergeld im Umfang des einfachen Kinderfreibetrags"
+klasse = "Günstigerprüfung, Kind nicht zu beiden Ehegatten (einfache Freibeträge), Splitting"
+quelle_kb = "einkommensteuer/sonderausgaben-vorsorge-kinder.md#Kinder: Kindergeld oder Freibeträge"
+norm = "§ 31 Satz 4 EStG; § 32 Abs. 6 Satz 1 und 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__31.html"
+herleitung = "Eltern des Kindes sind der Ehegatte und der andere Elternteil, nicht zusammen veranlagt: Kindergeld 12 * 255 / 2 = 1.530 gegen Freibeträge 3.336 + 1.464 = 4.800. Gewinn 200.072 minus Sonderausgaben-Pauschbetrag 72 = Einkommen 200.000. Steuer A = 2 * Grundtarif(100.000) = 62.176; B auf 195.200 = 2 * Grundtarif(97.600) = 2 * (0,42 * 97.600 - 10.911,92 = 30.080,08 -> 30.080) = 60.160; Entlastung 2.016 > 1.530, Freibeträge gelten, Hinzurechnung 1.530."
+[fall.erwartet]
+"zusammen.guenstigerpruefung.kindergeld" = "1530"
+"zusammen.guenstigerpruefung.steuer_a" = "62176"
+"zusammen.guenstigerpruefung.steuer_b" = "60160"
+"zusammen.guenstigerpruefung.freibetraege_abgezogen" = true
+"zusammen.hinzurechnung_kindergeld" = "1530"
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2020-05-01" }
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Praxis"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "200072"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.kinder]]
+zu_beiden = false
+
+[[fall]]
 id = "est.audit.verbilligt-genau-66"
 titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
 klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"
