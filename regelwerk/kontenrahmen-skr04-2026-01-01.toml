@@ -14,7 +14,9 @@
 # Per entry: klasse, art (aktiv, passiv, eigenkapital, ertrag, aufwand, steuer, vortrag), posten (the
 # statutory position, as text), position (the key of the Gliederung the Konto is anchored to),
 # position_gegenseite (where the publisher's list names a second position for a balance on the
-# other side, "... oder ..." in its column of positions; checked per Konto), norm, steuerschluessel (default key, optional), nummer_geprueft (true when
+# other side, "... oder ..." in its column of positions; checked per Konto), norm, steuerschluessel (default key, optional),
+# rolle (the function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+# gesellschafter, privateinlage; at most one Konto per role), nummer_geprueft (true when
 # the number was checked against the publisher's list for 2026; false when only the range of the
 # position is documented and the number is chosen inside it, to be checked before release).
 #
@@ -52,6 +54,7 @@ posten = "Aktiva B. II. 1."
 position = "aktiva.B.II.1"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 1. HGB"
+rolle = "forderungen"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -149,6 +152,7 @@ art = "aktiv"
 posten = "Aktiva B. IV."
 position = "aktiva.B.IV"
 norm = "§ 266 Abs. 2 B. IV. HGB"
+rolle = "kasse"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -163,6 +167,7 @@ posten = "Aktiva B. IV. (Saldo im Haben: Passiva C. 2.)"
 position = "aktiva.B.IV"
 position_gegenseite = "passiva.C.2"
 norm = "§ 266 Abs. 2 B. IV. HGB"
+rolle = "bank"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -178,6 +183,7 @@ art = "eigenkapital"
 posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
 position = "passiva.A"
 norm = "§ 247 Abs. 1 HGB"
+rolle = "privateinlage"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__247.html"
@@ -233,6 +239,7 @@ posten = "Passiva C. 4."
 position = "passiva.C.4"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 4. HGB"
+rolle = "verbindlichkeiten"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -247,6 +254,7 @@ posten = "Passiva C. 8."
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+rolle = "gesellschafter"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"

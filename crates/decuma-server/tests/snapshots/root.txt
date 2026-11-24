@@ -58,7 +58,7 @@ Commands:
   bankkonto.aendern
           Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
   bankkonto.anlegen
-          Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.
+          Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the opening balance at the start of its date.
   bankkonto.liste
           The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
   bankkonto.schliessen

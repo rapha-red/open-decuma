@@ -1772,7 +1772,10 @@ impl Command for Uebersicht {
                 .map(|(nr, w)| Groesste {
                     konto: nr.clone(),
                     bezeichnung: b.bezeichnung(nr),
-                    kategorie: kategorien.iter().find(|k| &k.konto == nr).map(|k| k.satz.clone()),
+                    kategorie: kategorien
+                        .iter()
+                        .find(|k| b.plan.konto_der_regel(&k.konto).as_ref() == Ok(nr))
+                        .map(|k| k.satz.clone()),
                     wert: *w,
                 })
                 .collect()

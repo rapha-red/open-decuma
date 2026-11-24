@@ -136,8 +136,8 @@ async fn konto_pruefen(ctx: &mut Ctx, betrieb: Uuid, konto: &str, tag: NaiveDate
             format!("Konto {konto} is no Konto of kind aktiv in the Kontenplan"),
             format!("Konto {konto} ist kein aktives Konto des Kontenplans."),
         )
-        .next("Name the Konto of the bank balance, for example 1800 (Guthaben bei Kreditinstituten).")
-        .next_de("Nenne das Konto des Bankguthabens, etwa 1800 (Guthaben bei Kreditinstituten)."));
+        .next("Name the Konto of the bank balance (Guthaben bei Kreditinstituten, kontenplan.lesen).")
+        .next_de("Nenne das Konto des Bankguthabens (Guthaben bei Kreditinstituten, kontenplan.lesen)."));
     }
     Ok(())
 }
@@ -168,7 +168,7 @@ pub struct BankkontoNeu {
     pub betrieb_id: Option<Uuid>,
     pub name: String,
     pub iban: String,
-    /// Default 1800.
+    /// Default: the bank Konto of the Kontenplan.
     #[serde(default)]
     pub konto: Option<String>,
     pub anfangssaldo: Betrag,
@@ -179,13 +179,16 @@ pub struct BankkontoAnlegen;
 
 impl Command for BankkontoAnlegen {
     const NAME: &'static str = "bankkonto.anlegen";
-    const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.";
+    const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the opening balance at the start of its date.";
     type Payload = BankkontoNeu;
     type Output = Bankkonto;
     async fn handle(p: BankkontoNeu, ctx: &mut Ctx) -> Result<Bankkonto, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let iban = iban(&p.iban)?;
-        let konto = p.konto.unwrap_or_else(|| "1800".into());
+        let konto = match p.konto {
+            Some(k) => k,
+            None => plan(ctx, b, p.eroeffnet_am, false).await?.konto_der_rolle("bank")?,
+        };
         konto_pruefen(ctx, b, &konto, p.eroeffnet_am).await?;
         iban_frei(ctx, &iban, None).await?;
         let id = Uuid::new_v4();

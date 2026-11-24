@@ -16,8 +16,25 @@ use crate::journal::{self, Buchung, Neu, Rolle, Seite, Zeile};
 use crate::regeln;
 use crate::{betrieb, not_found, validation};
 
-pub const FORDERUNGEN: &str = "1200";
-pub const VERBINDLICHKEITEN: &str = "3300";
+/// The Konten of the roles of every Kontenplan (betrieb_id, rolle, konto), as a query to put in a
+/// `with rolle as (...)`: code never names a Konto number.
+macro_rules! rollen {
+    () => {
+        "select kp.betrieb_id, k->>'rolle' as rolle, k->>'schluessel' as konto
+           from kontenplan kp
+           join regelwerk_version r on r.art = 'kontenrahmen' and r.kennung = kp.kontenrahmen
+             and r.gueltig_ab = kp.kontenrahmen_ab
+           cross join jsonb_array_elements(r.inhalt) k where k ? 'rolle'"
+    };
+}
+pub(crate) use rollen;
+
+/// The Konto of a role in the Kontenplan of the Betrieb (rolle: forderungen, verbindlichkeiten,
+/// bank, kasse, gesellschafter, privateinlage).
+pub(crate) async fn rollen_konto(ctx: &mut Ctx, datum: NaiveDate, rolle: &str) -> Result<String, Error> {
+    let b = betrieb(ctx, None).await?;
+    journal::plan(ctx, b, datum, false).await?.konto_der_rolle(rolle)
+}
 
 fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(Code::Conflict, en).de(de)
@@ -37,10 +54,10 @@ impl Art {
             Art::Verbindlichkeit => "verbindlichkeit",
         }
     }
-    fn konto(self) -> &'static str {
+    fn rolle(self) -> &'static str {
         match self {
-            Art::Forderung => FORDERUNGEN,
-            Art::Verbindlichkeit => VERBINDLICHKEITEN,
+            Art::Forderung => "forderungen",
+            Art::Verbindlichkeit => "verbindlichkeiten",
         }
     }
 }
@@ -147,18 +164,21 @@ fn altersklasse(tage: i64) -> &'static str {
 /// A Posten is a Buchung, neither a Storno nor reversed nor a payment Buchung, with lines on
 /// Forderungen (Soll) or Verbindlichkeiten (Haben).
 pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) -> Result<Vec<OffenerPosten>, Error> {
-    let rows: Vec<PostenRow> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, b.text, b.vorgang_id, l.konto, sum(l.betrag),
+    let rows: Vec<PostenRow> = sqlx::query_as(concat!(
+        "with rolle as (",
+        rollen!(),
+        ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
            coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
            (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
              order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1)
          from buchung b join buchungszeile l on l.buchung_id = b.id
+         join rolle ro on ro.betrieb_id = b.betrieb_id and ro.konto = l.konto
          where ($1::uuid is null or b.id = $1) and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)
            and not exists (select 1 from zahlung z where z.buchung_id = b.id)
-           and ((l.konto = '1200' and l.seite = 'soll') or (l.konto = '3300' and l.seite = 'haben'))
-         group by b.id, l.konto order by b.datum, b.nummer",
-    )
+           and ((ro.rolle = 'forderungen' and l.seite = 'soll') or (ro.rolle = 'verbindlichkeiten' and l.seite = 'haben'))
+         group by b.id, ro.rolle order by b.datum, b.nummer",
+    ))
     .bind(nur)
     .fetch_all(ctx.db())
     .await?;
@@ -178,8 +198,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         stichtag
     };
     let mut out = Vec::new();
-    for (id, nummer, datum, text, vorgang, konto, betrag, beleg_ids, felder) in rows {
-        let art = if konto == FORDERUNGEN {
+    for (id, nummer, datum, text, vorgang, rolle, betrag, beleg_ids, felder) in rows {
+        let art = if rolle == "forderungen" {
             Art::Forderung
         } else {
             Art::Verbindlichkeit
@@ -243,12 +263,16 @@ pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Erro
         .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
 }
 
-/// The Konto of "privat ausgelegt", as the capture of Books 1 books it.
-pub(crate) async fn privat_konto(ctx: &mut Ctx) -> Result<&'static str, Error> {
+/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it.
+pub(crate) async fn privat_rolle(ctx: &mut Ctx) -> Result<&'static str, Error> {
     let art: String = sqlx::query_scalar("select mandantenart from mandant")
         .fetch_one(ctx.db())
         .await?;
-    Ok(if art == "juristische_person" { "3640" } else { "2180" })
+    Ok(if art == "juristische_person" {
+        "gesellschafter"
+    } else {
+        "privateinlage"
+    })
 }
 
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,
@@ -429,7 +453,7 @@ pub(crate) async fn buchen(
             _ => Seite::Soll,
         };
         zeilen.push(Zeile {
-            konto: p.art.konto().into(),
+            konto: plan.konto_der_rolle(p.art.rolle())?,
             seite,
             betrag: t.betrag.abs(),
             steuerschluessel: None,
@@ -562,7 +586,8 @@ pub(crate) async fn zahlung_eintragen(
     Ok(())
 }
 
-/// The Konto of a Bankkonto: the one given, the only open one, or 1800 when there is none.
+/// The Konto of a Bankkonto: the one given, the only open one, or the bank Konto of the
+/// Kontenplan when there is none.
 pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Option<Uuid>), Error> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "select id, konto from bankkonto where ($1::uuid is null or id = $1) and ($1::uuid is not null or geschlossen_am is null)",
@@ -573,7 +598,7 @@ pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(Strin
     match (id, rows.as_slice()) {
         (Some(_), [(i, k)]) => Ok((k.clone(), Some(*i))),
         (Some(_), _) => Err(not_found("Bankkonto", "Dieses Bankkonto")),
-        (None, []) => Ok(("1800".into(), None)),
+        (None, []) => Ok((rollen_konto(ctx, ctx.heute(), "bank").await?, None)),
         (None, [(i, k)]) => Ok((k.clone(), Some(*i))),
         (None, _) => Err(validation(
             "this Mandant has several Bankkonten; give bankkonto_id",
@@ -695,14 +720,17 @@ impl Command for ZahlungErfassen {
         }
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
-            Weg::Bar => ("1600".to_string(), None),
+            Weg::Bar => (rollen_konto(ctx, p.datum, "kasse").await?, None),
             Weg::PrivatAusgelegt if art == Art::Forderung => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",
                     "Eine Einnahme wird nicht privat ausgelegt; wähle Bank oder bar.",
                 ));
             }
-            Weg::PrivatAusgelegt => (privat_konto(ctx).await?.to_string(), None),
+            Weg::PrivatAusgelegt => {
+                let rolle = privat_rolle(ctx).await?;
+                (rollen_konto(ctx, p.datum, rolle).await?, None)
+            }
         };
         let teile: Vec<Teil> = posten.iter().map(|(o, b)| Teil { posten: o, betrag: *b }).collect();
         let text = p.text.clone().unwrap_or_else(|| {

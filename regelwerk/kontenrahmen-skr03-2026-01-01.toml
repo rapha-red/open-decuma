@@ -1,0 +1,646 @@
+# Kontenrahmen with numbers compatible with the standard chart SKR03, so that books can be
+# exchanged. The labels are the project's own (the same as for the SKR04 Konto of the same content);
+# no label of the publisher's list is taken over and that list is not reproduced. The file's source
+# is the publisher's list for 2026 (Art.-Nr. 11174, Stand 2026-01-01) as the kb document
+# jahresabschluss/gliederung-bilanz-und-guv.md, section "SKR03: Kontenbereiche je Posten", read it:
+# the 42 Konten of its check against the worked example (table "Probe: Muster GmbH 2026 mit
+# SKR03-Konten"), each with the position both lists give it. An entry's own source is the statute
+# of its position. Every other number of the chart has its position through the SKR03 ranges of the
+# Gliederung (gliederung-hgb-2026-01-01.toml); the reports never read the class from the number.
+#
+# Schema as in kontenrahmen-skr04-2026-01-01.toml, plus:
+# - skr04: the SKR04 Konto with the same content (kb, same table: both lists carry the Konto with
+#   the same label and position). Steuerschlüssel and Kategorien name their Konten in SKR04; a
+#   Betrieb on this chart posts to the Konto that names them here. A key or Kategorie whose SKR04
+#   Konto has no counterpart here is refused for such a Betrieb.
+# - rolle: the function code asks a Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
+#   gesellschafter, privateinlage). Not in this version, because the kb names no number: kasse
+#   (the list's range 1000-1020), privateinlage (range 1800-1999), a Saldenvortrag Konto
+#   (Klasse 9 without position, 9000-9139), the 7 percent and intra-Community tax Konten.
+# - The default Steuerschlüssel is that of the SKR04 counterpart (the same content, the same
+#   treatment).
+art = "kontenrahmen"
+kennung = "skr03"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # every number as the kb read it from the publisher's list for 2026
+zweite_ableitung = false # the pairs with SKR04 rest on equal labels; no conversion table of the publisher
+golden_tests = true # Bilanz and GuV of the worked example of the kb in SKR03 numbers
+
+[[eintrag]]
+schluessel = "0480"
+bezeichnung = "Geringwertige Wirtschaftsgüter der Betriebs- und Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+skr04 = "0670"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0490"
+bezeichnung = "Andere Betriebs- und Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+skr04 = "0690"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0800"
+bezeichnung = "Gezeichnetes Kapital"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. I."
+position = "passiva.A.I"
+norm = "§ 266 Abs. 3 A. I. HGB"
+skr04 = "2900"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0860"
+bezeichnung = "Gewinnvortrag"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. IV."
+position = "passiva.A.IV"
+norm = "§ 266 Abs. 3 A. IV. HGB"
+skr04 = "2970"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0955"
+bezeichnung = "Steuerrückstellungen"
+klasse = 0
+art = "passiv"
+posten = "Passiva B.2"
+position = "passiva.B.2"
+norm = "§ 266 Abs. 3 B. 2. HGB"
+skr04 = "3020"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0956"
+bezeichnung = "Steuerrückstellungen, Gewerbesteuer"
+klasse = 0
+art = "passiv"
+posten = "Passiva B.2"
+position = "passiva.B.2"
+norm = "§ 266 Abs. 3 B. 2. HGB"
+skr04 = "3035"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0963"
+bezeichnung = "Steuerrückstellungen, Körperschaftsteuer"
+klasse = 0
+art = "passiv"
+posten = "Passiva B.2"
+position = "passiva.B.2"
+norm = "§ 266 Abs. 3 B. 2. HGB"
+skr04 = "3040"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0977"
+bezeichnung = "Sonstige Rückstellungen, Kosten des Jahresabschlusses und seiner Prüfung"
+klasse = 0
+art = "passiv"
+posten = "Passiva B.3"
+position = "passiva.B.3"
+norm = "§ 266 Abs. 3 B. 3. HGB"
+skr04 = "3095"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0980"
+bezeichnung = "Aktiver Rechnungsabgrenzungsposten"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva C"
+position = "aktiva.C"
+norm = "§ 266 Abs. 2 C. HGB"
+skr04 = "1900"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0998"
+bezeichnung = "Einzelwertberichtigungen auf Forderungen aus Lieferungen und Leistungen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva B.II.1"
+position = "aktiva.B.II.1"
+norm = "§ 266 Abs. 2 B. II. 1. HGB"
+skr04 = "1246"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1200"
+bezeichnung = "Guthaben bei Kreditinstituten"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. IV. (Saldo im Haben: Passiva C. 2.)"
+position = "aktiva.B.IV"
+position_gegenseite = "passiva.C.2"
+norm = "§ 266 Abs. 2 B. IV. HGB"
+rolle = "bank"
+skr04 = "1800"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1400"
+bezeichnung = "Forderungen aus Lieferungen und Leistungen"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 1."
+position = "aktiva.B.II.1"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 1. HGB"
+rolle = "forderungen"
+skr04 = "1200"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1576"
+bezeichnung = "Vorsteuer aus Rechnungen, 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+skr04 = "1406"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1577"
+bezeichnung = "Vorsteuer aus Steuer, die du als Leistungsempfänger schuldest (§ 13b UStG), 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+position = "aktiva.B.II.4"
+position_gegenseite = "passiva.C.8"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+skr04 = "1407"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1600"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen"
+klasse = 1
+art = "passiv"
+posten = "Passiva C. 4."
+position = "passiva.C.4"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 4. HGB"
+rolle = "verbindlichkeiten"
+skr04 = "3300"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1665"
+bezeichnung = "Sonstige Verbindlichkeiten gegenüber Gesellschaftern"
+klasse = 1
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+rolle = "gesellschafter"
+skr04 = "3640"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1741"
+bezeichnung = "Sonstige Verbindlichkeiten, einbehaltene Lohnsteuer und Kirchensteuer"
+klasse = 1
+art = "passiv"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3730"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1776"
+bezeichnung = "Umsatzsteuer, 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 1 UStG"
+skr04 = "3806"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1780"
+bezeichnung = "Umsatzsteuer, Vorauszahlungen"
+klasse = 1
+art = "steuer"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3820"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1787"
+bezeichnung = "Umsatzsteuer, die du als Leistungsempfänger schuldest (§ 13b UStG), 19 Prozent"
+klasse = 1
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
+skr04 = "3837"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1789"
+bezeichnung = "Umsatzsteuer, Saldo des laufenden Jahres"
+klasse = 1
+art = "steuer"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3840"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2120"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, langfristige Verbindlichkeiten"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7320"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2200"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Körperschaftsteuer"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7600"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2208"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Solidaritätszuschlag"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7608"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2451"
+bezeichnung = "Einstellung in Einzelwertberichtigungen auf Forderungen"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8"
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6923"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3123"
+bezeichnung = "Bezogene Leistungen von Unternehmern im übrigen Gemeinschaftsgebiet (§ 13b UStG)"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5. b)"
+position = "guv.5.b"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. b HGB; § 13b Abs. 1 UStG"
+steuerschluessel = "RC_EU_19"
+skr04 = "5923"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4120"
+bezeichnung = "Gehälter der Angestellten"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6020"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4124"
+bezeichnung = "Gehälter der Geschäftsführer, die Gesellschafter sind"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.a"
+position = "guv.6.a"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. a HGB"
+skr04 = "6024"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4130"
+bezeichnung = "Soziale Abgaben, gesetzlich"
+klasse = 4
+art = "aufwand"
+posten = "GuV 6.b"
+position = "guv.6.b"
+norm = "§ 275 Abs. 2 Nr. 6 Buchst. b HGB"
+skr04 = "6110"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4210"
+bezeichnung = "Miete für Räume"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6310"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4320"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Gewerbesteuer"
+klasse = 4
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7610"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4360"
+bezeichnung = "Versicherungsbeiträge"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_KEINE"
+skr04 = "6400"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4830"
+bezeichnung = "Abschreibungen auf Sachanlagen"
+klasse = 4
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
+skr04 = "6220"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4855"
+bezeichnung = "Abschreibungen, Sofortabzug geringwertiger Wirtschaftsgüter"
+klasse = 4
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
+skr04 = "6260"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4920"
+bezeichnung = "Telefon, Mobilfunk und Internet"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+skr04 = "6805"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4930"
+bezeichnung = "Bürobedarf und Verbrauchsmaterial"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+skr04 = "6815"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4950"
+bezeichnung = "Rechts- und Beratungskosten"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+skr04 = "6825"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4957"
+bezeichnung = "Kosten des Jahresabschlusses und seiner Prüfung"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+skr04 = "6827"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4964"
+bezeichnung = "Zeitlich befristete Überlassung von Rechten (Softwarelizenzen und -abonnements)"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_19"
+skr04 = "6837"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4970"
+bezeichnung = "Kosten des Zahlungsverkehrs"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+steuerschluessel = "VST_KEINE"
+skr04 = "6855"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "8336"
+bezeichnung = "Umsatzerlöse, sonstige Leistungen an Unternehmer im übrigen Gemeinschaftsgebiet"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 3a Abs. 2, § 18b Satz 1 Nr. 2 UStG"
+steuerschluessel = "NSTB_EU_B2B"
+skr04 = "4336"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "8400"
+bezeichnung = "Umsatzerlöse, Inland, 19 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 1."
+position = "guv.1"
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 12 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+skr04 = "4400"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24

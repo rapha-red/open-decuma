@@ -302,7 +302,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date. */
+        /** Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the opening balance at the start of its date. */
         post: operations["bankkonto.anlegen"];
         delete?: never;
         options?: never;
@@ -2275,7 +2275,7 @@ export interface components {
             eroeffnet_am: string;
             iban: string;
             /**
-             * @description Default 1800.
+             * @description Default: the bank Konto of the Kontenplan.
              * @default null
              */
             konto?: string | null;
@@ -3590,8 +3590,18 @@ export interface components {
             position_gegenseite?: string | null;
             posten?: string | null;
             quelle_url?: string | null;
+            /**
+             * @description The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+             *     gesellschafter, privateinlage.
+             */
+            rolle?: string | null;
             /** @description Soll minus Haben, where a query computes it. */
             saldo?: string | number | null;
+            /**
+             * @description The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
+             *     Kategorien name.
+             */
+            skr04?: string | null;
             /** @description Default Steuerschlüssel. */
             steuerschluessel?: string | null;
         };

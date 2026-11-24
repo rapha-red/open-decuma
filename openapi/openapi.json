@@ -717,7 +717,7 @@
           },
           "konto": {
             "default": null,
-            "description": "Default 1800.",
+            "description": "Default: the bank Konto of the Kontenplan.",
             "type": [
               "string",
               "null"
@@ -5250,12 +5250,26 @@
               "null"
             ]
           },
+          "rolle": {
+            "description": "The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,\ngesellschafter, privateinlage.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "saldo": {
             "description": "Soll minus Haben, where a query computes it.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "skr04": {
+            "description": "The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and\nKategorien name.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -12171,7 +12185,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default 1800), the opening balance at the start of its date.",
+        "summary": "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the opening balance at the start of its date.",
         "tags": [
           "bankkonto"
         ],

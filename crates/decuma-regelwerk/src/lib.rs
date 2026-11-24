@@ -272,7 +272,8 @@ pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
 }
 
 /// Every Konto of a Kontenrahmen names a position of a Gliederung (and its other-side position, if
-/// any), and its number lies in a range of that position for its Kontenrahmen.
+/// any), and its number lies in a range of that position for its Kontenrahmen. The ranges of one
+/// Kontenrahmen never overlap, so a number lies in exactly one position; a role names one Konto.
 fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
     let positionen: BTreeMap<&str, &Value> = versionen
         .iter()
@@ -280,7 +281,45 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
         .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
         .filter_map(|e| Some((e["schluessel"].as_str()?, e)))
         .collect();
+    for g in versionen.iter().filter(|v| v.art == Art::Gliederung) {
+        // (kennung, from, to, position) of every range.
+        let mut r: Vec<(&str, &str, &str, &str)> = vec![];
+        for e in g.inhalt.as_array().into_iter().flatten() {
+            let pos = e["schluessel"].as_str().unwrap_or_default();
+            for (kennung, bs) in e["bereiche"].as_object().into_iter().flatten() {
+                for b in bs.as_array().into_iter().flatten() {
+                    let b = b.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
+                    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+                    r.push((kennung, von, bis, pos));
+                }
+            }
+        }
+        r.sort();
+        for (i, a) in r.iter().enumerate() {
+            for b in r[i + 1..].iter().take_while(|b| b.0 == a.0 && b.1 <= a.2) {
+                // A range read once for a Soll and once for a Haben balance is one position.
+                if a.3 != b.3 {
+                    out.push(format!(
+                        "{} {}: the ranges of {} and {} overlap",
+                        g.datei,
+                        a.0,
+                        a.3.min(b.3),
+                        a.3.max(b.3)
+                    ));
+                }
+            }
+        }
+    }
     for v in versionen.iter().filter(|v| v.art == Art::Kontenrahmen) {
+        let mut rollen: BTreeMap<&str, &str> = BTreeMap::new();
+        for k in v.inhalt.as_array().into_iter().flatten() {
+            let nr = k["schluessel"].as_str().unwrap_or_default();
+            if let Some(r) = k["rolle"].as_str()
+                && let Some(erst) = rollen.insert(r, nr)
+            {
+                out.push(format!("{}: role {r} names {erst} and {nr}", v.datei));
+            }
+        }
         for k in v.inhalt.as_array().into_iter().flatten() {
             let nr = k["schluessel"].as_str().unwrap_or_default();
             let Some(pos) = k["position"].as_str() else {

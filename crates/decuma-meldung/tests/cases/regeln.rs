@@ -69,12 +69,12 @@ impl Regeln {
         self.schluessel.iter().find(|s| s.schluessel == key)
     }
 
-    /// A Kontenplan without Konten: the derivation of lines needs only the keys.
+    /// A Kontenplan in SKR04 numbers without Konten: the derivation of lines needs only the keys.
     pub fn plan(&self) -> Plan {
         Plan {
             betrieb: Uuid::nil(),
             version: Version {
-                kennung: "test".into(),
+                kennung: "skr04".into(),
                 gueltig_ab: self.schluessel_ab,
                 quelle_url: String::new(),
                 abgerufen_am: self.schluessel_ab,

@@ -105,6 +105,14 @@ pub struct KontoRegel {
     pub steuerschluessel: Option<String>,
     /// The number was checked against the publisher's list; false: only its range is documented.
     pub nummer_geprueft: bool,
+    /// The function code asks the Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
+    /// gesellschafter, privateinlage); at most one Konto per role.
+    #[serde(default)]
+    pub rolle: Option<String>,
+    /// Another Kontenrahmen: the SKR04 Konto of the same content. Steuerschlüssel and Kategorien
+    /// name their Konten in SKR04.
+    #[serde(default)]
+    pub skr04: Option<String>,
     #[serde(default)]
     pub quelle: Option<Quelle>,
 }

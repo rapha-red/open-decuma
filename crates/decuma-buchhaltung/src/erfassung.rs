@@ -307,7 +307,7 @@ pub(crate) async fn erfassen(
         let a = journal::ableiten(
             &plan,
             &Basis {
-                konto: k.konto.clone(),
+                konto: plan.konto_der_regel(&k.konto)?,
                 seite,
                 betrag,
                 ist_brutto,
@@ -381,14 +381,13 @@ pub(crate) async fn erfassen(
     let ausgabe = richtung.as_deref() == Some("ausgabe");
     let gegenkonto = match e.bezahlt {
         None | Some(Bezahlt::NochOffen) => {
-            if ausgabe {
-                "3300"
-            } else {
-                "1200"
-            }
+            plan.konto_der_rolle(if ausgabe { "verbindlichkeiten" } else { "forderungen" })?
         }
-        Some(Bezahlt::Bank) => bank.as_ref().map_or("1800", |(k, _)| k.as_str()),
-        Some(Bezahlt::Bar) => "1600",
+        Some(Bezahlt::Bank) => match &bank {
+            Some((k, _)) => k.clone(),
+            None => plan.konto_der_rolle("bank")?,
+        },
+        Some(Bezahlt::Bar) => plan.konto_der_rolle("kasse")?,
         Some(Bezahlt::PrivatAusgelegt) => {
             if !ausgabe {
                 return Err(validation(
@@ -399,7 +398,11 @@ pub(crate) async fn erfassen(
             let art: String = sqlx::query_scalar("select mandantenart from mandant")
                 .fetch_one(ctx.db())
                 .await?;
-            if art == "juristische_person" { "3640" } else { "2180" }
+            plan.konto_der_rolle(if art == "juristische_person" {
+                "gesellschafter"
+            } else {
+                "privateinlage"
+            })?
         }
     };
     if e.bezahlt.is_none() {
@@ -429,7 +432,7 @@ pub(crate) async fn erfassen(
         (Seite::Soll, -s)
     };
     zeilen.push(Zeile {
-        konto: gegenkonto.into(),
+        konto: gegenkonto.clone(),
         seite,
         betrag,
         steuerschluessel: None,
@@ -569,7 +572,15 @@ pub(crate) async fn erfassen(
         let b = if e.erstattung { -betrag } else { betrag };
         let bankkonto = bank.as_ref().and_then(|(_, b)| *b);
         zahlung::zahlung_eintragen(
-            ctx, buchung_id, buchung_id, art, b, belegdatum, weg, gegenkonto, bankkonto,
+            ctx,
+            buchung_id,
+            buchung_id,
+            art,
+            b,
+            belegdatum,
+            weg,
+            &gegenkonto,
+            bankkonto,
         )
         .await?;
         if !ausgabe && !e.erstattung {

@@ -759,7 +759,7 @@ async fn an_posten(
                 let a = journal::ableiten(
                     &plan,
                     &Basis {
-                        konto: k.konto.clone(),
+                        konto: plan.konto_der_regel(&k.konto)?,
                         seite: Seite::Soll,
                         betrag: diff,
                         ist_brutto: true,
@@ -1319,6 +1319,7 @@ impl Command for Klaeren {
                     .next("Clear it with your Steuerberater; until then the Bankumsatz stays open.")
                     .next_de("Kläre das mit deinem Steuerberater; bis dahin bleibt der Bankumsatz offen."));
                 }
+                let einlage = zahlung::rollen_konto(ctx, u.buchungstag, "privateinlage").await?;
                 let z = |k: &str, s| ZeileEingabe {
                     konto: k.into(),
                     seite: s,
@@ -1335,7 +1336,7 @@ impl Command for Klaeren {
                         betrieb_id: None,
                         datum: u.buchungstag,
                         text: "Privateinlage".into(),
-                        zeilen: vec![z(&konto, Seite::Soll), z("2180", Seite::Haben)],
+                        zeilen: vec![z(&konto, Seite::Soll), z(&einlage, Seite::Haben)],
                         belege: vec![],
                         eigenbeleg: Some(eb()?),
                         leistungsdatum: None,
