@@ -35,8 +35,8 @@
 #   expenses. Whether a software or cloud subscription is such a right: StB-Frage.
 # - 5923 and 5925 are the list's § 13b Konten at 19 percent (automatic Vorsteuer and Umsatzsteuer
 #   at 19 percent), placed under GuV 5. b); their 7 percent counterparts are not in this subset.
-# - 2180 is the list's Konto for Privateinlagen under Vollhafter/Einzelunternehmer; the list also
-#   has a variant marked for Einzelunternehmen only (2181).
+# - Privateinlagen of an Einzelunternehmen: 2181 (the list's Konto marked for Einzelunternehmen
+#   only); 2180 belongs to the Vollhafter of a Personengesellschaft and has no position yet.
 art = "kontenrahmen"
 kennung = "skr04"
 gueltig_ab = 2026-01-01
@@ -189,21 +189,6 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
 
 # ---------- Klasse 2: Eigenkapital ----------
-
-[[eintrag]]
-schluessel = "2180"
-bezeichnung = "Einlagen des Inhabers aus seinem Privatvermögen"
-klasse = 2
-art = "eigenkapital"
-posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
-position = "passiva.A"
-norm = "§ 247 Abs. 1 HGB"
-rolle = "privateinlage"
-eigenkapital = "einlage"
-nummer_geprueft = true
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__247.html"
-abgerufen_am = 2026-11-23
 
 [[eintrag]]
 schluessel = "2900"
@@ -867,19 +852,6 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
 
 [[eintrag]]
-schluessel = "2100"
-bezeichnung = "Entnahmen des Inhabers in sein Privatvermögen"
-klasse = 2
-art = "eigenkapital"
-posten = "Passiva A"
-position = "passiva.A"
-norm = "§ 266 Abs. 3 A. HGB"
-nummer_geprueft = true
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__266.html"
-abgerufen_am = 2026-11-24
-
-[[eintrag]]
 schluessel = "2920"
 bezeichnung = "Kapitalrücklage"
 klasse = 2
@@ -1481,8 +1453,24 @@ art = "eigenkapital"
 posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
 position = "passiva.A"
 norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+rolle = "privateinlage"
 eigenkapital = "einlage"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3641"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern, Restlaufzeit bis ein Jahr"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8. (Saldo auf der Gegenseite: Aktiva B. II. 4.)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+seitenwechsel = "je_gesellschafter"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24

@@ -1,0 +1,19 @@
+titel = "Einzelunternehmen: free range 2030-2049 and private accounts ending in 9 join the equity item; 2100 (partnership) has no position"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md (decuma-plugin 75337b3): Bilanz, Aktivseite (eigene Zeilen der Listen, Anzahlungen), SKR03: Kontenbereiche je Posten, Konten mit wechselnder Bilanzseite"
+norm = "§ 247 Abs. 1 HGB"
+rechtsform = "einzelunternehmen"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["1800", "s", "10000.00"], ["2030", "h", "10000.00"]]
+[[buchung]]
+datum = "2026-05-01"
+zeilen = [["2109", "s", "1000.00"], ["1800", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-06-01"
+zeilen = [["2100", "s", "100.00"], ["1800", "h", "100.00"]]
+[erwartet]
+werte = { "passiva.A" = "9000.00" }
+ohne_position = ["2100"]

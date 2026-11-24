@@ -1343,8 +1343,8 @@ impl Command for Bilanz {
                 code: "steuerzahlung_ohne_meldung".into(),
                 text: tx(
                     ctx,
-                    format!("{n} lines on the Umsatzsteuer Konten belong to no Meldung; they stand by their own balance until a Meldung is assigned."),
-                    format!("{n} Zeilen auf den Umsatzsteuerkonten gehören zu keiner Meldung; sie stehen mit ihrem eigenen Saldo da, bis eine Meldung zugeordnet ist."),
+                    format!("{n} lines on the Umsatzsteuer Konten belong to no Meldung (a payment or refund without reference, a collective payment, a refund the Finanzamt offset, or a tax line in no Voranmeldung). Which Meldung do they belong to? Until then they stand by their own balance and count in no year."),
+                    format!("{n} Zeilen auf den Umsatzsteuerkonten gehören zu keiner Meldung (Zahlung oder Erstattung ohne Bezug, Sammelzahlung, vom Finanzamt verrechnete Erstattung oder Steuerzeile in keiner Voranmeldung). Zu welcher Meldung gehören sie? Bis dahin stehen sie mit ihrem eigenen Saldo da und zählen in kein Jahr."),
                 ),
                 anzahl: Some(n as i64),
                 betrag: None,

@@ -63,6 +63,9 @@ struct Erwartet {
     vortrag: Option<String>,
     #[serde(default)]
     geprueft: Option<bool>,
+    /// Konten booked but in no position (Bilanz).
+    #[serde(default)]
+    ohne_position: Vec<String>,
     /// Summe Aktiva (Bilanz).
     #[serde(default)]
     bilanzsumme: Option<String>,
@@ -123,7 +126,43 @@ fn every_case_of_the_report_logic() {
             "{}: cites kb and norm",
             fall.titel
         );
-        let (plan, schema) = regeln(fall.kontenrahmen.as_deref().unwrap_or("skr04"));
+        let (mut plan, schema) = regeln(fall.kontenrahmen.as_deref().unwrap_or("skr04"));
+        // A number the rule data does not list takes the position of its range, as an own Konto
+        // of the Betrieb does (journal::plan); a number in no range keeps none.
+        for bu in &fall.buchung {
+            for z in &bu.zeilen {
+                if plan.konten.contains_key(&z[0]) {
+                    continue;
+                }
+                let pos =
+                    decuma_buchhaltung::regeln::position_der_nummer(&plan.gliederung, &plan.version.kennung, &z[0])
+                        .map(|p| p.schluessel.clone());
+                plan.konten.insert(
+                    z[0].clone(),
+                    journal::Konto {
+                        nummer: z[0].clone(),
+                        bezeichnung: z[0].clone(),
+                        klasse: z[0][..1].parse().unwrap(),
+                        art: "aktiv".into(),
+                        posten: None,
+                        position: pos,
+                        position_gegenseite: None,
+                        position_bezeichnung: None,
+                        norm: None,
+                        steuerschluessel: None,
+                        eigenes: true,
+                        nummer_geprueft: false,
+                        rolle: None,
+                        skr04: None,
+                        seitenwechsel: None,
+                        eigenkapital: None,
+                        quelle_url: None,
+                        abgerufen_am: None,
+                        saldo: None,
+                    },
+                );
+            }
+        }
         let vortrag: Vec<String> = plan
             .konten
             .values()
@@ -185,6 +224,7 @@ fn every_case_of_the_report_logic() {
         };
         let mut ist: BTreeMap<String, Betrag> = BTreeMap::new();
         let (mut ergebnis, mut vortrag_ist, mut geprueft, mut summe) = (None, None, None, None);
+        let mut plan_ohne: Vec<String> = vec![];
         match fall.bericht.as_str() {
             "bilanz" => {
                 let t = decuma_auswertung::bilanz(&b, form);
@@ -194,6 +234,7 @@ fn every_case_of_the_report_logic() {
                 geprueft = Some(s(&t.aktiva) == s(&t.passiva));
                 summe = Some(s(&t.aktiva));
                 ergebnis = Some(t.ergebnis);
+                plan_ohne = t.ohne.clone();
             }
             "guv" => {
                 let (k, e, _, _) = decuma_auswertung::guv_baum(&b, form);
@@ -229,6 +270,13 @@ fn every_case_of_the_report_logic() {
                 ist.get(k).copied(),
                 Some(w.parse::<Betrag>().unwrap()),
                 "{}: {k} in {ist:?}",
+                fall.titel
+            );
+        }
+        for k in &fall.erwartet.ohne_position {
+            assert!(
+                plan_ohne.contains(k),
+                "{}: {k} has no position ({plan_ohne:?})",
                 fall.titel
             );
         }

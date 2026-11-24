@@ -12,14 +12,17 @@
 # statute computes; no Konto), kleinst / kleinst_gegenseite (GuV: the position of § 275 Abs. 5 HGB
 # for a contribution to the result of zero or more / below zero), klein (GuV: positions 1 to 5 are
 # the Rohergebnis of § 276 HGB), nur_form (a position shown only in that form).
-# "vortrag" is no position of the statute: Klasse 9 Saldenvorträge, which no report shows.
+# "vortrag" is no position of the statute: Klasse 9 Saldenvorträge (9000-9009, 9090), which no report shows.
+# Passiva A. holds for both charts only the equity accounts of an Einzelunternehmen (Kapital, the
+# private accounts ending in 1 or 9, SKR04 2030-2049) besides the Kapitalgesellschaft positions; the
+# accounts of a Personengesellschaft have no position (kb, decuma-plugin 75337b3).
 # Not covered (Konten there have no position; the reports list them as without position): SKR04
 # 0980-0999, 1190, 1298, 1299, 2910, 2980-2999, 3060, 6970-6999, 7190-7199, 7390-7399, 7700-7799.
 # SKR03 ranges: the same kb document, section "SKR03: Kontenbereiche je Posten", from the
 # publisher's list for 2026 (Art.-Nr. 11174), which prints the position next to every Konto; a range
 # runs from the first to the last Konto the list places under the position. Not covered for SKR03
-# (the same kinds of Konten as above, and those the kb does not assign one by one): 0048, 0570, 0595,
-# 0819, 0820, 0830, 0839, 0930-0949, 0969, 7090, 7095, 1722, 2480-2499, 2745, 2790-2870, 4984,
+# (the same kinds of Konten as above, and those the kb does not assign one by one): 0570, 0595,
+# 0819, 0820, 0830, 0839, 0930-0949, 0969, 2480-2499, 2745, 2790-2870, 4984,
 # Klasse 9, the Konten for Einzelunternehmen and Personengesellschaften (0005, 0810-0815,
 # 0852-0854, 0857-0859, 0870-0921, 0987-0989, 1385-1389, 1670-1678, 1800-1999) and the
 # Personenkonten (five digits). The ranges of a Kontenrahmen never overlap (decuma regelwerk-pruefen).
@@ -57,7 +60,7 @@ eltern = "aktiva.A.I"
 ebene = 3
 bezeichnung = "Selbst geschaffene gewerbliche Schutzrechte und ähnliche Rechte und Werte"
 norm = "§ 266 Abs. 2 A. I. 1. HGB"
-bereiche = { skr04 = ["0143-0149"], skr03 = ["0043-0047"] }
+bereiche = { skr04 = ["0143-0149"], skr03 = ["0043-0048"] }
 
 [[eintrag]]
 schluessel = "aktiva.A.I.2"
@@ -189,6 +192,7 @@ eltern = "aktiva.B"
 ebene = 2
 bezeichnung = "Vorräte"
 norm = "§ 266 Abs. 2 B. I. HGB"
+bereiche = { skr04 = ["1190"], skr03 = ["1722"] } # erhaltene Anzahlungen, von den Vorräten offen abgesetzt (§ 268 Abs. 5 Satz 2 HGB); either this or C. 3., never both
 
 [[eintrag]]
 schluessel = "aktiva.B.I.1"
@@ -204,7 +208,7 @@ eltern = "aktiva.B.I"
 ebene = 3
 bezeichnung = "unfertige Erzeugnisse, unfertige Leistungen"
 norm = "§ 266 Abs. 2 B. I. 2. HGB"
-bereiche = { skr04 = ["1040-1099"], skr03 = ["7000-7080"] }
+bereiche = { skr04 = ["1040-1099"], skr03 = ["7000-7080", "7090", "7095"] }
 
 [[eintrag]]
 schluessel = "aktiva.B.I.3"
@@ -320,7 +324,7 @@ schluessel = "passiva.A"
 ebene = 1
 bezeichnung = "Eigenkapital"
 norm = "§ 266 Abs. 3 A. HGB"
-bereiche = { skr04 = ["2000-2899"], skr03 = ["0870-0889", "1800-1899"] }
+bereiche = { skr04 = ["2001", "2011", "2030-2049", "2101", "2109", "2111", "2119", "2121", "2129", "2131", "2139", "2141", "2149", "2151", "2159", "2161", "2169", "2171", "2179", "2181", "2189", "2191", "2199", "2201", "2209", "2211", "2219", "2221", "2229", "2231", "2239", "2241", "2249", "2251", "2259", "2261", "2269", "2271", "2279", "2281", "2289", "2291", "2299", "2301", "2309", "2311", "2319", "2321", "2329", "2331", "2339", "2341", "2349", "2351", "2359", "2361", "2369", "2371", "2379", "2381", "2389", "2391", "2399", "2800-2899"], skr03 = ["0871", "0881", "1801", "1809", "1811", "1819", "1821", "1829", "1831", "1839", "1841", "1849", "1851", "1859", "1861", "1869", "1871", "1879", "1881", "1889", "1891"] }
 
 [[eintrag]]
 schluessel = "passiva.A.I"
@@ -861,6 +865,6 @@ schluessel = "vortrag"
 ebene = 1
 bezeichnung = "Saldenvorträge (kein Posten der Bilanz oder GuV)"
 norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
-bereiche = { skr04 = ["9000"], skr03 = ["9000"] }
+bereiche = { skr04 = ["9000-9009", "9090"], skr03 = ["9000-9009", "9090"] }
 nur_form = "keine"
 
