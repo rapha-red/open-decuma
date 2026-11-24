@@ -379,6 +379,10 @@ pub trait Command: Send + Sync + 'static {
     /// A System Command that records a pending confirmation when the Freigaberichtlinie asks for
     /// this one (`needs_human`): it gets `{ "actor", "payload" }` and returns `bestaetigung_id`.
     const BEI_NACHFRAGE: Option<&'static str> = None;
+    /// A stop action: it only ends or pauses something that runs (a Regel, a Serie, a Mahnfall,
+    /// a Zugriff, an employment) and never starts, resumes or creates anything. An installation
+    /// that limits functions keeps these open, so a function can always be halted.
+    const ANHALTEN: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -413,6 +417,8 @@ pub struct Entry {
     pub betrag: fn(&Value) -> Option<Betrag>,
     pub freigabe_ort: Option<&'static str>,
     pub bei_nachfrage: Option<&'static str>,
+    /// `Command::ANHALTEN`.
+    pub anhalten: bool,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -464,6 +470,7 @@ pub fn entry<C: Command>() -> Entry {
         betrag: betrag::<C>,
         freigabe_ort: C::FREIGABE_ORT,
         bei_nachfrage: C::BEI_NACHFRAGE,
+        anhalten: C::ANHALTEN,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,

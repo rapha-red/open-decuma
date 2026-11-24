@@ -389,6 +389,7 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "regel.pausieren";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a Regel: it issues nothing until switched on again.";
     type Payload = PausierenPayload;
     type Output = Regel;

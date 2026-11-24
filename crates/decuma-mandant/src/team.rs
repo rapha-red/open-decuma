@@ -389,6 +389,7 @@ pub struct NurLesen;
 
 impl Command for NurLesen {
     const NAME: &'static str = "zugriff.nur_lesen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str =
         "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -417,6 +418,7 @@ pub struct Entziehen;
 
 impl Command for Entziehen {
     const NAME: &'static str = "zugriff.entziehen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = ZugriffId;
@@ -819,6 +821,7 @@ pub struct Zurueckziehen;
 
 impl Command for Zurueckziehen {
     const NAME: &'static str = "einladung.zurueckziehen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Withdraw an open invitation; its link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = EinladungId;

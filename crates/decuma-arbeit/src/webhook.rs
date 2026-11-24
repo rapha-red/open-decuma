@@ -405,6 +405,7 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "webhook.pausieren";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a webhook: nothing is delivered to it until it is switched on.";
     type Payload = PausierenPayload;
     type Output = Webhook;

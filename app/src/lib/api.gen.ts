@@ -429,6 +429,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/arbeitnehmer.austritt_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state. */
+        post: operations["arbeitnehmer.austritt_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -1817,6 +1834,23 @@ export interface paths {
         put?: never;
         /** Drop the draft of a Mahnung. */
         post: operations["mahnung.verwerfen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mahnwesen.ausschalten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay. */
+        post: operations["mahnwesen.ausschalten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5563,6 +5597,15 @@ export interface components {
              * @default null
              */
             rechnungsdatum?: string | null;
+        };
+        Austritt: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /**
+             * Format: date
+             * @description The last day of the employment.
+             */
+            ende: string;
         };
         Auswahl: {
             /**
@@ -13603,6 +13646,46 @@ export interface operations {
             };
         };
     };
+    "arbeitnehmer.austritt_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Austritt"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -16896,6 +16979,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Mahnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mahnwesen.ausschalten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mahnwesen"];
                 };
             };
             /** @description Problem */

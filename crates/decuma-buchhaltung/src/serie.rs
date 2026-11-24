@@ -632,6 +632,7 @@ pub struct SeriePausieren;
 
 impl Command for SeriePausieren {
     const NAME: &'static str = "serie.pausieren";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a series: it creates nothing until it is resumed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SerieId;

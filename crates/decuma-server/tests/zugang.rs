@@ -2219,3 +2219,30 @@ async fn recovery_codes_need_the_second_factor() {
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
     i.db.drop().await.unwrap();
 }
+
+/// architecture.md section 12 (D-256): the Commands that carry the second-factor mark, and the
+/// planned ones that must carry it once built (change of the e-mail address, transfer of
+/// ownership). A newly marked or unmarked Command changes this list on purpose.
+#[test]
+fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
+    const MARKIERT: &[&str] = &[
+        "account.loeschen",
+        "account.passwort_aendern",
+        "account.wiederherstellungscodes_erzeugen",
+        "account.zweiter_faktor.ausschalten",
+        "api_schluessel.anlegen",
+        "est.freigeben",
+        "lohnsteuer_anmeldung.freigeben",
+        "mandant.loeschen",
+        "meldung.freigeben",
+    ];
+    // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
+    const GEPLANT: &[&str] = &["email_aendern", "email_wechseln", "uebertragen", "inhaber_wechseln"];
+    let entries = decuma_server::entries();
+    let mut markiert: Vec<&str> = entries.iter().filter(|e| e.zweiter_faktor).map(|e| e.name).collect();
+    markiert.sort();
+    assert_eq!(markiert, MARKIERT);
+    for e in entries.iter().filter(|e| GEPLANT.iter().any(|g| e.name.contains(g))) {
+        assert!(e.zweiter_faktor, "{} must carry the second-factor mark", e.name);
+    }
+}

@@ -1038,3 +1038,41 @@ async fn quartal_mit_leerem_monat_und_liste() {
     );
     i.ende().await;
 }
+
+/// The stop action of the Lohnabrechnung: after the Austritt the Arbeitnehmer is settled up to his
+/// last month only; a state before the latest one is refused.
+#[tokio::test]
+async fn austritt_ends_the_settlement_after_the_last_month() {
+    let i = start("2026-01-15T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "arbeitnehmer.austritt_erfassen",
+            json!({ "arbeitnehmer_id": anna, "ende": "2025-12-31" }),
+        )
+        .await;
+    assert_eq!(s, 409, "before the beginning: {r}");
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.austritt_erfassen",
+        json!({ "arbeitnehmer_id": anna, "ende": "2026-01-31" }),
+    )
+    .await;
+    let nummern = |v: &Value| -> Vec<u64> {
+        v["ergebnis"]["abrechnungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["nr"].as_u64().unwrap())
+            .collect()
+    };
+    let (_, jan) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-01" })).await;
+    assert_eq!(nummern(&jan), [1, 2], "{jan}");
+    let (_, feb) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-02" })).await;
+    assert_eq!(nummern(&feb), [1], "{feb}");
+    i.ende().await;
+}
