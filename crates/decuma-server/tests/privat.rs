@@ -113,7 +113,12 @@ impl I {
             .json()
             .await
             .unwrap();
-        r["token"].as_str().unwrap().into()
+        let t = r["token"].as_str().unwrap().to_string();
+        // Critical Commands (API-Schlüssel, Freigabe) need the second factor (ADR 0036).
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
     }
     /// A household Mandant with Max and Erika Mustermann; returns (token, Mandant, [Person ids]).
     async fn haushalt(&self, t: &str, name: &str) -> (String, Vec<String>) {

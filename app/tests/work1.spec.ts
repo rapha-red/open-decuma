@@ -4,7 +4,7 @@
 // after the Work 1 part of the seed, and the browser with the same day. Every test runs at 390 px
 // and at 1280 px.
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, faktorAn, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-07-25T09:00:00Z'
@@ -87,6 +87,7 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   expect(r.status).toBe(403)
   expect(r.body.code).toBe('not_allowed')
   expect(r.body.next_step).toMatch(/Inhaber/)
+  await faktorAn(b.p.request)
   const schluessel = await api(b.p.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: 'Toni', freigabeklassen: [] }, h)
   ok(schluessel)
   const mitSchluessel = () => b.p.request.post('/v1/queries/mandant.lesen', { headers: { Authorization: `Bearer ${schluessel.body.token}`, 'Content-Type': 'application/json' }, data: { payload: {} } })
