@@ -118,6 +118,9 @@ pub struct KontoRegel {
     /// and year as one amount); none: by the balance of the Konto.
     #[serde(default)]
     pub seitenwechsel: Option<String>,
+    /// The part of the equity of an Einzelunternehmen the Konto feeds: kapital, einlage, entnahme.
+    #[serde(default)]
+    pub eigenkapital: Option<String>,
     #[serde(default)]
     pub quelle: Option<Quelle>,
 }

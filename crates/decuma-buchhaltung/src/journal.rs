@@ -114,6 +114,8 @@ pub struct Konto {
     pub skr04: Option<String>,
     /// Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt.
     pub seitenwechsel: Option<String>,
+    /// The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme.
+    pub eigenkapital: Option<String>,
     pub quelle_url: Option<String>,
     pub abgerufen_am: Option<NaiveDate>,
     /// Soll minus Haben, where a query computes it.
@@ -236,6 +238,7 @@ pub fn konten_der_regeln(
                 rolle: k.rolle,
                 skr04: k.skr04,
                 seitenwechsel: k.seitenwechsel,
+                eigenkapital: k.eigenkapital,
                 quelle_url: Some(url),
                 abgerufen_am: Some(am),
                 saldo: None,
@@ -307,6 +310,7 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
                 rolle: None,
                 skr04: None,
                 seitenwechsel: None,
+                eigenkapital: None,
                 quelle_url: None,
                 abgerufen_am: None,
                 saldo: None,
@@ -2054,6 +2058,7 @@ impl Command for KontoAnlegen {
             rolle: None,
             skr04: None,
             seitenwechsel: None,
+            eigenkapital: None,
             quelle_url: None,
             abgerufen_am: None,
             saldo: None,

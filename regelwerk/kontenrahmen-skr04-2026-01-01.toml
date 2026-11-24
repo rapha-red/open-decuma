@@ -15,7 +15,9 @@
 # statutory position, as text), position (the key of the Gliederung the Konto is anchored to),
 # position_gegenseite (where the publisher's list names a second position for a balance on the
 # other side, "... oder ..." in its column of positions; checked per Konto), norm, steuerschluessel (default key, optional),
-# rolle (the function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
+# eigenkapital (kapital, einlage, entnahme: the part of the equity of an Einzelunternehmen the
+# Konto feeds, kb jahresabschluss/gliederung-bilanz-und-guv.md, "Eigenkapital des Einzelunternehmens
+# rechnen"), rolle (the function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
 # gesellschafter, privateinlage; at most one Konto per role), seitenwechsel (where the side of a
 # Konto with position_gegenseite is decided, kb jahresabschluss/gliederung-bilanz-und-guv.md,
 # "Konten mit wechselnder Bilanzseite", Regel: je_posten per Offener Posten of the Sammelkonto,
@@ -197,6 +199,7 @@ posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
 position = "passiva.A"
 norm = "§ 247 Abs. 1 HGB"
 rolle = "privateinlage"
+eigenkapital = "einlage"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__247.html"
@@ -1370,4 +1373,116 @@ norm = "§ 266 Abs. 2 B. II. 4. HGB; § 266 Abs. 3 C. 8. HGB"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2001"
+bezeichnung = "Kapital des Inhabers, fester Teil"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "kapital"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2011"
+bezeichnung = "Kapital des Inhabers, variabler Teil"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "kapital"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2101"
+bezeichnung = "Entnahmen des Inhabers"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2131"
+bezeichnung = "Unentgeltliche Wertabgaben an den Inhaber"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2151"
+bezeichnung = "Steuern des Inhabers aus dem Betrieb gezahlt"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2201"
+bezeichnung = "Sonderausgaben des Inhabers, beschränkt abzugsfähig"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2231"
+bezeichnung = "Sonderausgaben des Inhabers, unbeschränkt abzugsfähig"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "entnahme"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2181"
+bezeichnung = "Einlagen des Inhabers (Einzelunternehmen)"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Eigenkapital des Einzelunternehmens, § 247 Abs. 1 HGB)"
+position = "passiva.A"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 1 EStG"
+eigenkapital = "einlage"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
 abgerufen_am = 2026-11-24

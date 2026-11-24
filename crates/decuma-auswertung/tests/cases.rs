@@ -29,6 +29,9 @@ struct Fall {
     vergleich_bis: Option<NaiveDate>,
     #[serde(default)]
     wj_monat: Option<u32>,
+    /// "einzelunternehmen": the equity as one item; default a Kapitalgesellschaft.
+    #[serde(default)]
+    rechtsform: Option<String>,
     /// The kennung of the Kontenrahmen; default skr04.
     #[serde(default)]
     kontenrahmen: Option<String>,
@@ -100,6 +103,9 @@ fn regeln(kontenrahmen: &str) -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
 fn baum(k: &[Knoten], out: &mut BTreeMap<String, Betrag>) {
     for n in k {
         out.insert(n.position.clone(), n.wert);
+        for k in n.konten.iter().filter(|k| k.virtuell.is_some()) {
+            out.insert(format!("{}.{}", n.position, k.virtuell.as_deref().unwrap()), k.wert);
+        }
         baum(&n.kinder, out);
     }
 }
@@ -170,6 +176,7 @@ fn every_case_of_the_report_logic() {
             },
             v,
             kostenstelle: None,
+            einzelunternehmen: fall.rechtsform.as_deref() == Some("einzelunternehmen"),
         };
         let form = match fall.form.as_deref() {
             Some("klein") => Form::Klein,

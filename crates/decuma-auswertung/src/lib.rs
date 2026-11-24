@@ -161,6 +161,8 @@ pub struct Basis {
     pub z: Zeitraum,
     pub v: Option<Zeitraum>,
     pub kostenstelle: Option<Uuid>,
+    /// An Einzelunternehmen: its equity is one item (Anfangskapital, Einlagen, Entnahmen, result).
+    pub einzelunternehmen: bool,
 }
 
 fn monatsende(j: i32, m: u32) -> NaiveDate {
@@ -260,6 +262,10 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
         z: Zeitraum { von: heute, bis: heute },
         v: None,
         kostenstelle: q.kostenstelle_id,
+        einzelunternehmen: sqlx::query_scalar::<_, String>("select mandantenart from mandant")
+            .fetch_one(ctx.db())
+            .await?
+            == "natuerliche_person",
     };
     let z = match (q.von, q.bis) {
         (Some(von), Some(bis)) => Zeitraum { von, bis },
@@ -540,6 +546,24 @@ async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     }
 }
 
+/// OHG, KG, GbR and GmbH & Co. KG: the equity per Gesellschafter (§§ 120, 169, 264c HGB) does not
+/// follow from the mapping yet, so their Bilanz is refused; the GuV and the other reports remain.
+async fn ohne_personengesellschaft(ctx: &mut Ctx) -> Result<(), Error> {
+    let art: String = sqlx::query_scalar("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    if art != "personengesellschaft" {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        "the Bilanz of a Personengesellschaft is not available",
+    )
+    .de("Die Bilanz einer Personengesellschaft gibt es hier nicht.")
+    .next("Use the GuV, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
+    .next_de("Nutze GuV, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."))
+}
+
 // ---------- trees ----------
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -548,7 +572,8 @@ pub struct KontoWert {
     pub bezeichnung: String,
     pub wert: Betrag,
     pub vergleich: Betrag,
-    /// null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward) or "ergebnis".
+    /// null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward), "ergebnis", or for
+    /// an Einzelunternehmen "anfangskapital", "einlagen", "entnahmen".
     pub virtuell: Option<String>,
 }
 
@@ -1144,11 +1169,62 @@ fn virtuell_benennen(ctx: &Ctx, knoten: &mut [Knoten]) {
                         "Ergebnis des Wirtschaftsjahres laut GuV",
                     )
                 }
+                Some("anfangskapital") => k.bezeichnung = tx(ctx, "Opening capital", "Anfangskapital"),
+                Some("einlagen") => k.bezeichnung = tx(ctx, "Einlagen of the owner", "Einlagen des Inhabers"),
+                Some("entnahmen") => k.bezeichnung = tx(ctx, "Entnahmen of the owner", "Entnahmen des Inhabers"),
                 _ => {}
             }
         }
         virtuell_benennen(ctx, &mut n.kinder);
     }
+}
+
+/// The equity of an Einzelunternehmen as one item (§ 247 Abs. 1 HGB; kb jahresabschluss/
+/// gliederung-bilanz-und-guv.md, "Eigenkapital des Einzelunternehmens rechnen"): Anfangskapital
+/// (the capital Konten and any other equity Konto, with a result of earlier years not carried
+/// forward), Einlagen, Entnahmen and the result of the year, each a computed line.
+fn eigenkapital_ein_posten(b: &Basis, passiva: &mut [Knoten]) {
+    let Some(ek) = passiva.iter_mut().find(|n| n.position == "passiva.A") else {
+        return;
+    };
+    fn alle(n: &Knoten, out: &mut Vec<KontoWert>) {
+        out.extend(n.konten.iter().cloned());
+        for c in &n.kinder {
+            alle(c, out);
+        }
+    }
+    let mut konten = vec![];
+    alle(ek, &mut konten);
+    let teile = ["anfangskapital", "einlagen", "entnahmen", "ergebnis"];
+    let mut summe = [(Betrag::ZERO, Betrag::ZERO); 4];
+    for k in &konten {
+        let teil = match (
+            k.virtuell.as_deref(),
+            k.konto
+                .as_deref()
+                .and_then(|nr| b.konto(nr))
+                .and_then(|x| x.eigenkapital.as_deref()),
+        ) {
+            (Some("ergebnis"), _) => 3,
+            (_, Some("einlage")) => 1,
+            (_, Some("entnahme")) => 2,
+            _ => 0,
+        };
+        summe[teil].0 += k.wert;
+        summe[teil].1 += k.vergleich;
+    }
+    ek.kinder.clear();
+    ek.konten = teile
+        .iter()
+        .zip(summe)
+        .map(|(t, (wert, vergleich))| KontoWert {
+            konto: None,
+            bezeichnung: (*t).into(),
+            wert,
+            vergleich,
+            virtuell: Some((*t).into()),
+        })
+        .collect();
 }
 
 /// The Bilanz on `b.z.bis` (comparison `b.v.bis`) in a form.
@@ -1180,6 +1256,9 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
     let mut passiva = baum(&seite("passiva."), None, &mut sichtbar_konten);
     leerposten_weg(&mut aktiva);
     leerposten_weg(&mut passiva);
+    if b.einzelunternehmen {
+        eigenkapital_ein_posten(b, &mut passiva);
+    }
     BilanzTeile {
         aktiva,
         passiva,
@@ -1200,6 +1279,7 @@ impl Command for Bilanz {
     async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BilanzAusgabe, Error> {
         let b = basis(ctx, &q, true).await?;
         mit_bilanz(ctx, b.z.bis).await?;
+        ohne_personengesellschaft(ctx).await?;
         let BilanzTeile {
             aktiva,
             mut passiva,

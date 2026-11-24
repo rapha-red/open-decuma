@@ -6226,6 +6226,13 @@
             "description": "An own Konto of the Betrieb.",
             "type": "boolean"
           },
+          "eigenkapital": {
+            "description": "The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "klasse": {
             "format": "uint8",
             "maximum": 255,
@@ -6389,7 +6396,7 @@
             ]
           },
           "virtuell": {
-            "description": "null, \"vortrag\" (result of earlier Wirtschaftsjahre not carried forward) or \"ergebnis\".",
+            "description": "null, \"vortrag\" (result of earlier Wirtschaftsjahre not carried forward), \"ergebnis\", or for\nan Einzelunternehmen \"anfangskapital\", \"einlagen\", \"entnahmen\".",
             "type": [
               "string",
               "null"

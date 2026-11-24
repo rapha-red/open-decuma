@@ -4875,6 +4875,8 @@ export interface components {
             bezeichnung: string;
             /** @description An own Konto of the Betrieb. */
             eigenes: boolean;
+            /** @description The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme. */
+            eigenkapital?: string | null;
             /** Format: uint8 */
             klasse: number;
             norm?: string | null;
@@ -4925,7 +4927,10 @@ export interface components {
             bezeichnung: string;
             konto?: string | null;
             vergleich: string | number;
-            /** @description null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward) or "ergebnis". */
+            /**
+             * @description null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward), "ergebnis", or for
+             *     an Einzelunternehmen "anfangskapital", "einlagen", "entnahmen".
+             */
             virtuell?: string | null;
             wert: string | number;
         };

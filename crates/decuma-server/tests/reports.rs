@@ -769,6 +769,22 @@ async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
     assert_eq!(i.q(&t, &m, "mandant.lesen", json!({})).await["bilanz"], false);
     let (s, _) = i.qs(&t, &m, "bericht.susa", json!({})).await;
     assert_eq!(s, 200, "the SuSa remains");
+    // OHG, KG, GbR, GmbH & Co. KG: no Bilanz from this mapping yet (kb jahresabschluss/
+    // gliederung-bilanz-und-guv.md, Einzelunternehmen und Personengesellschaften), even when
+    // they keep a balance sheet; refused neutrally with the reports that remain.
+    let (tp, mp) = i.neu("ohg@example.com", "personengesellschaft").await;
+    i.ok(
+        &tp,
+        &mp,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "gewinnermittlung": "bilanz" }),
+    )
+    .await;
+    let (s, r) = i.qs(&tp, &mp, "bericht.bilanz", json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("GuV"), "{r}");
+    let (s, r) = i.qs(&tp, &mp, "bericht.guv", json!({})).await;
+    assert_eq!(s, 200, "{r}");
     // Liquidität reads the Offene Posten of its own Betrieb only.
     let info = i.q(&t, &m, "mandant.lesen", json!({})).await;
     let b1 = info["betriebe"][0]["id"].clone();
