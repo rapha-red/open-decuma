@@ -238,6 +238,24 @@ pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Resu
         .ok_or_else(|| crate::internal("grenze kleindifferenz angebot"))
 }
 
+/// After a payment: an own Forderung left with a rest within the Kleindifferenz parameter emits
+/// `posten.rest_offen` (posten_id, rest, datum of the payment). The shipped Regel
+/// `kleindifferenz_erlassen` (off by default) answers it with `posten.rest_erlassen`; a
+/// Verbindlichkeit never emits it, the supplier's waiver needs the person.
+pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveDate) -> Result<(), Error> {
+    let op = zahlung::einer(ctx, posten).await?;
+    if op.art == Art::Forderung
+        && op.ausfall.is_none()
+        && crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, datum).await?)
+    {
+        ctx.emit(
+            "posten.rest_offen",
+            serde_json::json!({ "posten_id": posten, "rest": op.rest.to_string(), "datum": datum, "art": "forderung" }),
+        );
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErlassenPayload {
@@ -273,6 +291,17 @@ impl Command for RestErlassen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.ausfall.is_some() || op.rest <= Betrag::ZERO {
             return Err(zahlung::schon_ausgeglichen(&op));
+        }
+        // A Regel waives only the Mandant's own Forderung, and only within the Kleindifferenz
+        // parameter; the supplier's waiver needs a person.
+        if matches!(ctx.actor, decuma_commands::Actor::Regel { .. })
+            && (op.art != Art::Forderung
+                || !crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, p.datum).await?))
+        {
+            return Err(validation(
+                "a Regel waives only a rest of an own Forderung within the Kleindifferenz parameter",
+                "Eine Regel erlässt nur den Rest einer eigenen Forderung bis zur Kleindifferenz.",
+            ));
         }
         if op.art == Art::Verbindlichkeit && !p.lieferant_verzichtet {
             return Err(validation(

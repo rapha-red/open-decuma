@@ -25,6 +25,7 @@ fn b(s: &str) -> Betrag {
 }
 
 struct I {
+    clock: Arc<SettableClock>,
     ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
@@ -49,6 +50,7 @@ async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     let router = decuma_server::router(app.clone());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
+        clock,
         ablage_dir,
         db,
         url,
@@ -257,6 +259,20 @@ impl I {
             .find(|w| w["schluessel"] == k)
             .unwrap()
             .clone()
+    }
+    /// Delivers the outbox (the Regel engine among its consumers) until nothing is due.
+    async fn zustellen(&self) {
+        let d = decuma_commands::outbox::Dispatcher::new(
+            self.app.exec.pool.clone(),
+            self.clock.clone(),
+            decuma_arbeit::consumers(&self.app.exec),
+        );
+        for _ in 0..50 {
+            if d.run_once().await.unwrap() == 0 {
+                return;
+            }
+        }
+        panic!("the outbox does not settle");
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -1207,5 +1223,74 @@ async fn personengesellschaft_privatkonten() {
             .any(|z| z["konto"] == "2100" && z["seite"] == "soll"),
         "{bu}"
     );
+    i.ende().await;
+}
+
+/// The shipped Regel kleindifferenz_erlassen (catalog op-ausgleich-018, -020; D-240 off by
+/// default): switched off nothing is cleared; switched on it waives an own Forderung's rest within
+/// grenze-kleindifferenz at the payment, split in the payment's period, with the Regel as actor;
+/// above the parameter and on the payable side it never fires.
+#[tokio::test(flavor = "multi_thread")]
+async fn kleindifferenz_regel() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("kleinregel@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, kat) in [
+        ("RE-1", "erloes_inland_19"),
+        ("RE-2", "erloes_inland_19"),
+        ("RE-3", "erloes_inland_19"),
+        ("ER-1", "buerobedarf"),
+    ] {
+        let (s, r) = i
+            .erfassen(&t, &m, nr, "2026-10-01", kat, "1000.00", Some("19"), "noch_offen")
+            .await;
+        assert_eq!(s, 200, "{r}");
+        ids.push(r["buchung_id"].clone());
+    }
+    let zahle = |id: &Value, betrag: &str| json!({ "posten": [{ "posten_id": id, "betrag": betrag }], "datum": "2026-11-02", "weg": "bank" });
+    // Off (the shipped state): nothing cleared.
+    i.ok(&t, &m, "zahlung.erfassen", zahle(&ids[0], "1188.81")).await;
+    i.zustellen().await;
+    assert_eq!(i.posten(&t, &m, &ids[0]).await["rest"], "1.19", "Regel off");
+    let v = i.q(&t, &m, "regel.vorlagen", json!({})).await;
+    let vorlage = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["vorlage"] == "kleindifferenz_erlassen")
+        .unwrap()
+        .clone();
+    let r = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": vorlage["regel"] }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    for (id, betrag) in [(&ids[1], "1188.81"), (&ids[2], "1184.05"), (&ids[3], "1188.81")] {
+        i.ok(&t, &m, "zahlung.erfassen", zahle(id, betrag)).await;
+    }
+    i.zustellen().await;
+    let mut rest = vec![];
+    for id in &ids {
+        rest.push(i.posten(&t, &m, id).await["rest"].clone());
+    }
+    assert_eq!(rest[1], "0.00", "within the parameter: cleared");
+    assert_eq!(rest[2], "5.95", "above the parameter: open");
+    assert_eq!(rest[3], "1.19", "payable side: never by the Regel");
+    // The split in the payment's period, the Regel as actor of the Buchung.
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("-1.00"));
+    let p = i.posten(&t, &m, &ids[1]).await;
+    let erlass = p["zahlungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["weg"] == "erlass")
+        .unwrap()
+        .clone();
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": erlass["buchung_id"] }))
+        .await;
+    assert_eq!(bu["actor"]["kind"], "regel", "{bu}");
     i.ende().await;
 }

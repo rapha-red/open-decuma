@@ -1030,6 +1030,9 @@ impl Command for ZahlungErfassen {
             crate::kasse::nach_buchung(ctx, &k, p.datum, &text, None, g.buchung_id).await?;
         }
         let ids: Vec<Uuid> = posten.iter().map(|(o, _)| o.posten_id).collect();
+        if let [id] = ids.as_slice() {
+            crate::ausfall::rest_offen_melden(ctx, *id, p.datum).await?;
+        }
         let mut st = staende(ctx, &ids).await?;
         for (s, (_, b)) in st.iter_mut().zip(&posten) {
             s.betrag = *b;

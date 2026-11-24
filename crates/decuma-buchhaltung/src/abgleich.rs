@@ -945,6 +945,9 @@ async fn an_posten(
     )
     .await?;
     verknuepfen(ctx, u, g.buchung_id, true).await?;
+    if let ([(p, _)], true) = (teile.as_slice(), passend) {
+        crate::ausfall::rest_offen_melden(ctx, p.posten_id, u.buchungstag).await?;
+    }
     let ueber = passend && teile.last().is_some_and(|(p, b)| *b > p.rest);
     if ueber {
         let b = betrieb(ctx, None).await?;

@@ -473,10 +473,9 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             Err(format!("{abzug} {en} {st}, expected {x:?}"))
         });
     }
-    // Kleindifferenz (verdict 5b and its follow-up): the parameter only decides whether the
-    // waiver is offered; a payment never clears a rest by itself. A later answer that the rest is
-    // waived books the change of the base in the period of the day of that answer
-    // (posten.rest_erlassen), split by the rates of the Rechnung.
+    // Kleindifferenz (verdict 5b and its follow-ups): within the parameter the waiver is offered;
+    // the shipped Regel, when switched on, waives an own Forderung's rest at the payment; a later
+    // answer waives it on its own day (posten.rest_erlassen), split by the rates of the Rechnung.
     if let Some(zahlung) = g
         .get("ereignisse")
         .and_then(Value::as_array)
@@ -488,9 +487,17 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         let mut diff = vec![];
         for n in e?.get("nach_ereignis")?.as_array()? {
             let nr = n.get("ereignis")?.as_integer()?;
+            // The shipped Regel (switched on: "freigegeben") waives an own Forderung's rest within
+            // the parameter at the payment; anything else waits for a person's answer.
+            let regel = zahlung.get("regel_fuer_kleindifferenzen").filter(|r| {
+                forderung
+                    && r.get("freigegeben").and_then(Value::as_bool) == Some(true)
+                    && b(r, "grenze_je_posten").is_some_and(|gr| a::rest_erlassen_anbieten(rest, gr))
+            });
             let antwort = g.get("ereignisse")?.as_array()?.iter().find(|x| {
                 x.get("nr").and_then(Value::as_integer) == Some(nr)
-                    && s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
+                    && (s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
+                        || regel.is_some() && x.get("regel_fuer_kleindifferenzen").is_some())
             });
             let offen = b(n.get("posten")?.as_array()?.first()?, "offen")?;
             let ust = n.get("umsatzsteuer")?.as_array()?;
