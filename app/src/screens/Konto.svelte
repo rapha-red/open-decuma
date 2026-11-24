@@ -8,6 +8,8 @@
   import { tip } from '../lib/tip'
   import Unternehmen from './Unternehmen.svelte'
   import Schluessel from './Schluessel.svelte'
+  import Regeln from './Regeln.svelte'
+  import Freigaberichtlinie from './Freigaberichtlinie.svelte'
   import Du from './Du.svelte'
 
   const s = $derived(seg())
@@ -36,7 +38,18 @@
   {#if s[1] === 'unternehmen'}
     <Unternehmen {info} {error} {neu} />
   {:else if s[1] === 'automatisierung'}
-    <Schluessel />
+    <nav class="tabs sub" aria-label={t('konto.tab.automatisierung')}>
+      {#each [['regeln', t('auto.regeln')], ['freigaberichtlinie', t('auto.richtlinie')], ['schnittstellen/schluessel', t('auto.schnittstellen')]] as [k, label] (k)}
+        <a href={`#/konto/automatisierung/${k}`} aria-current={s[2] === k.split('/')[0] ? 'page' : undefined}>{label}</a>
+      {/each}
+    </nav>
+    {#if s[2] === 'regeln'}
+      <Regeln />
+    {:else if s[2] === 'freigaberichtlinie'}
+      <Freigaberichtlinie />
+    {:else}
+      <Schluessel />
+    {/if}
   {:else if s[1] === 'du'}
     <Du />
   {/if}

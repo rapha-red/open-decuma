@@ -12,6 +12,8 @@ type Result<O> = O extends { responses: { 200: { content: { 'application/json': 
 type CmdOp<N extends string> = Op<paths[`/v1/commands/${N}` & keyof paths]>
 type QryOp<N extends string> = Op<paths[`/v1/queries/${N}` & keyof paths]>
 export type Schemas = components['schemas']
+/** The result of a query, by its name. */
+export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 
 export type Warnung = { code: string; text: string }
 

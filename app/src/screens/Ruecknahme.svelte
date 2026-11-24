@@ -1,0 +1,123 @@
+<script lang="ts">
+  // The Rücknahme of a paused Regel (Work 1b, processes 6a): the preview is a query and changes
+  // nothing. It shows what is reversed (count, sum, the Voranmeldungszeiträume touched), what is
+  // skipped with the reason per group, and what is only listed; a Begründung is required; the one
+  // button runs the Command bound to the preview's hash. No undo.
+  import { command, type QueryResult } from '../lib/api'
+  import { t } from '../lib/i18n.svelte'
+  import { go } from '../lib/router.svelte'
+  import { geld } from '../lib/buch'
+  import { toast } from '../lib/toast.svelte'
+  import type { Key } from '../lib/strings'
+  import Sheet from '../lib/Sheet.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
+
+  let {
+    regel,
+    vorschau: v,
+    close,
+    fertig,
+  }: { regel: QueryResult<'regel.lesen'>; vorschau: QueryResult<'regel.ruecknahme_vorschau'>; close: string; fertig: () => void } = $props()
+  let grund = $state('')
+  let error = $state<unknown>(null)
+  let busy = $state(false)
+  const n = (a: string) => v.nicht_ruecknehmbar.filter((x) => x.art === a).length
+
+  async function los(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    error = null
+    try {
+      const r = await command('regel.zuruecknehmen', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: v.teile > 1 ? { teil: v.teil } : {} })
+      toast(t('rn.done', { n: r.anzahl }))
+      fertig()
+      go(close)
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+<Sheet title={t('rn.do')} sub={v.satz} {close} trail={[[t('konto.titel'), '#/konto/automatisierung'], [regel.name, close]]}>
+  <form id="rn-form" class="stack" onsubmit={los}>
+    {#if v.aktiv}<p class="note">{t('rn.aktiv')}</p>{/if}
+    <section>
+      <p class="hero">{t(v.anzahl === 1 ? 'rn.n.1' : 'rn.n', { n: v.anzahl })}</p>
+      <p>{v.anzahl ? t('rn.summe', { betrag: geld(v.brutto) }) : t('rn.leer')}</p>
+      {#if v.teile > 1}<p class="quiet">{t('rn.teil', { k: v.teil, n: v.teile })}</p>{/if}
+    </section>
+    {#if v.zeitraeume.length}
+      <section aria-labelledby="rn-z">
+        <h3 id="rn-z" class="label">{t('rn.zeitraeume')}</h3>
+        <ul class="zeilen">
+          {#each v.zeitraeume as z (z.meldung)}
+            <li><span>{z.bezeichnung}</span><span class="quiet">{t(`rn.z.${z.zustand}` as Key)}</span><span class="quiet num">{t('rn.z.zeile', { n: z.anzahl, ust: geld(z.umsatzsteuer), vst: geld(z.vorsteuer) })}</span></li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    <section aria-labelledby="rn-s">
+      <h3 id="rn-s" class="label">{t('rn.skip')}</h3>
+      {#if v.uebersprungen.length}
+        <p class="quiet">{t('rn.skip.line')}</p>
+        <ul class="zeilen">
+          {#each v.uebersprungen as g (g.grund)}
+            <li><span><span class="strong">{t(`rn.g.${g.grund}` as Key)}</span><br /><span class="quiet">{g.naechster_schritt}</span></span><span class="num">{g.anzahl}</span><span class="num">{geld(g.brutto)}</span></li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="quiet">{t('rn.skip.keine')}</p>
+      {/if}
+    </section>
+    <section aria-labelledby="rn-l">
+      <h3 id="rn-l" class="label">{t('rn.liste')}</h3>
+      <p>{t('rn.liste.line')}</p>
+      <p class="quiet">{t('rn.liste.n', { r: n('rechnung_ausgestellt'), g: n('extern_gesendet'), s: n('stammdaten') })}</p>
+    </section>
+    <Warnungen warnungen={v.warnungen.filter((w) => w.code !== 'uebersprungen')} />
+    <div class="field">
+      <label for="rn-grund">{t('rn.grund')}</label>
+      <textarea id="rn-grund" rows="2" bind:value={grund} placeholder={t('rn.grund.ph')} required></textarea>
+    </div>
+    <p class="strong">{t('rn.final')}</p>
+    <Refusal {error} />
+  </form>
+  {#snippet foot()}
+    <a class="btn" href={close}>{t('aktion.abbrechen')}</a>
+    <button class="btn primary" form="rn-form" disabled={busy || v.aktiv || !v.anzahl || !grund.trim()}>{t(v.anzahl === 1 ? 'rn.confirm.1' : 'rn.confirm', { n: v.anzahl })}</button>
+  {/snippet}
+</Sheet>
+
+<style>
+  section {
+    display: grid;
+    gap: var(--s2, 8px);
+  }
+  .zeilen {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: var(--s2, 8px);
+  }
+  .zeilen li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--s3, 12px);
+    align-items: baseline;
+  }
+  .field textarea {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  @media (max-width: 760px) {
+    .zeilen li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .zeilen li > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
