@@ -874,7 +874,8 @@ const MELDUNGEN: Spalten = Spalten {
 };
 
 /// Query: every Meldung of the Mandant.
-/// Tax that a Meldung makes due: the one seam every reader of tax payments uses (Liquidität).
+/// Tax that a Meldung makes due, as every reader of tax payments sees it (Liquidität): the
+/// Voranmeldungen here, the Lohnsteuer-Anmeldungen in `decuma_lohn::anmeldung::steuerzahlungen`.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Steuerzahlung {
     pub meldung: String,
@@ -930,7 +931,12 @@ impl Command for Liste {
             }
         }
         let weitere: Vec<String> =
-            sqlx::query_scalar("select meldung from meldung_freigabe union select meldung from uebermittlung")
+            // Only Voranmeldungen: the tables hold every Meldungsart of Filing 1 (ADR 0037).
+            sqlx::query_scalar(
+                "select meldung from meldung_freigabe where meldung like 'ustva-%'
+                 union select meldung from uebermittlung where meldungsart = $1",
+            )
+            .bind(crate::MELDUNGSART)
                 .fetch_all(ctx.db())
                 .await?;
         for m in weitere {

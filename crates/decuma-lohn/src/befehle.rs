@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 11] = [
+pub const NAMEN: [&str; 18] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -28,6 +28,13 @@ pub const NAMEN: [&str; 11] = [
     "lohnlauf.lesen",
     "lohnsteuer_anmeldung.lesen",
     "lohnsteuer_anmeldung.zeitraum_vorschlag",
+    "lohnsteuer_anmeldung.freigeben",
+    "lohnsteuer_anmeldung.eingabeblatt",
+    "lohnsteuer_anmeldung.uebermitteln",
+    "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+    "lohnsteuer_anmeldung.extern_erfassen",
+    "lohnsteuer_anmeldung.liste",
+    "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -46,20 +53,27 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<Abrechnen>(),
         entry::<Korrigieren>(),
         entry::<LaufLesen>(),
-        entry::<AnmeldungLesen>(),
+        entry::<crate::anmeldung::Lesen>(),
         entry::<ZeitraumVorschlag>(),
+        entry::<crate::anmeldung::Freigeben>(),
+        entry::<crate::anmeldung::Eingabeblatt>(),
+        entry::<crate::anmeldung::Uebermitteln>(),
+        entry::<crate::anmeldung::Vermerken>(),
+        entry::<crate::anmeldung::ExternErfassen>(),
+        entry::<crate::anmeldung::ListeLesen>(),
+        entry::<crate::anmeldung::ZahlBestaetigen>(),
     ]
 }
 
-fn internal(e: impl std::fmt::Display) -> Error {
+pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Internal, e.to_string())
 }
 
-fn monatsende(m: NaiveDate) -> NaiveDate {
+pub(crate) fn monatsende(m: NaiveDate) -> NaiveDate {
     (m.with_day(1).unwrap() + Months::new(1)).pred_opt().unwrap()
 }
 
-fn monat_parse(s: &str) -> Result<NaiveDate, Error> {
+pub(crate) fn monat_parse(s: &str) -> Result<NaiveDate, Error> {
     format!("{s}-01").parse().map_err(|_| {
         Error::new(Code::Validation, format!("{s} is no month (YYYY-MM)")).de(format!("{s} ist kein Monat (JJJJ-MM)."))
     })
@@ -77,7 +91,7 @@ pub async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
     Werte::aus(tag.year(), &saetze.iter().collect::<Vec<_>>()).map_err(internal)
 }
 
-async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
+pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
     let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
         .fetch_all(ctx.db())
         .await?;
@@ -425,6 +439,12 @@ pub struct Einstellungen {
     /// vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
     #[serde(default)]
     pub anmeldungszeitraum: Option<Anmeldungszeitraum>,
+    /// Finanzamt and Steuernummer of the lohnsteuerliche Betriebsstätte (one per Betrieb); the
+    /// Lohnsteuer-Anmeldung uses them, the Mandant's Steuernummer when none is set.
+    #[serde(default)]
+    pub lohnsteuer_finanzamt: Option<String>,
+    #[serde(default)]
+    pub lohnsteuer_steuernummer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -640,7 +660,11 @@ pub struct VorschauAusgabe {
 
 /// The Konto of each Funktion from the payroll rule data (`konto.<Kategorie>`), checked against the
 /// Kontenplan; a missing one refuses and names the Kategorie.
-fn konten(w: &Werte, plan: &journal::Plan, funktionen: &[Funktion]) -> Result<Vec<(Funktion, String)>, Error> {
+pub(crate) fn konten(
+    w: &Werte,
+    plan: &journal::Plan,
+    funktionen: &[Funktion],
+) -> Result<Vec<(Funktion, String)>, Error> {
     let mut out = Vec::new();
     for f in funktionen {
         let konto = w
@@ -693,7 +717,15 @@ impl Command for Vorschau {
     }
 }
 
-async fn aktiver_lauf(
+/// Nobody of the Betrieb is employed in the month (a month without wages); false when the month
+/// cannot be read.
+pub(crate) async fn niemand_beschaeftigt(ctx: &mut Ctx, betrieb: Uuid, monat: &str) -> bool {
+    daten(ctx, Some(betrieb), monat)
+        .await
+        .is_ok_and(|d| d.personen.is_empty())
+}
+
+pub(crate) async fn aktiver_lauf(
     ctx: &mut Ctx,
     betrieb: Uuid,
     monat: NaiveDate,
@@ -895,6 +927,13 @@ impl Command for Korrigieren {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        if crate::anmeldung::gemeldet(ctx, b, m).await? {
+            ctx.warn(
+                "zeitraum_bereits_gemeldet",
+                "The Lohnsteuer-Anmeldung of this period is transmitted; once the month is settled again, check and release its Berichtigung.",
+                "Die Lohnsteuer-Anmeldung dieses Zeitraums ist übermittelt; sobald der Monat neu abgerechnet ist, ihre Berichtigung prüfen und freigeben.",
+            );
+        }
         Ok(Korrigiert {
             lohnlauf_id: id,
             storno,
@@ -948,145 +987,6 @@ impl Command for LaufLesen {
     }
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
-pub struct Kennzahl {
-    pub kz: String,
-    pub wert: Decimal,
-    /// The Abrechnungen behind it: Personalnummer and amount.
-    pub abrechnungen: Vec<(u32, Decimal)>,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-pub struct Anmeldung {
-    pub monat: String,
-    pub kennzahlen: Vec<Kennzahl>,
-    pub frist: Option<NaiveDate>,
-    /// Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer.
-    pub journal_stimmt: bool,
-}
-
-pub struct AnmeldungLesen;
-
-impl Command for AnmeldungLesen {
-    const NAME: &'static str = "lohnsteuer_anmeldung.lesen";
-    const DESCRIPTION: &'static str = "The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal.";
-    const KIND: Kind = Kind::Query;
-    type Payload = MonatPayload;
-    type Output = Anmeldung;
-    async fn handle(p: MonatPayload, ctx: &mut Ctx) -> Result<Anmeldung, Error> {
-        let b = betrieb(ctx, p.betrieb_id).await?;
-        let m = monat_parse(&p.monat)?;
-        let e: Option<Value> = sqlx::query_scalar(
-            "select daten from lohn_einstellung where betrieb_id = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
-        )
-        .bind(b)
-        .bind(monatsende(m))
-        .fetch_optional(ctx.db())
-        .await?;
-        let zeitraum = e
-            .and_then(|e| serde_json::from_value::<Einstellungen>(e).ok())
-            .and_then(|e| e.anmeldungszeitraum);
-        match zeitraum {
-            Some(Anmeldungszeitraum::Monat) => {}
-            None => {
-                return Err(Error::new(
-                    Code::Validation,
-                    "The Lohnsteuer-Anmeldungszeitraum of the Betrieb is not set; it decides which months one Anmeldung covers.",
-                )
-                .de("Der Lohnsteuer-Anmeldungszeitraum des Betriebs ist nicht gesetzt; er entscheidet, welche Monate eine Anmeldung umfasst.")
-                .next("Confirm the Anmeldungszeitraum (monat, vierteljahr or jahr) with lohn.einstellungen_setzen.")
-                .next_de("Anmeldungszeitraum bestätigen (Monat, Vierteljahr oder Jahr)"));
-            }
-            Some(_) => {
-                return Err(Error::new(
-                    Code::Validation,
-                    "A quarterly or yearly Lohnsteuer-Anmeldung is not supported yet.",
-                )
-                .de("Eine vierteljährliche oder jährliche Lohnsteuer-Anmeldung wird noch nicht unterstützt.")
-                .next("Prepare this Anmeldung outside the product for now.")
-                .next_de("Diese Anmeldung vorerst außerhalb des Produkts erstellen"));
-            }
-        }
-        let (_, ergebnis, buchungen) = aktiver_lauf(ctx, b, m).await?.ok_or_else(|| {
-            Error::new(Code::NotFound, format!("{} has no settled run", p.monat))
-                .de(format!("{} ist nicht abgerechnet.", p.monat))
-                .next("Settle the month first (lohnlauf.abrechnen).")
-                .next_de("Zuerst den Monat abrechnen")
-        })?;
-        let abr = ergebnis["abrechnungen"].as_array().cloned().unwrap_or_default();
-        let feld = |a: &Value, k: &str| {
-            a[k].as_str()
-                .and_then(|x| x.parse::<Decimal>().ok())
-                .unwrap_or_default()
-        };
-        let liste = |k: &str, filter: &dyn Fn(&Value) -> bool| -> Vec<(u32, Decimal)> {
-            abr.iter()
-                .filter(|a| filter(a))
-                .map(|a| (a["nr"].as_u64().unwrap_or(0) as u32, feld(a, k)))
-                .collect()
-        };
-        let alle = |_: &Value| true;
-        let ev = |a: &Value| a["konfession"] == "ev";
-        let rk = |a: &Value| a["konfession"] == "rk";
-        let mut kennzahlen = Vec::new();
-        let kz_werte: Vec<(String, Decimal)> =
-            serde_json::from_value(ergebnis["lohnsteuer_anmeldung"].clone()).map_err(internal)?;
-        for (kz, wert) in kz_werte {
-            let abrechnungen = match kz.as_str() {
-                "42" | "48" => liste("lohnsteuer", &alle),
-                "49" => liste("solidaritaetszuschlag", &alle),
-                "61" => liste("kirchensteuer", &ev),
-                "62" => liste("kirchensteuer", &rk),
-                _ => vec![],
-            };
-            kennzahlen.push(Kennzahl { kz, wert, abrechnungen });
-        }
-        let gesamt = kennzahlen
-            .iter()
-            .find(|k| k.kz == "83")
-            .map(|k| k.wert)
-            .unwrap_or_default();
-        let w = werte(ctx, monatsende(m)).await?;
-        let konto = w.s(&format!(
-            "konto.skr04.{}",
-            Funktion::VerbindlichkeitenLohnsteuer.kategorie()
-        ))?;
-        let gebucht: Option<Decimal> = sqlx::query_scalar(
-            "select sum(betrag) from buchungszeile where buchung_id = any($1) and konto = $2 and seite = 'haben'",
-        )
-        .bind(&buchungen)
-        .bind(&konto)
-        .fetch_one(ctx.db())
-        .await?;
-        let land: Option<Value> = sqlx::query_scalar(
-            "select daten->'land' from lohn_einstellung where betrieb_id = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
-        )
-        .bind(b)
-        .bind(monatsende(m))
-        .fetch_optional(ctx.db())
-        .await?;
-        let land = land.and_then(|l| serde_json::from_value(l).ok());
-        let frist = decuma_mandant::fristen::frist_mit_land(
-            ctx,
-            "lohnsteuer_anmeldung",
-            decuma_mandant::fristen::Zeitraum {
-                von: m,
-                bis: monatsende(m),
-            },
-            land,
-        )
-        .await
-        .ok()
-        .map(|f| f.abgabe_bis);
-        Ok(Anmeldung {
-            monat: p.monat,
-            journal_stimmt: gebucht.unwrap_or_default() == gesamt,
-            kennzahlen,
-            frist,
-        })
-    }
-}
-
 // ---------- lohnsteuer_anmeldung.zeitraum_vorschlag ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1129,8 +1029,20 @@ mod tests {
         let namen: Vec<&str> = super::commands().iter().map(|e| e.name).collect();
         assert_eq!(namen, super::NAMEN);
         for e in super::commands() {
-            assert_eq!(decuma_mandant::richtlinie::recht_fuer(&e), Some("lohn"), "{}", e.name);
+            assert!(
+                decuma_mandant::richtlinie::rechte_fuer(&e).contains(&"lohn"),
+                "{}",
+                e.name
+            );
+            // With the flag `eric` off no payroll surface mentions a certificate (#133).
+            assert!(!e.description.contains("Zertifikat"), "{}", e.name);
         }
+        // The Freigabe of the Lohnsteuer-Anmeldung: a human of the Mandant with the second factor.
+        let f = super::commands()
+            .into_iter()
+            .find(|e| e.name == "lohnsteuer_anmeldung.freigeben")
+            .unwrap();
+        assert!(f.human_inhaber_only && f.zweiter_faktor);
         for e in decuma_mandant::commands()
             .iter()
             .chain(decuma_buchhaltung::commands().iter())

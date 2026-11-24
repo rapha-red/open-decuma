@@ -8,6 +8,7 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Sprache};
 use decuma_core::Uuid;
 use decuma_einkommensteuer::formular::{self, Formularwert};
 use decuma_einkommensteuer::veranlagung::{Ergebnis, Veranlagungsart};
+use decuma_meldung::angaben;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -159,27 +160,19 @@ pub struct EstMeldung {
 }
 
 struct Fakten {
-    freigabe: Option<(Uuid, Vec<u8>, Value, chrono::DateTime<chrono::Utc>)>,
-    /// The Übermittlung, its Meldungsstand, Transferticket and day.
-    uebermittelt: Option<(Uuid, Value, Option<String>, Option<NaiveDate>)>,
+    freigabe: Option<angaben::Freigabe>,
+    /// The Übermittlung with its Meldungsstand, Transferticket and day.
+    uebermittelt: Option<angaben::Gesendet>,
 }
 
 async fn fakten(ctx: &mut Ctx, meldung: &str, jetzt: &[u8]) -> Result<Fakten, Error> {
-    let freigabe: Option<(Uuid, Vec<u8>, Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-        "select id, hash, stammdaten, erstellt_am from meldung_freigabe where meldung = $1 order by hash = $2 desc, erstellt_am desc, id desc limit 1",
-    )
-    .bind(meldung)
-    .bind(jetzt)
-    .fetch_optional(ctx.db())
-    .await?;
-    let uebermittelt: Option<(Uuid, Value, Option<String>, Option<NaiveDate>)> = sqlx::query_as(
-        "select u.id, u.stand, e.transferticket, e.uebermittelt_am from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
-           left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id where t.meldung = $1 and t.version = 1",
-    )
-    .bind(meldung)
-    .fetch_optional(ctx.db())
-    .await?;
-    Ok(Fakten { freigabe, uebermittelt })
+    Ok(Fakten {
+        freigabe: angaben::freigabe(ctx, meldung, 1, jetzt).await?,
+        uebermittelt: angaben::gesendet(ctx, meldung)
+            .await?
+            .into_iter()
+            .find(|g| g.version == 1),
+    })
 }
 
 fn personen_namen(s: &Stand) -> Vec<String> {
@@ -313,24 +306,24 @@ impl Command for MeldungLesen {
         let hex_hash = hex::encode(&s.hash);
         let zustand = if f.uebermittelt.is_some() {
             "uebermittelt"
-        } else if f.freigabe.as_ref().is_some_and(|x| x.1 == s.hash) {
+        } else if f.freigabe.as_ref().is_some_and(|x| x.hash == s.hash) {
             "freigegeben"
         } else {
             "entwurf"
         };
-        let freigabe = f.freigabe.as_ref().map(|(id, h, st, am)| Freigabe {
-            freigabe_id: *id,
-            hash: hex::encode(h),
+        let freigabe = f.freigabe.as_ref().map(|x| Freigabe {
+            freigabe_id: x.id,
+            hash: hex::encode(&x.hash),
             zustand: if f.uebermittelt.is_some() {
                 "verbraucht"
-            } else if *h == s.hash {
+            } else if x.hash == s.hash {
                 "gueltig"
             } else {
                 "verfallen"
             }
             .into(),
-            am: *am,
-            personen: st["personen"]
+            am: x.am,
+            personen: x.stammdaten["personen"]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -357,21 +350,14 @@ impl Command for MeldungLesen {
             ),
         });
         let abweichungen = match &f.uebermittelt {
-            Some((_, alt, _, _)) => {
-                let alt = alt["werte"].as_object().cloned().unwrap_or_default();
-                let neu = s.stand["werte"].as_object().cloned().unwrap_or_default();
-                let mut keys: Vec<&String> = alt.keys().chain(neu.keys()).collect();
-                keys.sort();
-                keys.dedup();
-                keys.into_iter()
-                    .filter(|k| alt.get(*k) != neu.get(*k))
-                    .map(|k| Abweichung {
-                        schluessel: k.clone(),
-                        uebermittelt: alt.get(k).and_then(|x| x.as_str().map(String::from)),
-                        berechnet: neu.get(k).and_then(|x| x.as_str().map(String::from)),
-                    })
-                    .collect()
-            }
+            Some(g) => angaben::abweichungen(&g.stand["werte"], &s.stand["werte"])
+                .into_iter()
+                .map(|(schluessel, uebermittelt, berechnet)| Abweichung {
+                    schluessel,
+                    uebermittelt,
+                    berechnet,
+                })
+                .collect(),
             None => vec![],
         };
         let freigabe_fehlt = fehlt(&s, &f, sp).map(|x| x.0).or_else(|| {
@@ -426,10 +412,10 @@ impl Command for MeldungLesen {
             anlage_euer,
             abweichungen,
             weg: tx(sp, "By hand in Mein ELSTER", "Von Hand in Mein ELSTER"),
-            uebermittelt: f.uebermittelt.as_ref().map(|(id, _, ticket, am)| Vermerkt {
-                uebermittlung_id: *id,
-                transferticket: ticket.clone().unwrap_or_default(),
-                uebermittelt_am: am.unwrap_or_else(|| ctx.heute()),
+            uebermittelt: f.uebermittelt.as_ref().map(|g| Vermerkt {
+                uebermittlung_id: g.uebermittlung_id,
+                transferticket: g.transferticket.clone().unwrap_or_default(),
+                uebermittelt_am: g.uebermittelt_am.unwrap_or_else(|| ctx.heute()),
                 wie_es_weitergeht: wie_es_weitergeht(sp),
             }),
         })
@@ -476,12 +462,7 @@ impl Command for Freigeben {
             return Err(e);
         }
         if p.hash != hex::encode(&s.hash) {
-            return Err(conflict(
-                "the values changed since you saw them",
-                "Die Werte haben sich geändert, seit du sie gesehen hast.",
-                "Read the Meldung again and release again.",
-                "Meldung neu ansehen und erneut freigeben",
-            ));
+            return Err(angaben::hash_geaendert());
         }
         if !p.offene_punkte_gelesen {
             return Err(validation(
@@ -497,29 +478,25 @@ impl Command for Freigeben {
             ));
         }
         let erkl = crate::befehle::lesen(ctx, s.jahr).await?;
-        let id = Uuid::new_v4();
         let stammdaten = json!({
             "personen": personen,
             "veranlagungsart": s.e.gewaehlt,
             "offene_punkte": erkl.offene_punkte.iter().map(|x| &x.code).collect::<Vec<_>>(),
             "haftung": personen.len() == 2,
         });
-        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-        sqlx::query(
-            "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab,
-               stammdaten, ohne_vorgaenge, actor, erstellt_am) values ($1, $2, $3, 1, $4, $5, $6, 'est', $7, $8, '{}', $9, $10)",
+        let id = angaben::freigabe_speichern(
+            ctx,
+            angaben::NeueFreigabe {
+                meldung: &s.meldung,
+                version: 1,
+                hash: &s.hash,
+                stand: &s.stand,
+                werte: serde_json::to_value(&s.werte).map_err(internal)?,
+                formular: "est",
+                formular_ab: NaiveDate::from_ymd_opt(s.jahr, 1, 1).ok_or_else(|| internal("year"))?,
+                stammdaten,
+            },
         )
-        .bind(ctx.target.id())
-        .bind(id)
-        .bind(&s.meldung)
-        .bind(&s.hash)
-        .bind(&s.stand)
-        .bind(sqlx::types::Json(&s.werte))
-        .bind(NaiveDate::from_ymd_opt(s.jahr, 1, 1))
-        .bind(stammdaten)
-        .bind(actor)
-        .bind(ctx.now)
-        .execute(ctx.db())
         .await?;
         let frist =
             s.e.meldungen
@@ -629,15 +606,10 @@ impl Command for Eingabeblatt {
     async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<EstEingabeblatt, Error> {
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
-        let Some((id, h, _, _)) = f.freigabe else {
-            return Err(conflict(
-                "the Meldung has no Freigabe",
-                "Die Meldung ist nicht freigegeben.",
-                "Release it first.",
-                "erst freigeben",
-            ));
+        let Some(x) = f.freigabe else {
+            return Err(angaben::nicht_freigegeben());
         };
-        Ok(blatt(&s, id, &h, ctx.sprache))
+        Ok(blatt(&s, x.id, &x.hash, ctx.sprache))
     }
 }
 
@@ -666,35 +638,26 @@ impl Command for Uebermitteln {
                 "Eine berichtigte Erklärung in Mein ELSTER abgeben",
             ));
         }
-        let Some((fid, h, st, _)) = f.freigabe.filter(|x| x.1 == s.hash) else {
-            return Err(conflict(
-                "no valid Freigabe of the current values",
-                "Keine gültige Freigabe der aktuellen Werte.",
-                "Release again and use the new input sheet.",
-                "erneut freigeben, neues Eingabeblatt verwenden",
-            ));
+        let Some(x) = f.freigabe.filter(|x| x.hash == s.hash) else {
+            return Err(angaben::keine_gueltige());
         };
-        let b = blatt(&s, fid, &h, ctx.sprache);
-        let id = Uuid::new_v4();
-        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-        sqlx::query(
-            "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, weg, hash, stand,
-               stammdaten, protokoll, actor, begonnen_am) values ($1, $2, $3, $4, $5, $6, 1, $7, 'von_hand', $8, $9, $10, $11, $12, $13)",
+        let b = blatt(&s, x.id, &x.hash, ctx.sprache);
+        let id = angaben::uebermittlung_beginnen(
+            ctx,
+            angaben::Beginn {
+                meldung: &s.meldung,
+                meldungsart: MELDUNGSART,
+                von: NaiveDate::from_ymd_opt(s.jahr, 1, 1).ok_or_else(|| internal("year"))?,
+                bis: NaiveDate::from_ymd_opt(s.jahr, 12, 31).ok_or_else(|| internal("year"))?,
+                version: 1,
+                freigabe_id: Some(x.id),
+                weg: "von_hand",
+                hash: &s.hash,
+                stand: &s.stand,
+                stammdaten: &x.stammdaten,
+                protokoll: Some(serde_json::to_value(&b).map_err(internal)?),
+            },
         )
-        .bind(ctx.target.id())
-        .bind(id)
-        .bind(&s.meldung)
-        .bind(MELDUNGSART)
-        .bind(NaiveDate::from_ymd_opt(s.jahr, 1, 1))
-        .bind(NaiveDate::from_ymd_opt(s.jahr, 12, 31))
-        .bind(fid)
-        .bind(&s.hash)
-        .bind(&s.stand)
-        .bind(st)
-        .bind(sqlx::types::Json(&b))
-        .bind(actor)
-        .bind(ctx.now)
-        .execute(ctx.db())
         .await?;
         Ok(Begonnen {
             uebermittlung_id: id,
@@ -732,10 +695,7 @@ impl Command for Vermerken {
     type Output = Vermerkt;
     async fn handle(p: VermerkenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
         let sp = ctx.sprache;
-        let ticket = p.transferticket.trim().to_string();
-        if ticket.is_empty() {
-            return Err(validation("transferticket is empty", "Das Transferticket fehlt."));
-        }
+        let ticket = angaben::transferticket(&p.transferticket)?;
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
@@ -746,7 +706,7 @@ impl Command for Vermerken {
                 "Eine berichtigte Erklärung in Mein ELSTER abgeben",
             ));
         }
-        let Some((fid, h, _, _)) = f.freigabe else {
+        let Some(x) = f.freigabe else {
             return Err(conflict(
                 "no Freigabe",
                 "Keine Freigabe.",
@@ -754,47 +714,14 @@ impl Command for Vermerken {
                 "erst freigeben",
             ));
         };
-        if h != s.hash {
-            return Err(conflict(
-                "a value changed since the Freigabe",
-                "Ein Wert hat sich seit der Freigabe geändert.",
-                "Release again and use the new input sheet.",
-                "erneut freigeben, neues Eingabeblatt verwenden",
-            ));
+        if x.hash != s.hash {
+            return Err(angaben::verfallen());
         }
-        let u: Option<Uuid> =
-            sqlx::query_scalar("select id from uebermittlung where freigabe_id = $1 order by begonnen_am desc limit 1")
-                .bind(fid)
-                .fetch_optional(ctx.db())
-                .await?;
-        let Some(u) = u else {
-            return Err(conflict(
-                "no Übermittlung was started",
-                "Keine Übermittlung begonnen.",
-                "Open the input sheet.",
-                "Eingabeblatt öffnen",
-            ));
+        let Some(u) = angaben::begonnene(ctx, x.id).await? else {
+            return Err(angaben::nicht_begonnen());
         };
         let heute = ctx.heute();
-        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-        sqlx::query(
-            "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, uebermittelt_am, actor, erfasst_am)
-             values ($1, $2, 'angenommen', $3, $4, $5, $6)",
-        )
-        .bind(ctx.target.id())
-        .bind(u)
-        .bind(&ticket)
-        .bind(heute)
-        .bind(actor)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
-        sqlx::query("insert into uebermittelt (mandant_id, meldung, version, uebermittlung_id) values ($1, $2, 1, $3)")
-            .bind(ctx.target.id())
-            .bind(&s.meldung)
-            .bind(u)
-            .execute(ctx.db())
-            .await?;
+        angaben::angenommen(ctx, u, &s.meldung, 1, &ticket, heute).await?;
         Ok(Vermerkt {
             uebermittlung_id: u,
             transferticket: ticket,

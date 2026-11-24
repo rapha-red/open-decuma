@@ -27,3 +27,7 @@ Values: full euros without decimals for a Bemessungsgrundlage (`"20700"`), two d
 ## Einkommensteuererklärung (ADR 0037)
 
 The same object and hash with `meldungsart` `einkommensteuer`, `formular` `{kennung: "est", gueltig_ab: "2025-01-01"}`, `zeitraum` the Veranlagungsjahr (`"2025"`), `version` `1`, and one key more: `personen`, `["a"]` for one Person or one spouse under Einzelveranlagung (`["b"]` for the second), `["a", "b"]` for a Zusammenveranlagung. `werte` maps the key of a form value (`<anlage>[.<a|b>][.<objekt>].<z<zeile> or name>`, for example `n.a.z5`, `v.1.z85`, `g.a.z51.messbetrag`, `kind.kinderbetreuung`) to the value as entered in Mein ELSTER: a decimal with a point and no trailing zeros (`"60000"`, `"16.5"`), a date `YYYY-MM-DD`, or a text. The computed tax is not part of the object.
+
+## Lohnsteuer-Anmeldung (ADR 0040)
+
+The same object and hash with `meldungsart` `lohnsteuer_anmeldung`, `formular` `{kennung: "lsta", gueltig_ab: "2026-01-01"}`, `zeitraum` the Anmeldungszeitraum (`"2026-01"`, `"2026-Q2"`, `"2026"`), and one key more: `betrieb`, the id of the Betrieb. `werte` maps every Kennzahl the product fills (`86`, `42`, `48`, `49`, `61`, `62`, `83`) to its value, always present: two decimals for an amount (`"2083.91"`, `"0.00"`), a whole number for Kennzahl 86 (`"2"`); a Berichtigung (`version` 2 or more) adds `"10": "1"`.

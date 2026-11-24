@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+pub mod angaben;
 pub mod befehle;
 pub mod formular;
 pub mod zeitraum;
@@ -55,7 +56,7 @@ pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error 
 }
 
 /// The text in the caller's language.
-pub(crate) fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
+pub fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
     match sp {
         Sprache::De => de.into(),
         Sprache::En => en.into(),
@@ -63,7 +64,7 @@ pub(crate) fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> S
 }
 
 /// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
-pub(crate) fn eur(b: Betrag, sp: Sprache) -> String {
+pub fn eur(b: Betrag, sp: Sprache) -> String {
     let mut v = b.abs();
     v.rescale(2);
     let s = v.to_string();

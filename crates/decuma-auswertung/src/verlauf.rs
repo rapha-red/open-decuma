@@ -365,6 +365,18 @@ impl Command for VerlaufLesen {
                 .next("List the Verlauf first (verlauf.liste).")
                 .next_de("Lies zuerst den Verlauf (verlauf.liste).")
         })?;
+        // Payload and result of a payroll entry are payroll ("Sieht Lohn").
+        if decuma_mandant::richtlinie::ist_lohn(&eintrag.command)
+            && !decuma_mandant::richtlinie::sieht_lohn(ctx).await?
+        {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "this entry of the Verlauf needs the capability lohn, which your Zugriff does not include",
+            )
+            .de("Dieser Eintrag des Verlaufs braucht das Recht lohn; dein Zugriff enthält es nicht.")
+            .next("Ask the Inhaber for the capability.")
+            .next_de("den Inhaber um das Recht bitten"));
+        }
         let aenderung = match eintrag.command.as_str() {
             "belegdaten.korrigieren" => {
                 let neu_id = result

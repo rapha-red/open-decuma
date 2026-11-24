@@ -62,6 +62,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "offen" => offen_fall(r, id, g, f),
         "konten" => konten_fall(r, id, f),
         "lsta" => lsta_fall(r, g, f),
+        "lstav" => lstav_fall(r, id, g, f),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -1170,4 +1171,84 @@ fn lsta_fall(r: &Regeln, g: &Value, f: &Value) -> Result<(), String> {
         diff.push(format!("anmeldungszeitraum: engine {name}"));
     }
     ergebnis(diff)
+}
+
+/// The form of the Lohnsteuer-Anmeldung (lohn-lstav): its lines against the Formulardefinition
+/// (rule data), Kennzahl 86 against `decuma_lohn::anmeldung::zahl_der_arbeitnehmer` (a staff
+/// change is a Rückfrage with a proposal, which passes a case the catalog marks nicht_berechenbar).
+fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    use decuma_lohn::anmeldung::{Zahl, zahl_der_arbeitnehmer};
+    use std::collections::BTreeSet;
+    let mut diff = vec![];
+    let e = f.get("erwartet");
+    if let Some(zeilen) = e.and_then(|e| e.get("zeilen")).and_then(Value::as_array) {
+        let def = r
+            .roh
+            .iter()
+            .find(|(a, k, _)| *a == decuma_regelwerk::Art::Formulardefinition && k == "lsta")
+            .ok_or("no Formulardefinition lsta")?;
+        let eintraege = def.2.as_array().cloned().unwrap_or_default();
+        for z in zeilen {
+            let kz = s(z, "kz").unwrap_or_default();
+            let Some(eintrag) = eintraege.iter().find(|x| x["schluessel"] == kz) else {
+                diff.push(format!("Kennzahl {kz}: not in the Formulardefinition"));
+                continue;
+            };
+            let zeile = z.get("zeile").and_then(Value::as_integer);
+            if eintrag["zeile"].as_i64() != zeile {
+                diff.push(format!(
+                    "Kennzahl {kz}: zeile {} instead of {zeile:?}",
+                    eintrag["zeile"]
+                ));
+            }
+            if eintrag["bezeichnung"].as_str() != s(z, "inhalt") {
+                diff.push(format!("Kennzahl {kz}: bezeichnung {}", eintrag["bezeichnung"]));
+            }
+        }
+        return ergebnis(diff);
+    }
+    let personen = g
+        .get("arbeitnehmer")
+        .and_then(Value::as_array)
+        .ok_or(format!("{id}: arbeitnehmer"))?;
+    let von = tag(&format!(
+        "{}-01",
+        s(g, "anmeldungszeitraum").unwrap_or_default().replace("-Q1", "-01")
+    ));
+    let monate: Vec<BTreeSet<u32>> = (0..3)
+        .map(|i| {
+            let m = von + chrono::Months::new(i);
+            let ende = m + chrono::Months::new(1) - chrono::Days::new(1);
+            personen
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| {
+                    s(p, "beschaeftigt") == Some("ganzes Vierteljahr")
+                        || (s(p, "beschaeftigt_von").is_some_and(|v| tag(v) <= ende)
+                            && s(p, "beschaeftigt_bis").is_none_or(|b| tag(b) >= m))
+                })
+                .map(|(i, p)| {
+                    p.get("nr")
+                        .and_then(Value::as_integer)
+                        .map_or(i as u32 + 1, |n| n as u32)
+                })
+                .collect()
+        })
+        .collect();
+    match (zahl_der_arbeitnehmer(&monate), s(f, "erwartet_status")) {
+        (Zahl::Vorschlag(_), Some("nicht_berechenbar")) => Ok(()),
+        (z, Some("nicht_berechenbar")) => Err(format!("{z:?} instead of a Rückfrage")),
+        (Zahl::Bestimmt(n), _) => {
+            let soll = e
+                .and_then(|e| e.get("kennzahlen"))
+                .and_then(Value::as_array)
+                .and_then(|k| k.iter().find(|k| s(k, "kz") == Some("86")))
+                .and_then(|k| s(k, "wert"))
+                .ok_or(format!("{id}: Kennzahl 86"))?;
+            (soll == n.to_string())
+                .then_some(())
+                .ok_or(format!("Kennzahl 86: {n} instead of {soll}"))
+        }
+        (z, _) => Err(format!("{z:?} instead of a determined number")),
+    }
 }

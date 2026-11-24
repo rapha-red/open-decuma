@@ -1636,6 +1636,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/lohnsteuer_anmeldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe. */
+        post: operations["lohnsteuer_anmeldung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnsteuer_anmeldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen. The values are a record and never used as computed values; a difference returns the warning extern_weicht_ab. */
+        post: operations["lohnsteuer_anmeldung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnsteuer_anmeldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. A correction of a Lohnlauf that changes a value lets it lapse. */
+        post: operations["lohnsteuer_anmeldung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnsteuer_anmeldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
+        post: operations["lohnsteuer_anmeldung.uebermitteln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again. */
+        post: operations["lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/mahnfall.aussetzen": {
         parameters: {
             query?: never;
@@ -3914,6 +3999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/lohnsteuer_anmeldung.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER. */
+        post: operations["lohnsteuer_anmeldung.eingabeblatt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/lohnsteuer_anmeldung.lesen": {
         parameters: {
             query?: never;
@@ -3923,8 +4025,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal. */
+        /** The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay. */
         post: operations["lohnsteuer_anmeldung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuer_anmeldung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step. */
+        post: operations["lohnsteuer_anmeldung.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5271,12 +5390,47 @@ export interface components {
             passwort: string;
         };
         Anmeldung: {
+            /** @description After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one. */
+            abweichungen: components["schemas"]["LstaAbweichung"][];
             /** Format: date */
+            bis: string;
+            freigabe?: components["schemas"]["LstaFreigabe"] | null;
+            /** @description What keeps the Freigabe, or none. */
+            freigabe_fehlt?: components["schemas"]["LstaSchritt"] | null;
+            /**
+             * Format: date
+             * @description Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.
+             */
             frist?: string | null;
-            /** @description Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer. */
+            /**
+             * @description Gesamtbetrag against what the runs posted to the liability Konto of the Lohnsteuer; a
+             *     difference blocks the Freigabe.
+             */
             journal_stimmt: boolean;
             kennzahlen: components["schemas"]["Kennzahl2"][];
-            monat: string;
+            meldung: string;
+            naechster_schritt: components["schemas"]["LstaSchritt"];
+            /** @description The Kennzahlen of the form this product leaves empty. */
+            nicht_unterstuetzt: components["schemas"]["LstaNichtUnterstuetzt"][];
+            /** @description Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number. */
+            rueckfrage_zahl_arbeitnehmer?: components["schemas"]["LstaRueckfrageKz86"] | null;
+            /** @description The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md). */
+            stand: unknown;
+            stand_hash: string;
+            uebermittelt: components["schemas"]["LstaVersion"][];
+            /**
+             * Format: int32
+             * @description 1, then one more per Berichtigung.
+             */
+            version: number;
+            /** Format: date */
+            von: string;
+            /** Format: date */
+            zahlung_bis?: string | null;
+            /** @description The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`. */
+            zeitraum: string;
+            /** @description entwurf, freigegeben, uebermittelt, berichtigung_noetig. */
+            zustand: string;
         };
         /** @enum {string} */
         Anmeldungszeitraum: "monat" | "vierteljahr" | "jahr";
@@ -6650,6 +6804,14 @@ export interface components {
             anmeldungszeitraum?: components["schemas"]["Anmeldungszeitraum"] | null;
             /** @description Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen. */
             land: string;
+            /**
+             * @description Finanzamt and Steuernummer of the lohnsteuerliche Betriebsstätte (one per Betrieb); the
+             *     Lohnsteuer-Anmeldung uses them, the Mandant's Steuernummer when none is set.
+             * @default null
+             */
+            lohnsteuer_finanzamt?: string | null;
+            /** @default null */
+            lohnsteuer_steuernummer?: string | null;
             /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
             u1_pflichtig: boolean;
         };
@@ -7838,6 +8000,13 @@ export interface components {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
+        /** @description One Abrechnung behind a Kennzahl. */
+        Herkunft: {
+            betrag: string | number;
+            monat: string;
+            /** Format: uint32 */
+            personalnummer: number;
+        };
         Hinweis: {
             /** Format: int64 */
             anzahl?: number | null;
@@ -8151,11 +8320,8 @@ export interface components {
             wert: string | number;
         };
         Kennzahl2: {
-            /** @description The Abrechnungen behind it: Personalnummer and amount. */
-            abrechnungen: [
-                number,
-                string | number
-            ][];
+            /** @description The Abrechnungen behind it (the persons for Kennzahl 86). */
+            abrechnungen: components["schemas"]["Herkunft"][];
             kz: string;
             wert: string | number;
         };
@@ -9008,6 +9174,188 @@ export interface components {
              * @default null
              */
             von?: string | null;
+        };
+        LstaAbweichung: {
+            berechnet?: string | null;
+            kennzahl: string;
+            uebermittelt?: string | null;
+        };
+        LstaBegonnen: {
+            eingabeblatt: components["schemas"]["LstaEingabeblatt"];
+            /** Format: uuid */
+            uebermittlung_id: string;
+        };
+        LstaBlattzeile: {
+            bezeichnung: string;
+            kennzahl?: string | null;
+            wert: string;
+            /** Format: uint32 */
+            zeile?: number | null;
+        };
+        LstaEingabeblatt: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+            /** @description A value changed since the Freigabe: the sheet is outdated. */
+            veraltet: boolean;
+            /** Format: int32 */
+            version: number;
+            /** @description Head of the form (Steuernummer, Anmeldungszeitraum), then the Kennzahlen in its order. */
+            zeilen: components["schemas"]["LstaBlattzeile"][];
+        };
+        LstaExtern: {
+            abweichungen: components["schemas"]["LstaAbweichung"][];
+            meldung: string;
+            /** Format: uuid */
+            uebermittlung_id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        LstaExternPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** @description Kennzahl to value as transmitted (euro with cent; Kennzahl 86 a whole number). */
+            werte: {
+                [key: string]: string;
+            };
+            zeitraum: string;
+        };
+        LstaFreigabe: {
+            /** Format: date-time */
+            am: string;
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            /** Format: int32 */
+            version: number;
+            /** @description gueltig, verbraucht, verfallen. */
+            zustand: string;
+        };
+        LstaFreigebenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @description "Ich habe die Werte geprüft". */
+            geprueft: boolean;
+            /** @description `stand_hash` of the Anmeldung the person saw. */
+            hash: string;
+            zeitraum: string;
+        };
+        LstaFreigegeben: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+            /** Format: int32 */
+            version: number;
+        };
+        LstaListe: {
+            /** @description Newest period first. */
+            zeilen: components["schemas"]["LstaZeile"][];
+        };
+        LstaListePayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
+        LstaNichtUnterstuetzt: {
+            grund: string;
+            kennzahl: string;
+        };
+        /** @description The Rückfrage on Kennzahl 86 of a period whose staff changed. */
+        LstaRueckfrageKz86: {
+            /**
+             * Format: uint32
+             * @description The number the person confirmed, while it answers this proposal.
+             */
+            bestaetigt?: number | null;
+            /**
+             * Format: uint32
+             * @description The number of distinct persons with wages settled in the period.
+             */
+            vorschlag: number;
+        };
+        LstaSchritt: {
+            code: string;
+            text: string;
+        };
+        LstaVermerkenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            transferticket: string;
+            zeitraum: string;
+        };
+        LstaVermerkt: {
+            /** @description The amount to pay with its day. */
+            naechster_schritt: components["schemas"]["LstaSchritt"];
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** Format: uuid */
+            uebermittlung_id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        LstaVersion: {
+            transferticket?: string | null;
+            /** Format: date */
+            uebermittelt_am?: string | null;
+            /** Format: int32 */
+            version: number;
+            /** @description von_hand or extern. */
+            weg: string;
+        };
+        LstaZahlBestaetigt: {
+            /** Format: uint32 */
+            anzahl: number;
+            meldung: string;
+            /** Format: uint32 */
+            vorschlag: number;
+        };
+        LstaZahlPayload: {
+            /**
+             * Format: uint32
+             * @description The number of Arbeitnehmer of the period as the person confirms or corrects it.
+             */
+            anzahl: number;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            zeitraum: string;
+        };
+        LstaZeile: {
+            /** @description Kennzahl 83 (as transmitted once transmitted). */
+            betrag?: string | number | null;
+            /** Format: date */
+            frist?: string | null;
+            meldung?: string | null;
+            naechster_schritt: components["schemas"]["LstaSchritt"];
+            /** Format: int32 */
+            version?: number | null;
+            /** Format: date */
+            zahlung_bis?: string | null;
+            zeitraum: string;
+            /**
+             * @description entwurf, freigegeben, uebermittelt, berichtigung_noetig; `offen` while the Anmeldung
+             *     cannot be computed (the next step says why).
+             */
+            zustand: string;
         };
         MahnEinstellungen: {
             /** @default null */
@@ -12000,6 +12348,15 @@ export interface components {
             kennung: string;
             /** Format: date */
             von: string;
+        };
+        ZeitraumPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @description The Anmeldungszeitraum: `YYYY-MM` (month), `YYYY-Qn` (quarter) or `YYYY` (calendar year). */
+            zeitraum: string;
         };
         Zelle: {
             /** @description "darf allein bis": above it the Actor asks. */
@@ -16099,6 +16456,206 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Korrigiert3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LstaVermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LstaExternPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaExtern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LstaFreigebenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZeitraumPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LstaZahlPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaZahlBestaetigt"];
                 };
             };
             /** @description Problem */
@@ -21426,6 +21983,46 @@ export interface operations {
             };
         };
     };
+    "lohnsteuer_anmeldung.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZeitraumPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaEingabeblatt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "lohnsteuer_anmeldung.lesen": {
         parameters: {
             query?: never;
@@ -21441,7 +22038,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["MonatPayload"];
+                    payload?: components["schemas"]["ZeitraumPayload"];
                 };
             };
         };
@@ -21453,6 +22050,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuer_anmeldung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LstaListePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LstaListe"];
                 };
             };
             /** @description Problem */

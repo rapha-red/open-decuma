@@ -1915,6 +1915,9 @@ impl Command for Liquiditaet {
         if let Ok(z) = decuma_meldung::befehle::steuerzahlungen(ctx, heute, ende).await {
             posten.extend(steuerposten(&z));
         }
+        if let Ok(z) = decuma_lohn::anmeldung::steuerzahlungen(ctx, b.betrieb, heute, ende).await {
+            posten.extend(steuerposten(&z));
+        }
         posten.sort_by_key(|p| p.datum);
         let mut stand = bestand.betrag;
         let mut wochen = vec![];

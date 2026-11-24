@@ -374,8 +374,8 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(i.cmd(&tm, &m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
     assert_eq!(
         i.cmd(&tm, &m, "mandant.exportieren", json!({})).await.0,
-        200,
-        "the books include exports"
+        403,
+        "the export of the whole Mandant holds payroll"
     );
     let (s, r) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
@@ -2679,5 +2679,232 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
         .await
         .unwrap();
     assert_eq!(actor["kind"], "human", "the person who confirmed runs it");
+    i.ende().await;
+}
+
+/// Payroll Commands of the class filing need both rights, as the Voranmeldung's: "Sieht Lohn" and
+/// "Darf Meldungen freigeben". A member with only one of them is refused for every such Command;
+/// with "Sieht Lohn" alone the payroll queries stay readable; the Inhaber passes the check (the
+/// Command itself then answers about its data). No other right decides alone over a payroll entry.
+#[tokio::test]
+async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
+    let i = start().await;
+    let (t, m) = i.gmbh("lohnchef@example.com").await;
+    let (nur_lohn, _) = i
+        .mitglied(&t, &m, "lohn@example.com", json!({ "verwalten": true, "lohn": true }))
+        .await;
+    let (nur_freigabe, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "freigabe@example.com",
+            json!({ "verwalten": true, "freigabe": true }),
+        )
+        .await;
+    // Both have the second factor, so a refusal is about the rights.
+    i.faktor("lohn@example.com", &nur_lohn).await;
+    i.faktor("freigabe@example.com", &nur_freigabe).await;
+    let z = json!({ "zeitraum": "2026-01" });
+    let filing = [
+        (
+            "lohnsteuer_anmeldung.freigeben",
+            json!({ "zeitraum": "2026-01", "hash": "00", "geprueft": true }),
+        ),
+        ("lohnsteuer_anmeldung.uebermitteln", z.clone()),
+        (
+            "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+            json!({ "zeitraum": "2026-01", "transferticket": "TT" }),
+        ),
+        (
+            "lohnsteuer_anmeldung.extern_erfassen",
+            json!({ "zeitraum": "2026-01", "uebermittelt_am": "2026-01-01", "transferticket": "TT", "werte": {} }),
+        ),
+    ];
+    for (name, p) in &filing {
+        for tm in [&nur_lohn, &nur_freigabe] {
+            let (s, r) = i.cmd(tm, &m, name, p.clone()).await;
+            assert_eq!(s, 403, "{name}: {r}");
+            assert!(
+                matches!(r["code"].as_str(), Some("not_allowed" | "needs_human")),
+                "{name}: {r}"
+            );
+        }
+        let (s, r) = i.cmd(&t, &m, name, p.clone()).await;
+        assert!(s != 403, "the Inhaber passes {name}: {r}");
+    }
+    let (s, r) = i
+        .post(
+            "/v1/queries/lohnsteuer_anmeldung.lesen",
+            &nur_lohn,
+            Some(&m),
+            json!({ "payload": z }),
+        )
+        .await;
+    assert!(s != 403, "{r}");
+    let (s, _) = i
+        .post(
+            "/v1/queries/lohnsteuer_anmeldung.lesen",
+            &nur_freigabe,
+            Some(&m),
+            json!({ "payload": z }),
+        )
+        .await;
+    assert_eq!(s, 403);
+    // Every payroll entry needs "Sieht Lohn", and every Command also the right of its class.
+    for e in i.app.exec.registry.iter() {
+        let r = decuma_mandant::richtlinie::rechte_fuer(e);
+        assert_eq!(
+            decuma_mandant::richtlinie::ist_lohn(e.name) || e.name == "mandant.exportieren",
+            r.contains(&"lohn"),
+            "{}",
+            e.name
+        );
+        if e.freigabeklasse == Some(decuma_commands::Freigabeklasse::Filing) {
+            assert!(r.contains(&"freigabe"), "{}", e.name);
+        }
+    }
+    i.ende().await;
+}
+
+/// "Sieht Lohn" holds on every other way to payroll (audit of Lohn 1): the Verlauf entry of a payroll
+/// Command, the export of the whole Mandant, a Regel that would run a payroll Command later, and
+/// granting the right itself. "Nur lesen" keeps the view of payroll.
+#[tokio::test]
+async fn sieht_lohn_holds_on_every_other_way() {
+    let i = start().await;
+    let (t, m) = i.gmbh("lohnaudit@example.com").await;
+    i.ok(&t, &m, "krankenkasse.anlegen", json!({ "gueltig_ab": "2026-01-01", "name": "Muster-Krankenkasse",
+        "betriebsnummer": "00000001", "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }))
+        .await;
+    let (ohne, _) = i
+        .mitglied(&t, &m, "ohne@example.com", json!({ "verwalten": true }))
+        .await;
+    let (mit, mit_z) = i
+        .mitglied(&t, &m, "mit@example.com", json!({ "verwalten": true, "lohn": true }))
+        .await;
+    let (_, dritter_z) = i
+        .mitglied(&t, &m, "dritter@example.com", json!({ "verwalten": true }))
+        .await;
+    let v = i.q(&t, &m, "verlauf.liste", json!({})).await;
+    let seq = v["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["command"] == "krankenkasse.anlegen")
+        .unwrap()["seq"]
+        .clone();
+    let lesen = |tk: String| {
+        let seq = seq.clone();
+        let m = m.clone();
+        let i = &i;
+        async move {
+            i.post(
+                "/v1/queries/verlauf.lesen",
+                &tk,
+                Some(&m),
+                json!({ "payload": { "seq": seq } }),
+            )
+            .await
+        }
+    };
+    let (s, r) = lesen(ohne.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert_eq!(lesen(mit.clone()).await.0, 200);
+    assert_eq!(i.cmd(&ohne, &m, "mandant.exportieren", json!({})).await.0, 403);
+    assert_eq!(i.cmd(&mit, &m, "mandant.exportieren", json!({})).await.0, 200);
+    let regel = json!({ "regel": { "name": "Lauf", "art": "automatisierung", "ausloeser": "vorgang.bereit",
+        "aktion": { "command": "lohnlauf.korrigieren", "payload": {} } } });
+    let (s, r) = i.cmd(&ohne, &m, "regel.anlegen", regel.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert_eq!(i.cmd(&mit, &m, "regel.anlegen", regel).await.0, 200);
+    let (s, r) = i
+        .cmd(
+            &ohne,
+            &m,
+            "zugriff.einladen",
+            json!({ "email": "zweit@example.com", "rechte": { "verwalten": true, "lohn": true } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let lohn = json!({ "zugriff_id": dritter_z, "rechte": { "verwalten": true, "lohn": true } });
+    assert_eq!(i.cmd(&ohne, &m, "zugriff.rechte_setzen", lohn.clone()).await.0, 403);
+    assert_eq!(i.cmd(&mit, &m, "zugriff.rechte_setzen", lohn).await.0, 200);
+    i.ok(
+        &t,
+        &m,
+        "zugriff.nur_lesen",
+        json!({ "zugriff_id": mit_z, "nur_lesen": true }),
+    )
+    .await;
+    let (s, r) = i
+        .post(
+            "/v1/queries/lohnlauf.lesen",
+            &mit,
+            Some(&m),
+            json!({ "payload": { "monat": "2026-01" } }),
+        )
+        .await;
+    assert!(s != 403, "{r}");
+    assert_eq!(lesen(mit.clone()).await.0, 200);
+    i.ende().await;
+}
+
+/// A member without "Sieht Lohn" sees a payroll Regel and its waiting confirmation without their
+/// payload template, and no payroll Command or query among the tools of zugang.befehle (MCP).
+#[tokio::test]
+async fn payroll_regeln_and_tools_stay_hidden_without_lohn() {
+    let i = start().await;
+    let (t, m) = i.gmbh("regelchef@example.com").await;
+    let (ohne, _) = i.mitglied(&t, &m, "ohnelohn@example.com", Value::Null).await;
+    let (mit, _) = i
+        .mitglied(
+            &t,
+            &m,
+            "mitlohn@example.com",
+            json!({ "verwalten": true, "lohn": true }),
+        )
+        .await;
+    let vorlage = json!({ "monat": "{{beleg_id}}" });
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.anlegen",
+            json!({ "regel": { "name": "Lauf", "art": "automatisierung", "ausloeser": "vorgang.bereit",
+            "aktion": { "command": "lohnlauf.korrigieren", "payload": vorlage } } }),
+        )
+        .await;
+    let regel_id: Uuid = r["regel_id"].as_str().unwrap().parse().unwrap();
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         values ($1, $2, $3, 'lohnlauf.korrigieren', $4, 'lohn-test', 'offen', now())",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(Uuid::new_v4())
+    .bind(regel_id)
+    .bind(json!({ "monat": "2026-01" }))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    for (tm, sichtbar) in [(&ohne, false), (&mit, true)] {
+        let l = i.q(tm, &m, "regel.lesen", json!({ "regel_id": regel_id })).await;
+        assert_eq!(l["aktion"]["payload"] == vorlage, sichtbar, "{l}");
+        let l = i.q(tm, &m, "regel.liste", json!({})).await;
+        assert_eq!(l["zeilen"][0]["aktion"]["payload"] == vorlage, sichtbar, "{l}");
+        let b = i.q(tm, &m, "bestaetigung.liste", json!({})).await;
+        assert_eq!(
+            b["zeilen"][0]["payload"] == json!({ "monat": "2026-01" }),
+            sichtbar,
+            "{b}"
+        );
+        let befehle = i.q(tm, &m, "zugang.befehle", json!({})).await;
+        let lohn = befehle
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| decuma_mandant::richtlinie::ist_lohn(n.as_str().unwrap()));
+        assert_eq!(lohn, sichtbar, "{befehle}");
+    }
     i.ende().await;
 }

@@ -98,6 +98,10 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
+        // The Freigabe needs the second factor (ADR 0036).
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
         let (s, r) = self
             .post(
                 "/v1/commands/mandant.anlegen",
@@ -272,8 +276,15 @@ async fn muster_januar_end_to_end() {
     };
     assert_eq!(kz("86")["wert"], "2");
     assert_eq!(kz("42")["wert"], "2083.91");
-    assert_eq!(kz("42")["abrechnungen"], json!([[1, "1301.50"], [2, "782.41"]]));
-    assert_eq!(kz("61")["abrechnungen"], json!([[2, "70.41"]]));
+    assert_eq!(
+        kz("42")["abrechnungen"],
+        json!([{ "monat": "2026-01", "personalnummer": 1, "betrag": "1301.50" },
+               { "monat": "2026-01", "personalnummer": 2, "betrag": "782.41" }])
+    );
+    assert_eq!(
+        kz("61")["abrechnungen"],
+        json!([{ "monat": "2026-01", "personalnummer": 2, "betrag": "70.41" }])
+    );
     assert_eq!(kz("83")["wert"], "2154.32");
     assert_eq!(la["journal_stimmt"], true);
     assert_eq!(la["frist"], "2026-02-10");
@@ -504,6 +515,488 @@ async fn minijob_lauf() {
         (kz("86"), kz("42"), kz("83")),
         (json!("1"), json!("0"), json!("0")),
         "{la}"
+    );
+    i.ende().await;
+}
+
+fn kz<'a>(la: &'a Value, k: &str) -> &'a Value {
+    &la["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kz"] == k)
+        .unwrap()["wert"]
+}
+
+/// The Lohnsteuer-Anmeldung as a Meldung (#133, "Meldungen"): January 2026 of the Muster GmbH
+/// equals the kb (step 5) with its Frist and Kennzahl 83 in Liquidität; the Freigabe is refused for
+/// an API-Schlüssel, survives a correction that changes no value and lapses on one that does; the
+/// input sheet follows the form; after the Transferticket the next step names amount and day; a
+/// correction of the transmitted month warns and leads to a Berichtigung that carries every
+/// Kennzahl and Kennzahl 10; a Meldung filed elsewhere is recorded; a quarter is the sum of its
+/// months; when the Arbeitnehmer change within it, Kennzahl 86 is a proposal confirmed once.
+#[tokio::test]
+async fn anmeldung_als_meldung() {
+    let i = start("2026-02-03T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    let jan = json!({ "zeitraum": "2026-01" });
+    let lauf = |monat: &str, tag: &str| json!({ "monat": monat, "lohnzahlung": tag });
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-01", "2026-01-30")).await;
+
+    let (s, la) = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan.clone()).await;
+    assert_eq!(s, 200, "{la}");
+    assert_eq!(
+        la["stand"]["werte"],
+        json!({ "86": "2", "42": "2083.91", "48": "2083.91", "49": "0.00", "61": "70.41", "62": "0.00", "83": "2154.32" })
+    );
+    assert_eq!(
+        (&la["zustand"], &la["frist"], &la["zahlung_bis"], &la["version"]),
+        (&json!("entwurf"), &json!("2026-02-10"), &json!("2026-02-10"), &json!(1))
+    );
+    assert!(
+        la["nicht_unterstuetzt"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["kennzahl"] == "41")
+    );
+    let meldung = la["meldung"].as_str().unwrap().to_string();
+    let (_, liq) = i.q(&t, &m, "bericht.liquiditaet", json!({})).await;
+    assert!(
+        liq["posten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["meldung"] == meldung.as_str() && p["betrag"] == "2154.32" && p["datum"] == "2026-02-10"),
+        "{liq}"
+    );
+
+    // Freigabe: never by an API-Schlüssel.
+    let frei = |h: &Value| json!({ "zeitraum": "2026-01", "hash": h, "geprueft": true });
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing"] }),
+        )
+        .await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/lohnsteuer_anmeldung.freigeben",
+            k["token"].as_str(),
+            Some(&m),
+            frei(&la["stand_hash"]),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ok(&t, &m, "lohnsteuer_anmeldung.freigeben", frei(&la["stand_hash"]))
+        .await;
+    // A correction that leaves every value equal keeps it; one that changes a value lets it lapse.
+    i.ok(&t, &m, "lohnlauf.korrigieren", json!({ "monat": "2026-01" }))
+        .await;
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-01", "2026-01-29")).await;
+    let l = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan.clone()).await.1;
+    assert_eq!(l["zustand"], "freigegeben", "{l}");
+    let kk = i
+        .ok(
+            &t,
+            &m,
+            "krankenkasse.anlegen",
+            json!({ "gueltig_ab": "2026-01-01", "name": "Muster-Krankenkasse", "betriebsnummer": "00000001",
+                    "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }),
+        )
+        .await;
+    let gehalt = |ab: &str, betrag: &str| {
+        json!({ "arbeitnehmer_id": anna, "gueltig_ab": ab, "stand": {
+            "art": "angestellte", "beginn": "2026-01-01", "arbeitslohn": betrag,
+            "lohnsteuer": merkmale(Some("ev"), "0"), "elstam_abgerufen_am": "2026-01-05",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                    "zusatzbeitragssatz": "0", "kinderlos_ueber_23": true },
+            "krankenkasse_id": kk["krankenkasse_id"] } })
+    };
+    i.ok(&t, &m, "lohnlauf.korrigieren", json!({ "monat": "2026-01" }))
+        .await;
+    i.ok(&t, &m, "arbeitnehmer.aendern", gehalt("2026-01-02", "5100.00"))
+        .await;
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-01", "2026-01-30")).await;
+    let l = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan.clone()).await.1;
+    assert_eq!(
+        (l["zustand"].as_str(), l["freigabe"]["zustand"].as_str()),
+        (Some("entwurf"), Some("verfallen")),
+        "{l}"
+    );
+    assert_eq!(
+        i.q(&t, &m, "lohnsteuer_anmeldung.eingabeblatt", jan.clone()).await.1["veraltet"],
+        true
+    );
+    let (s, _) = i.cmd(&t, &m, "lohnsteuer_anmeldung.uebermitteln", jan.clone()).await;
+    assert_eq!(s, 409);
+
+    // Released again, typed into Mein ELSTER from the input sheet in the order of the form.
+    i.ok(&t, &m, "lohnsteuer_anmeldung.freigeben", frei(&l["stand_hash"]))
+        .await;
+    let u = i.ok(&t, &m, "lohnsteuer_anmeldung.uebermitteln", jan.clone()).await;
+    let zeilen: Vec<(Value, Value)> = u["eingabeblatt"]["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| (z["kennzahl"].clone(), z["wert"].clone()))
+        .collect();
+    assert_eq!(zeilen[0], (Value::Null, json!("Muster-Steuernummer")));
+    assert_eq!(zeilen[1], (Value::Null, json!("26 01")));
+    let kennzahlen: Vec<&str> = zeilen[2..].iter().map(|z| z.0.as_str().unwrap()).collect();
+    assert_eq!(kennzahlen, ["86", "42", "48", "49", "61", "62", "83"]);
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+            json!({ "zeitraum": "2026-01", "transferticket": " " }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+            json!({ "zeitraum": "2026-01", "transferticket": "TT-MUSTER-1" }),
+        )
+        .await;
+    let (euro, cent) = kz(&l, "83").as_str().unwrap().split_once('.').unwrap();
+    let gemeldet = format!("{}.{},{cent} €", &euro[..1], &euro[1..]);
+    assert_eq!(v["naechster_schritt"]["code"], "zahlen", "{v}");
+    let text = v["naechster_schritt"]["text"].as_str().unwrap();
+    assert!(text.contains(&gemeldet) && text.contains("10.02.2026"), "{text}");
+    assert_eq!(
+        i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan.clone()).await.1["zustand"],
+        "uebermittelt"
+    );
+    // The list of Voranmeldungen does not take it for one.
+    let (s, ml) = i.q(&t, &m, "meldung.liste", json!({})).await;
+    assert_eq!(s, 200, "{ml}");
+    assert!(!ml.to_string().contains("lsta-"), "{ml}");
+
+    // Correcting the transmitted month warns and leads to the Berichtigung with every value.
+    let r = i
+        .ok(&t, &m, "lohnlauf.korrigieren", json!({ "monat": "2026-01" }))
+        .await;
+    assert!(codes(&r).contains(&"zeitraum_bereits_gemeldet".to_string()), "{r}");
+    i.ok(&t, &m, "arbeitnehmer.aendern", gehalt("2026-01-03", "5000.00"))
+        .await;
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-01", "2026-01-30")).await;
+    let b = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan.clone()).await.1;
+    assert_eq!(
+        (&b["zustand"], &b["version"]),
+        (&json!("berichtigung_noetig"), &json!(2)),
+        "{b}"
+    );
+    assert_eq!(
+        b["stand"]["werte"],
+        json!({ "10": "1", "86": "2", "42": "2083.91", "48": "2083.91", "49": "0.00", "61": "70.41", "62": "0.00", "83": "2154.32" })
+    );
+    let a42 = b["abweichungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kennzahl"] == "42")
+        .unwrap();
+    assert_eq!(
+        (&a42["uebermittelt"], &a42["berechnet"]),
+        (kz(&l, "42"), &json!("2083.91"))
+    );
+    i.ok(&t, &m, "lohnsteuer_anmeldung.freigeben", frei(&b["stand_hash"]))
+        .await;
+    i.ok(&t, &m, "lohnsteuer_anmeldung.uebermitteln", jan.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
+        json!({ "zeitraum": "2026-01", "transferticket": "TT-MUSTER-2" }),
+    )
+    .await;
+    let b = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", jan).await.1;
+    assert_eq!(
+        (&b["zustand"], b["uebermittelt"].as_array().unwrap().len()),
+        (&json!("uebermittelt"), 2)
+    );
+
+    // February filed elsewhere: recorded; a difference to the Abrechnungen warns.
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-02", "2026-02-27")).await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.extern_erfassen",
+            json!({ "zeitraum": "2026-02", "uebermittelt_am": "2026-02-03", "transferticket": "TT-EXTERN",
+                    "werte": { "86": "2", "42": "2000.00", "48": "2000.00", "61": "70.41", "83": "2070.41" } }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"extern_weicht_ab".to_string()), "{r}");
+    assert_eq!(
+        i.q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-02" }))
+            .await
+            .1["zustand"],
+        "berichtigung_noetig"
+    );
+
+    // From April quarterly: the quarter is the sum of its months; a month alone is no Anmeldung.
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-04-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "vierteljahr" } }),
+    )
+    .await;
+    for (monat, tag) in [
+        ("2026-03", "2026-03-30"),
+        ("2026-04", "2026-04-29"),
+        ("2026-05", "2026-05-28"),
+    ] {
+        i.ok(&t, &m, "lohnlauf.abrechnen", lauf(monat, tag)).await;
+    }
+    let (s, r) = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-04" }))
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (422, Some("Anmeldung 2026-Q2 ansehen")),
+        "{r}"
+    );
+    let (s, r) = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q2" }))
+        .await;
+    assert_eq!(s, 404, "June is not settled: {r}");
+    i.ok(&t, &m, "lohnlauf.abrechnen", lauf("2026-06", "2026-06-29")).await;
+    let q = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q2" }))
+        .await
+        .1;
+    assert_eq!(
+        (kz(&q, "86"), kz(&q, "42"), kz(&q, "61"), kz(&q, "83")),
+        (&json!("2"), &json!("6251.73"), &json!("211.23"), &json!("6462.96")),
+        "{q}"
+    );
+    assert_eq!(
+        (
+            &q["frist"],
+            &q["kennzahlen"][1]["abrechnungen"].as_array().unwrap().len()
+        ),
+        (&json!("2026-07-10"), &6)
+    );
+    // A third person from August: the Arbeitnehmer change within Q3, refused with a next step.
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.anlegen",
+        json!({ "name": "Erika Beispiel", "gueltig_ab": "2026-08-01", "stand": {
+            "art": "angestellte", "beginn": "2026-08-01", "arbeitslohn": "3000.00",
+            "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-08-01",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                    "zusatzbeitragssatz": "0", "kinderlos_ueber_23": true },
+            "krankenkasse_id": kk["krankenkasse_id"] } }),
+    )
+    .await;
+    for (monat, tag) in [
+        ("2026-07", "2026-07-30"),
+        ("2026-08", "2026-08-28"),
+        ("2026-09", "2026-09-29"),
+    ] {
+        i.ok(&t, &m, "lohnlauf.abrechnen", lauf(monat, tag)).await;
+    }
+    let q3 = json!({ "zeitraum": "2026-Q3" });
+    let (s, r) = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", q3.clone()).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        r["rueckfrage_zahl_arbeitnehmer"],
+        json!({ "vorschlag": 3, "bestaetigt": null })
+    );
+    assert_eq!(r["freigabe_fehlt"]["code"], "zahl_arbeitnehmer_bestaetigen");
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.freigeben",
+            json!({ "zeitraum": "2026-Q3", "hash": r["stand_hash"], "geprueft": true }),
+        )
+        .await;
+    assert_eq!(s, 409);
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+        json!({ "zeitraum": "2026-Q3", "anzahl": 2 }),
+    )
+    .await;
+    let r = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", q3).await.1;
+    assert_eq!(
+        (kz(&r, "86"), &r["stand"]["werte"]["86"]),
+        (&json!("2"), &json!("2")),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.freigeben",
+        json!({ "zeitraum": "2026-Q3", "hash": r["stand_hash"], "geprueft": true }),
+    )
+    .await;
+    // While the Freigabe is valid, only a person who may give one changes the number.
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Buchhaltung", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+            k["token"].as_str(),
+            Some(&m),
+            json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert_eq!(
+        i.q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q3" }))
+            .await
+            .1["zustand"],
+        "freigegeben"
+    );
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+        json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
+    )
+    .await;
+    i.ende().await;
+}
+
+/// A Betrieb that pays wages from February and files quarterly: January, with nobody employed,
+/// counts as a month without wages, so the Anmeldung of Q1 is the sum of February and March. It
+/// carries the Steuernummer of the lohnsteuerliche Betriebsstätte when one is set (the Mandant's
+/// otherwise) and appears in the list of Lohnsteuer-Anmeldungen with its state, amount and Frist.
+#[tokio::test]
+async fn quartal_mit_leerem_monat_und_liste() {
+    let i = start("2026-04-02T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    let kk = i
+        .ok(
+            &t,
+            &m,
+            "krankenkasse.anlegen",
+            json!({ "gueltig_ab": "2026-01-01", "name": "Muster-Krankenkasse", "betriebsnummer": "00000001",
+                    "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }),
+        )
+        .await;
+    let einstellungen = |ab: &str, steuernummer: Value| {
+        json!({ "gueltig_ab": ab, "einstellungen": { "land": "NW", "u1_pflichtig": true,
+                "anmeldungszeitraum": "vierteljahr", "lohnsteuer_finanzamt": "Finanzamt Musterstadt",
+                "lohnsteuer_steuernummer": steuernummer } })
+    };
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        einstellungen("2026-01-01", Value::Null),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.anlegen",
+        json!({ "name": "Anna Beispiel", "gueltig_ab": "2026-02-01", "stand": {
+            "art": "angestellte", "beginn": "2026-02-01", "arbeitslohn": "5000.00",
+            "lohnsteuer": merkmale(Some("ev"), "0"), "elstam_abgerufen_am": "2026-02-01",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                    "zusatzbeitragssatz": "0", "kinderlos_ueber_23": true },
+            "krankenkasse_id": kk["krankenkasse_id"] } }),
+    )
+    .await;
+    for (monat, tag) in [("2026-02", "2026-02-27"), ("2026-03", "2026-03-30")] {
+        i.ok(
+            &t,
+            &m,
+            "lohnlauf.abrechnen",
+            json!({ "monat": monat, "lohnzahlung": tag }),
+        )
+        .await;
+    }
+    let q1 = json!({ "zeitraum": "2026-Q1" });
+    let (s, q) = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", q1.clone()).await;
+    assert_eq!(s, 200, "{q}");
+    assert_eq!(
+        (kz(&q, "86"), kz(&q, "42"), kz(&q, "61")),
+        (&json!("1"), &json!("1564.82"), &json!("140.82")),
+        "{q}"
+    );
+    assert_eq!(
+        (&q["stand"]["steuernummer"], &q["frist"]),
+        (&json!("Muster-Steuernummer"), &json!("2026-04-10"))
+    );
+
+    // The Steuernummer of the lohnsteuerliche Betriebsstätte replaces the Mandant's.
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        einstellungen("2026-01-02", json!("Muster-LSt-Steuernummer")),
+    )
+    .await;
+    let q = i.q(&t, &m, "lohnsteuer_anmeldung.lesen", q1.clone()).await.1;
+    assert_eq!(q["stand"]["steuernummer"], "Muster-LSt-Steuernummer");
+    i.ok(
+        &t,
+        &m,
+        "lohnsteuer_anmeldung.freigeben",
+        json!({ "zeitraum": "2026-Q1", "hash": q["stand_hash"], "geprueft": true }),
+    )
+    .await;
+    let b = i.q(&t, &m, "lohnsteuer_anmeldung.eingabeblatt", q1).await.1;
+    let kopf: Vec<(&Value, &Value)> = b["zeilen"].as_array().unwrap()[..3]
+        .iter()
+        .map(|z| (&z["bezeichnung"], &z["wert"]))
+        .collect();
+    assert_eq!(
+        kopf,
+        [
+            (&json!("Finanzamt"), &json!("Finanzamt Musterstadt")),
+            (&json!("Steuernummer"), &json!("Muster-LSt-Steuernummer")),
+            (&json!("Anmeldungszeitraum"), &json!("26 41"))
+        ]
+    );
+
+    let (s, l) = i.q(&t, &m, "lohnsteuer_anmeldung.liste", json!({})).await;
+    assert_eq!(s, 200, "{l}");
+    let z = &l["zeilen"].as_array().unwrap()[0];
+    assert_eq!(
+        (&z["zeitraum"], &z["zustand"], &z["betrag"], &z["frist"]),
+        (
+            &json!("2026-Q1"),
+            &json!("freigegeben"),
+            kz(&q, "83"),
+            &json!("2026-04-10")
+        ),
+        "{l}"
     );
     i.ende().await;
 }

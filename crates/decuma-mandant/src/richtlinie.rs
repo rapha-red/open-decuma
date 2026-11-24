@@ -85,25 +85,29 @@ pub fn ist_lohn(name: &str) -> bool {
     name.starts_with("lohn") || name.starts_with("krankenkasse.") || name.starts_with("arbeitnehmer.")
 }
 
-/// The capability an entry needs from a team member (none for a query): `freigabe` for the
-/// class filing, `verwalten` for administration, `bearbeiten` (the books) for everything else.
-/// What stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
-pub fn recht_fuer(entry: &Entry) -> Option<&'static str> {
-    // Payroll, Commands and queries alike, needs "Sieht Lohn" (D-267; Lohn 1, ADR 0040).
-    if ist_lohn(entry.name) {
-        return Some("lohn");
+/// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
+/// every payroll entry, Commands and queries alike (D-267; Lohn 1, ADR 0040), and for a Command the
+/// right of its class: `freigabe` for the class filing, `verwalten` for administration,
+/// `bearbeiten` (the books) for everything else. The rights combine; none decides alone. What
+/// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
+pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
+    let mut r = vec![];
+    // The export of the whole Mandant holds the payroll tables and their Command-Log entries.
+    if ist_lohn(entry.name) || entry.name == "mandant.exportieren" {
+        r.push("lohn");
     }
     if entry.kind == Kind::Query {
-        return None;
+        return r;
     }
-    Some(match entry.freigabeklasse {
-        Some(Freigabeklasse::Filing) => "freigabe",
-        Some(_) => "bearbeiten",
+    match entry.freigabeklasse {
+        Some(Freigabeklasse::Filing) => r.push("freigabe"),
+        Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
-        None if entry.name.contains("export") => "bearbeiten",
-        None if entry.fuer_team => return None,
-        None => "verwalten",
-    })
+        None if entry.name.contains("export") => r.push("bearbeiten"),
+        None if entry.fuer_team => {}
+        None => r.push("verwalten"),
+    }
+    r
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect).
@@ -150,10 +154,66 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
 
 /// A team member may run the entry with these rights (`not_allowed` naming the capability).
 fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
-    match recht_fuer(entry) {
+    // "Nur lesen" switches off working, not seeing: a query keeps "Sieht Lohn".
+    let rechte = Rechte {
+        nur_lesen: rechte.nur_lesen && entry.kind == Kind::Command,
+        ..*rechte
+    };
+    match rechte_fuer(entry).into_iter().find(|r| !rechte.hat(r)) {
         None => Ok(()),
-        Some(r) if rechte.hat(r) => Ok(()),
         Some(r) => Err(recht_fehlt(entry, Some(r))),
+    }
+}
+
+/// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
+/// created the API-Schlüssel (none when revoked). None when nothing limits it: the Inhaber and his
+/// keys, a Regel, the Agent, the installation.
+async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
+    let Target::Mandant(m) = target else {
+        return Ok(None);
+    };
+    let account = match actor {
+        Actor::Human { account_id } => Some(account_id.0),
+        Actor::ApiSchluessel { id } => {
+            sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                .bind(id)
+                .fetch_optional(&mut *db)
+                .await?
+                .flatten()
+        }
+        _ => None,
+    };
+    match account {
+        Some(a) if !ist_inhaber(db, m.0, a).await? => Ok(Some(zugriff_rechte(db, a).await?.unwrap_or_default())),
+        _ => Ok(None),
+    }
+}
+
+/// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
+pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
+}
+
+/// Whether the Actor of the context may give a Freigabe: a human of the Mandant who is the
+/// Inhaber or holds "Darf Meldungen freigeben".
+pub async fn darf_freigeben(ctx: &mut Ctx) -> Result<bool, Error> {
+    if !matches!(ctx.actor, Actor::Human { .. }) {
+        return Ok(false);
+    }
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    Ok(grenze(ctx.db(), &actor, target)
+        .await?
+        .is_none_or(|r| r.hat("freigabe")))
+}
+
+/// Whether the Actor of the context could run the entry itself (`not_allowed` naming the
+/// capability): what a team member sets up to run later (a Regel) stays within their rights.
+pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry) -> Result<(), Error> {
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    match grenze(ctx.db(), &actor, target).await? {
+        Some(rechte) => recht_pruefen(entry, &rechte),
+        None => Ok(()),
     }
 }
 
@@ -244,6 +304,21 @@ impl Policy for Richtlinie {
                 (Actor::Anonymous, Target::Account(_) | Target::Installation) => Ok(Access::Other),
                 (_, Target::Installation) => Ok(Access::Other),
                 _ => Err(not_found()),
+            }
+        })
+    }
+
+    fn abfrage_erlaubt<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            match grenze(db, actor, target).await? {
+                Some(rechte) => recht_pruefen(entry, &rechte),
+                None => Ok(()),
             }
         })
     }
@@ -376,10 +451,14 @@ impl Policy for Richtlinie {
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
-        _: Target,
+        target: Target,
         entry: &'a Entry,
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
+            // Payroll is no tool of an Actor without "Sieht Lohn" (zugang.befehle, MCP).
+            if ist_lohn(entry.name) && grenze(db, actor, target).await.ok().flatten().is_some_and(|r| !r.lohn) {
+                return false;
+            }
             // FUER_TEAM Commands are for persons (their handlers refuse programs).
             if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                 return false;
