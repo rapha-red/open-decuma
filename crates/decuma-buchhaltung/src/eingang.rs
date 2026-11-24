@@ -228,6 +228,9 @@ pub struct Felder {
     pub rechnungsnummer: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
+    /// ISO 4217 code of the amounts; absent is EUR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
 }
@@ -728,6 +731,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
+                waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
             },
             erstattung: false,
@@ -1150,6 +1154,8 @@ pub struct Vorgang {
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     pub umsatz_id: Option<Uuid>,
+    /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
+    pub umrechnung: Option<Value>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1257,7 +1263,13 @@ impl Command for VorgangLesen {
                 .bind(p.vorgang_id)
                 .fetch_optional(ctx.db())
                 .await?;
+        let aktuell = buchungen.iter().rev().find(|b| b.2.is_none()).map(|b| b.0);
+        let umrechnung = match aktuell {
+            Some(b) => crate::waehrung::der_buchung(ctx, b).await?,
+            None => None,
+        };
         Ok(Vorgang {
+            umrechnung,
             umsatz_id,
             vorgang_id: p.vorgang_id,
             naechster_schritt: naechster_schritt(&zustand, s),
@@ -1740,6 +1752,12 @@ impl Command for RueckfrageBeantworten {
     type Output = Beantwortet;
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        if art == "kurs_fehlt" {
+            return Err(Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
+                .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
+                .next(format!("kurs.erfassen with the rate of the official publication and rueckfrage_id {}", p.rueckfrage_id))
+                .next_de(format!("kurs.erfassen mit dem Kurs der amtlichen Veröffentlichung und rueckfrage_id {}", p.rueckfrage_id)));
+        }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
                 "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",
@@ -1927,4 +1945,32 @@ pub async fn rueckfrage_ohne_beleg(
     let b = betrieb(ctx, None).await?;
     let v = vorgang_anlegen(ctx, b).await?;
     Ok(Some(rueckfrage_anlegen(ctx, v, art, antworten, bezug).await?))
+}
+
+/// Answers the Rückfrage `kurs_fehlt` once its rate exists: books the waiting Vorschlag.
+pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
+    let (vorgang, art, _) = offene_rueckfrage(ctx, id).await?;
+    if art != "kurs_fehlt" {
+        return Err(validation(
+            "this Rückfrage does not ask for a rate",
+            "Diese Rückfrage fragt nicht nach einem Kurs.",
+        ));
+    }
+    sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = 'kurs_erfasst', beantwortet_am = $2 where id = $1")
+        .bind(id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    let z = ruhezustand(ctx, vorgang).await?;
+    zustand_setzen(ctx, vorgang, z).await?;
+    let vorschlag: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+    let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) else {
+        return Ok(None);
+    };
+    let mut e = v.erfassung;
+    e.vorgang_id = Some(vorgang);
+    Ok(crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id)
 }

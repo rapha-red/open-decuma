@@ -21,6 +21,7 @@ pub mod pdf;
 pub mod rechnung;
 pub mod regeln;
 pub mod serie;
+pub mod waehrung;
 pub mod zahlung;
 
 pub use eingang::Grenzen;
@@ -53,6 +54,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
+        entry::<waehrung::KursErfassen>(),
+        entry::<waehrung::KursListe>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

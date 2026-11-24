@@ -1,0 +1,90 @@
+# The monthly average exchange rates the BMF publishes for the Umsatzsteuer (§ 16 Abs. 6 Satz 1
+# UStG), read by Books 4 (crate decuma-buchhaltung, ADR 0031). kb umsatzsteuer/waehrungsumrechnung.md
+# lists the US dollar for January to October 2026 from the BMF's monthly overview (Stand
+# BMF-Schreiben vom 2. November 2026). Further currencies and months arrive as a new version of
+# this file; until then a person enters the published rate (kurs.erfassen).
+#
+# Per entry: waehrung (ISO 4217), monat (YYYY-MM), kurs (units of the currency per euro: 1 euro =
+# kurs; euro = amount / kurs), fundstelle (the BMF-Schreiben of the month).
+art = "kurs"
+kennung = "umsatzsteuer"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Umrechnungskurse/2026-11-02-umsatzsteuer-umrechnungskurse-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-11
+
+[verifikation]
+quelle = true # rates read from the BMF overview through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "USD-2026-01"
+waehrung = "USD"
+monat = "2026-01"
+kurs = "1.1738"
+fundstelle = "BMF-Schreiben vom 2. Februar 2026, III C 3 - S 7329/00014/008/002"
+
+[[eintrag]]
+schluessel = "USD-2026-02"
+waehrung = "USD"
+monat = "2026-02"
+kurs = "1.1824"
+fundstelle = "BMF-Schreiben vom 2. März 2026, III C 3 - S 7329/00014/008/017"
+
+[[eintrag]]
+schluessel = "USD-2026-03"
+waehrung = "USD"
+monat = "2026-03"
+kurs = "1.1558"
+fundstelle = "BMF-Schreiben vom 1. April 2026, III C 3 - S 7329/00014/008/032"
+
+[[eintrag]]
+schluessel = "USD-2026-04"
+waehrung = "USD"
+monat = "2026-04"
+kurs = "1.1706"
+fundstelle = "BMF-Schreiben vom 4. Mai 2026, III C 3 - S 7329/00014/008/047"
+
+[[eintrag]]
+schluessel = "USD-2026-05"
+waehrung = "USD"
+monat = "2026-05"
+kurs = "1.1673"
+fundstelle = "BMF-Schreiben vom 1. Juni 2026, III C 3 - S 7329/00014/008/062"
+
+[[eintrag]]
+schluessel = "USD-2026-06"
+waehrung = "USD"
+monat = "2026-06"
+kurs = "1.1518"
+fundstelle = "BMF-Schreiben vom 1. Juli 2026, III C 3 - S 7329/00014/008/079"
+
+[[eintrag]]
+schluessel = "USD-2026-07"
+waehrung = "USD"
+monat = "2026-07"
+kurs = "1.1417"
+fundstelle = "BMF-Schreiben vom 3. August 2026, III C 3 - S 7329/00014/008/095"
+
+[[eintrag]]
+schluessel = "USD-2026-08"
+waehrung = "USD"
+monat = "2026-08"
+kurs = "1.1593"
+fundstelle = "BMF-Schreiben vom 1. September 2026, III C 3 - S 7329/00014/008/112"
+
+[[eintrag]]
+schluessel = "USD-2026-09"
+waehrung = "USD"
+monat = "2026-09"
+kurs = "1.1513"
+fundstelle = "BMF-Schreiben vom 1. Oktober 2026, III C 3 - S 7329/00014/008/128"
+
+[[eintrag]]
+schluessel = "USD-2026-10"
+waehrung = "USD"
+monat = "2026-10"
+kurs = "1.1202"
+fundstelle = "BMF-Schreiben vom 2. November 2026, III C 3 - S 7329/00014/008/143"

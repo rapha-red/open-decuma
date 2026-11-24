@@ -1,0 +1,381 @@
+//! Books 4 (#124), Ausgaben: one test per
+//! acceptance criterion without a screen, against a local instance with the clock set; Bankumsätze
+//! arrive through the API delivery (the file formats are tests/bank.rs). Amounts are round and
+//! synthetic; the IBANs are built at runtime. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::sync::Arc;
+
+use decuma_core::{Betrag, SettableClock, Uuid};
+use decuma_regelwerk::Datei;
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde_json::{Value, json};
+use sqlx::Connection;
+
+const PASSWORT: &str = "Muster-Passwort-4711";
+
+fn iban(n: u32) -> String {
+    format!("DE{}{n:018}", "00")
+}
+
+fn dec(v: &Value) -> Betrag {
+    v.as_str().unwrap_or("0").parse().unwrap()
+}
+
+fn b(s: &str) -> Betrag {
+    s.parse().unwrap()
+}
+
+struct I {
+    ablage_dir: std::path::PathBuf,
+    db: DevDatabase,
+    url: String,
+    app: App,
+    http: reqwest::Client,
+}
+
+/// The rule files of the build, changed by `f` (a test version).
+fn regeln(f: impl Fn(&mut Vec<Datei>)) -> Vec<Datei> {
+    let mut d = decuma_regelwerk::eingebaut();
+    f(&mut d);
+    d
+}
+
+async fn start(zeit: &str, dateien: Vec<Datei>) -> I {
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
+        .await
+        .unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
+    decuma_regelwerk::laden(&pool, &dateien, decuma_core::Clock::now(&*clock))
+        .await
+        .unwrap();
+    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
+    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    I {
+        ablage_dir,
+        db,
+        url,
+        app,
+        http: reqwest::Client::new(),
+    }
+}
+
+impl I {
+    async fn post(&self, path: &str, token: Option<&str>, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        let mut r = self
+            .http
+            .post(format!("{}{path}", self.url))
+            .json(&json!({ "payload": payload }))
+            .header("accept-language", "de");
+        if let Some(t) = token {
+            r = r.bearer_auth(t);
+        }
+        if let Some(m) = mandant {
+            r = r.header("decuma-mandant", m);
+        }
+        let r = r.send().await.unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
+        self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p).await
+    }
+    async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.cmd(t, m, name, p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    /// A monthly Mandant with a Steuernummer, the Organkreis answered, and the status given.
+    async fn mandant(&self, email: &str, art: &str, besteuerung: &str, ku: bool) -> (String, String) {
+        let (t, m) = self.neu(email, art).await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
+        )
+        .await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
+        (t, m)
+    }
+    /// A Mandant with a Steuernummer and no master data from a date yet.
+    async fn neu(&self, email: &str, art: &str) -> (String, String) {
+        self.post(
+            "/v1/commands/account.registrieren",
+            None,
+            None,
+            json!({ "email": email, "passwort": PASSWORT }),
+        )
+        .await;
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        self.post(
+            "/v1/commands/account.email_bestaetigen",
+            None,
+            None,
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+        let (_, r) = self
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
+            .await;
+        let t = r["token"].as_str().unwrap().to_string();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        let natuerlich = art == "natuerliche_person";
+        let neu = if natuerlich {
+            json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
+        } else {
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": art })
+        };
+        let (s, r) = self.post("/v1/commands/mandant.anlegen", Some(&t), None, neu).await;
+        assert_eq!(s, 200, "{r}");
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        if natuerlich {
+            let person = r["personen"][0].clone();
+            self.ok(
+                &t,
+                &m,
+                "betrieb.anlegen",
+                json!({ "bezeichnung": "Muster e. K.", "person_id": person }),
+            )
+            .await;
+        }
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
+        (t, m)
+    }
+    async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
+        let r = self
+            .http
+            .post(format!("{}/v1/dateien", self.url))
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap();
+        let d: Value = r.json().await.unwrap();
+        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await
+    }
+    /// A Beleg captured with one line; `bezahlt` "noch_offen", "bank", "bar".
+    #[allow(clippy::too_many_arguments)]
+    async fn erfassen(
+        &self,
+        t: &str,
+        m: &str,
+        nr: &str,
+        datum: &str,
+        kat: &str,
+        netto: &str,
+        satz: Option<&str>,
+        bezahlt: &str,
+    ) -> (u16, Value) {
+        let bel = self.beleg(t, m, nr).await;
+        let mut zeile = json!({ "kategorie": kat, "netto": netto });
+        if let Some(s) = satz {
+            zeile["steuersatz"] = json!(s);
+        }
+        self.cmd(
+            t,
+            m,
+            "buchung.erfassen",
+            json!({ "beleg_id": bel["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
+                "belegart": "rechnung", "aussteller": format!("Aussteller {nr}"), "belegdatum": datum,
+                "leistungsdatum": datum, "rechnungsnummer": nr, "rechnung_erhalten_am": datum,
+                "zeilen": [zeile] } }),
+        )
+        .await
+    }
+    async fn bankkonto(&self, t: &str, m: &str) -> String {
+        let r = self
+            .ok(
+                t,
+                m,
+                "bankkonto.anlegen",
+                json!({ "name": "Geschäftskonto", "iban": iban(1), "anfangssaldo": "10000.00", "eroeffnet_am": "2026-01-01" }),
+            )
+            .await;
+        r["bankkonto_id"].as_str().unwrap().into()
+    }
+    /// Delivers lines (day, amount, name, reference) continuing the balance held; returns the ids.
+    async fn liefern(&self, t: &str, m: &str, konto: &str, zeilen: &[(&str, &str, &str, &str)]) -> Vec<String> {
+        let l = self.q(t, m, "bankkonto.liste", json!({})).await;
+        let k = l["bankkonten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["bankkonto_id"] == konto)
+            .unwrap()
+            .clone();
+        let anfang = dec(&k["saldo"]["betrag"]);
+        let ende = anfang + zeilen.iter().map(|z| b(z.1)).sum::<Betrag>();
+        let r = self
+            .ok(
+                t,
+                m,
+                "bankumsaetze.einliefern",
+                json!({ "bankkonto_id": konto,
+                "anfangssaldo": { "betrag": anfang.to_string(), "datum": zeilen[0].0 },
+                "endsaldo": { "betrag": ende.to_string(), "datum": zeilen[zeilen.len() - 1].0 },
+                "umsaetze": zeilen.iter().map(|z| json!({ "buchungstag": z.0, "betrag": z.1, "name": z.2, "verwendungszweck": z.3 })).collect::<Vec<_>>() }),
+            )
+            .await;
+        r["umsatz_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
+    }
+    async fn posten(&self, t: &str, m: &str, id: &Value) -> Value {
+        self.q(t, m, "offener_posten.lesen", json!({ "posten_id": id })).await
+    }
+    async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
+        let l = self.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
+        l["kennzahlen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["schluessel"] == k)
+            .unwrap()
+            .clone()
+    }
+    async fn ende(self) {
+        let _ = std::fs::remove_dir_all(&self.ablage_dir);
+        self.db.drop().await.unwrap();
+    }
+}
+
+fn codes(r: &Value) -> Vec<String> {
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| w["code"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The manual way alone, over REST: a Rechnung captured "noch offen" is an Offener Posten; a
+
+/// A capture in USD over REST: a Beleg of the Drittland supplier (§ 13b) for a performance in
+/// October 2026 (expected value of catalog case op-waehrung-001), and one in September across the
+/// month boundary, each at the BMF rate of its month; a Beleg of November has no rate yet: the
+/// Vorgang waits with `kurs_fehlt`, `rueckfrage.beantworten` is `conflict`, and the rate entered
+/// by a person books it with `kurs_von_hand`.
+#[tokio::test(flavor = "multi_thread")]
+async fn foreign_currency_at_the_monthly_rate() {
+    let i = start("2026-12-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("waehrung@example.org", "juristische_person", "soll", false).await;
+    let usd = |nr: &str, tag: &str| {
+        json!({ "belegart": "rechnung", "aussteller": format!("Muster Cloud Inc. {nr}"), "belegdatum": tag,
+                "leistungsdatum": tag, "rechnungsnummer": nr, "waehrung": "USD",
+                "zeilen": [{ "kategorie": "software_drittland", "netto": "100.00" }] })
+    };
+    let mut netto = vec![];
+    for (nr, tag) in [("US-1", "2026-10-15"), ("US-2", "2026-09-30")] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i
+            .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd(nr, tag) }))
+            .await;
+        let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] })).await;
+        let basis = bu["zeilen"].as_array().unwrap().iter().find(|z| z["rolle"] == "basis").unwrap().clone();
+        netto.push(dec(&basis["betrag"]));
+        let v = i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] })).await;
+        assert_eq!(v["umrechnung"]["waehrung"], "USD", "{v}");
+        assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
+        let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": bel["beleg_id"] })).await;
+        assert_eq!(beleg["belegdaten"]["felder"]["zeilen"][0]["netto"]["wert"], "100.00", "kept in USD");
+    }
+    // 100.00 / 1.1202 and 100.00 / 1.1513 (BMF, October and September 2026).
+    assert_eq!(netto, vec![b("89.27"), b("86.86")]);
+
+    let bel = i.beleg(&t, &m, "US-3").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd("US-3", "2026-11-10") }))
+        .await;
+    assert!(r["buchung_id"].is_null(), "{r}");
+    let rf = r["rueckfrage_id"].clone();
+    let v = i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] })).await;
+    assert_eq!(v["zustand"], "rueckfrage");
+    assert_eq!(v["rueckfragen"][0]["art"], "kurs_fehlt");
+    let (s, e) = i
+        .cmd(&t, &m, "rueckfrage.beantworten", json!({ "rueckfrage_id": rf, "antwort": "kurs_erfasst" }))
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    assert!(e["next_step"].as_str().unwrap().contains("kurs.erfassen"), "{e}");
+    let k = i
+        .ok(&t, &m, "kurs.erfassen", json!({ "waehrung": "USD", "monat": "2026-11", "kurs": "1.1000",
+            "veroeffentlicht_am": "2026-12-01", "fundstelle": "BMF-Schreiben vom 1. Dezember 2026 (Muster)", "rueckfrage_id": rf }))
+        .await;
+    assert!(k["buchung_id"].is_string(), "{k}");
+    assert!(codes(&k).contains(&"kurs_von_hand".to_string()), "{k}");
+    let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] })).await;
+    let basis = bu["zeilen"].as_array().unwrap().iter().find(|z| z["rolle"] == "basis").unwrap().clone();
+    assert_eq!(dec(&basis["betrag"]), b("90.91"), "100.00 / 1.1000");
+    i.ende().await;
+}
+
+/// Capture at a bank line when the Beleg in USD and the euro debited differ (#141): without an
+/// answer it is refused with the two answers in `next_step`; `kursdifferenz` books the Beleg at the
+/// monthly rate and the difference to Aufwendungen aus der Währungsumrechnung, so the tax stays as
+/// converted (catalog op-waehrung-002: 91.50 debited, 89.27 converted, difference 2.23); a debit
+/// longer than an euro Posten takes `bankgebuehr`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bank_line_in_another_amount_than_the_beleg() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("kursdifferenz@example.org", "juristische_person", "soll", false).await;
+    let konto = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(&t, &m, &konto, &[("2026-11-12", "-91.50", "Muster Cloud Inc.", "Card US-9"), ("2026-11-13", "-125.00", "Muster Büro GmbH", "RE-7")])
+        .await;
+    let bel = i.beleg(&t, &m, "US-9").await;
+    let erf = json!({ "beleg_id": bel["beleg_id"], "belegdaten": {
+        "belegart": "rechnung", "aussteller": "Muster Cloud Inc.", "belegdatum": "2026-10-15", "leistungsdatum": "2026-10-15",
+        "rechnungsnummer": "US-9", "waehrung": "USD", "zeilen": [{ "kategorie": "software_drittland", "netto": "100.00" }] } });
+    let (s, e) = i.cmd(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "erfassung": erf })).await;
+    assert_eq!(s, 422, "{e}");
+    assert!(e["next_step"].as_str().unwrap().contains("kursdifferenz"), "{e}");
+    let r = i
+        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "erfassung": erf, "differenz": "kursdifferenz" }))
+        .await;
+    let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] })).await;
+    let z = |k: &str| bu["zeilen"].as_array().unwrap().iter().find(|z| z["konto"] == k).map(|z| (z["seite"].clone(), dec(&z["betrag"])));
+    assert_eq!(z("6880"), Some((json!("soll"), b("2.23"))), "{bu}");
+    assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
+    // A euro Posten of 120.00 paid with a debit of 125.00: the bank's fee.
+    let (_, p) = i.erfassen(&t, &m, "RE-7", "2026-11-02", "buerobedarf", "100.84", None, "noch_offen").await;
+    let r = i
+        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "bankgebuehr" }))
+        .await;
+    assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
+    let (s, e) = i
+        .cmd(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "kursdifferenz" }))
+        .await;
+    assert!(s >= 400, "{e}");
+    i.ende().await;
+}

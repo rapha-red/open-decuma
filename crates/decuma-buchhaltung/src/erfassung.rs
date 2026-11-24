@@ -59,6 +59,10 @@ pub struct BelegdatenEingabe {
     /// The gross total of the Beleg.
     #[serde(default)]
     pub brutto: Option<Betrag>,
+    /// ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
+    /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+    #[serde(default)]
+    pub waehrung: Option<String>,
     #[serde(default)]
     pub zeilen: Vec<ZeileErfassung>,
 }
@@ -82,6 +86,7 @@ impl BelegdatenEingabe {
             leistungsdatum: feld(&self.leistungsdatum),
             rechnungsnummer: feld(&self.rechnungsnummer),
             brutto: feld(&self.brutto),
+            waehrung: feld(&self.waehrung),
             zeilen: self
                 .zeilen
                 .iter()
@@ -170,7 +175,7 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
-    let d = e.belegdaten.clone();
+    let mut d = e.belegdaten.clone();
     let belegdatum = d.belegdatum.ok_or_else(|| {
         validation("the Belegdatum is required", "Das Belegdatum fehlt.")
             .next("Enter the date of the Beleg.")
@@ -208,6 +213,10 @@ pub(crate) async fn erfassen(
         korrektur_von,
     )
     .await;
+    let umrechnung = match umrechnen(ctx, &e, &mut d, &kategorien, &plan, status.ist, betrieb).await? {
+        Umgerechnet::Euro(u) => u,
+        Umgerechnet::KursFehlt(x) => return Ok(x),
+    };
     let heute = ctx.heute();
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
@@ -522,7 +531,8 @@ pub(crate) async fn erfassen(
     e.beleg_id = Some(beleg);
     e.eigenbeleg = None;
     e.vorgang_id = Some(vorgang);
-    let mut felder = d.felder();
+    // The Belegdaten keep the amounts in the Beleg's own currency.
+    let mut felder = e.belegdaten.felder();
     if beleg_ist_eigen(ctx, beleg).await? {
         felder.belegart = Some(Feld {
             wert: Belegart::Eigenbeleg,
@@ -595,6 +605,16 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    if let Some((k, betraege)) = umrechnung {
+        crate::waehrung::eintragen(ctx, buchung_id, &k, betraege).await?;
+        if k.quelle == "person" {
+            ctx.warn(
+                "kurs_von_hand",
+                &format!("Converted at the rate {} for {} {} entered by a person ({}).", k.kurs, k.waehrung, k.monat, k.fundstelle),
+                &format!("Umgerechnet mit dem von Hand erfassten Kurs {} für {} {} ({}).", k.kurs, k.waehrung, k.monat, k.fundstelle),
+            );
+        }
+    }
     // A capture paid at once is its own payment: for the Abgleich and the Gesamtumsatz.
     let weg = match e.bezahlt {
         Some(Bezahlt::Bank) => Some(Weg::Bank),
@@ -818,4 +838,155 @@ pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
             z.meldedatum = Some(tag);
         }
     }
+}
+
+enum Umgerechnet {
+    /// The amounts are in euro now; the rate and the original amounts per line, or None for EUR.
+    Euro(Option<(crate::waehrung::Kurs, Value)>),
+    /// No rate for the month: the capture waits with the Rückfrage `kurs_fehlt`.
+    KursFehlt(Erfasst),
+}
+
+/// Converts the amounts of a capture in a foreign currency to euro, line by line before any sum,
+/// with the BMF monthly rate of the month § 16 Abs. 6 UStG names (ausgaben::kursmonat).
+async fn umrechnen(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+    d: &mut BelegdatenEingabe,
+    kategorien: &[regeln::KategorieRegel],
+    plan: &journal::Plan,
+    ist: bool,
+    betrieb: Uuid,
+) -> Result<Umgerechnet, Error> {
+    let Some(w) = d.waehrung.clone().filter(|w| w != "EUR") else {
+        return Ok(Umgerechnet::Euro(None));
+    };
+    crate::waehrung::waehrung_pruefen(&w)?;
+    if e.eigenbeleg.is_some() {
+        return Err(validation(
+            "an Eigenbeleg is written in euro",
+            "Ein Eigenbeleg wird in Euro geschrieben.",
+        )
+        .next("Enter the amounts in euro, or capture the Beleg of the foreign supplier.")
+        .next_de("Gib die Beträge in Euro an oder erfasse den Beleg des ausländischen Anbieters."));
+    }
+    let leistung = d.leistungsdatum.ok_or_else(|| {
+        validation(
+            "a Beleg in a foreign currency needs the Leistungsdatum: its month decides the rate (§ 16 Abs. 6 Satz 1 UStG)",
+            "Ein Beleg in fremder Währung braucht das Leistungsdatum: dessen Monat bestimmt den Kurs (§ 16 Abs. 6 Satz 1 UStG).",
+        )
+        .next("Enter the Leistungsdatum.")
+        .next_de("Trag das Leistungsdatum ein.")
+    })?;
+    let ks: Vec<&regeln::KategorieRegel> = d
+        .zeilen
+        .iter()
+        .filter_map(|z| kategorien.iter().find(|k| Some(&k.schluessel) == z.kategorie.as_ref()))
+        .collect();
+    let einnahme = ks.iter().any(|k| k.richtung == "einnahme");
+    let empfaenger = ks.iter().flat_map(|k| k.steuerschluessel.values()).any(|key| {
+        plan.regel(key)
+            .is_ok_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger") && r.richtung == "eingang")
+    });
+    let gezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+    let belegdatum = d.belegdatum.unwrap_or(leistung);
+    let monat = crate::ausgaben::kursmonat(einnahme, ist, empfaenger, leistung, gezahlt.then_some(belegdatum))
+        .map_err(|x| match x {
+            crate::ausgaben::OhneKursmonat::IstOhneVereinnahmung => validation(
+                "under Istversteuerung revenue in a foreign currency is converted at the rate of the month of receipt (§ 16 Abs. 6 Satz 2 UStG), which this capture does not record",
+                "Bei Istversteuerung wird eine Einnahme in fremder Währung mit dem Kurs des Monats der Vereinnahmung umgerechnet (§ 16 Abs. 6 Satz 2 UStG); diesen Monat kennt die Erfassung nicht.",
+            )
+            .next("Capture it when it is paid (Wie bezahlt? bank or bar).")
+            .next_de("Erfasse sie, wenn sie bezahlt ist (Wie bezahlt? Bank oder bar)."),
+            crate::ausgaben::OhneKursmonat::IstEmpfaengerSchuldet => validation(
+                "the rate month of tax you owe as recipient under Istversteuerung is not decided by this product",
+                "Den Kursmonat für Steuer, die du als Leistungsempfänger bei Istversteuerung schuldest, legt dieses Produkt nicht fest.",
+            )
+            .next("Clarify the month with your Steuerberater and capture the amounts in euro.")
+            .next_de("Kläre den Monat mit deinem Steuerberater und erfasse die Beträge in Euro."),
+        })?;
+    let Some(k) = crate::waehrung::finden(ctx, &w, monat).await? else {
+        return kurs_fehlt(ctx, e, betrieb, &w, monat).await.map(Umgerechnet::KursFehlt);
+    };
+    let um = |b: &mut Option<Betrag>| {
+        if let Some(x) = b {
+            *x = crate::ausgaben::umrechnen(*x, k.kurs);
+        }
+    };
+    let mut betraege = vec![];
+    for (i, z) in d.zeilen.iter_mut().enumerate() {
+        let vorher = (z.netto, z.steuer, z.brutto);
+        um(&mut z.netto);
+        um(&mut z.steuer);
+        um(&mut z.brutto);
+        betraege.push(serde_json::json!({
+            "zeile": i + 1, "netto": vorher.0, "steuer": vorher.1, "brutto": vorher.2,
+            "netto_euro": z.netto, "steuer_euro": z.steuer, "brutto_euro": z.brutto,
+        }));
+    }
+    um(&mut d.brutto);
+    d.waehrung = None;
+    Ok(Umgerechnet::Euro(Some((k, Value::Array(betraege)))))
+}
+
+/// A Beleg in a currency and month without a rate: the capture becomes the Vorschlag and the
+/// Vorgang waits with the Rückfrage `kurs_fehlt`, answered by `kurs.erfassen`.
+async fn kurs_fehlt(ctx: &mut Ctx, e: &Erfassung, betrieb: Uuid, w: &str, monat: chrono::NaiveDate) -> Result<Erfasst, Error> {
+    let beleg = e.beleg_id.ok_or_else(journal::ohne_beleg)?;
+    let v: Option<Option<Uuid>> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
+        .bind(beleg)
+        .fetch_optional(ctx.db())
+        .await?;
+    let v = v.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    let vorgang = match e.vorgang_id.or(v) {
+        Some(x) => x,
+        None => eingang::vorgang_anlegen(ctx, betrieb).await?,
+    };
+    let monat_text = format!("{:02}.{}", chrono::Datelike::month(&monat), chrono::Datelike::year(&monat));
+    let offen: Option<Uuid> = sqlx::query_scalar(
+        "select id from rueckfrage where vorgang_id = $1 and art = 'kurs_fehlt' and zustand = 'offen'",
+    )
+    .bind(vorgang)
+    .fetch_optional(ctx.db())
+    .await?;
+    if let Some(r) = offen {
+        return Err(Error::new(Code::Conflict, format!("no rate for {w} {monat_text}; the Vorgang waits for it"))
+            .de(format!("Für {w} {monat_text} fehlt der Kurs; der Vorgang wartet darauf."))
+            .next(format!("Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."))
+            .next_de(format!("Erfasse den Kurs der amtlichen Veröffentlichung mit kurs.erfassen (rueckfrage_id {r}).")));
+    }
+    let begruendung = ctx.begruendung().map(str::to_owned);
+    let belegdaten_id =
+        eingang::belegdaten_schreiben(ctx, beleg, "person", &e.belegdaten.felder(), begruendung.as_deref()).await?;
+    let mut vs = e.clone();
+    vs.vorgang_id = Some(vorgang);
+    sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+        .bind(vorgang)
+        .bind(json(&Vorschlag {
+            satz: format!("{}, {w}", e.belegdaten.aussteller.as_deref().unwrap_or("Beleg")),
+            erfassung: vs,
+        })?)
+        .execute(ctx.db())
+        .await?;
+    let r = eingang::rueckfrage_anlegen(
+        ctx,
+        vorgang,
+        "kurs_fehlt",
+        &[],
+        serde_json::json!({
+            "frage_de": format!("Für {w} im Monat {monat_text} ist kein Umrechnungskurs vorhanden. Trag den Monatsdurchschnittskurs des BMF ein."),
+            "frage_en": format!("There is no exchange rate for {w} in {monat_text}. Enter the BMF monthly average rate."),
+            "waehrung": w,
+            "monat": format!("{:04}-{:02}", chrono::Datelike::year(&monat), chrono::Datelike::month(&monat)),
+        }),
+    )
+    .await?;
+    Ok(Erfasst {
+        buchung_id: None,
+        nummer: None,
+        vorgang_id: vorgang,
+        beleg_id: beleg,
+        belegdaten_id,
+        rueckfrage_id: Some(r),
+    })
 }

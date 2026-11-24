@@ -32,6 +32,8 @@ pub enum Art {
     ERechnung,
     /// Formats of the USt-IdNr. per member state (Books 3).
     Ustid,
+    /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
+    Kurs,
 }
 
 impl Art {
@@ -46,6 +48,7 @@ impl Art {
             Art::Zins => "zins",
             Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",
+            Art::Kurs => "kurs",
         }
     }
 }
