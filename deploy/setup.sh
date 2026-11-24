@@ -38,6 +38,9 @@ settings() {
   SMTP_ENCRYPTION=""
   SMTP_USER=""
   SMTP_FROM=""
+  EMAIL=""
+  EMAIL_PORT=""
+  PROJECT=""
   FAILED=0
   DOCKER_READY=""
   MEMORY_MB=""
@@ -72,6 +75,10 @@ usage() {
   say "  --smtp HOST|skip        an SMTP server for confirmation and reset mails, or skip (default)"
   say "  --smtp-port N --smtp-verschluesselung starttls|tls|none --smtp-user USER --smtp-from ADDRESS"
   say "                          with an SMTP host; the password comes from DECUMA_SMTP_PASSWORD or a hidden prompt"
+  say "  --email DOMAIN|skip     receive Belege by e-mail at this domain (its MX record points here), or skip (default)"
+  say "  --email-port N          with --email: the port on this machine that takes the mail (default 25)"
+  say "  --projekt NAME          the Compose project name, the prefix of the volumes (default: the folder name); a second"
+  say "                          install on this machine needs its own folder or name"
   say "  --ohne-start            write .env only; do not build or start anything"
 }
 
@@ -86,7 +93,7 @@ parse() {
         exit 0
         ;;
       --zugang | --domain | --adresse | --port | --zeitzone | --ablage | --s3-bucket | --s3-endpoint | --s3-region | \
-        --s3-key | --smtp | --smtp-port | --smtp-verschluesselung | --smtp-user | --smtp-from)
+        --s3-key | --smtp | --smtp-port | --smtp-verschluesselung | --smtp-user | --smtp-from | --email | --email-port | --projekt)
         [ $# -ge 2 ] || fail "$1 needs a value. See: sh deploy/setup.sh --help"
         case "$1" in
           --zugang) ZUGANG=$2 ;;
@@ -104,6 +111,9 @@ parse() {
           --smtp-verschluesselung) SMTP_ENCRYPTION=$2 ;;
           --smtp-user) SMTP_USER=$2 ;;
           --smtp-from) SMTP_FROM=$2 ;;
+          --email) EMAIL=$2 ;;
+          --email-port) EMAIL_PORT=$2 ;;
+          --projekt) PROJECT=$2 ;;
         esac
         shift
         ;;
@@ -249,8 +259,21 @@ check_memory() {
   MEMORY_MB=$memory_mb
 }
 
+# The Compose project name: the flag, the shell, .env, else decuma for an install from before it was written to
+# .env (its volumes are decuma_*), else the folder name. Volumes and containers carry it as their prefix.
+project_name() {
+  PROJECT=${PROJECT:-${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME)}}
+  if [ -z "$PROJECT" ] && [ -n "$(env_value POSTGRES_PASSWORD)" ]; then PROJECT=decuma; fi
+  if [ -z "$PROJECT" ]; then
+    PROJECT=$(basename "$DIR" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]/-/g; s/^[^a-z0-9]*//')
+  fi
+  PROJECT=${PROJECT:-decuma}
+  case "$PROJECT" in [a-z0-9]*) ;; *) fix "--projekt $PROJECT: give lowercase letters, digits, - and _, starting with a letter or digit." ;; esac
+  case "$PROJECT" in *[!a-z0-9_-]*) fix "--projekt $PROJECT: give lowercase letters, digits, - and _, starting with a letter or digit." ;; esac
+}
+
 ours_on_port() { # true when this install's server already holds the port
-  [ -n "$DOCKER_READY" ] && [ -n "$(docker ps -q --filter label=com.docker.compose.project=decuma --filter "publish=$1" 2>/dev/null)" ]
+  [ -n "$DOCKER_READY" ] && [ -n "$(docker ps -q --filter label=com.docker.compose.project="$PROJECT" --filter "publish=$1" 2>/dev/null)" ]
 }
 
 check_port() {
@@ -315,14 +338,15 @@ check_folder() {
 
 check_volume() {
   [ -n "$DOCKER_READY" ] || return 0
-  if [ -n "$(docker volume ls -q --filter name='^decuma_db$' 2>/dev/null)" ] && [ -z "$(env_value POSTGRES_PASSWORD)" ]; then
-    fix "The database of an earlier install is here (Docker volume decuma_db), but .env has lost its passwords. Put back the .env of that install from your backup, then run this again."
+  if [ -n "$(docker volume ls -q --filter name="^${PROJECT}_db\$" 2>/dev/null)" ] && [ -z "$(env_value POSTGRES_PASSWORD)" ]; then
+    fix "The database of an earlier install of the project $PROJECT is here (Docker volume ${PROJECT}_db), but .env has lost its passwords. Put back the .env of that install from your backup, then run this again. A new, second install: give it another name with --projekt NAME."
   fi
 }
 
 check_answers() {
   case "$ZUGANG" in lokal | heimnetz | domain | "") ;; *) fix "--zugang is lokal, heimnetz or domain, not $ZUGANG." ;; esac
   case "$ABLAGE" in ordner | s3 | "") ;; *) fix "--ablage is ordner or s3, not $ABLAGE." ;; esac
+  case "$EMAIL_PORT" in "" | *[!0-9]*) [ -z "$EMAIL_PORT" ] || fix "--email-port is a number, not $EMAIL_PORT." ;; esac
   DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
   case "$DOMAIN" in
     "") ;;
@@ -415,6 +439,14 @@ questions() {
       ask_secret DECUMA_SMTP_PASSWORD "SMTP password"
     fi
   fi
+  say ""
+  say "Belege by e-mail: Decuma can take mail for a domain whose MX record points to this machine (port 25 open)."
+  was=$(env_value DECUMA_EMAIL_DOMAIN)
+  ask EMAIL "Domain that receives Belege by e-mail (or skip)?" "${was:-skip}"
+  if [ "$EMAIL" != skip ]; then
+    was=$(env_value DECUMA_EMAIL_PORT)
+    ask EMAIL_PORT "Port on this machine that takes the mail?" "${was:-25}"
+  fi
 }
 
 write_settings() {
@@ -435,6 +467,8 @@ ENV
   set_env DECUMA_BIND "$BIND"
   set_env DECUMA_PORT "$PORT"
   set_env DECUMA_ZEITZONE "$ZEITZONE"
+  set_env COMPOSE_PROJECT_NAME "$PROJECT"
+  write_email
   # A machine with less than 8 GB builds with two compile jobs, so the build does not run out of memory.
   if [ -n "$MEMORY_MB" ] && [ "$MEMORY_MB" -lt 8000 ] && [ -z "$(env_value DECUMA_BUILD_JOBS)" ]; then
     set_env DECUMA_BUILD_JOBS 2
@@ -464,6 +498,19 @@ ENV
       unset_env DECUMA_SMTP_USER
       unset_env DECUMA_SMTP_PASSWORD
     fi
+  fi
+}
+
+write_email() {
+  if [ "$EMAIL" = skip ]; then
+    for name in DECUMA_EMAIL_DOMAIN DECUMA_EMAIL_EMPFANG DECUMA_EMAIL_PORT; do unset_env "$name"; done
+    [ "$(env_value COMPOSE_FILE)" != compose.yaml:deploy/compose.email.yaml ] || unset_env COMPOSE_FILE
+  else
+    set_env DECUMA_EMAIL_DOMAIN "$EMAIL"
+    # Inside the container the unprivileged server listens on 2525; deploy/compose.email.yaml publishes it.
+    set_env DECUMA_EMAIL_EMPFANG 0.0.0.0:2525
+    set_env DECUMA_EMAIL_PORT "$EMAIL_PORT"
+    set_env COMPOSE_FILE compose.yaml:deploy/compose.email.yaml
   fi
 }
 
@@ -521,13 +568,14 @@ finish() {
   fi
   say ""
   say "Back up the database and the Belegablage regularly: docs/self-hosting.md, section Backups."
-  say "Settings: $DIR/.env    Your data: the Docker volumes decuma_db and decuma_ablage    Run this again to repair."
+  say "Settings: $DIR/.env    Your data: the Docker volumes ${PROJECT}_db and ${PROJECT}_ablage    Run this again to repair."
 }
 
 main() {
   umask 077
   settings
   parse "$@"
+  project_name
   if [ -z "$START" ]; then
     check_answers
     check_folder

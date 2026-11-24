@@ -1,0 +1,11 @@
+# The receiver for Belege by e-mail, published on this machine. The server runs as an unprivileged user and
+# listens on 2525 inside the container (DECUMA_EMAIL_EMPFANG=0.0.0.0:2525); this maps port 25 of the host to it.
+# On with these lines in .env (deploy/setup.sh writes them when you answer the e-mail question):
+#   COMPOSE_FILE=compose.yaml:deploy/compose.email.yaml
+#   DECUMA_EMAIL_EMPFANG=0.0.0.0:2525
+#   DECUMA_EMAIL_DOMAIN=belege.example.com    (its MX record points to this host)
+#   DECUMA_EMAIL_PORT=25                      (the port on this machine)
+services:
+  decuma:
+    ports:
+      - "${DECUMA_EMAIL_BIND:-0.0.0.0}:${DECUMA_EMAIL_PORT:-25}:2525"
