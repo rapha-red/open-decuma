@@ -366,7 +366,8 @@ pub(crate) async fn berechnen(
     let mut ergebnis = ergebnis;
     let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
         "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
-         where r.art = 'ueberzahlung' and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+         where r.art = 'ueberzahlung' and r.zustand = 'offen' and coalesce((r.bezug->>'sperrt')::boolean, true)
+           and u.buchungstag between $1 and $2",
     )
     .bind(z.von)
     .bind(z.bis)

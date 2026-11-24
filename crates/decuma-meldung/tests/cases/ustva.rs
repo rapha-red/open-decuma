@@ -253,17 +253,21 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                     zahlung::vor_leistung_pruefen(regel, l.meldedatum, z.datum, betrag)?;
                 }
             }
-            let rechnung: Vec<(JZeile, bool)> = zeilen
+            let rechnung: Vec<(JZeile, zahlung::Zaehlt)> = zeilen
                 .iter()
                 .filter(|l| matches!(l.rolle, Some(Rolle::Basis | Rolle::Steuer)) && !l.bei_zahlung)
                 .filter(|l| l.steuerschluessel.is_some())
                 .map(|l| {
-                    let zaehlt = l
+                    let eigen = l
                         .steuerschluessel
                         .as_deref()
                         .and_then(|k| r.regel(k))
-                        .is_some_and(|x| x.eigene_steuer())
-                        && l.meldedatum.is_some_and(|d| st.ist(d));
+                        .is_some_and(|x| x.eigene_steuer());
+                    let zaehlt = match l.meldedatum {
+                        Some(d) if eigen && st.ist(d) => zahlung::Zaehlt::Ist,
+                        Some(_) if eigen => zahlung::Zaehlt::Mehrbetrag,
+                        _ => zahlung::Zaehlt::Nein,
+                    };
                     (l.clone(), zaehlt)
                 })
                 .collect();
@@ -344,17 +348,13 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
     if let Some((l, w)) = kreuzend {
         e.pruefungen.push(formular::kz70_datum_offen(Sprache::De, l, w));
     }
-    // An overpayment of a Forderung under Soll in the period: the Abgleich raises the Rückfrage
-    // `ueberzahlung`, which blocks the period while it is open.
-    let st = Stammdaten(g);
+    // An overpayment of a Forderung with a line whose excess is not computed (no own tax, with a
+    // Kennzahl): the Abgleich raises the Rückfrage `ueberzahlung`, which blocks the period while
+    // it is open.
     for b in g.buchung.iter().filter(|b| !b.zahlung.is_empty()) {
-        let Some(regel) = r.regel(&b.schluessel).filter(|x| x.richtung == "ausgang") else {
+        let Some(regel) = r.regel(&b.schluessel).filter(|x| zahlung::ueberzahlung_sperrt(x)) else {
             continue;
         };
-        let leistung = b.leistung.or(b.tag).or(b.rechnung);
-        if leistung.is_some_and(|d| st.ist(d)) {
-            continue;
-        }
         // ponytail: one line per Beleg; a Beleg of several lines is not summed here.
         let brutto = b.brutto.or(b.netto.map(|n| {
             n + b

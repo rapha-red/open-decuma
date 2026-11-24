@@ -516,9 +516,10 @@ pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -
     }
 }
 
-/// An overpayment of a Forderung under Soll received in the period: whether and when the excess is
-/// taxed the sources leave open (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md); until the
-/// person decides, the period is blocked (ADR 0039).
+/// An overpayment of a Forderung received in the period on a line without own tax: the period of
+/// the excess the sources leave open (kb steuerschluessel-und-kennzahlen.md, Meldezeitraum je
+/// Kennzahl); until the person decides, the period is blocked (ADR 0039). The excess of own tax is
+/// computed (Books 2, `zahlung::Zaehlt::Mehrbetrag`) and blocks nothing.
 pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
     let d = datum.format("%d.%m.%Y");
     Pruefung {

@@ -234,3 +234,44 @@ tag = "2026-03-02"
 [fall.erwartet_ablehnung]
 code = "validation"
 enthaelt = "UST_0"
+
+[[fall]]
+id = "ustva.soll.ueberzahlung_rueckzahlung"
+titel = "Soll: die Rückzahlung eines überzahlten Betrags mindert im Monat der Rückzahlung"
+klasse = "Soll, repayment of an overpayment"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (Zahlt ein Kunde zu viel: Rückzahlung im Zeitraum der Rückzahlung)"
+norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 2 Satz 3 und 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+herleitung = "Invoice 1,190.00 in January, 1,200.00 paid in February (excess 10.00: Entgelt 8.40, tax 1.60), the 10.00 paid back in March: minus 8.40 and 1.60 in March (kb soll-und-istversteuerung.md, Beispiel Überzahlung)."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-01-12"
+zahlung = [{ datum = "2026-02-10", betrag = "1200.00" }, { datum = "2026-03-09", betrag = "-10.00" }]
+[fall.erwartet]
+werte = { "81" = "-8", "z13.steuer" = "-1.60", "z37" = "-1.60", "z45" = "-1.60", "z48" = "-1.60", "83" = "-1.60" }
+exakt = { "81" = "-8.40" }
+
+[[fall]]
+id = "ustva.soll.ueberzahlung_steuerfrei"
+titel = "Soll: eine Überzahlung auf eine innergemeinschaftliche Lieferung sperrt den Monat"
+klasse = "gate: overpayment of a line without own tax (period of the excess not settled)"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Meldezeitraum je Kennzahl (beides ist für steuerpflichtige Umsätze belegt)"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6 UStAE; § 18b Satz 4 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+herleitung = "The kb settles the period of an excess for taxable turnover only; for Kz 41 it names § 17 sinngemäß but no period of an overpayment, so the open Rückfrage blocks February."
+erwartet_status = "nicht_berechenbar"
+grund = "check ueberzahlung"
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_IGL"
+netto = "1000.00"
+leistung = "2026-01-12"
+rechnung = "2026-01-12"
+zahlung = [{ datum = "2026-02-10", betrag = "1010.00" }]
+[fall.erwartet]
+werte = { "83" = "0.00" }
+pruefungen = ["ueberzahlung:"]

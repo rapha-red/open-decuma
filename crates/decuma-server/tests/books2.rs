@@ -445,8 +445,8 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
         )
         .await;
     assert_eq!(codes(&r), ["zahlung_bereits_erfasst"]);
-    // An overpayment of a Forderung under Soll: the Rückfrage `ueberzahlung` blocks the period of
-    // the receipt until the person decides (catalog case ustva-kor-ueberzahlung-001).
+    // An overpayment of a Forderung under Soll: the excess is Entgelt of the period of the receipt
+    // (catalog case ustva-kor-ueberzahlung-001); the Rückfrage `ueberzahlung` does not block it.
     let (_, a1) = i
         .erfassen(
             &t,
@@ -469,12 +469,12 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
         json!({ "umsatz_id": u5[0], "posten": [a1["buchung_id"]] }),
     )
     .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]), b("8.40"));
     let mar = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;
-    assert_eq!(mar["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen", "{mar}");
     assert!(
-        mar["pruefungen"]
+        !mar["pruefungen"]
             .as_array()
             .unwrap()
             .iter()
