@@ -1728,7 +1728,11 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let faellig = datum + Duration::days(ziel.into());
     let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
     hinweise.extend(e_rechnung(ctx, &kunde, tag, datum, summen(&r.positionen).brutto, ku));
-    if r.positionen.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
+    // kb umsatzsteuer/ust-idnr-pruefung.md: warn for an igL and a § 3a Abs. 2 service, never block.
+    if r.positionen
+        .iter()
+        .any(|p| matches!(p.kategorie.as_str(), "erloes_eu_unternehmer" | "erloes_igl"))
+    {
         partner::warnen_ustid(ctx, &kunde);
     }
     let gedruckt: Vec<RechnungHinweis> = hinweise
