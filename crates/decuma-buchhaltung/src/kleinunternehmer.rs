@@ -341,14 +341,23 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         return Ok(());
     };
     let summe = gesamtumsatz(ctx, jahr).await?;
-    // Without a stated Beginn (and no Buchung of an earlier year) the year of foundation is never
+    // Without a stated Beginn (and no revenue Buchung of an earlier year) the year of foundation is never
     // assumed: where its lower limit would decide (orchestrator 2026-11-24, ADR 0039 gate), the date is asked and nothing is
     // computed on a guess; revenue with KLEINUNTERNEHMER waits (sperre).
-    // A Buchung of an earlier year proves the activity began before: then no question.
-    let frueher: bool = sqlx::query_scalar("select exists(select 1 from buchung where datum < make_date($1, 1, 1))")
-        .bind(jahr)
-        .fetch_one(ctx.db())
-        .await?;
+    // A revenue Buchung (Umsatz) of an earlier year proves the activity began before: then no
+    // question, and the previous-year limit is checked as usual. An expense alone does not
+    // settle it (requirements 2026-11-24).
+    let frueher: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b join buchungszeile l on l.buchung_id = b.id
+           where b.datum < make_date($1, 1, 1) and b.storno_von is null
+             and not exists (select 1 from buchung s where s.storno_von = b.id)
+             and l.seite = 'haben' and l.rolle = 'basis' and l.steuerschluessel in (
+               select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+               where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang'))",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?;
     if !frueher
         && crate::taetigkeit_beginn(ctx).await?.is_none()
         && summe > g.werte.gruendungsjahr

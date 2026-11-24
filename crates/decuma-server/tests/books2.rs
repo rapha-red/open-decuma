@@ -1105,6 +1105,41 @@ async fn kleinunternehmer_without_beginn_asks_for_the_date() {
     i.ende().await;
 }
 
+/// Without a Beginn, only a revenue Buchung of an earlier year proves the year is not the year of
+/// foundation (requirements 2026-11-24): then no Rückfrage; an earlier expense alone still asks.
+#[tokio::test]
+async fn kleinunternehmer_earlier_revenue_settles_the_year_an_expense_does_not() {
+    let i = start("2027-05-20T09:00:00Z", mit_2027()).await;
+    for (email, kat, frage) in [
+        ("umsatz@example.com", "erloes_kleinunternehmer", false),
+        ("ausgabe@example.com", "bankgebuehren", true),
+    ] {
+        let (t, m) = i.mandant(email, "natuerliche_person", "soll", true).await;
+        let (s, r) = i
+            .erfassen(&t, &m, "VJ-1", "2026-06-02", kat, "1000.00", None, "bank")
+            .await;
+        assert_eq!(s, 200, "{kat}: {r}");
+        let (_, r) = i
+            .erfassen(
+                &t,
+                &m,
+                "RE-1",
+                "2027-04-02",
+                "erloes_kleinunternehmer",
+                "30000.00",
+                None,
+                "bank",
+            )
+            .await;
+        assert_eq!(
+            codes(&r).contains(&"kleinunternehmer_beginn_fehlt".to_string()),
+            frage,
+            "{kat}: {r}"
+        );
+    }
+    i.ende().await;
+}
+
 /// The isolation suite with the new tables (foundation.rs runs it on the seed); here: the export
 /// of a Mandant contains the payments and the links.
 #[tokio::test(flavor = "multi_thread")]
