@@ -381,7 +381,11 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
                     None => None,
                 };
                 if let Some(l) = leistung {
-                    stammdatum(ctx, "kleinunternehmer_wechsel_leistung", ab, json!(l)).await?;
+                    sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('leistungsdatum', $2::text) where id = $1")
+                        .bind(id)
+                        .bind(l.to_string())
+                        .execute(ctx.db())
+                        .await?;
                 }
             }
             let (en, de) = if grund == "grenze" {

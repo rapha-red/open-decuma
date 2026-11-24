@@ -379,16 +379,16 @@ pub(crate) async fn berechnen(
             .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
     }
     if let Some(w) = datum_wechsel {
-        let leistung: Option<Value> = sqlx::query_scalar(
-            "select wert from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel_leistung' and gueltig_ab = $1",
+        // The Leistungsdatum of the crossing turnover, stored with the answer of the Rückfrage.
+        let leistung: Option<String> = sqlx::query_scalar(
+            "select bezug->>'leistungsdatum' from rueckfrage where art = 'kleinunternehmer_grenze'
+               and antwort = 'regelbesteuerung' and bezug->>'datum' = $1 limit 1",
         )
-        .bind(w)
+        .bind(w.to_string())
         .fetch_optional(ctx.db())
-        .await?;
-        if let Some(l) = leistung
-            .and_then(|v| serde_json::from_value::<NaiveDate>(v).ok())
-            .filter(|l| *l != w)
-        {
+        .await?
+        .flatten();
+        if let Some(l) = leistung.and_then(|v| v.parse::<NaiveDate>().ok()).filter(|l| *l != w) {
             ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
         }
     }
