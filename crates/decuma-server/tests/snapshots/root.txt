@@ -162,7 +162,7 @@ Commands:
   einladung.lesen
           Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.
   einladung.link
-          The link of an open invitation on an installation without SMTP ("Link kopieren"); the same link, valid once.
+          A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
   einladung.registrieren
           Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
   einladung.zurueckziehen

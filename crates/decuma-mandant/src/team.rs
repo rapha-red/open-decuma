@@ -61,6 +61,11 @@ async fn darf_aendern(ctx: &mut Ctx, z: &Zugriff, neu: Option<&Rechte>) -> Resul
     if z.account_id == ich {
         return Err(legt_der_inhaber_fest("a team member does not change their own Zugriff"));
     }
+    if z.rechte.freigabe {
+        return Err(legt_der_inhaber_fest(
+            "only the Inhaber changes the Zugriff of a person who gives the Freigabe",
+        ));
+    }
     if neu.is_some_and(|n| n.freigabe != z.rechte.freigabe) {
         return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
     }
@@ -505,6 +510,28 @@ impl Command for FreigabeAnfragen {
     type Output = Angefragt;
     async fn handle(p: AnfragePayload, ctx: &mut Ctx) -> Result<Angefragt, Error> {
         let account = human(&ctx.actor)?;
+        // The Meldung must be one of the Mandant's: a period with a Frist.
+        let kennung = p.meldung.strip_prefix("ustva-").unwrap_or_default();
+        let jahr = kennung.get(..4).and_then(|j| j.parse::<i32>().ok());
+        let gibt_es = match jahr {
+            Some(j) => <crate::fristen::Liste as Command>::handle(crate::fristen::ListePayload { jahr: Some(j) }, ctx)
+                .await?
+                .fristen
+                .iter()
+                .any(|f| f.zeitraum.kennung == kennung),
+            None => false,
+        };
+        if !gibt_es {
+            return Err(
+                Error::new(Code::NotFound, format!("no Meldung {} of this Mandant", p.meldung))
+                    .de(format!(
+                        "Eine Meldung {} gibt es bei diesem Mandanten nicht.",
+                        p.meldung
+                    ))
+                    .next("Open the Meldung from the list of Meldungen (meldung.liste).")
+                    .next_de("Öffne die Meldung aus der Liste der Meldungen."),
+            );
+        }
         let name: Option<String> =
             sqlx::query_scalar("select name from zugriff where mitglied = $1 and zustand = 'erteilt'")
                 .bind(account.0)
@@ -601,44 +628,22 @@ async fn link_erzeugen(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
     ))
 }
 
-/// Without SMTP the link is kept, so that "Link kopieren" hands out the same link again.
-/// Encrypted with the instance key; without a key nothing is kept (the result showed it once).
-async fn link_merken(ctx: &mut Ctx, id: Uuid, link: Option<&str>) -> Result<(), Error> {
-    links_aufraeumen(ctx).await?;
-    decuma_commands::tresor::loeschen(ctx.db(), "einladung_link", id).await?;
-    if let Some(l) = link
-        && decuma_commands::tresor::pruefen(ctx).is_ok()
-    {
-        decuma_commands::tresor::speichern(ctx, "einladung_link", id, l).await?;
-    }
-    Ok(())
-}
-
-/// A kept link goes when its invitation was accepted, withdrawn or expired.
-async fn links_aufraeumen(ctx: &mut Ctx) -> Result<(), Error> {
-    sqlx::query(
-        "delete from geheimnis where art = 'einladung_link' and ref_id in (select id from einladung
-           where angenommen_am is not null or zurueckgezogen_am is not null or laeuft_ab_am <= $1)",
-    )
-    .bind(ctx.now)
-    .execute(ctx.db())
-    .await?;
-    Ok(())
-}
-
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Link {
     pub einladung_id: Uuid,
     pub link: String,
 }
 
-/// "Link kopieren" on a pending invitation of an installation without SMTP: the same link.
+/// "Link kopieren": a new token for an open invitation (the earlier link stops working), so no
+/// link is ever kept.
 pub struct LinkLesen;
 
 impl Command for LinkLesen {
     const NAME: &'static str = "einladung.link";
-    const DESCRIPTION: &'static str = "The link of an open invitation on an installation without SMTP (\"Link kopieren\"); the same link, valid once.";
-    const KIND: Kind = Kind::Query;
+    const DESCRIPTION: &'static str =
+        "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const SECRET: &'static [&'static str] = &["link"];
     type Payload = EinladungId;
     type Output = Link;
     async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Link, Error> {
@@ -647,36 +652,15 @@ impl Command for LinkLesen {
             .bind(p.einladung_id)
             .fetch_one(ctx.db())
             .await?;
-        let link = if bis > ctx.now {
-            decuma_commands::tresor::pruefen(ctx)?;
-            decuma_commands::tresor::lesen_ctx(ctx, "einladung_link", p.einladung_id).await?
-        } else {
-            None
-        };
-        let link = link.ok_or_else(|| {
-            Error::new(
-                Code::Conflict,
-                "the link of this invitation was mailed or has expired and is not kept",
-            )
-            .de("Der Link dieser Einladung ging per E-Mail oder ist abgelaufen und wird nicht aufbewahrt.")
-            .next("Send the invitation again (einladung.erneut_senden).")
-            .next_de("Sende die Einladung erneut.")
-        })?;
-        let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
-            .fetch_one(ctx.db())
-            .await?;
-        let a = human(&ctx.actor)?;
-        let verwaltet = zugriff_rechte(ctx.db(), a.0).await?.is_some_and(|r| r.hat("verwalten"));
-        if Some(a.0) != inhaber && !verwaltet {
-            return Err(Error::new(
-                Code::NotAllowed,
-                "only the Inhaber or a person with Verwalten reads the link",
-            )
-            .de("Den Link liest nur der Inhaber oder wer verwaltet."));
+        if bis <= ctx.now {
+            return Err(Error::new(Code::Conflict, "the invitation has expired")
+                .de("Die Einladung ist abgelaufen.")
+                .next("Send the invitation again (einladung.erneut_senden).")
+                .next_de("Sende die Einladung erneut."));
         }
         Ok(Link {
             einladung_id: p.einladung_id,
-            link,
+            link: link_erzeugen(ctx, p.einladung_id).await?,
         })
     }
 }
@@ -770,7 +754,6 @@ impl Command for Einladen {
         .await?;
         let link = link_erzeugen(ctx, id).await?;
         let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
-        link_merken(ctx, id, (!per_mail).then_some(link.as_str())).await?;
         Ok(Eingeladen {
             einladung_id: id,
             link,
@@ -824,7 +807,6 @@ impl Command for Zurueckziehen {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
-        links_aufraeumen(ctx).await?;
         Ok(Zurueckgezogen {
             einladung_id: p.einladung_id,
             zustand: "zurueckgezogen".into(),
@@ -853,7 +835,6 @@ impl Command for ErneutSenden {
             .await?;
         let link = link_erzeugen(ctx, p.einladung_id).await?;
         let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
-        link_merken(ctx, p.einladung_id, (!per_mail).then_some(link.as_str())).await?;
         Ok(Eingeladen {
             einladung_id: p.einladung_id,
             link,
@@ -1071,7 +1052,6 @@ async fn annehmen(
         .bind(zugriff_id)
         .execute(ctx.db())
         .await?;
-    links_aufraeumen(ctx).await?;
     let out = Angenommen {
         mandant_id: g.mandant,
         zugriff_id,

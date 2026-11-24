@@ -52,11 +52,11 @@ alter table freigaberichtlinie drop constraint freigaberichtlinie_entscheidung_c
 alter table freigaberichtlinie add constraint freigaberichtlinie_entscheidung_check
   check (entscheidung in ('allow', 'ask') or (entscheidung = 'freigabe' and freigabeklasse = 'filing'));
 
--- Secrets at rest, encrypted with the instance key (webhook signing secrets, invitation links
--- kept for "Link kopieren"); left out of the Mandant export.
+-- Secrets at rest, encrypted with the instance key (webhook signing secrets); left out of the
+-- Mandant export.
 create table geheimnis (
   mandant_id uuid not null references mandant,
-  art text not null check (art in ('webhook', 'einladung_link')),
+  art text not null check (art in ('webhook')),
   ref_id uuid not null,
   wert bytea not null,
   primary key (mandant_id, art, ref_id)
@@ -173,7 +173,9 @@ create table email_nachricht (
   datei bytea,
   einlieferung_id uuid references einlieferung,
   beleg_ids uuid[] not null default '{}',
-  rueckfrage_id uuid
+  rueckfrage_id uuid,
+  -- SPF or DKIM aligned by DMARC, as a trusted relay reports it (DECUMA_EMAIL_AUTHSERV_ID).
+  absender_geprueft boolean not null default false
 );
 create unique index on email_nachricht (mandant_id, message_id) where ergebnis = 'angenommen';
 select decuma_mandant_table('email_nachricht');

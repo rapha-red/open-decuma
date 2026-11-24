@@ -178,10 +178,11 @@ pub async fn ziel(netz: &Netz, url: &str) -> Result<(reqwest::Url, SocketAddr), 
         ));
     }
     let erlaubt = |ip: IpAddr| netz.erlaubt.iter().any(|n| im_netz(ip, *n));
-    if let Some(a) = addrs.iter().find(|a| intern(a.ip()) && !erlaubt(a.ip())) {
+    // The address itself is not named: it would tell a caller about the internal network.
+    if addrs.iter().any(|a| intern(a.ip()) && !erlaubt(a.ip())) {
         return Err(ziel_ungueltig(
-            format!("{host} resolves to the internal address {}", a.ip()),
-            format!("{host} zeigt auf die interne Adresse {}.", a.ip()),
+            format!("{host} resolves to an internal address"),
+            format!("{host} zeigt auf eine interne Adresse."),
         ));
     }
     let a = addrs[0];

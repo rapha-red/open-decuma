@@ -1091,6 +1091,23 @@ impl Engine {
                 auftraege.push((r, b));
             }
         }
+        // A Beleg from a sender whose mail is not authenticated (SPF/DKIM aligned by DMARC) is never
+        // handled by a Regel alone: a spoofed invoice could be booked otherwise.
+        let ungeprueft: bool = match event
+            .payload
+            .get("beleg_id")
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<Uuid>().ok())
+        {
+            Some(beleg) => sqlx::query_scalar(
+                "select exists(select 1 from beleg b join email_nachricht e on e.einlieferung_id = b.einlieferung_id
+                   where b.id = $1 and not e.absender_geprueft)",
+            )
+            .bind(beleg)
+            .fetch_one(&mut *tx)
+            .await?,
+            None => false,
+        };
         tx.rollback().await?;
         for (r, b) in auftraege {
             if neu > MAX_TIEFE {
@@ -1107,10 +1124,16 @@ impl Engine {
             }
             let payload = einsetzen(&r.regel.aktion.payload, &w);
             let actor = Actor::Regel { id: r.regel_id };
-            let res = self
-                .exec
-                .execute(self.call(actor, event.target, &r.regel.aktion.command, payload.clone(), b.clone()))
-                .await;
+            let res = if ungeprueft {
+                Err(decuma_commands::Error::new(
+                    Code::NeedsHuman,
+                    "the sender of the mail is not authenticated",
+                ))
+            } else {
+                self.exec
+                    .execute(self.call(actor, event.target, &r.regel.aktion.command, payload.clone(), b.clone()))
+                    .await
+            };
             match res {
                 Err(e) if e.code == Code::NeedsHuman => {
                     self.exec

@@ -820,6 +820,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/einladung.link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working. */
+        post: operations["einladung.link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/einladung.registrieren": {
         parameters: {
             query?: never;
@@ -1970,23 +1987,6 @@ export interface paths {
         put?: never;
         /** Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights. */
         post: operations["einladung.lesen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/einladung.link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The link of an open invitation on an installation without SMTP ("Link kopieren"); the same link, valid once. */
-        post: operations["einladung.link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8156,6 +8156,46 @@ export interface operations {
             };
         };
     };
+    "einladung.link": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EinladungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "einladung.registrieren": {
         parameters: {
             query?: never;
@@ -10826,46 +10866,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EinladungInfo"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "einladung.link": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["EinladungId"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Link"];
                 };
             };
             /** @description Problem */

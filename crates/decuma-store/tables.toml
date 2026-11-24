@@ -68,4 +68,4 @@ push_abo = "only a browser that allowed web push writes it (flag web_push, off b
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
-geheimnis = "encrypted secrets (webhook signing secrets, invitation links); a secret never leaves the installation"
+geheimnis = "encrypted webhook signing secrets; a secret never leaves the installation"

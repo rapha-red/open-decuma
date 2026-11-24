@@ -286,14 +286,25 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
     if !gleich {
         let _ = async {
             let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+            // An unauthenticated caller writes at most one attempt per sender and hour.
+            let von = headers
+                .get("x-forwarded-for")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split(',').next())
+                .map(|v| format!("von {}", v.trim()))
+                .unwrap_or_else(|| "von unbekannt".into());
+            let jetzt = exec.clock.now();
             sqlx::query(
-                "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
-                 values ($1, $2, $3, $4, 'eingang.webhook_einliefern', '{}', 'not_authenticated', 'falsches Geheimnis')",
+                "insert into command_attempt (id, mandant_id, at, actor, command, payload, begruendung, code, message)
+                 select $1, $2, $3, $4, 'eingang.webhook_einliefern', '{}', $5, 'not_authenticated', 'falsches Geheimnis'
+                 where not exists (select 1 from command_attempt where command = 'eingang.webhook_einliefern'
+                   and code = 'not_authenticated' and begruendung = $5 and at > $3 - interval '1 hour')",
             )
             .bind(Uuid::new_v4())
             .bind(m)
-            .bind(exec.clock.now())
+            .bind(jetzt)
             .bind(json!({ "kind": "system", "name": "eingang_webhook" }))
+            .bind(&von)
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
@@ -347,6 +358,10 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
 pub struct EmailEmpfang {
     pub domain: Option<String>,
     pub max_bytes: usize,
+    /// The authserv-id of a trusted relay in front of the receiver whose
+    /// `Authentication-Results` count (`DECUMA_EMAIL_AUTHSERV_ID`); none: no mail is
+    /// authenticated, and a Regel never acts alone on a Beleg that came by mail.
+    pub authserv_id: Option<String>,
 }
 
 impl EmailEmpfang {
@@ -367,6 +382,10 @@ impl EmailEmpfang {
                 .map(|d| d.trim().to_ascii_lowercase())
                 .filter(|d| !d.is_empty()),
             max_bytes: mb * 1024 * 1024,
+            authserv_id: std::env::var("DECUMA_EMAIL_AUTHSERV_ID")
+                .ok()
+                .map(|d| d.trim().to_string())
+                .filter(|d| !d.is_empty()),
         })
     }
 }
@@ -686,6 +705,8 @@ impl Command for EmailEmpfangen {
             .map_err(|_| Error::new(Code::Validation, "nachricht is not base64"))?;
         let von = adresse_von(&p.von);
         let m = mime::parse(&raw);
+        let authserv = empfang(ctx).and_then(|e| e.authserv_id);
+        let geprueft = mime::authentisiert(&m, authserv.as_deref());
         let message_id = m.message_id.clone().unwrap_or_else(|| hex::encode(sha256(&raw)));
         let frueher: Option<(Uuid, Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
             "select id, einlieferung_id, beleg_ids from email_nachricht where message_id = $1 and ergebnis = 'angenommen'",
@@ -777,7 +798,8 @@ impl Command for EmailEmpfangen {
         };
         sqlx::query(
             "insert into email_nachricht (mandant_id, id, message_id, von, betreff, empfangen_am, ergebnis, datei,
-               einlieferung_id, beleg_ids, rueckfrage_id) values ($1, $2, $3, $4, $5, $6, 'angenommen', $7, $8, $9, $10)",
+               einlieferung_id, beleg_ids, rueckfrage_id, absender_geprueft)
+             values ($1, $2, $3, $4, $5, $6, 'angenommen', $7, $8, $9, $10, $11)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -789,6 +811,7 @@ impl Command for EmailEmpfangen {
         .bind(einlieferung)
         .bind(&ids)
         .bind(rueckfrage)
+        .bind(geprueft)
         .execute(ctx.db())
         .await?;
         Ok(Empfangen {
@@ -839,6 +862,29 @@ pub async fn zustellen(
         begruendung: Some("E-Mail-Empfang".into()),
     })
     .await
+}
+
+/// Whether a refused sender was listed for this address within the last hour: then a further
+/// attempt is refused without a record (an unauthenticated caller writes at most one per hour).
+pub async fn kuerzlich_abgelehnt(exec: &Executor, an: &str, von: &str) -> Result<bool, Error> {
+    let an = adresse_von(an);
+    let Some((lokal, _)) = an.rsplit_once('@') else {
+        return Ok(false);
+    };
+    let mandant: Option<Uuid> = sqlx::query_scalar("select mandant from empfangsadresse where adresse = $1")
+        .bind(lokal)
+        .fetch_optional(&exec.pool)
+        .await?;
+    let Some(m) = mandant else { return Ok(false) };
+    let mut tx = decuma_commands::begin(&exec.pool, Target::Mandant(MandantId(m))).await?;
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from email_nachricht where von = $1 and grund = 'absender_nicht_erlaubt'
+           and empfangen_am > $2 - interval '1 hour')",
+    )
+    .bind(adresse_von(von))
+    .bind(exec.clock.now())
+    .fetch_one(&mut *tx)
+    .await?)
 }
 
 /// Whether the sender may send to the address (checked during the mail dialogue). Unknown

@@ -1,5 +1,4 @@
-//! Secrets at rest (ADR 0030): webhook signing secrets and invitation links kept for "Link
-//! kopieren" are stored encrypted with the instance key `DECUMA_GEHEIMNIS_SCHLUESSEL` (AES-256-GCM,
+//! Secrets at rest (ADR 0030): webhook signing secrets are stored encrypted with the instance key `DECUMA_GEHEIMNIS_SCHLUESSEL` (AES-256-GCM,
 //! the Mandant, kind and id as associated data, so a value cannot be moved to another row) in the
 //! Mandant table `geheimnis`, which the Mandant export leaves out.
 

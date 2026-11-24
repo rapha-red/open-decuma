@@ -61,6 +61,7 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
         .get::<EmailEmpfang>()
         .map(|e| (*e).clone())
         .unwrap_or(EmailEmpfang {
+            authserv_id: None,
             domain: None,
             max_bytes: 0,
         });
@@ -107,8 +108,13 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                         "250 OK".into()
                     }
                     (true, Ok(Some(false))) => {
-                        // Listed under the e-mail settings with its reason.
-                        let _ = zustellen(exec, &ziel, &v, None, false).await;
+                        // Listed under the e-mail settings with its reason, once per sender and hour.
+                        if !crate::eingang::kuerzlich_abgelehnt(exec, &ziel, &v)
+                            .await
+                            .unwrap_or(true)
+                        {
+                            let _ = zustellen(exec, &ziel, &v, None, false).await;
+                        }
                         "550 sender not accepted for this address".into()
                     }
                     (_, Ok(_)) => "550 no such user".into(),

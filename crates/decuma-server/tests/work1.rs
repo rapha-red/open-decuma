@@ -426,6 +426,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
 async fn only_a_human_of_the_mandant_gives_a_freigabe() {
     let i = start().await;
     let (t, m) = i.gmbh("frei@example.com").await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let entry = |name: &str| i.app.exec.registry.get(name).unwrap();
     let freigeben = entry("meldung.freigeben");
     assert!(freigeben.human_inhaber_only);
@@ -505,6 +506,10 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         i.ok(&tm, &m, "freigabe.anfragen", json!({ "meldung": "ustva-2026-03" }))
             .await;
     }
+    let (s, _) = i
+        .cmd(&tm, &m, "freigabe.anfragen", json!({ "meldung": "ustva-2031-13" }))
+        .await;
+    assert_eq!(s, 404, "a Meldung that does not exist");
     i.zustellen().await;
     let an_inhaber: Vec<_> = i
         .post_an("frei@example.com")
@@ -905,9 +910,20 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
         .arg(&geheimnis)
         .arg(h["decuma-signatur"].to_str().unwrap())
         .arg(&f)
+        .arg(i.clock.now().timestamp().to_string())
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    // Ten minutes later the same delivery is a replay and refused.
+    let alt = std::process::Command::new("python3")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_webhook.py"))
+        .arg(&geheimnis)
+        .arg(h["decuma-signatur"].to_str().unwrap())
+        .arg(&f)
+        .arg((i.clock.now().timestamp() + 600).to_string())
+        .output()
+        .unwrap();
+    assert!(!alt.status.success());
     // Failing endpoint: retried with the clock, the fifth try fails it; three in a row pause.
     *code.lock().unwrap() = 500;
     let d = i.dispatcher();
@@ -967,7 +983,13 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     let z = i
         .q(&t, &m, "webhook.zustellungen", json!({ "sortierung": "-erstellt_am" }))
         .await;
-    assert!(z["zeilen"][0]["fehler"].as_str().unwrap().contains("10.0.0.5"), "{z}");
+    assert!(
+        z["zeilen"][0]["fehler"]
+            .as_str()
+            .map(|f| f.contains("internal address") && !f.contains("10.0.0.5"))
+            == Some(true),
+        "{z}"
+    );
     // A wrong inbound secret is an attempt, without the secret.
     let r = i
         .http
@@ -1018,8 +1040,11 @@ async fn the_inbound_webhook_takes_each_request_once() {
             .body(body)
             .send()
     };
-    let r = senden("a", pdf("W-1"), "application/pdf", "falsch").await.unwrap();
-    assert_eq!(r.status().as_u16(), 401);
+    for _ in 0..3 {
+        let r = senden("a", pdf("W-1"), "application/pdf", "falsch").await.unwrap();
+        assert_eq!(r.status().as_u16(), 401);
+    }
+    // At most one record per sender and hour.
     let info = i.q(&t, &m, "eingang_webhook.lesen", json!({})).await;
     assert_eq!(info["fehlversuche"].as_array().unwrap().len(), 1);
     let r1: Value = senden("a", pdf("W-1"), "application/pdf", g)
@@ -1205,6 +1230,52 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         i.q(&t2, &m2, "email_empfang.lesen", json!({})).await["nachrichten"][0]["ergebnis"],
         "angenommen"
     );
+    // The refused sender was listed once, although it tried again at RCPT within the hour.
+    let liste = i.q(&t, &m, "email_empfang.lesen", json!({})).await;
+    let fremd_n = liste["nachrichten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["grund"] == "absender_nicht_erlaubt")
+        .count();
+    assert_eq!(fremd_n, 1, "{liste}");
+    // A Beleg from an unauthenticated mail is never booked by a Regel alone.
+    let r = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": { "name": "Alles buchen", "art": "kontierungsregel", "ausloeser": "vorgang.bereit",
+            "aktion": { "command": "buchung.erfassen", "payload": { "beleg_id": "{{beleg_id}}", "belegdaten": { "belegdatum": "2026-04-01" } } } } }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    let beleg: Uuid = r1["beleg_ids"][0].as_str().unwrap().parse().unwrap();
+    let event = decuma_commands::outbox::Event {
+        target: Target::Mandant(MandantId(m.parse().unwrap())),
+        seq: 0,
+        id: Uuid::new_v4(),
+        event_type: "vorgang.bereit".into(),
+        payload: json!({ "beleg_id": beleg }),
+        at: i.clock.now(),
+    };
+    let engine = decuma_arbeit::regel::Engine {
+        exec: i.app.exec.clone(),
+    };
+    decuma_commands::outbox::Consumer::deliver(&engine, &event)
+        .await
+        .unwrap();
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 1, "{offen}");
+    let mut db = i.admin().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where actor->>'kind' = 'regel'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
     i.ende().await;
 }
 
@@ -1358,6 +1429,24 @@ async fn verwalten_manages_everything_but_the_team_and_the_freigabe() {
             "{name}: {r}"
         );
     }
+    // A person who gives the Freigabe: only the Inhaber changes or revokes that Zugriff.
+    let (_, freigeber) = i
+        .mitglied(&t, &m, "freigeber@example.com", json!({ "freigabe": true }))
+        .await;
+    for (name, p) in [
+        (
+            "zugriff.rechte_setzen",
+            json!({ "zugriff_id": freigeber, "rechte": { "freigabe": true, "verwalten": true } }),
+        ),
+        ("zugriff.entziehen", json!({ "zugriff_id": freigeber })),
+    ] {
+        let (s, r) = i.cmd(&tm, &m, name, p).await;
+        assert_eq!(
+            (s, r["next_step"].as_str()),
+            (403, Some("Das legt der Inhaber fest.")),
+            "{name}: {r}"
+        );
+    }
     // The team of others is managed.
     i.ok(
         &tm,
@@ -1485,7 +1574,7 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
         err.message.contains("FIX") && err.message.contains("DECUMA_GEHEIMNIS_SCHLUESSEL"),
         "{err:?}"
     );
-    // Without SMTP the invitation link is kept encrypted, the same link again, gone at acceptance.
+    // Without SMTP the link is in the result only (per_mail false).
     let mut ohne_smtp = i.app.exec.clone();
     ohne_smtp.services = Arc::new(
         (*ohne_smtp.services)
@@ -1502,8 +1591,9 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
         .await
         .unwrap();
     assert_eq!(e["per_mail"], false);
+    // "Link kopieren" issues a new token: the earlier link stops working, nothing is kept.
     let l = ohne_smtp
-        .query(als(
+        .execute(als(
             mensch.clone(),
             target,
             "einladung.link",
@@ -1511,25 +1601,26 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
         ))
         .await
         .unwrap();
-    assert_eq!(l["link"], e["link"]);
-    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'einladung_link'")
+    assert_ne!(l["link"], e["link"]);
+    assert_eq!(
+        i.anon("queries", "einladung.lesen", json!({ "token": e["link"] }))
+            .await
+            .0,
+        404
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis")
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(n, 1);
+    assert_eq!(n, 1, "only the webhook secret");
     let (s, r) = i
         .anon(
             "commands",
             "einladung.registrieren",
-            json!({ "token": e["link"], "passwort": PASSWORT }),
+            json!({ "token": l["link"], "passwort": PASSWORT }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
-    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'einladung_link'")
-        .fetch_one(&mut db)
-        .await
-        .unwrap();
-    assert_eq!(n, 0, "deleted at acceptance");
     i.ende().await;
 }
 

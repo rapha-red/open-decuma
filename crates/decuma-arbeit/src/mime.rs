@@ -16,6 +16,8 @@ pub struct Nachricht {
     pub anhaenge: Vec<(String, Option<String>, Vec<u8>)>,
     /// The text of the text parts, for the detection of links only.
     pub text: String,
+    /// The values of the `Authentication-Results` headers (RFC 8601).
+    pub authentisierung: Vec<String>,
 }
 
 fn trennen(raw: &[u8]) -> (&[u8], &[u8]) {
@@ -136,10 +138,32 @@ pub fn parse(raw: &[u8]) -> Nachricht {
         message_id: feld(&h, "message-id").map(|m| m.trim_matches(|c| c == '<' || c == '>').to_string()),
         betreff: feld(&h, "subject").map(str::to_string),
         von: feld(&h, "from").map(str::to_string),
+        authentisierung: h
+            .iter()
+            .filter(|(k, _)| k == "authentication-results")
+            .map(|(_, v)| v.clone())
+            .collect(),
         ..Default::default()
     };
     lesen(raw, 0, &mut n);
     n
+}
+
+/// Whether a header of the trusted relay `authserv` (RFC 8601) reports `dmarc=pass`: the
+/// sender's domain is authenticated by SPF or DKIM in alignment. Without a trusted relay no mail
+/// counts as authenticated, since the receiver itself checks neither.
+pub fn authentisiert(n: &Nachricht, authserv: Option<&str>) -> bool {
+    let Some(id) = authserv else { return false };
+    n.authentisierung.iter().any(|v| {
+        let mut teile = v.split(';');
+        let server = teile
+            .next()
+            .unwrap_or_default()
+            .split_whitespace()
+            .next()
+            .unwrap_or_default();
+        server.eq_ignore_ascii_case(id) && teile.any(|t| t.trim().to_ascii_lowercase().starts_with("dmarc=pass"))
+    })
 }
 
 /// Whether the text names a web address (detected as text only, never fetched).
@@ -161,5 +185,17 @@ mod tests {
         assert_eq!(n.anhaenge[0].0, "application/pdf");
         assert_eq!(n.anhaenge[0].2, b"%PDF-1.4");
         assert!(hat_link(&n.text), "{}", n.text);
+        assert!(
+            !authentisiert(&n, Some("mx.muster.example")),
+            "no Authentication-Results"
+        );
+        let signiert =
+            parse(b"Authentication-Results: mx.muster.example; spf=pass; dkim=pass; dmarc=pass\r\nFrom: a\r\n\r\nx");
+        assert!(authentisiert(&signiert, Some("mx.muster.example")));
+        assert!(
+            !authentisiert(&signiert, Some("anderer.relay")),
+            "only the trusted relay"
+        );
+        assert!(!authentisiert(&signiert, None));
     }
 }
