@@ -111,10 +111,11 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
         json!({
             "art": "frist", "kennung": "beispiel", "gueltig_ab": "2026-01-01", "gueltig_bis": null,
             "quelle_url": "https://example.org/regelwerk/beispiel-2026", "abgerufen_am": "2026-01-05",
-            "verifikation": { "quelle": true, "zweite_ableitung": true, "golden_tests": false },
             "geladen_am": "2026-01-10T09:00:00Z",
         })
     );
+    // The verification state stays inside the installation (ADR 0039).
+    assert!(!list.to_string().contains("verifi"));
     db.drop().await.unwrap();
 }
 

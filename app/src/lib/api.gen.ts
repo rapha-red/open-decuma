@@ -404,7 +404,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking). */
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bankumsatz.klaeren"];
         delete?: never;
         options?: never;
@@ -667,23 +667,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/kontenrahmen.waehlen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change. */
-        post: operations["kontenrahmen.waehlen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/commands/konto.anlegen": {
         parameters: {
             query?: never;
@@ -695,57 +678,6 @@ export interface paths {
         put?: never;
         /** Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen. */
         post: operations["konto.anlegen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/kostenstelle.anlegen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a Kostenstelle (number and label) that Buchungszeilen may name. */
-        post: operations["kostenstelle.anlegen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/kostenstelle.archivieren": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive a Kostenstelle: new lines can no longer name it; it stays in the reports. */
-        post: operations["kostenstelle.archivieren"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/kostenstelle.loeschen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived. */
-        post: operations["kostenstelle.loeschen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1262,125 +1194,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/bericht.bilanz": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva. */
-        post: operations["bericht.bilanz"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.bwa": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten. */
-        post: operations["bericht.bwa"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.guv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison. */
-        post: operations["bericht.guv"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.kostenstellen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten. */
-        post: operations["bericht.kostenstellen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.liquiditaet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data. */
-        post: operations["bericht.liquiditaet"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.susa": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums. */
-        post: operations["bericht.susa"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bericht.uebersicht": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum. */
-        post: operations["bericht.uebersicht"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/queries/buchung.lesen": {
         parameters: {
             query?: never;
@@ -1492,7 +1305,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover. */
+        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover. */
         post: operations["formulardefinition.lesen"];
         delete?: never;
         options?: never;
@@ -1611,7 +1424,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base. */
+        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences. */
         post: operations["kleinunternehmer.status"];
         delete?: never;
         options?: never;
@@ -1647,23 +1460,6 @@ export interface paths {
         put?: never;
         /** The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance. */
         post: operations["konto.blatt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/kostenstelle.liste": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The Kostenstellen of the Mandant. */
-        post: operations["kostenstelle.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1815,7 +1611,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The version of a rule set valid on a date, with its content, source and Verifikationsstatus. */
+        /** The version of a rule set valid on a date, with its content and source. */
         post: operations["regelwerk.gueltig"];
         delete?: never;
         options?: never;
@@ -1832,7 +1628,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the loaded Regelwerk versions with source and Verifikationsstatus. */
+        /** List the loaded Regelwerk versions with their source. */
         post: operations["regelwerk.versionen"];
         delete?: never;
         options?: never;
@@ -1925,57 +1721,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/suche": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
-        post: operations["suche"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/verlauf.lesen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value. */
-        post: operations["verlauf.lesen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/verlauf.liste": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object. */
-        post: operations["verlauf.liste"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/queries/verlauf.pruefen": {
         parameters: {
             query?: never;
@@ -2048,12 +1793,6 @@ export interface components {
              * @default null
              */
             finanzamt_land?: components["schemas"]["Land"] | null;
-            /**
-             * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
-             *     (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
-             * @default null
-             */
-            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             /** Format: date */
             gueltig_ab: string;
             /** @default null */
@@ -2120,17 +1859,6 @@ export interface components {
             /** Format: uuid */
             account_id: string;
         };
-        ActorInfo: {
-            /** @description human, api_schluessel, regel, agent, system, anonymous. */
-            art: string;
-            id?: string | null;
-            name: string;
-        };
-        Aenderung: {
-            alt: unknown;
-            feld: string;
-            neu: unknown;
-        };
         AlleBeendet: {
             /**
              * Format: uint64
@@ -2176,11 +1904,6 @@ export interface components {
              * @default null
              */
             betrieb?: string | null;
-            /**
-             * @description The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
-             * @default null
-             */
-            kontenrahmen?: string | null;
             /** @description Fixed at creation. */
             mandantenart: components["schemas"]["Mandantenart"];
             /**
@@ -2209,7 +1932,7 @@ export interface components {
         /** @enum {string} */
         Art: "forderung" | "verbindlichkeit";
         /** @enum {string} */
-        Art2: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa";
+        Art2: "kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze";
         Bankkonten: {
             bankkonten: components["schemas"]["Bankkonto"][];
             /** @description The ways bank data arrives in this build; nothing else is offered. */
@@ -2489,58 +2212,6 @@ export interface components {
             /** @description One sentence: the first missing value, or that nothing is missing. */
             naechster_schritt: string;
         };
-        /** @description One query shape for every report. */
-        Berichtsabfrage: {
-            /**
-             * Format: uuid
-             * @default null
-             */
-            betrieb_id?: string | null;
-            /**
-             * Format: date
-             * @description Also the Stichtag of balance-sheet figures.
-             * @default null
-             */
-            bis?: string | null;
-            /** @default gross */
-            form?: components["schemas"]["Form"];
-            format?: components["schemas"]["Format"];
-            /**
-             * Format: uuid
-             * @default null
-             */
-            kostenstelle_id?: string | null;
-            /** @default false */
-            ohne_vergleich?: boolean;
-            /**
-             * Format: date
-             * @default null
-             */
-            vergleich_bis?: string | null;
-            /**
-             * Format: date
-             * @description The comparison (both or neither); default the same range one year earlier.
-             * @default null
-             */
-            vergleich_von?: string | null;
-            /**
-             * Format: date
-             * @description Default: the Voranmeldungszeitraum that contains today (else the running Wirtschaftsjahr).
-             * @default null
-             */
-            von?: string | null;
-        };
-        Bestand: {
-            betrag: string | number;
-            konten: components["schemas"]["Bestandskonto"][];
-        };
-        Bestandskonto: {
-            /** Format: uuid */
-            bankkonto_id?: string | null;
-            bezeichnung: string;
-            konto: string;
-            saldo: string | number;
-        };
         /**
          * @description Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
          *     (https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).
@@ -2565,11 +2236,6 @@ export interface components {
         BetriebNeu: {
             bezeichnung: string;
             /**
-             * @description The Kontenrahmen (a loaded kennung; default skr04); fixed at creation.
-             * @default null
-             */
-            kontenrahmen?: string | null;
-            /**
              * Format: uuid
              * @description The Person the Betrieb belongs to.
              */
@@ -2577,35 +2243,6 @@ export interface components {
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
         Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
-        /** @description The fields every report result carries. */
-        BilanzAusgabe: {
-            aktiva: components["schemas"]["Knoten"][];
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            differenz: string | number;
-            ergebnis: components["schemas"]["Ergebnis"];
-            form: components["schemas"]["Form"];
-            /** @description Aktiva equal Passiva to the cent. */
-            geprueft: boolean;
-            hinweise: components["schemas"]["Hinweis"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            passiva: components["schemas"]["Knoten"][];
-            /** Format: date */
-            stichtag: string;
-            summe_aktiva: string | number;
-            summe_aktiva_vergleich: string | number;
-            summe_passiva: string | number;
-            summe_passiva_vergleich: string | number;
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            /** Format: date */
-            vergleich_stichtag?: string | null;
-            zeitraum: components["schemas"]["Zeitraum"];
-        };
         Blatt: {
             anfangssaldo: string | number;
             endsaldo: string | number;
@@ -2704,8 +2341,6 @@ export interface components {
             betrag: string | number;
             konto: string;
             konto_bezeichnung?: string | null;
-            /** Format: uuid */
-            kostenstelle_id?: string | null;
             /**
              * Format: date
              * @description For a line posted at payment: the deciding day of the Rechnung under Soll.
@@ -2724,49 +2359,12 @@ export interface components {
             /** Format: date */
             steuerschluessel_version?: string | null;
         };
-        /** @description The fields every report result carries. */
-        BwaAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            /** @description The last row. */
-            ergebnis: string | number;
-            /** @description The result of the GuV of the same period: equal to `ergebnis` to the cent. */
-            ergebnis_guv: string | number;
-            hinweise: components["schemas"]["Hinweis"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            schema: components["schemas"]["KontenrahmenKurz"];
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            zeilen: components["schemas"]["BwaZeile"][];
-            zeitraum: components["schemas"]["Zeitraum"];
-        };
-        BwaZeile: {
-            /** @description Percent of the first interim sum (Gesamtleistung), null when it is zero. */
-            anteil?: string | number | null;
-            art: string;
-            bezeichnung: string;
-            konten: components["schemas"]["KontoWert"][];
-            kumuliert: string | number;
-            vergleich: string | number;
-            wert: string | number;
-            zeile: string;
-        };
         Code6: {
             code: string;
         };
         Codes: {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
-        };
-        /** @description An exported file in a query result: name, media type and the bytes in base64. */
-        Datei: {
-            dateiname: string;
-            inhalt: string;
-            medientyp: string;
         };
         DateiImport: {
             /** Format: uuid */
@@ -2817,10 +2415,6 @@ export interface components {
         Differenz: "rest_offen" | "bankgebuehr";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
-        Durchsucht: {
-            art: string;
-            felder: string[];
-        };
         EigenbelegEingabe: {
             /** @description Why no document from outside exists. */
             begruendung: string;
@@ -2933,12 +2527,6 @@ export interface components {
              */
             vorgang_id?: string | null;
         };
-        Ergebnis: {
-            /** @description The GuV of the range that makes the result of the year: the link to bericht.guv. */
-            guv: components["schemas"]["Zeitraum"];
-            vergleich: string | number;
-            wert: string | number;
-        };
         ErledigenPayload: {
             /**
              * @description Why it is closed without a Buchung; required.
@@ -3040,8 +2628,8 @@ export interface components {
             norm: string;
             text: string;
         };
-        Form: "gross" | "klein" | "kleinst";
-        Format: ("json" | "csv" | "pdf") | "xlsx";
+        /** @enum {string} */
+        Format: "json" | "csv";
         Formular: {
             /** Format: date */
             abgerufen_am: string;
@@ -3050,7 +2638,6 @@ export interface components {
             kennung: string;
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularAusgabe: {
             /** Format: date */
@@ -3064,7 +2651,6 @@ export interface components {
             nicht_unterstuetzt: components["schemas"]["NichtUnterstuetzt"][];
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularKennzahl: {
             art: string;
@@ -3198,20 +2784,12 @@ export interface components {
             /** Format: uint */
             regeln: number;
         };
-        /** @enum {string} */
-        Gewinnermittlung: "bilanz" | "einnahmenueberschuss";
         GrenzenQuelle: {
             /** Format: date */
             abgerufen_am: string;
             /** Format: date */
             gueltig_ab: string;
             quelle_url: string;
-        };
-        Groesste: {
-            bezeichnung: string;
-            kategorie?: string | null;
-            konto: string;
-            wert: string | number;
         };
         Grund: {
             /** @description betrag, rechnungsnummer, name, iban, datum. */
@@ -3220,15 +2798,6 @@ export interface components {
         };
         /** @enum {string} */
         Grund2: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
-        Gruppe: {
-            /**
-             * Format: int64
-             * @description Every hit of the kind; `treffer` holds at most `je_art`.
-             */
-            anzahl: number;
-            art: string;
-            treffer: components["schemas"]["Treffer"][];
-        };
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -3243,7 +2812,7 @@ export interface components {
             datum: string;
             kennung: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
@@ -3257,46 +2826,16 @@ export interface components {
              * @description Inclusive; none means open-ended.
              */
             gueltig_bis?: string | null;
-            /** @description The entries, each with its `schluessel`. */
+            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
             inhalt: unknown;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
-        };
-        /** @description The fields every report result carries. */
-        GuvAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            ergebnis: string | number;
-            ergebnis_vergleich: string | number;
-            form: components["schemas"]["Form"];
-            hinweise: components["schemas"]["Hinweis"][];
-            knoten: components["schemas"]["Knoten"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            /** @description Booked Erfolgskonten without a position (also in `hinweise`). */
-            nicht_zugeordnet: components["schemas"]["KontoWert"][];
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            zeitraum: components["schemas"]["Zeitraum"];
         };
         HashPayload: {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
         Hinweis: {
-            /** Format: int64 */
-            anzahl?: number | null;
-            betrag?: string | number | null;
-            code: string;
-            /** Format: date */
-            datum?: string | null;
-            text: string;
-        };
-        Hinweis2: {
             code: string;
             text: string;
         };
@@ -3359,8 +2898,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3434,8 +2971,6 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
-            /** @description The knowledge base document the tax treatment rests on. */
-            kb: string;
             konto: string;
             quelle?: components["schemas"]["Quelle"] | null;
             quelle_url: string;
@@ -3456,17 +2991,6 @@ export interface components {
              * @default null
              */
             richtung?: string | null;
-        };
-        Kennzahl: {
-            veraenderung: string | number;
-            vergleich: string | number;
-            wert: string | number;
-        };
-        Kennzahlen: {
-            ergebnis: components["schemas"]["Kennzahl"];
-            liquiditaet: components["schemas"]["Kennzahl"];
-            offene_forderungen: components["schemas"]["Kennzahl"];
-            umsatz: components["schemas"]["Kennzahl"];
         };
         Kennzahlwert: {
             art: string;
@@ -3523,18 +3047,6 @@ export interface components {
             vorjahr: components["schemas"]["Vorjahr"];
             wechsel?: components["schemas"]["Wechsel"] | null;
         };
-        Knoten: {
-            bezeichnung: string;
-            /** Format: uint8 */
-            ebene: number;
-            kinder: components["schemas"]["Knoten"][];
-            konten: components["schemas"]["KontoWert"][];
-            norm: string;
-            position: string;
-            summe: boolean;
-            vergleich: string | number;
-            wert: string | number;
-        };
         /** @enum {string} */
         Kodierung: "utf-8" | "iso-8859-1";
         Kontenplan: {
@@ -3554,25 +3066,6 @@ export interface components {
              */
             bis?: string | null;
         };
-        KontenrahmenGewaehlt: {
-            /** Format: uuid */
-            betrieb_id: string;
-            kontenrahmen: string;
-        };
-        KontenrahmenKurz: {
-            /** Format: date */
-            gueltig_ab: string;
-            kennung: string;
-        };
-        KontenrahmenWahl: {
-            /**
-             * Format: uuid
-             * @default null
-             */
-            betrieb_id?: string | null;
-            /** @description The kennung of a loaded Kontenrahmen (today only `skr04`). */
-            kontenrahmen: string;
-        };
         /** @description A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own. */
         Konto: {
             /** Format: date */
@@ -3588,11 +3081,6 @@ export interface components {
             nummer: string;
             /** @description The number was checked against the publisher's list of the standard chart. */
             nummer_geprueft: boolean;
-            /** @description The key of the Gliederung position (§§ 266, 275 HGB); none outside every range. */
-            position?: string | null;
-            position_bezeichnung?: string | null;
-            /** @description The position for a balance on the other side. */
-            position_gegenseite?: string | null;
             posten?: string | null;
             quelle_url?: string | null;
             /** @description Soll minus Haben, where a query computes it. */
@@ -3617,14 +3105,6 @@ export interface components {
             bezeichnung: string;
             /** @description Four digits; the first is the Kontenklasse. */
             nummer: string;
-        };
-        KontoWert: {
-            bezeichnung: string;
-            konto?: string | null;
-            vergleich: string | number;
-            /** @description null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward) or "ergebnis". */
-            virtuell?: string | null;
-            wert: string | number;
         };
         KorrekturPayload: {
             /** Format: uuid */
@@ -3657,52 +3137,6 @@ export interface components {
             /** Format: uuid */
             storno_id: string;
         };
-        Kostenstelle: {
-            /** Format: date-time */
-            angelegt_am: string;
-            /** Format: date-time */
-            archiviert_am?: string | null;
-            bezeichnung: string;
-            /** Format: uuid */
-            kostenstelle_id: string;
-            nummer: string;
-        };
-        KostenstelleId: {
-            /** Format: uuid */
-            kostenstelle_id: string;
-        };
-        KostenstelleNeu: {
-            bezeichnung: string;
-            nummer: string;
-        };
-        /** @description The fields every report result carries. */
-        KostenstellenAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            hinweise: components["schemas"]["Hinweis"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            kostenstellen: components["schemas"]["KostenstellenZeile"][];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            zeitraum: components["schemas"]["Zeitraum"];
-        };
-        KostenstellenZeile: {
-            archiviert: boolean;
-            aufwand: string | number;
-            bezeichnung: string;
-            ergebnis: string | number;
-            ergebnis_vergleich: string | number;
-            /** @description Signed as they enter the result: revenue positive, cost negative. */
-            ertrag: string | number;
-            konten: components["schemas"]["KontoWert"][];
-            /** Format: uuid */
-            kostenstelle_id?: string | null;
-            nummer?: string | null;
-        };
         /** @enum {string} */
         Lage: "offen" | "heute" | "abgelaufen";
         /**
@@ -3732,27 +3166,6 @@ export interface components {
             impressum?: string | null;
         };
         LinksPayload: Record<string, never>;
-        /** @description The fields every report result carries. */
-        LiquiditaetAusgabe: {
-            bestand: components["schemas"]["Bestand"];
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            /** Format: date */
-            heute: string;
-            hinweise: components["schemas"]["Hinweis"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_bankdaten?: string | null;
-            /** Format: date */
-            letzte_buchung?: string | null;
-            posten: components["schemas"]["Zahlungsposten"][];
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            wochen: components["schemas"]["Woche"][];
-            zeitraum: components["schemas"]["Zeitraum"];
-        };
         /** @description One page of a list. */
         Liste: {
             /**
@@ -3762,8 +3175,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3784,8 +3195,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3806,8 +3215,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3828,30 +3235,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
-            /**
-             * Format: uint
-             * @description Rows after the filters.
-             */
-            gesamt: number;
-            /** Format: uint32 */
-            pro_seite: number;
-            /** Format: uint32 */
-            seite: number;
-            zeilen: components["schemas"]["Zeile"][];
-        };
-        /** @description One page of a list. */
-        Liste5: {
-            /**
-             * Format: uint
-             * @description Rows before the filters.
-             */
-            alle: number;
-            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
-            csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3864,7 +3247,7 @@ export interface components {
             zeilen: components["schemas"]["MandantKurz"][];
         };
         /** @description One page of a list. */
-        Liste6: {
+        Liste5: {
             /**
              * Format: uint
              * @description Rows before the filters.
@@ -3872,8 +3255,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -3884,28 +3265,6 @@ export interface components {
             /** Format: uint32 */
             seite: number;
             zeilen: components["schemas"]["SitzungInfo"][];
-        };
-        /** @description One page of a list. */
-        Liste7: {
-            /**
-             * Format: uint
-             * @description Rows before the filters.
-             */
-            alle: number;
-            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
-            csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
-            /**
-             * Format: uint
-             * @description Rows after the filters.
-             */
-            gesamt: number;
-            /** Format: uint32 */
-            pro_seite: number;
-            /** Format: uint32 */
-            seite: number;
-            zeilen: components["schemas"]["Verlaufseintrag2"][];
         };
         ListePayload: {
             /**
@@ -3930,10 +3289,7 @@ export interface components {
             filter?: {
                 [key: string]: string[];
             };
-            /**
-             * @description json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
-             *     in `datei`.
-             */
+            /** @description json, or csv for every filtered row as CSV in `csv`. */
             format?: components["schemas"]["Format"];
             /**
              * Format: uint32
@@ -3973,8 +3329,6 @@ export interface components {
         MandantInfo: {
             anzeigename: string;
             betriebe: components["schemas"]["BetriebInfo"][];
-            /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1). */
-            bilanz: boolean;
             finanzamt?: string | null;
             /** Format: uuid */
             mandant_id: string;
@@ -4044,7 +3398,7 @@ export interface components {
             freigabe?: components["schemas"]["Freigabe"] | null;
             freigabe_fehlt?: components["schemas"]["Schritt2"] | null;
             frist?: components["schemas"]["Frist"] | null;
-            hinweise: components["schemas"]["Hinweis2"][];
+            hinweise: components["schemas"]["Hinweis"][];
             kennzahlen: components["schemas"]["Kennzahlwert"][];
             kleinunternehmer: boolean;
             meldung: string;
@@ -4079,8 +3433,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -4111,13 +3463,6 @@ export interface components {
             von: string;
             zustand: string;
         };
-        Monat: {
-            aufwand: string | number;
-            ergebnis: string | number;
-            ertrag: string | number;
-            liquiditaet: string | number;
-            monat: string;
-        };
         Neu: {
             /** Format: uuid */
             id: string;
@@ -4131,15 +3476,6 @@ export interface components {
         };
         NurPasswort: {
             passwort: string;
-        };
-        Objekt: {
-            art: string;
-            id: string;
-        };
-        OffenePostenKurz: {
-            altersklassen: unknown;
-            summe_forderungen: string | number;
-            summe_verbindlichkeiten: string | number;
         };
         OffenerPosten: {
             /** Format: int64 */
@@ -4246,8 +3582,6 @@ export interface components {
             altersklassen: components["schemas"]["Altersklasse"][];
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -4347,7 +3681,6 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         RegistrierenPayload: {
             /** @default null */
@@ -4379,10 +3712,8 @@ export interface components {
             rueckfrage_id: string;
         };
         Rundungsparameter: {
-            hinweis: string;
             name: string;
             quelle: components["schemas"]["Fundstelle"];
-            verifiziert: boolean;
             wert: string;
         };
         Saldo: {
@@ -4413,10 +3744,6 @@ export interface components {
             groesse: number;
             hash: string;
             medientyp: string;
-        };
-        SeqPayload: {
-            /** Format: int64 */
-            seq: number;
         };
         SetzenPayload: {
             /** @description The complete new policy; it replaces the rows. */
@@ -4478,7 +3805,6 @@ export interface components {
             datum: string;
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
-            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
             taetigkeit_beginn?: boolean | null;
@@ -4534,7 +3860,7 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
@@ -4565,62 +3891,6 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
             vorgang_zustand?: string | null;
-        };
-        SucheAusgabe: {
-            durchsucht: components["schemas"]["Durchsucht"][];
-            gruppen: components["schemas"]["Gruppe"][];
-            text: string;
-        };
-        SuchePayload: {
-            /**
-             * @description Only this kind (vorgang, beleg, buchung): "Alle n anzeigen".
-             * @default null
-             */
-            art?: string | null;
-            /**
-             * Format: int64
-             * @description Hits per kind, default 5, at most 100.
-             * @default null
-             */
-            je_art?: number | null;
-            /** @description At least two characters. */
-            text: string;
-        };
-        /** @description The fields every report result carries. */
-        SusaAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            hinweise: components["schemas"]["Hinweis"][];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            summe: components["schemas"]["SusaSumme"];
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            /**
-             * @description Soll minus Haben of the Erfolgskonten of earlier Wirtschaftsjahre that no Buchung carried
-             *     forward (no SuSa row); with it the opening values add up to zero.
-             */
-            vortrag: string | number;
-            zeilen: components["schemas"]["SusaZeile"][];
-            zeitraum: components["schemas"]["Zeitraum"];
-        };
-        SusaSumme: {
-            anfangswert: string | number;
-            haben: string | number;
-            saldo: string | number;
-            soll: string | number;
-        };
-        SusaZeile: {
-            anfangswert: string | number;
-            bezeichnung: string;
-            haben: string | number;
-            konto: string;
-            position?: string | null;
-            saldo: string | number;
-            soll: string | number;
         };
         SvzErfasst: {
             abzug_in: string;
@@ -4657,16 +3927,6 @@ export interface components {
             /** @description The token from the link. */
             token: string;
         };
-        Treffer: {
-            art: string;
-            betrag?: string | number | null;
-            /** Format: date */
-            datum?: string | null;
-            href: string;
-            /** Format: uuid */
-            id: string;
-            zeile: string;
-        };
         UebermittelnPayload: {
             meldung: string;
             weg: string;
@@ -4693,26 +3953,6 @@ export interface components {
             weg: string;
             /** @description begonnen, angenommen or abgelehnt. */
             zustand: string;
-        };
-        /** @description The fields every report result carries. */
-        UebersichtAusgabe: {
-            /** Format: uuid */
-            betrieb_id: string;
-            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
-            csv?: string | null;
-            datei?: components["schemas"]["Datei"] | null;
-            groesste_aufwendungen: components["schemas"]["Groesste"][];
-            groesste_ertraege: components["schemas"]["Groesste"][];
-            hinweise: components["schemas"]["Hinweis"][];
-            kennzahlen: components["schemas"]["Kennzahlen"];
-            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
-            /** Format: date */
-            letzte_buchung?: string | null;
-            monate: components["schemas"]["Monat"][];
-            offene_posten: components["schemas"]["OffenePostenKurz"];
-            umsatzsteuer: components["schemas"]["UmsatzsteuerZeitraum"][];
-            vergleich?: components["schemas"]["Zeitraum"] | null;
-            zeitraum: components["schemas"]["Zeitraum"];
         };
         Umsatz: {
             betrag: string | number;
@@ -4759,8 +3999,6 @@ export interface components {
             alle: number;
             /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
             csv?: string | null;
-            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
-            datei?: components["schemas"]["Datei"] | null;
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -4774,17 +4012,6 @@ export interface components {
             summe_eingang: string | number;
             summe_offen: string | number;
             zeilen: components["schemas"]["Umsatzzeile"][];
-        };
-        UmsatzsteuerZeitraum: {
-            /** Format: date */
-            bis: string;
-            meldung: string;
-            /** @description The running Voranmeldungszeitraum: "Stand heute". */
-            stand_heute: boolean;
-            /** Format: date */
-            von: string;
-            zahllast: string | number;
-            zustand: string;
         };
         Umsatzzeile: {
             /** Format: uuid */
@@ -4825,36 +4052,6 @@ export interface components {
             /** @description The first broken link, if any. */
             fault?: components["schemas"]["Fault"] | null;
         };
-        /** @description Verifikationsstatus of a version. */
-        Verifikation: {
-            /** @description Golden tests cover the content. */
-            golden_tests: boolean;
-            /** @description The primary source was checked against the content. */
-            quelle: boolean;
-            /** @description A second, independent derivation agrees. */
-            zweite_ableitung: boolean;
-        };
-        VerlaufDetail: {
-            actor: components["schemas"]["ActorInfo"];
-            /** @description For the filters: the kind and id of the Actor. */
-            actor_art: string;
-            actor_id?: string | null;
-            aenderung?: components["schemas"]["Aenderung"][] | null;
-            begruendung?: string | null;
-            command: string;
-            objekt?: components["schemas"]["Objekt"] | null;
-            objekt_art?: string | null;
-            /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
-            objekt_id: string[];
-            payload: unknown;
-            result: unknown;
-            satz: string;
-            /** Format: int64 */
-            seq: number;
-            warnungen: components["schemas"]["Warnung"][];
-            /** Format: date-time */
-            zeit: string;
-        };
         Verlaufseintrag: {
             /** Format: date-time */
             erfasst_am: string;
@@ -4862,24 +4059,6 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
             wert: unknown;
-        };
-        Verlaufseintrag2: {
-            actor: components["schemas"]["ActorInfo"];
-            /** @description For the filters: the kind and id of the Actor. */
-            actor_art: string;
-            actor_id?: string | null;
-            begruendung?: string | null;
-            command: string;
-            objekt?: components["schemas"]["Objekt"] | null;
-            objekt_art?: string | null;
-            /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
-            objekt_id: string[];
-            satz: string;
-            /** Format: int64 */
-            seq: number;
-            warnungen: components["schemas"]["Warnung"][];
-            /** Format: date-time */
-            zeit: string;
         };
         VermerkenPayload: {
             meldung: string;
@@ -4911,7 +4090,6 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         Version2: {
             protokoll?: string | null;
@@ -4927,7 +4105,7 @@ export interface components {
             /** @description uebermittelt or berichtigt. */
             zustand: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
@@ -4943,7 +4121,6 @@ export interface components {
             gueltig_bis?: string | null;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
         };
         VersionenPayload: {
             /** @default null */
@@ -5032,12 +4209,6 @@ export interface components {
             /** Format: uint */
             spalte: number;
         };
-        /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
-        Warnung: {
-            /** @description Stable code, named in the ticket that introduces the warning. */
-            code: string;
-            text: string;
-        };
         Wechsel: {
             /** Format: date */
             datum: string;
@@ -5057,17 +4228,6 @@ export interface components {
         Weg3: "bank" | "bar" | "privat_ausgelegt";
         Wirkung: {
             zahllast: string | number;
-        };
-        Woche: {
-            ausgaenge: string | number;
-            /** @description The balance at the end of the week. */
-            bestand: string | number;
-            /** Format: date */
-            bis: string;
-            eingaenge: string | number;
-            steuern: string | number;
-            /** Format: date */
-            von: string;
         };
         Zahlen: {
             /**
@@ -5126,29 +4286,6 @@ export interface components {
             nummer: number;
             posten: components["schemas"]["PostenStand"][];
         };
-        Zahlungsposten: {
-            /** @description forderung, verbindlichkeit or meldung. */
-            art: string;
-            betrag: string | number;
-            /** Format: date */
-            datum: string;
-            meldung?: string | null;
-            /** Format: uuid */
-            posten_id?: string | null;
-            text: string;
-        };
-        Zeile: {
-            /** Format: date-time */
-            angelegt_am: string;
-            /** Format: date-time */
-            archiviert_am?: string | null;
-            bezeichnung: string;
-            /** Format: uuid */
-            kostenstelle_id: string;
-            nummer: string;
-            /** @description aktiv or archiviert. */
-            zustand: string;
-        };
         ZeileEingabe: {
             betrag: string | number;
             /**
@@ -5157,12 +4294,6 @@ export interface components {
              */
             betrag_ist?: components["schemas"]["BetragIst"];
             konto: string;
-            /**
-             * Format: uuid
-             * @description The Kostenstelle of the line (Reports 1).
-             * @default null
-             */
-            kostenstelle_id?: string | null;
             seite: components["schemas"]["Seite"];
             /**
              * @description The tax as the invoice states it; computed when absent.
@@ -5185,12 +4316,6 @@ export interface components {
             brutto?: string | number | null;
             /** @default null */
             kategorie?: string | null;
-            /**
-             * Format: uuid
-             * @description The Kostenstelle of the line (Reports 1).
-             * @default null
-             */
-            kostenstelle_id?: string | null;
             /** @default null */
             netto?: string | number | null;
             /**
@@ -5215,12 +4340,6 @@ export interface components {
             netto?: components["schemas"]["Feld4"] | null;
             steuer?: components["schemas"]["Feld4"] | null;
             steuersatz?: components["schemas"]["Feld4"] | null;
-        };
-        Zeitraum: {
-            /** Format: date */
-            bis: string;
-            /** Format: date */
-            von: string;
         };
         ZeitraumAusgabe: {
             /** @description monat or quartal. */
@@ -6876,46 +5995,6 @@ export interface operations {
             };
         };
     };
-    "kontenrahmen.waehlen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["KontenrahmenWahl"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KontenrahmenGewaehlt"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "konto.anlegen": {
         parameters: {
             query?: never;
@@ -6943,126 +6022,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Konto"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "kostenstelle.anlegen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["KostenstelleNeu"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Kostenstelle"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "kostenstelle.archivieren": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["KostenstelleId"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Kostenstelle"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "kostenstelle.loeschen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["KostenstelleId"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KostenstelleId"];
                 };
             };
             /** @description Problem */
@@ -8254,286 +7213,6 @@ export interface operations {
             };
         };
     };
-    "bericht.bilanz": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BilanzAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.bwa": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BwaAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.guv": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuvAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.kostenstellen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KostenstellenAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.liquiditaet": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiquiditaetAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.susa": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SusaAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bericht.uebersicht": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Berichtsabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UebersichtAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "buchung.lesen": {
         parameters: {
             query?: never;
@@ -9162,46 +7841,6 @@ export interface operations {
             };
         };
     };
-    "kostenstelle.liste": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Listenabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Liste4"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "mandant.bereitschaft": {
         parameters: {
             query?: never;
@@ -9305,7 +7944,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste5"];
+                    "application/json": components["schemas"]["Liste4"];
                 };
             };
             /** @description Problem */
@@ -9616,7 +8255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Liste6"];
+                    "application/json": components["schemas"]["Liste5"];
                 };
             };
             /** @description Problem */
@@ -9774,126 +8413,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gueltig2"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    suche: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["SuchePayload"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SucheAusgabe"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "verlauf.lesen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["SeqPayload"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VerlaufDetail"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "verlauf.liste": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    begruendung?: string;
-                    payload?: components["schemas"]["Listenabfrage"];
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Liste7"];
                 };
             };
             /** @description Problem */
