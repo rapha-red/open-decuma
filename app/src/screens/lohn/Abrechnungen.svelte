@@ -173,7 +173,7 @@
     <Refusal error={kontoFehler} />
     {#if konto}
       {#if konto.zeilen.length}
-        <div class="scroll">
+        <div class="scroll" tabindex="0" role="region" aria-label={t("lohn.konto")}>
           <table class="lk" aria-label={t('lohn.konto.titel', { name: konto.name, jahr })}>
             <thead>
               <tr><th scope="col">{t('lohn.k.monat')}</th><th scope="col">{t('lohn.k.tag')}</th>{#each SPALTEN as k (k)}<th scope="col" class="num">{t(`lohn.k.${k}`)}</th>{/each}</tr>
