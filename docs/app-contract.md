@@ -439,6 +439,7 @@ Master data: `stammdaten.ab_setzen` gains two fields (with `gueltig_ab`), and `s
 
 - `kleinunternehmer_verzicht: true`: the Verzicht (§ 19 Abs. 3 UStG); `gueltig_ab` must be 1 January of its first year, or the day the activity began (`taetigkeit_beginn` with the same `gueltig_ab`, in this call or before; Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE), else `validation`; from the start of the activity there is no change, so no `wechsel` and no Kennzahl 70 (the kb names none for this case, unverified); it also sets `kleinunternehmer: false` from that day. It binds five calendar years: `kleinunternehmer: true` from a day before 1 January of the first year + 5 is `conflict`.
 - `taetigkeit_beginn: true`: the business began on `gueltig_ab`; its year is the year of foundation, in which the lower limit applies to the running year.
+- The first `kleinunternehmer: true` of a Mandant (no earlier value) sent with `gueltig_ab` = today (onboarding, questionnaire) is stored from the `taetigkeit_beginn` (in this call or before) when that lies in the current year or later, else from 1 January of the current year; without a `taetigkeit_beginn`, from 1 January. Send the `taetigkeit_beginn` first. Any other date is stored as given.
 
 | Name | Payload | Result |
 |---|---|---|
