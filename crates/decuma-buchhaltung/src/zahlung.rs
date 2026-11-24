@@ -362,6 +362,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
         out.push(Zeile {
             konto,
@@ -377,6 +378,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             meldedatum: Some(datum),
             bei_zahlung: true,
             leistung_meldedatum: Some(md),
+            kostenstelle_id: None,
         });
     }
     Ok(out)
@@ -418,6 +420,7 @@ pub(crate) async fn buchen(
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
         for b in &p.beleg_ids {
             if !alle_belege.contains(b) {
@@ -466,6 +469,7 @@ pub(crate) async fn buchen(
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         });
     }
     zeilen.extend(ist);

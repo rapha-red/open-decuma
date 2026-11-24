@@ -766,6 +766,7 @@ async fn an_posten(
                         steuer: None,
                         schluessel: key,
                         vorsteuer_abziehbar: false,
+                        kostenstelle_id: None,
                     },
                     &Tage {
                         leistung: Some(u.buchungstag),
@@ -955,6 +956,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             meldedatum: None,
             bei_zahlung: false,
             leistung_meldedatum: None,
+            kostenstelle_id: None,
         };
         let (id, _) = journal::buchen(
             ctx,
@@ -1325,6 +1327,7 @@ impl Command for Klaeren {
                     betrag_ist: Default::default(),
                     steuer: None,
                     vorsteuer_abziehbar: None,
+                    kostenstelle_id: None,
                 };
                 let g = journal::manuell(
                     ctx,

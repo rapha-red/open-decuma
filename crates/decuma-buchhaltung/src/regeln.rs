@@ -106,6 +106,56 @@ pub struct KontoRegel {
     pub quelle: Option<Quelle>,
 }
 
+/// A position of the Gliederung (§§ 266, 275 HGB) with its number ranges per Kontenrahmen.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PositionRegel {
+    pub schluessel: String,
+    #[serde(default)]
+    pub eltern: Option<String>,
+    pub ebene: u8,
+    pub bezeichnung: String,
+    pub norm: String,
+    #[serde(default)]
+    pub bereiche: BTreeMap<String, Vec<String>>,
+    /// A line the statute computes; no Konto.
+    #[serde(default)]
+    pub summe: bool,
+    #[serde(default)]
+    pub kleinst: Option<String>,
+    #[serde(default)]
+    pub kleinst_gegenseite: Option<String>,
+    #[serde(default)]
+    pub klein: Option<String>,
+    /// Shown only in this form (klein, kleinst, keine).
+    #[serde(default)]
+    pub nur_form: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub quelle: Option<Quelle>,
+}
+
+pub const GLIEDERUNG: &str = "hgb";
+
+/// The Gliederung valid on a day.
+pub async fn gliederung(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<PositionRegel>), Error> {
+    let v = version(ctx, "gliederung", GLIEDERUNG, datum).await?;
+    let e = v.eintraege()?;
+    Ok((v, e))
+}
+
+/// A number range of rule data ("0500-0699", "1950", optionally ":soll" or ":haben").
+pub fn im_bereich(bereich: &str, nummer: &str) -> bool {
+    let b = bereich.split(':').next().unwrap_or(bereich);
+    let (von, bis) = b.split_once('-').unwrap_or((b, b));
+    nummer.len() == 4 && von <= nummer && nummer <= bis
+}
+
+/// The position whose ranges of `kennung` hold the number (an own Konto's position).
+pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &str) -> Option<&'a PositionRegel> {
+    g.iter()
+        .find(|p| p.bereiche.get(kennung).is_some_and(|b| b.iter().any(|b| im_bereich(b, nummer))))
+}
+
 /// A Steuerschlüssel: the treatment a Buchungszeile states.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

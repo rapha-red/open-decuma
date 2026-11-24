@@ -31,6 +31,9 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
+    /// The Kostenstelle of the line (Reports 1).
+    #[serde(default)]
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 /// The Belegdaten as a person or a caller types them.
@@ -311,6 +314,7 @@ pub(crate) async fn erfassen(
                 steuer: z.steuer,
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
+                kostenstelle_id: z.kostenstelle_id,
             },
             &tage,
         )?;
@@ -445,6 +449,7 @@ pub(crate) async fn erfassen(
         meldedatum: None,
         bei_zahlung: false,
         leistung_meldedatum: None,
+        kostenstelle_id: None,
     });
 
     // The Vorgang and the Beleg.

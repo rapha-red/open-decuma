@@ -17,6 +17,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 pub mod chain;
 pub mod liste;
 pub mod outbox;
+pub mod export;
 pub mod surface;
 pub mod zeitzone;
 
@@ -975,10 +976,88 @@ impl Executor {
             warnungen: Vec::new(),
             begruendung: None,
         };
-        let out = (entry.run)(call.payload, &mut ctx).await;
+        let mut payload = call.payload;
+        let format = payload.get("format").and_then(Value::as_str).map(str::to_string);
+        if matches!(format.as_deref(), Some("xlsx" | "pdf")) {
+            payload["format"] = Value::String("csv".into());
+        }
+        let von_bis = (payload.get("von").cloned(), payload.get("bis").cloned());
+        let out = (entry.run)(payload, &mut ctx).await;
+        let out = match (out, format.as_deref()) {
+            (Ok(v), Some(f @ ("csv" | "xlsx" | "pdf"))) => datei_anfuegen(&mut ctx, entry.name, f, von_bis, v).await,
+            (o, _) => o,
+        };
         ctx.tx.rollback().await?;
         out
     }
+}
+
+/// The most rows an export may hold (`DECUMA_EXPORT_MAX_ZEILEN`, default 20000).
+fn export_max() -> usize {
+    std::env::var("DECUMA_EXPORT_MAX_ZEILEN").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000)
+}
+
+/// Adds `datei` (the CSV, Excel or PDF file of the rows in `csv`) to a query result.
+async fn datei_anfuegen(
+    ctx: &mut Ctx,
+    name: &str,
+    format: &str,
+    (von, bis): (Option<Value>, Option<Value>),
+    mut v: Value,
+) -> Result<Value, Error> {
+    let Some(csv) = v.get("csv").and_then(Value::as_str).map(str::to_string) else {
+        return Ok(v);
+    };
+    let rows = export::csv_lesen(&csv);
+    if rows.len().saturating_sub(1) > export_max() {
+        return Err(Error::new(
+            Code::Conflict,
+            format!("the export has {} rows, more than the limit of {}", rows.len() - 1, export_max()),
+        )
+        .de(format!("Der Export hat {} Zeilen, mehr als die Grenze von {}.", rows.len() - 1, export_max()))
+        .next("Narrow the period, or use the full export (mandant.exportieren).")
+        .next_de("Zeitraum verkleinern oder den vollständigen Export verwenden"));
+    }
+    let mandant: Option<String> = match ctx.target {
+        Target::Mandant(m) => sqlx::query_scalar("select anzeigename from mandant where id = $1")
+            .bind(m.0)
+            .fetch_optional(ctx.db())
+            .await?,
+        _ => None,
+    };
+    let tag = |x: &Option<Value>| x.as_ref().and_then(Value::as_str).map(str::to_string);
+    let zeitraum = match (tag(&von), tag(&bis)) {
+        (None, None) => v.get("zeitraum").map(|z| (z["von"].as_str().map(str::to_string), z["bis"].as_str().map(str::to_string))),
+        (a, b) => Some((a, b)),
+    };
+    let deutsch = ctx.sprache == Sprache::De;
+    let zeit = ctx.now.with_timezone(&ctx.zeitzone().0).format("%Y-%m-%d %H:%M").to_string();
+    let mut kopf = vec![
+        mandant.unwrap_or_default(),
+        format!("{}: {name}", ctx.sprache.pick("Report", "Bericht")),
+    ];
+    if let Some((a, b)) = zeitraum {
+        kopf.push(format!(
+            "{}: {} bis {}",
+            ctx.sprache.pick("Period", "Zeitraum"),
+            a.unwrap_or_default(),
+            b.unwrap_or_default()
+        ));
+    }
+    kopf.push(format!("{}: {zeit}", ctx.sprache.pick("Exported", "Exportiert")));
+    let kopf = export::Kopf { zeilen: kopf };
+    let (bytes, medientyp) = match format {
+        "xlsx" => (export::xlsx(&kopf, &rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        "pdf" => (export::pdf(&kopf, &rows, deutsch), "application/pdf"),
+        _ => (csv.into_bytes(), "text/csv"),
+    };
+    use base64::Engine;
+    v["datei"] = serde_json::json!({
+        "dateiname": format!("{}.{format}", name.replace('.', "-")),
+        "medientyp": medientyp,
+        "inhalt": base64::engine::general_purpose::STANDARD.encode(bytes),
+    });
+    Ok(v)
 }
 
 /// Puts the warnings into the result: as the field `warnungen` of an object result, or around any

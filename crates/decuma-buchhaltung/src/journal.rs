@@ -78,6 +78,8 @@ pub struct Zeile {
     /// For a line posted at payment: the deciding day of the Rechnung under Soll; the
     /// Besteuerungsart valid on it decides whether the line counts.
     pub leistung_meldedatum: Option<NaiveDate>,
+    /// The Kostenstelle of the line (a base line or a cost line), if any.
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 /// A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.
@@ -89,6 +91,11 @@ pub struct Konto {
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
     pub art: String,
     pub posten: Option<String>,
+    /// The key of the Gliederung position (§§ 266, 275 HGB); none outside every range.
+    pub position: Option<String>,
+    /// The position for a balance on the other side.
+    pub position_gegenseite: Option<String>,
+    pub position_bezeichnung: Option<String>,
     pub norm: Option<String>,
     /// Default Steuerschlüssel.
     pub steuerschluessel: Option<String>,
@@ -106,6 +113,7 @@ pub struct Konto {
 pub struct Plan {
     pub betrieb: Uuid,
     pub version: Version,
+    pub gliederung: Vec<regeln::PositionRegel>,
     pub konten: BTreeMap<String, Konto>,
     pub schluessel_ab: NaiveDate,
     pub schluessel: Vec<SchluesselRegel>,
@@ -129,12 +137,13 @@ impl Plan {
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
 pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
-    let row: Option<NaiveDate> = sqlx::query_scalar("select kontenrahmen_ab from kontenplan where betrieb_id = $1")
-        .bind(betrieb)
-        .fetch_optional(ctx.db())
-        .await?;
+    let row: Option<(String, NaiveDate)> =
+        sqlx::query_as("select kontenrahmen, kontenrahmen_ab from kontenplan where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_optional(ctx.db())
+            .await?;
     let version = match row {
-        Some(ab) => regeln::version_ab(ctx, "kontenrahmen", KONTENRAHMEN, ab).await?,
+        Some((kennung, ab)) => regeln::version_ab(ctx, "kontenrahmen", &kennung, ab).await?,
         None => {
             let v = regeln::version(ctx, "kontenrahmen", KONTENRAHMEN, datum).await?;
             if anlegen {
@@ -153,6 +162,12 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
             v
         }
     };
+    let (_, gliederung) = regeln::gliederung(ctx, version.gueltig_ab).await?;
+    let bez = |p: &Option<String>| {
+        p.as_ref()
+            .and_then(|p| gliederung.iter().find(|g| &g.schluessel == p))
+            .map(|g| g.bezeichnung.clone())
+    };
     let mut konten = BTreeMap::new();
     for k in regeln::konten(&version)? {
         let (url, am) = regeln::quelle_konto(&k, &version);
@@ -164,6 +179,9 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
                 klasse: k.klasse,
                 art: k.art,
                 posten: Some(k.posten),
+                position_bezeichnung: bez(&Some(k.position.clone())),
+                position: Some(k.position),
+                position_gegenseite: k.position_gegenseite,
                 norm: Some(k.norm),
                 steuerschluessel: k.steuerschluessel,
                 eigenes: false,
@@ -180,6 +198,7 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
             .fetch_all(ctx.db())
             .await?;
     for (nummer, art, bezeichnung) in eigene {
+        let position = regeln::position_der_nummer(&gliederung, &version.kennung, &nummer).map(|p| p.schluessel.clone());
         konten.insert(
             nummer.clone(),
             Konto {
@@ -188,6 +207,9 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
                 bezeichnung,
                 art,
                 posten: None,
+                position_bezeichnung: bez(&position),
+                position,
+                position_gegenseite: None,
                 norm: None,
                 steuerschluessel: None,
                 eigenes: true,
@@ -202,6 +224,7 @@ pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen
     Ok(Plan {
         betrieb,
         version,
+        gliederung,
         konten,
         schluessel_ab: sv.gueltig_ab,
         schluessel,
@@ -221,6 +244,7 @@ pub struct Basis {
     pub steuer: Option<Betrag>,
     pub schluessel: String,
     pub vorsteuer_abziehbar: bool,
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 /// Net amount, tax and gross of a derived line.
@@ -279,6 +303,9 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
         meldedatum,
         bei_zahlung: false,
         leistung_meldedatum: None,
+        kostenstelle_id: matches!(rolle, Rolle::Basis | Rolle::NichtAbziehbar)
+            .then_some(b.kostenstelle_id)
+            .flatten(),
     };
     let mut zeilen = vec![zeile(&b.konto, b.seite, netto, Rolle::Basis)];
     if steuer > Betrag::ZERO {
@@ -523,6 +550,23 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             "Eine Buchung hat mindestens zwei Zeilen.",
         ));
     }
+    // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
+    let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
+    if !ks.is_empty() && neu.storno_von.is_none() {
+        let aktiv: Vec<Uuid> =
+            sqlx::query_scalar("select id from kostenstelle where id = any($1) and archiviert_am is null")
+                .bind(&ks)
+                .fetch_all(ctx.db())
+                .await?;
+        if let Some(k) = ks.iter().find(|k| !aktiv.contains(k)) {
+            return Err(validation(
+                format!("Kostenstelle {k} does not exist or is archived"),
+                format!("Die Kostenstelle {k} gibt es nicht oder sie ist archiviert."),
+            )
+            .next("Choose an active Kostenstelle (kostenstelle.liste).")
+            .next_de("Wähle eine aktive Kostenstelle (kostenstelle.liste)."));
+        }
+    }
     for z in &neu.zeilen {
         if !plan.konten.contains_key(&z.konto) {
             return Err(validation(
@@ -627,8 +671,8 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
     for (pos, z) in neu.zeilen.iter().enumerate() {
         sqlx::query(
             "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
-               steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+               steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum, kostenstelle_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(mandant)
         .bind(id)
@@ -642,6 +686,7 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .bind(z.meldedatum)
         .bind(z.bei_zahlung)
         .bind(z.leistung_meldedatum)
+        .bind(z.kostenstelle_id)
         .execute(ctx.db())
         .await?;
     }
@@ -835,6 +880,9 @@ pub struct ZeileEingabe {
     /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
     #[serde(default)]
     pub vorsteuer_abziehbar: Option<bool>,
+    /// The Kostenstelle of the line (Reports 1).
+    #[serde(default)]
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -926,6 +974,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 meldedatum: None,
                 bei_zahlung: false,
                 leistung_meldedatum: None,
+                kostenstelle_id: z.kostenstelle_id,
             })),
             Some(k) => {
                 let abziehbar = zulassen(plan.regel(k)?, status, &plan.schluessel)?;
@@ -939,6 +988,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                         steuer: z.steuer,
                         schluessel: k.clone(),
                         vorsteuer_abziehbar: abziehbar && z.vorsteuer_abziehbar.unwrap_or(true),
+                        kostenstelle_id: z.kostenstelle_id,
                     },
                     &tage,
                 )?;
@@ -1040,6 +1090,7 @@ type ZeileRow = (
     Option<NaiveDate>,
     bool,
     Option<NaiveDate>,
+    Option<Uuid>,
 );
 
 /// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
@@ -1077,7 +1128,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
     }
     let zeilen: Vec<ZeileRow> = sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum, bei_zahlung,
-                leistung_meldedatum
+                leistung_meldedatum, kostenstelle_id
          from buchungszeile where buchung_id = $1 order by pos",
     )
     .bind(id)
@@ -1094,7 +1145,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
     // the original in the original's Meldezeitraum.
     let zeilen = zeilen
         .into_iter()
-        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
+        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Zeile {
             konto,
             seite: Seite::parse(&seite).gegen(),
             betrag,
@@ -1104,6 +1155,7 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
             meldedatum: md,
             bei_zahlung: bz,
             leistung_meldedatum: lmd,
+            kostenstelle_id: ks,
         })
         .collect();
     let (storno_id, snummer) = buchen(
@@ -1226,6 +1278,7 @@ pub struct Buchungszeile {
     pub bei_zahlung: bool,
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,
+    pub kostenstelle_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -1283,6 +1336,7 @@ type ZeileVoll = (
     Option<NaiveDate>,
     bool,
     Option<NaiveDate>,
+    Option<Uuid>,
 );
 
 /// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
@@ -1296,7 +1350,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
     .await?;
     let zeilen: Vec<ZeileVoll> = sqlx::query_as(
         "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum,
-                bei_zahlung, leistung_meldedatum
+                bei_zahlung, leistung_meldedatum, kostenstelle_id
              from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
     )
     .bind(nur)
@@ -1347,7 +1401,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
             .iter()
             .filter(|z| z.0 == id)
             .map(
-                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Buchungszeile {
+                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Buchungszeile {
                     pos: *pos,
                     konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
                     konto: konto.clone(),
@@ -1359,6 +1413,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
                     meldedatum: *md,
                     bei_zahlung: *bz,
                     leistung_meldedatum: *lmd,
+                    kostenstelle_id: *ks,
                 },
             )
             .collect();
@@ -1844,6 +1899,15 @@ impl Command for KontoAnlegen {
                 .next("Choose a free number.")
                 .next_de("Wähle eine freie Nummer."));
         }
+        let Some(pos) = regeln::position_der_nummer(&plan.gliederung, &plan.version.kennung, &p.nummer) else {
+            return Err(validation(
+                format!("{} lies in no range of a position of the balance sheet or the profit and loss account", p.nummer),
+                format!("{} liegt in keinem Bereich eines Postens von Bilanz oder GuV.", p.nummer),
+            )
+            .next("Choose a number in the range of the position the Konto belongs to (kontenplan.lesen shows the positions).")
+            .next_de("Wähle eine Nummer im Bereich des Postens, zu dem das Konto gehört (kontenplan.lesen zeigt die Posten)."));
+        };
+        let (position, position_bezeichnung) = (Some(pos.schluessel.clone()), Some(pos.bezeichnung.clone()));
         sqlx::query(
             "insert into konto_eigen (mandant_id, betrieb_id, nummer, art, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5, $6)",
         )
@@ -1861,6 +1925,9 @@ impl Command for KontoAnlegen {
             bezeichnung: p.bezeichnung,
             art: p.art,
             posten: None,
+            position,
+            position_gegenseite: None,
+            position_bezeichnung,
             norm: None,
             steuerschluessel: None,
             eigenes: true,

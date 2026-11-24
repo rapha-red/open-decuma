@@ -17,6 +17,9 @@ pub enum Format {
     #[default]
     Json,
     Csv,
+    /// Excel and PDF: the command layer runs the query as CSV and renders the file (`export`).
+    Xlsx,
+    Pdf,
 }
 
 /// The parameters of a list query; every field is optional.
@@ -44,7 +47,8 @@ pub struct Listenabfrage {
     /// Rows per page, 1 to 500 (default 50).
     #[serde(default)]
     pub pro_seite: Option<u32>,
-    /// json, or csv for every filtered row as CSV in `csv`.
+    /// json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
+    /// in `datei`.
     #[serde(default)]
     pub format: Format,
 }
@@ -119,7 +123,7 @@ impl Listenabfrage {
             .map(|s| (s.trim_start_matches('-'), s.starts_with('-')));
         let csv_spalten = match self.format {
             Format::Csv => spalten.csv,
-            Format::Json => None,
+            _ => None,
         };
         if let Some((f, absteigend)) = sort {
             idx.sort_by(|a, b| {
@@ -185,7 +189,7 @@ impl Listenabfrage {
                 ),
             ));
         }
-        if self.format == Format::Csv && spalten.csv.is_none() {
+        if self.format != Format::Json && spalten.csv.is_none() {
             return Err(refuse(
                 "this technical list has no CSV export".into(),
                 "Diese technische Liste hat keinen CSV-Export.".into(),

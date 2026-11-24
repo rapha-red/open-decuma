@@ -13,6 +13,7 @@ pub mod eingang;
 pub mod erfassung;
 pub mod journal;
 pub mod kleinunternehmer;
+pub mod kostenstelle;
 pub mod regeln;
 pub mod zahlung;
 
@@ -65,6 +66,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlung::OffenePostenListe>(),
         entry::<zahlung::OffenerPostenLesen>(),
         entry::<kleinunternehmer::Status>(),
+        entry::<kostenstelle::Anlegen>(),
+        entry::<kostenstelle::Archivieren>(),
+        entry::<kostenstelle::Loeschen>(),
+        entry::<kostenstelle::ListeAbfrage>(),
+        entry::<kostenstelle::KontenrahmenWaehlen>(),
     ]
 }
 

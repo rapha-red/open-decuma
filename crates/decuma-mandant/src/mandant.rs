@@ -53,6 +53,9 @@ pub struct AnlegenPayload {
     /// juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).
     #[serde(default)]
     pub betrieb: Option<String>,
+    /// The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
+    #[serde(default)]
+    pub kontenrahmen: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -99,7 +102,13 @@ async fn person_anlegen(ctx: &mut Ctx, mandant: MandantId, p: &PersonNeu) -> Res
     Ok(id)
 }
 
-async fn betrieb_anlegen(ctx: &mut Ctx, mandant: MandantId, person: Option<Uuid>, name: &str) -> Result<Uuid, Error> {
+async fn betrieb_anlegen(
+    ctx: &mut Ctx,
+    mandant: MandantId,
+    person: Option<Uuid>,
+    name: &str,
+    kontenrahmen: Option<&str>,
+) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query(
         "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5)",
@@ -111,6 +120,44 @@ async fn betrieb_anlegen(ctx: &mut Ctx, mandant: MandantId, person: Option<Uuid>
     .bind(ctx.now)
     .execute(ctx.db())
     .await?;
+    // The Kontenrahmen is recorded with the Betrieb and never changes (Reports 1).
+    let kennung = kontenrahmen.unwrap_or("skr04");
+    let heute = ctx.heute();
+    let ab: Option<chrono::NaiveDate> = sqlx::query_scalar(
+        "select gueltig_ab from regelwerk_version where art = 'kontenrahmen' and kennung = $1 and gueltig_ab <= $2
+           and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
+    )
+    .bind(kennung)
+    .bind(heute)
+    .fetch_optional(ctx.db())
+    .await?;
+    match ab {
+        Some(ab) => {
+            sqlx::query(
+                "insert into kontenplan (mandant_id, betrieb_id, kontenrahmen, kontenrahmen_ab, angelegt_am) values ($1, $2, $3, $4, $5)",
+            )
+            .bind(mandant.0)
+            .bind(id)
+            .bind(kennung)
+            .bind(ab)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
+        // Without loaded rule data (tests of the foundation) the first Buchung records it.
+        None if kontenrahmen.is_none() => {}
+        None => {
+            let da: Vec<String> = sqlx::query_scalar(
+                "select distinct kennung from regelwerk_version where art = 'kontenrahmen' order by 1",
+            )
+            .fetch_all(ctx.db())
+            .await?;
+            return Err(Error::new(Code::Validation, format!("no Kontenrahmen {kennung} is loaded"))
+                .de(format!("Den Kontenrahmen {kennung} gibt es hier nicht."))
+                .next(format!("Choose one of: {}", da.join(", ")))
+                .next_de(format!("Wähle einen von: {}", da.join(", "))));
+        }
+    }
     Ok(id)
 }
 
@@ -178,7 +225,7 @@ impl Command for Anlegen {
         let betrieb_id = if natuerlich {
             None
         } else {
-            Some(betrieb_anlegen(ctx, id, None, p.betrieb.as_deref().unwrap_or(&p.anzeigename)).await?)
+            Some(betrieb_anlegen(ctx, id, None, p.betrieb.as_deref().unwrap_or(&p.anzeigename), p.kontenrahmen.as_deref()).await?)
         };
         for (kind, klasse, entscheidung) in DEFAULT_RICHTLINIE {
             sqlx::query(
@@ -294,6 +341,8 @@ pub struct MandantInfo {
     pub registernummer: Option<String>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
+    /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
+    pub bilanz: bool,
 }
 
 type MandantRow = (
@@ -332,7 +381,10 @@ impl Command for Lesen {
             sqlx::query_as("select id, bezeichnung, person_id from betrieb order by angelegt_am, id")
                 .fetch_all(ctx.db())
                 .await?;
+        let heute = ctx.heute();
+        let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
         Ok(MandantInfo {
+            bilanz,
             mandant_id: MandantId(id),
             anzeigename,
             mandantenart: Mandantenart::parse(&art)?,
@@ -455,6 +507,33 @@ pub struct AbPayload {
     /// Abs. 3 UStAE).
     #[serde(default)]
     pub taetigkeit_beginn: Option<bool>,
+    /// How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
+    /// (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
+    #[serde(default)]
+    pub gewinnermittlung: Option<Gewinnermittlung>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Gewinnermittlung {
+    Bilanz,
+    Einnahmenueberschuss,
+}
+
+/// The Gewinnermittlung on a day: always `bilanz` for a juristische Person (GmbH, UG: § 13 Abs. 3
+/// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md),
+/// else the master data; none when unset.
+pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Gewinnermittlung>, Error> {
+    if art(ctx).await? == Mandantenart::JuristischePerson {
+        return Ok(Some(Gewinnermittlung::Bilanz));
+    }
+    let v: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    v.map(serde_json::from_value).transpose().map_err(internal)
 }
 
 pub struct StammdatenAbSetzen;
@@ -540,6 +619,17 @@ impl Command for StammdatenAbSetzen {
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
+        if p.gewinnermittlung == Some(Gewinnermittlung::Einnahmenueberschuss)
+            && art(ctx).await? == Mandantenart::JuristischePerson
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "a juristische Person keeps books by law and determines its profit by a balance sheet",
+            )
+            .de("Eine juristische Person ist buchführungspflichtig und ermittelt den Gewinn durch Bilanz.")
+            .next("Leave gewinnermittlung out; it is bilanz.")
+            .next_de("Lass gewinnermittlung weg; es gilt bilanz."));
+        }
         let verzicht = p.kleinunternehmer_verzicht == Some(true);
         let felder = [
             (
@@ -569,6 +659,10 @@ impl Command for StammdatenAbSetzen {
             (
                 "finanzamt_land",
                 serde_json::to_value(p.finanzamt_land).map_err(internal)?,
+            ),
+            (
+                "gewinnermittlung",
+                serde_json::to_value(p.gewinnermittlung).map_err(internal)?,
             ),
         ];
         let mut any = false;
@@ -715,6 +809,7 @@ pub struct StammdatenAmTag {
     pub finanzamt_land: Option<crate::fristen::Land>,
     pub kleinunternehmer_verzicht: Option<bool>,
     pub taetigkeit_beginn: Option<bool>,
+    pub gewinnermittlung: Option<Gewinnermittlung>,
 }
 
 pub struct StammdatenGueltig;
@@ -749,6 +844,7 @@ impl Command for StammdatenGueltig {
             finanzamt_land: serde_json::from_value(get("finanzamt_land")).map_err(internal)?,
             kleinunternehmer_verzicht: serde_json::from_value(get("kleinunternehmer_verzicht")).map_err(internal)?,
             taetigkeit_beginn: serde_json::from_value(get("taetigkeit_beginn")).map_err(internal)?,
+            gewinnermittlung: gewinnermittlung(ctx, p.datum).await?,
         })
     }
 }
@@ -799,6 +895,9 @@ pub struct BetriebNeu {
     pub bezeichnung: String,
     /// The Person the Betrieb belongs to.
     pub person_id: Uuid,
+    /// The Kontenrahmen (a loaded kennung; default skr04); fixed at creation.
+    #[serde(default)]
+    pub kontenrahmen: Option<String>,
 }
 
 pub struct BetriebAnlegen;
@@ -825,7 +924,7 @@ impl Command for BetriebAnlegen {
         }
         let m = MandantId(ctx.target.id());
         Ok(Id {
-            id: betrieb_anlegen(ctx, m, Some(p.person_id), &p.bezeichnung).await?,
+            id: betrieb_anlegen(ctx, m, Some(p.person_id), &p.bezeichnung, p.kontenrahmen.as_deref()).await?,
         })
     }
 }
