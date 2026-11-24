@@ -177,9 +177,10 @@ async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error
     .await?;
     let mut out = vec![];
     for (id, buchung, konto, bez, beh, ak, lief, kat, jahre, herkunft, grund, voll) in rows {
-        let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>)> =
+        #[allow(clippy::type_complexity)]
+        let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>, Option<String>)> =
             sqlx::query_as(
-                "select art, jahre, herkunft, begruendung, abgang, erloes from anlage_aenderung where anlage_id = $1 order by erfasst_am",
+                "select art, jahre, herkunft, begruendung, abgang, erloes, zeitanteil from anlage_aenderung where anlage_id = $1 order by erfasst_am",
             )
             .bind(id)
             .fetch_all(ctx.db())
@@ -196,6 +197,7 @@ async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error
                 jahre: jahre.map(|j| j as u32),
                 voll_im_ersten_jahr: voll,
                 abgang: None,
+                zeitanteil: None,
             },
             kategorie: kat,
             herkunft: herkunft.and_then(|h| serde_json::from_value(Value::String(h)).ok()),
@@ -203,7 +205,7 @@ async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error
             erloes: None,
             plan: vec![],
         };
-        for (art, j, h, g, ab, erl) in aend {
+        for (art, j, h, g, ab, erl, z) in aend {
             if art == "nutzungsdauer" {
                 a.anlage.jahre = j.map(|j| j as u32);
                 a.herkunft = h.and_then(|h| serde_json::from_value(Value::String(h)).ok());
@@ -211,6 +213,7 @@ async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error
             } else {
                 a.anlage.abgang = ab;
                 a.erloes = erl;
+                a.anlage.zeitanteil = z.and_then(|z| afa::Zeitanteil::aus(&z));
             }
         }
         out.push(a);
@@ -710,9 +713,10 @@ pub struct AbgangPayload {
     pub datum: NaiveDate,
     /// Proceeds without Umsatzsteuer.
     pub erloes: Betrag,
-    /// The Abschreibung of the year up to the day, as the person confirms it (the Rückfrage shows it).
+    /// How the share of the year is counted: the person's own setting (monate_mit_abgangsmonat,
+    /// monate_ohne_abgangsmonat, tage); asked without a preselected answer.
     #[serde(default)]
-    pub afa_bestaetigt: Option<Betrag>,
+    pub zeitanteil: Option<afa::Zeitanteil>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -747,40 +751,56 @@ impl Command for AnlageAbgangErfassen {
             ));
         }
         let x = match a.anlage.linear() {
-            Some(l) if a.anlage.behandlung == "anlage" => verzeichnis::abgang(&l, j.wj_monat, &j.r, p.datum, p.erloes),
+            Some(l) if a.anlage.behandlung == "anlage" => {
+                verzeichnis::abgang(&l, j.wj_monat, &j.r, p.datum, p.erloes, p.zeitanteil)
+            }
             _ => verzeichnis::Abgang {
-                afa: Betrag::ZERO,
-                restbuchwert: Betrag::ZERO,
+                afa: Some(Betrag::ZERO),
+                restbuchwert: Some(Betrag::ZERO),
                 ertrag: p.erloes,
-                bestaetigen: false,
+                frage: false,
             },
         };
-        if x.bestaetigen && p.afa_bestaetigt != Some(x.afa) {
+        if x.frage {
+            let k: Vec<String> = a
+                .anlage
+                .linear()
+                .map(|l| verzeichnis::abgang_kandidaten(&l, j.wj_monat, &j.r, p.datum))
+                .unwrap_or_default()
+                .iter()
+                .map(|(z, b)| {
+                    format!(
+                        "{}: {}",
+                        serde_json::to_value(z).unwrap().as_str().unwrap_or_default(),
+                        euro(*b)
+                    )
+                })
+                .collect();
             return Err(err(
                 Code::Validation,
                 format!(
-                    "confirm the Abschreibung of the year up to the Abgang: {} (remaining book value {})",
-                    x.afa, x.restbuchwert
+                    "say how the Abschreibung of the year up to the Abgang is counted: {}",
+                    k.join(", ")
                 ),
                 format!(
-                    "Bestätige die Abschreibung des Jahres bis zum Abgang: {} Euro (Restbuchwert {} Euro).",
-                    euro(x.afa),
-                    euro(x.restbuchwert)
+                    "Sag, wie die Abschreibung des Jahres bis zum Abgang gerechnet wird: {}",
+                    k.join(", ")
                 ),
             )
-            .next(format!("Send afa_bestaetigt: {}.", x.afa))
-            .next_de(format!("Abschreibung {} Euro bestätigen", euro(x.afa))));
+            .next("Give zeitanteil: monate_mit_abgangsmonat, monate_ohne_abgangsmonat or tage.")
+            .next_de("Rechenweise angeben"));
         }
         sqlx::query(
-            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, abgang, erloes, afa_bestaetigt, erfasst_am)
-             values ($1, $2, $3, 'abgang', $4, $5, $6, $7)",
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, abgang, erloes, afa_bestaetigt, zeitanteil, erfasst_am)
+             values ($1, $2, $3, 'abgang', $4, $5, $6, $7, $8)",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
         .bind(p.anlage_id)
         .bind(p.datum)
         .bind(p.erloes)
-        .bind(p.afa_bestaetigt)
+        .bind(x.afa)
+        .bind(p.zeitanteil.map(|z| serde_json::to_value(z).unwrap().as_str().unwrap().to_string()))
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
@@ -1434,6 +1454,31 @@ pub async fn vorschlaege(
     }
     f.markierungen.push(Markierung::Forderungsbewertung);
     v.push(f);
+    // The Einzelwertberichtigung the person decides (verdict 1): on the net amount, no tax correction
+    // before the receivable is uncollectable.
+    if let Some(n) = angabe(ctx, j, "einzelwertberichtigung")
+        .await?
+        .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+        .filter(|n| *n > Betrag::ZERO)
+    {
+        let mut x = neu(
+            "einzelwertberichtigung",
+            v.len() as u32 + 1,
+            Art::Gefragt,
+            tx(
+                ctx,
+                "Einzelwertberichtigung of receivables",
+                "Einzelwertberichtigung auf Forderungen",
+            ),
+            "§ 253 Abs. 4 HGB",
+        );
+        x.zeilen = buchungen::aufwand_an(
+            &j.k(&j.r.konten.einzelwertberichtigung_bildung)?,
+            &j.k(&j.r.konten.einzelwertberichtigung)?,
+            n,
+        );
+        v.push(x);
+    }
     let mut bst = neu(
         "bestaende",
         v.len() as u32 + 1,
@@ -1645,18 +1690,28 @@ pub async fn vorschlaege(
                 x.rechnung = vec![format!("Steuermessbetrag {}", euro(erg.gewerbesteuer.steuermessbetrag))];
             }
             // A claim instead of a provision: shown, its Konto is to be confirmed (not posted here).
+            // A refund claim per tax, never netted with another tax's provision (verdict 4): KSt
+            // 1450, GewSt 1435; the Solidaritätszuschlag has no Konto in the lists, its posting waits
+            // for the Konto the person names.
             Some(n) if n < Betrag::ZERO => {
-                x.eingabe = Some(tx(
-                    ctx,
-                    format!(
-                        "a claim of {} against the Finanzamt: book it by hand on the Konto you use for it",
-                        -n
-                    ),
-                    format!(
-                        "ein Erstattungsanspruch von {} Euro: Buche ihn von Hand auf das Konto, das du dafür nutzt",
-                        euro(-n)
-                    ),
-                ));
+                let forderung = match s {
+                    "gewerbesteuer" => Some(&j.r.konten.erstattung_gewerbesteuer),
+                    "koerperschaftsteuer" => Some(&j.r.konten.erstattung_koerperschaftsteuer),
+                    _ => None,
+                };
+                match forderung {
+                    Some(f) => x.zeilen = vec![buchungen::soll(&j.k(f)?, -n), buchungen::haben(&j.k(aufwand)?, -n)],
+                    None => {
+                        x.eingabe = Some(tx(
+                            ctx,
+                            format!("a claim of {} against the Finanzamt: name the Konto you book it on", -n),
+                            format!(
+                                "ein Erstattungsanspruch von {} Euro: Nenne das Konto, auf das du ihn buchst",
+                                euro(-n)
+                            ),
+                        ))
+                    }
+                }
             }
             Some(n) => {
                 x.zeilen = buchungen::aufwand_an(&j.k(aufwand)?, &j.k(rueck)?, n);
@@ -2553,8 +2608,8 @@ impl Command for FeststellungVermerken {
         }
         let vortrag_vorjahre: Betrag = {
             let b = basis(ctx, &j).await?;
-            let k = j.k("2970").ok();
-            let v = j.k("2978").ok();
+            let k = j.k(&j.r.konten.ergebnisvortrag_gewinn).ok();
+            let v = j.k(&j.r.konten.ergebnisvortrag_verlust).ok();
             let s = b.salden_bis(j.stichtag);
             -(k.and_then(|k| s.get(&k).copied()).unwrap_or_default()
                 + v.and_then(|k| s.get(&k).copied()).unwrap_or_default())
@@ -2694,7 +2749,10 @@ async fn vortrag_rechnen(ctx: &mut Ctx, j: &Jahr) -> Result<vortrag::Saldenvortr
     // Lines of the Saldenvortrag of the next year are not part of the closing balances.
     salden.retain(|k, _| b.plan.konten.get(k).is_none_or(|k| k.art != "vortrag"));
     let erfolg = |k: &str| b.erfolg(k);
-    let (g, v) = (j.k("2970")?, j.k("2978")?);
+    let (g, v) = (
+        j.k(&j.r.konten.ergebnisvortrag_gewinn)?,
+        j.k(&j.r.konten.ergebnisvortrag_verlust)?,
+    );
     Ok(vortrag::ableiten(
         &salden,
         erfolg,

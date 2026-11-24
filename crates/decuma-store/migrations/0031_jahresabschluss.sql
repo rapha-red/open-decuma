@@ -43,6 +43,7 @@ create table anlage_aenderung (
   abgang date,
   erloes numeric,
   afa_bestaetigt numeric,
+  zeitanteil text check (zeitanteil in ('monate_mit_abgangsmonat', 'monate_ohne_abgangsmonat', 'tage')),
   erfasst_am timestamptz not null,
   primary key (mandant_id, id),
   foreign key (mandant_id, anlage_id) references anlage (mandant_id, id)

@@ -48,7 +48,17 @@ pub fn ableiten(
             });
         }
     }
-    if !ergebnis.is_zero() {
+    // The result goes onto the Gewinnvortrag (or Verlustvortrag) Konto (verdict 2 of 2026-11-25):
+    // added to its line if the Konto carries a balance already, so the Konto opens once.
+    let ziel = if ergebnis > Betrag::ZERO {
+        ergebnis_konto.0
+    } else {
+        ergebnis_konto.1
+    };
+    if let Some(z) = zeilen.iter_mut().find(|z| z.konto == ziel) {
+        z.saldo -= ergebnis;
+        z.ergebnisvortrag = true;
+    } else if !ergebnis.is_zero() {
         zeilen.push(Vortragszeile {
             konto: if ergebnis > Betrag::ZERO {
                 ergebnis_konto.0

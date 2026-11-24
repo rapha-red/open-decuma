@@ -152,6 +152,16 @@ koerperschaftsteuer_rueckstellung = "3040"
 solidaritaetszuschlag = "7608"
 solidaritaetszuschlag_rueckstellung = "3020"
 saldenvortrag = "9000"
+ergebnisvortrag_gewinn = "2970"
+ergebnisvortrag_verlust = "2978"
+einzelwertberichtigung = "1246"
+einzelwertberichtigung_bildung = "6923"
+einzelwertberichtigung_aufloesung = "4923"
+forderungsverlust_19 = "6936"
+forderungsverlust_7 = "6931"
+forderungsverlust_ohne = "6930"
+erstattung_koerperschaftsteuer = "1450"
+erstattung_gewerbesteuer = "1435"
 norm = "§ 249 Abs. 1, § 250 Abs. 1, § 253 Abs. 3 HGB; § 16 Abs. 1 UStG"
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
@@ -189,11 +199,24 @@ verifiziert = false
 norm = "§ 7 Abs. 1 Satz 1 und 4 EStG (no rounding rule)"
 
 
+
+# The statutory reserve of an Unternehmergesellschaft (§ 5a Abs. 3 GmbHG; verdict 3 of 2026-11-25):
+# shown after the Jahresüberschuss (§ 275 Abs. 4 HGB), not an expense; the Konten of both charts.
 [[eintrag]]
-schluessel = "abgang_zeitanteil"
-wert = "monate_mit_abgangsmonat"
-verifiziert = false
-norm = "R 7.4 Abs. 8 Satz 1 EStR"
+schluessel = "ug_ruecklage"
+einstellung_skr04 = "7765"
+ruecklage_skr04 = "2930"
+gewinnvortrag_umbuchung_skr04 = "7700"
+einstellung_skr03 = "2496"
+ruecklage_skr03 = "0846"
+gewinnvortrag_umbuchung_skr03 = "2860"
+norm = "§ 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A.III.1, § 268 Abs. 1 Satz 2, § 270 Abs. 2, § 275 Abs. 4 HGB"
 [eintrag.quelle]
-url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-7/r-7-4.html"
-abgerufen_am = 2026-11-24
+url = "https://www.gesetze-im-internet.de/gmbhg/__5a.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "rundung_viertel"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "§ 5a Abs. 3 Satz 1 GmbHG (no rounding rule)"

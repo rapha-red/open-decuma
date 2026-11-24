@@ -7,7 +7,7 @@ use decuma_buchhaltung::anlage::Rundung;
 use decuma_commands::{Code, Ctx, Error};
 use serde_json::Value;
 
-use crate::afa::{Vorschlag, Zeitanteil};
+use crate::afa::Vorschlag;
 use crate::groesse::Schwellen;
 use crate::steuern::Saetze;
 
@@ -26,6 +26,16 @@ pub struct Konten {
     pub solidaritaetszuschlag: String,
     pub solidaritaetszuschlag_rueckstellung: String,
     pub saldenvortrag: String,
+    pub ergebnisvortrag_gewinn: String,
+    pub ergebnisvortrag_verlust: String,
+    pub einzelwertberichtigung: String,
+    pub einzelwertberichtigung_bildung: String,
+    pub einzelwertberichtigung_aufloesung: String,
+    pub forderungsverlust_19: String,
+    pub forderungsverlust_7: String,
+    pub forderungsverlust_ohne: String,
+    pub erstattung_koerperschaftsteuer: String,
+    pub erstattung_gewerbesteuer: String,
 }
 
 /// A kind of Rückstellung the Kontenrahmen provides.
@@ -48,7 +58,8 @@ pub struct Regeln {
     pub konten: Konten,
     pub rueckstellungen: Vec<RueckstellungArt>,
     pub rundung: Rundung,
-    pub zeitanteil: Zeitanteil,
+    /// The rounding of the quarter of the UG reserve (a parameter).
+    pub rundung_viertel: Rundung,
     /// (art, kennung, gueltig_ab) of every version read: stored with a Jahresabschluss.
     pub versionen: Vec<(String, String, NaiveDate)>,
 }
@@ -115,7 +126,7 @@ impl Regeln {
                 .collect::<Result<_, _>>()
                 .map_err(|e| format!("rueckstellung: {e}"))?,
             rundung: Rundung::aus(wert("rundung_zwoelftel")?).ok_or("rundung_zwoelftel")?,
-            zeitanteil: Zeitanteil::aus(wert("abgang_zeitanteil")?).ok_or("abgang_zeitanteil")?,
+            rundung_viertel: Rundung::aus(wert("rundung_viertel")?).ok_or("rundung_viertel")?,
             versionen: vec![],
         })
     }

@@ -23,6 +23,8 @@ pub struct Termine {
     pub aufstellung_spaetestens: Option<NaiveDate>,
     pub feststellung: NaiveDate,
     pub offenlegung: NaiveDate,
+    /// The dates of HGB and GmbHG are not moved past a weekend or holiday (a neutral flag, no text).
+    pub verschiebung_nicht_angewandt: bool,
 }
 
 pub fn termine(r: &Regeln, stichtag: NaiveDate, klasse: Klasse, kapitalmarktorientiert: bool) -> Option<Termine> {
@@ -46,6 +48,7 @@ pub fn termine(r: &Regeln, stichtag: NaiveDate, klasse: Klasse, kapitalmarktorie
                 "offenlegung"
             })?,
         ),
+        verschiebung_nicht_angewandt: true,
     })
 }
 

@@ -606,13 +606,24 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 voll_im_ersten_jahr: false,
             };
             let ab = &g["abgang"];
-            let x = verzeichnis::abgang(&a, 1, j, tag(ab, "datum").unwrap(), b(ab, "erloes_netto").unwrap());
+            let x = verzeichnis::abgang(
+                &a,
+                1,
+                j,
+                tag(ab, "datum").unwrap(),
+                b(ab, "erloes_netto").unwrap(),
+                None,
+            );
             let k = verzeichnis::abgang_kandidaten(&a, 1, j, tag(ab, "datum").unwrap());
-            if !x.bestaetigen || !offen {
-                diff.push("the share is not asked".into());
+            if !x.frage || x.afa.is_some() || !offen {
+                diff.push("the share is not asked without a preselected answer".into());
             }
-            if x.afa + x.restbuchwert != b(w, "buchwert_zum_2026_12_31").unwrap() {
-                diff.push(format!("{} + {}", x.afa, x.restbuchwert));
+            let dt = tag(ab, "datum").unwrap();
+            if k.iter().any(|(z, _)| {
+                let (x, rest) = afa::bis_abgang(&a, 1, j.rundung, dt, *z);
+                x + rest != b(w, "buchwert_zum_2026_12_31").unwrap()
+            }) {
+                diff.push("afa + book value".into());
             }
             let monate: Vec<Betrag> = k
                 .iter()
@@ -621,6 +632,36 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 .collect();
             if monate != [Betrag::new(33333, 2), Betrag::new(41667, 2)] {
                 diff.push(format!("candidates {k:?}"));
+            }
+        }
+        // The person's own setting decides the share of the year; both answers of the kb.
+        "ja-anlage-046" => {
+            let e = e.ok_or("erwartet")?;
+            let w = &g["wirtschaftsgut"];
+            let a = Linear {
+                anschaffungskosten: b(w, "anschaffungskosten").unwrap(),
+                lieferung: tag(w, "lieferung").unwrap(),
+                jahre: i(w, "nutzungsdauer_jahre").unwrap() as u32,
+                voll_im_ersten_jahr: false,
+            };
+            let ab = &g["abgang"];
+            let (t, erl) = (tag(ab, "datum").unwrap(), b(ab, "erloes_netto").unwrap());
+            if !verzeichnis::abgang(&a, 1, j, t, erl, None).frage || s(e, "art") != Some("gefragt") {
+                diff.push("not asked".into());
+            }
+            for x in arr(e, "ergebnis") {
+                let z = if s(x, "einstellung").unwrap().contains("einschließlich") {
+                    Zeitanteil::MonateMitAbgangsmonat
+                } else {
+                    Zeitanteil::MonateOhneAbgangsmonat
+                };
+                let y = verzeichnis::abgang(&a, 1, j, t, erl, Some(z));
+                if (y.afa, y.restbuchwert, Some(y.ertrag))
+                    != (b(x, "afa_2027"), b(x, "restbuchwert_aufwand"), b(x, "ertrag"))
+                    || y.afa.unwrap() + y.restbuchwert.unwrap() != b(e, "summe_afa_und_restbuchwert").unwrap()
+                {
+                    diff.push(format!("{z:?}: engine {y:?}"));
+                }
             }
         }
         "ja-anlage-035" => {
@@ -634,7 +675,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             let ab = &g["abgang"];
             let t = tag(ab, "datum").unwrap();
-            let x = verzeichnis::abgang(&a, 1, j, t, b(ab, "erloes_netto").unwrap());
+            let x = verzeichnis::abgang(&a, 1, j, t, b(ab, "erloes_netto").unwrap(), None);
             let anl = Anlage {
                 bezeichnung: "Notebook".into(),
                 konto: "0690".into(),
@@ -644,11 +685,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 jahre: Some(3),
                 voll_im_ersten_jahr: false,
                 abgang: Some(t),
+                zeitanteil: None,
             };
             let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung, None);
             for (k, ist) in [
-                ("afa_2028", x.afa),
-                ("restbuchwert_aufwand", x.restbuchwert),
+                ("afa_2028", x.afa.unwrap_or(Betrag::ONE)),
+                ("restbuchwert_aufwand", x.restbuchwert.unwrap_or(Betrag::ONE)),
                 ("ertrag", x.ertrag),
                 ("anlagenspiegel_abgang_anschaffungskosten", sp.abgaenge),
                 ("anlagenspiegel_abgang_abschreibungen", sp.abschreibungen_abgaenge),
@@ -657,7 +699,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     diff.push(format!("{k}: engine {ist}"));
                 }
             }
-            if x.bestaetigen || tag(e, "tag_des_abgangs") != Some(t) {
+            if x.frage || tag(e, "tag_des_abgangs") != Some(t) {
                 diff.push("Abgang".into());
             }
         }
@@ -673,6 +715,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 jahre: Some(3),
                 voll_im_ersten_jahr: false,
                 abgang: None,
+                zeitanteil: None,
             };
             let sp = verzeichnis::spiegel(
                 "aktiva.A.II.3",
@@ -751,6 +794,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     jahre: Some(3),
                     voll_im_ersten_jahr: false,
                     abgang: None,
+                    zeitanteil: None,
                 },
                 Anlage {
                     bezeichnung: "Server".into(),
@@ -761,6 +805,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     jahre: Some(3),
                     voll_im_ersten_jahr: false,
                     abgang: None,
+                    zeitanteil: None,
                 },
                 Anlage {
                     bezeichnung: "Bürostuhl".into(),
@@ -771,6 +816,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     jahre: None,
                     voll_im_ersten_jahr: false,
                     abgang: None,
+                    zeitanteil: None,
                 },
             ];
             let sp = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, None);
@@ -922,10 +968,107 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 Err("expected the Rückfrage".into())
             };
         }
+        // The Einzelwertberichtigung on the net amount, decided by the person; no tax correction.
         "ja-abschluss-004" => {
-            return Err(
-                "Rückfrage open: the Konto rule of an Einzelwertberichtigung waits for the requirements session".into(),
+            let e = e.ok_or("erwartet")?;
+            let fo = &g["forderung"];
+            let n = if s(g, "entscheidung_des_nutzers").is_some_and(|x| x.contains("Nettobetrag")) {
+                b(fo, "netto").unwrap()
+            } else {
+                return Err("no decision".into());
+            };
+            let z = buchungen::aufwand_an(
+                &j.konten.einzelwertberichtigung_bildung,
+                &j.konten.einzelwertberichtigung,
+                n,
             );
+            diff.extend(gleiche_buchung(&z, &e["buchung"]).err());
+            if s(e, "art") != Some("gefragt") || e["umsatzsteuer_berichtigung"].as_bool() != Some(false) {
+                diff.push("kind or tax".into());
+            }
+        }
+        // The final loss of a receivable that carries an Einzelwertberichtigung, in both charts.
+        "ja-abschluss-022" | "ja-abschluss-023" => {
+            let e = e.ok_or("erwartet")?;
+            let fo = &g["forderung"];
+            let (brutto, _netto, steuer, ewb) = (
+                b(fo, "brutto").unwrap(),
+                b(fo, "netto").unwrap(),
+                b(fo, "steuer").unwrap(),
+                b(fo, "einzelwertberichtigung").unwrap(),
+            );
+            let gezahlt: Betrag = arr(g, "ereignisse")
+                .iter()
+                .filter(|x| s(x, "art") == Some("Zahlungseingang"))
+                .filter_map(|x| b(x, "betrag"))
+                .sum();
+            let rest_brutto = brutto - gezahlt;
+            let rest_steuer = (steuer * rest_brutto / brutto).round_dp(2);
+            let rest_netto = rest_brutto - rest_steuer;
+            let k = &j.konten;
+            let ust: String = r
+                .regel("UST_19")
+                .and_then(|x| x.konto_steuer.clone())
+                .unwrap_or_else(|| "3806".into());
+            let (aus, aufl) = buchungen::ausfall_mit_wertberichtigung(
+                rest_netto,
+                rest_steuer,
+                ewb,
+                (
+                    &k.einzelwertberichtigung,
+                    &k.forderungsverlust_19,
+                    &ust,
+                    "1200",
+                    &k.einzelwertberichtigung_aufloesung,
+                ),
+            );
+            let mut ist = vec![];
+            if gezahlt > Betrag::ZERO {
+                ist.push(vec![
+                    buchungen::soll("1800", gezahlt),
+                    buchungen::haben("1200", gezahlt),
+                ]);
+            }
+            ist.push(aus.clone());
+            if !aufl.is_empty() {
+                ist.push(aufl.clone());
+            }
+            for (feld, skr03) in [("buchungen_skr04", false), ("buchungen_skr03", true)] {
+                let soll = arr(e, feld);
+                if soll.len() != ist.len() {
+                    diff.push(format!("{feld}: {} bookings, expected {}", ist.len(), soll.len()));
+                    continue;
+                }
+                for (z, x) in ist.iter().zip(soll) {
+                    let z: Vec<BZeile> = z
+                        .iter()
+                        .map(|l| BZeile {
+                            konto: if skr03 {
+                                crate::katalog_jahresabschluss::skr03(r, &l.konto).unwrap_or_default()
+                            } else {
+                                l.konto.clone()
+                            },
+                            ..l.clone()
+                        })
+                        .collect();
+                    diff.extend(gleiche_buchung(&z, x).err().map(|d| format!("{feld}: {d}")));
+                }
+            }
+            let verlust = rest_netto - ewb.min(rest_netto);
+            for (key, w) in [
+                ("aufwand_2027", verlust),
+                ("forderungsverlust_2027", verlust),
+                ("ertrag_aus_herabsetzung_2027", ewb - ewb.min(rest_netto)),
+                ("einzelwertberichtigung_danach", Betrag::ZERO),
+            ] {
+                if b(e, key).is_some_and(|x| x != w) {
+                    diff.push(format!("{key}: engine {w}"));
+                }
+            }
+            let u = &e["umsatzsteuer"];
+            if (b(u, "bemessungsgrundlage"), b(u, "steuer")) != (Some(-rest_netto), Some(-rest_steuer)) {
+                diff.push(format!("Umsatzsteuer {rest_netto} {rest_steuer}"));
+            }
         }
         "ja-abschluss-005" => {
             let e = e.ok_or("erwartet")?;
@@ -1101,14 +1244,102 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("{:?}", Markierung::Bestaende));
             }
         }
-        "ja-abschluss-019" | "ja-abschluss-020" => {
+        "ja-abschluss-019" | "ja-abschluss-020" | "ja-abschluss-024" => {
             let e = e.ok_or("erwartet")?;
-            let (basis, r) =
-                buchungen::ug_ruecklage(b(g, "jahresueberschuss").unwrap(), b(g, "verlustvortrag").unwrap());
-            if b(e, "einstellung_gesetzliche_ruecklage") != Some(r)
+            let (basis, rl) = buchungen::ug_ruecklage(
+                b(g, "jahresueberschuss").unwrap(),
+                b(g, "verlustvortrag").unwrap(),
+                j.rundung_viertel,
+            );
+            if b(e, "einstellung_gesetzliche_ruecklage") != Some(rl)
                 || b(e, "bemessungsgrundlage").is_some_and(|x| x != basis)
             {
-                diff.push(format!("engine {basis} {r}"));
+                diff.push(format!("engine {basis} {rl}"));
+            }
+            if id == "ja-abschluss-024" {
+                let u = j.eintraege.iter().find(|x| x["schluessel"] == "ug_ruecklage").unwrap();
+                let k = |f: &str| u[f].as_str().unwrap().to_string();
+                let gv = b(g, "gewinnvortrag").unwrap();
+                for (feld, kr) in [("buchungen_skr04", "skr04"), ("buchungen_skr03", "skr03")] {
+                    let vortrag = if kr == "skr04" {
+                        j.konten.ergebnisvortrag_gewinn.clone()
+                    } else {
+                        skr03(r, &j.konten.ergebnisvortrag_gewinn).unwrap_or_default()
+                    };
+                    let ist = [
+                        vec![
+                            buchungen::soll(&vortrag, gv),
+                            buchungen::haben(&k(&format!("gewinnvortrag_umbuchung_{kr}")), gv),
+                        ],
+                        vec![
+                            buchungen::soll(&k(&format!("einstellung_{kr}")), rl),
+                            buchungen::haben(&k(&format!("ruecklage_{kr}")), rl),
+                        ],
+                    ];
+                    for (z, x) in ist.iter().zip(arr(e, feld)) {
+                        diff.extend(gleiche_buchung(z, x).err().map(|d| format!("{feld}: {d}")));
+                    }
+                }
+                let bi = &e["bilanz"];
+                let bilanzgewinn = b(g, "jahresueberschuss").unwrap() + gv - rl;
+                if (
+                    b(bi, "gesetzliche_ruecklage_a_iii_1"),
+                    b(bi, "bilanzgewinn"),
+                    b(bi, "davon_gewinnvortrag"),
+                ) != (Some(rl), Some(bilanzgewinn), Some(gv))
+                {
+                    diff.push(format!("Bilanz {rl} {bilanzgewinn}"));
+                }
+            }
+        }
+        "ja-abschluss-025" => {
+            let e = e.ok_or("erwartet")?;
+            let jue = b(g, "jahresueberschuss").unwrap();
+            for (v, rd) in [
+                ("variante_kaufmaennisch", anlage::Rundung::Kaufmaennisch),
+                ("variante_abgeschnitten", anlage::Rundung::Abgeschnitten),
+            ] {
+                let (_, rl) = buchungen::ug_ruecklage(jue, Betrag::ZERO, rd);
+                if (b(&e[v], "einstellung_gesetzliche_ruecklage"), b(&e[v], "bilanzgewinn"))
+                    != (Some(rl), Some(jue - rl))
+                {
+                    diff.push(format!("{v}: engine {rl}"));
+                }
+            }
+            if j.rundung_viertel != anlage::Rundung::Kaufmaennisch {
+                diff.push("the default of the rule data changed".into());
+            }
+        }
+        "ja-abschluss-026" => {
+            for (x, y) in arr(g, "eingaben").iter().zip(arr(e.ok_or("erwartet")?, "ergebnis")) {
+                let jue = b(x, "jahresueberschuss").or(b(x, "jahresfehlbetrag")).unwrap();
+                let (basis, rl) = buchungen::ug_ruecklage(jue, b(x, "verlustvortrag").unwrap(), j.rundung_viertel);
+                if b(y, "einstellung_gesetzliche_ruecklage") != Some(rl)
+                    || b(y, "bemessungsgrundlage").is_some_and(|z| z != basis)
+                    || y["buchung"].as_bool() != Some(!rl.is_zero())
+                {
+                    diff.push(format!("engine {basis} {rl}"));
+                }
+            }
+        }
+        // Part-year interest: asked (the kb gives no day count); the person's amount is booked.
+        "ja-abschluss-027" => {
+            let e = e.ok_or("erwartet")?;
+            let d = &g["darlehen"];
+            let st = tag(g, "abschlussstichtag").unwrap();
+            let ganzes_jahr =
+                tag(d, "ausgezahlt_am").is_some_and(|x| x <= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+            if ganzes_jahr || s(e, "art") != Some("gefragt") || st != NaiveDate::from_ymd_opt(2026, 12, 31).unwrap() {
+                diff.push("not asked".into());
+            }
+            let z = buchungen::aufwand_an(
+                &j.konten.zinsaufwand_darlehen,
+                s(d, "konto").unwrap(),
+                b(&g["eingabe"], "zinsen_bis_zum_stichtag").unwrap(),
+            );
+            diff.extend(gleiche_buchung(&z, &e["buchung"]).err());
+            if arr(e, "markiert").len() != usize::from(s(d, "geber") == Some("Gesellschafter")) {
+                diff.push(format!("{:?}", Markierung::Fremdueblichkeit));
             }
         }
         // No Rückstellung is invented: the kinds the Kontenrahmen provides are asked without an amount.
@@ -1277,6 +1508,48 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {r}"));
             }
         }
+        // Refund claims per tax, never netted (verdict 4): KSt 1450, GewSt provision, SolZ claim
+        // without a Konto (its posting waits for the person's Konto).
+        "ja-steuer-033" => {
+            let e = e.ok_or("erwartet")?;
+            let x = |k: &str| b(g, k).unwrap();
+            let (kst, soli, gew) = (
+                x("koerperschaftsteuer") - x("vorauszahlungen_koerperschaftsteuer"),
+                x("solidaritaetszuschlag") - x("vorauszahlungen_solidaritaetszuschlag"),
+                x("gewerbesteuer") - x("vorauszahlungen_gewerbesteuer"),
+            );
+            for (k, w) in [
+                ("forderung_koerperschaftsteuer", (-kst).max(Betrag::ZERO)),
+                ("forderung_solidaritaetszuschlag", (-soli).max(Betrag::ZERO)),
+                ("rueckstellung_gewerbesteuer", gew.max(Betrag::ZERO)),
+                ("rueckstellung_koerperschaftsteuer", kst.max(Betrag::ZERO)),
+                ("rueckstellung_solidaritaetszuschlag", soli.max(Betrag::ZERO)),
+            ] {
+                if b(e, k) != Some(w) {
+                    diff.push(format!("{k}: engine {w}"));
+                }
+            }
+            let k = &j.konten;
+            let ist = [
+                vec![
+                    buchungen::soll(&k.erstattung_koerperschaftsteuer, -kst),
+                    buchungen::haben(&k.koerperschaftsteuer, -kst),
+                ],
+                vec![
+                    buchungen::soll("offen", -soli),
+                    buchungen::haben(&k.solidaritaetszuschlag, -soli),
+                ],
+                buchungen::aufwand_an(&k.gewerbesteuer, &k.gewerbesteuer_rueckstellung, gew),
+            ];
+            for (z, x) in ist.iter().zip(arr(e, "buchungen_skr04")) {
+                diff.extend(gleiche_buchung(z, x).err());
+            }
+            if e["verrechnung_forderung_mit_rueckstellung"].as_bool() != Some(false)
+                || s(&e["konto_forderung_solidaritaetszuschlag"], "status") != Some("nicht_berechenbar")
+            {
+                diff.push("netting or SolZ Konto".into());
+            }
+        }
         id if id.starts_with("ja-steuer-") => {
             return Err("Not built: the schemes of Körperschaftsteuer and Gewerbesteuer with additions, reductions and loss deduction belong to Year-end 2 (#132)".into());
         }
@@ -1391,7 +1664,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     salden,
                     |k| p.konten[k].position.as_deref().is_some_and(|x| x.starts_with("guv.")),
                     |k| p.konten[k].art == "vortrag",
-                    ("2970", "2978"),
+                    (&j.konten.ergebnisvortrag_gewinn, &j.konten.ergebnisvortrag_verlust),
                 )
             };
             if id == "ja-wechsel-008" {
@@ -1419,20 +1692,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 .iter()
                 .map(|z| (s(z, "konto").unwrap().to_string(), b(z, "saldo").unwrap()))
                 .collect();
-            let ist: Vec<(String, Betrag)> = v
-                .zeilen
-                .iter()
-                .map(|z| {
-                    (
-                        if z.ergebnisvortrag {
-                            "Ergebnisvortrag (Jahresüberschuss 2026)".into()
-                        } else {
-                            z.konto.clone()
-                        },
-                        z.saldo,
-                    )
-                })
-                .collect();
+            let ist: Vec<(String, Betrag)> = v.zeilen.iter().map(|z| (z.konto.clone(), z.saldo)).collect();
             let (mut a, mut x) = (ist.clone(), soll.clone());
             a.sort();
             x.sort();
@@ -1449,6 +1709,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 {
                     diff.push(format!("{k} carried"));
                 }
+            }
+            if b(e, "davon_2970_vorjahresergebnis_ohne_beschluss").is_some_and(|x| x != v.ergebnis) {
+                diff.push(format!("result {}", v.ergebnis));
             }
             // The Bilanzsumme less the Wertberichtigung deducted from the receivables.
             if b(e, "probe_bilanzsumme") != Some(v.summe_soll - Betrag::from(1000)) {
@@ -1513,6 +1776,59 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             if summe != salden["0690"] - Betrag::from(1300) {
                 diff.push("register against Konto 0690".into());
+            }
+        }
+        // The opening of the Ergebnisvortrag before the resolution (verdict 2), in both charts.
+        "ja-wechsel-018" => {
+            let e = e.ok_or("erwartet")?;
+            let mut salden = BTreeMap::new();
+            salden.insert(
+                j.konten.ergebnisvortrag_gewinn.clone(),
+                -b(g, "gewinnvortrag_aus_vorjahren").unwrap(),
+            );
+            salden.insert("4400".to_string(), b(g, "jahresfehlbetrag_vorjahr").unwrap().abs());
+            let v = vortrag::ableiten(
+                &salden,
+                |k| k == "4400",
+                |_| false,
+                (&j.konten.ergebnisvortrag_gewinn, &j.konten.ergebnisvortrag_verlust),
+            );
+            for (feld, kr) in [("eroeffnung_skr04", false), ("eroeffnung_skr03", true)] {
+                let m = |k: &str| {
+                    if kr {
+                        skr03(r, k).unwrap_or_default()
+                    } else {
+                        k.to_string()
+                    }
+                };
+                let ist: Vec<Vec<BZeile>> = v
+                    .zeilen
+                    .iter()
+                    .map(|z| {
+                        if z.saldo < Betrag::ZERO {
+                            vec![
+                                buchungen::soll(&j.konten.saldenvortrag, -z.saldo),
+                                buchungen::haben(&m(&z.konto), -z.saldo),
+                            ]
+                        } else {
+                            vec![
+                                buchungen::soll(&m(&z.konto), z.saldo),
+                                buchungen::haben(&j.konten.saldenvortrag, z.saldo),
+                            ]
+                        }
+                    })
+                    .collect();
+                for (z, x) in ist.iter().zip(arr(e, feld)) {
+                    diff.extend(gleiche_buchung(z, x).err().map(|d| format!("{feld}: {d}")));
+                }
+                if ist.len() != arr(e, feld).len() {
+                    diff.push(format!("{feld}: {} bookings", ist.len()));
+                }
+            }
+            let a4: Betrag = -v.zeilen.iter().map(|z| z.saldo).sum::<Betrag>();
+            if b(e, "posten_a_iv") != Some(a4) || (s(e, "bezeichnung") == Some("Verlustvortrag")) != (a4 < Betrag::ZERO)
+            {
+                diff.push(format!("A.IV {a4}"));
             }
         }
         id if id.starts_with("ja-wechsel-") => {
@@ -1836,7 +2152,7 @@ fn konto<'a>(r: &'a Regeln, kennung: &str, nr: &str) -> Option<&'a serde_json::V
 }
 
 /// The SKR03 Konto the rule data map to an SKR04 Konto.
-fn skr03(r: &Regeln, skr04: &str) -> Option<String> {
+pub fn skr03(r: &Regeln, skr04: &str) -> Option<String> {
     r.roh
         .iter()
         .find(|(a, k, _)| *a == Art::Kontenrahmen && k == "skr03")?
@@ -1883,7 +2199,8 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
             "abschluss.nutzungsdauer.grossrechner",
             "abschluss.nutzungsdauer.bueromoebel",
         ],
-        "ja-anlage-034" => &["abschluss.jahresabschluss.abgang_zeitanteil"],
+        "ja-abschluss-024" => &["abschluss.jahresabschluss.ug_ruecklage"],
+        "ja-abschluss-025" => &["abschluss.jahresabschluss.rundung_viertel"],
         "ja-abschluss-001" => &["abschluss.jahresabschluss.konten"],
         "ja-abschluss-005" => &["abschluss.jahresabschluss.rueckstellung_abschlusskosten"],
         "ja-abschluss-017" => &["abschluss.jahresabschluss.rechnungsabgrenzung_kleinbetrag"],
@@ -2021,7 +2338,16 @@ pub fn frist_fall(f: &Value) -> Option<Result<(), String>> {
                 gleich("offenlegung", t.offenlegung);
             }
         }
-        // The dates of HGB and GmbHG are not moved (rule data verschiebung = false).
+        // The dates of HGB and GmbHG are not moved: a neutral flag, no text for the user.
+        if let Some(k) = e.and_then(|e| s(e, "merkmal")) {
+            let ok = k == "verschiebung_nicht_angewandt"
+                && t.verschiebung_nicht_angewandt
+                && e.and_then(|e| e["verschoben"].as_bool()) == Some(false)
+                && e.and_then(|e| e["text_fuer_den_nutzer"].as_bool()) == Some(false);
+            if !ok {
+                diff.borrow_mut().push(format!("flag {k}"));
+            }
+        }
         if let Some(k) = e.and_then(|e| s(e, "kennzeichnung")) {
             let nicht = j
                 .eintraege

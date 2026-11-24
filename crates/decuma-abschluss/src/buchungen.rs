@@ -146,12 +146,49 @@ pub fn zinsen(betrag: Betrag, prozent: Betrag) -> Betrag {
 /// The statutory reserve of an Unternehmergesellschaft: a quarter of the Jahresüberschuss reduced
 /// by a loss carried forward from the previous year (§ 5a Abs. 3 Satz 1 GmbHG). The quarter to the
 /// cent: no rule names a rounding; cut and commercial agree on the worked example (rounding only).
-pub fn ug_ruecklage(jahresueberschuss: Betrag, verlustvortrag: Betrag) -> (Betrag, Betrag) {
-    let basis = (jahresueberschuss - verlustvortrag.abs()).max(Betrag::ZERO);
-    (
-        basis,
-        (basis / Betrag::from(4)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
-    )
+pub fn ug_ruecklage(
+    jahresueberschuss: Betrag,
+    verlustvortrag: Betrag,
+    rundung: decuma_buchhaltung::anlage::Rundung,
+) -> (Betrag, Betrag) {
+    // A Gewinnvortrag does not raise the base; a base of zero or below gives none.
+    let basis = jahresueberschuss - verlustvortrag.abs();
+    if basis <= Betrag::ZERO {
+        return (basis, Betrag::ZERO);
+    }
+    (basis, crate::afa::runden(basis / Betrag::from(4), rundung))
+}
+
+/// The final loss of a receivable that carries an Einzelwertberichtigung (verdict 1 of
+/// 2026-11-25; kb abschlussbuchungen.md, section 5): N the net of the defaulting rest, its tax,
+/// E the Wertberichtigung; V = min(E, N) is taken from it, N - V is a Forderungsverlust, the tax is
+/// corrected in full; the excess E - V is released in the same step. Konten in SKR04 numbers:
+/// (Wertberichtigung, Forderungsverlust, Umsatzsteuer, Forderung, release).
+pub fn ausfall_mit_wertberichtigung(
+    netto: Betrag,
+    steuer: Betrag,
+    wertberichtigung: Betrag,
+    k: (&str, &str, &str, &str, &str),
+) -> (Vec<Zeile>, Vec<Zeile>) {
+    let v = wertberichtigung.min(netto);
+    let mut aus = vec![];
+    if v > Betrag::ZERO {
+        aus.push(soll(k.0, v));
+    }
+    if netto - v > Betrag::ZERO {
+        aus.push(soll(k.1, netto - v));
+    }
+    if steuer > Betrag::ZERO {
+        aus.push(soll(k.2, steuer));
+    }
+    aus.push(haben(k.3, netto + steuer));
+    let rest = wertberichtigung - v;
+    let aufl = if rest > Betrag::ZERO {
+        vec![soll(k.0, rest), haben(k.4, rest)]
+    } else {
+        vec![]
+    };
+    (aus, aufl)
 }
 
 /// The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the

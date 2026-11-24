@@ -1883,3 +1883,76 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
+
+# Year-end 1 (requirements verdicts of 2026-11-25, kb jahresabschluss/abschlussbuchungen.md sections 5 and 9):
+# release of an Einzelwertberichtigung, Wertberichtigung over one year, tax refund claims.
+
+[[eintrag]]
+schluessel = "2731"
+bezeichnung = "Erträge aus der Herabsetzung von Einzelwertberichtigungen auf Forderungen"
+klasse = 2
+art = "ertrag"
+posten = "GuV 4"
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+skr04 = "4923"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "0999"
+bezeichnung = "Einzelwertberichtigungen auf Forderungen aus Lieferungen und Leistungen, Restlaufzeit über ein Jahr"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva B.II.1"
+position = "aktiva.B.II.1"
+norm = "§ 266 Abs. 2 B.II.1, § 253 Abs. 4 HGB"
+skr04 = "1247"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "1549"
+bezeichnung = "Körperschaftsteuerrückforderung"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B.II.4"
+position = "aktiva.B.II.4"
+norm = "§ 266 Abs. 2 B.II.4 HGB"
+skr04 = "1450"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "1540"
+bezeichnung = "Forderungen aus Gewerbesteuerüberzahlungen"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B.II.4"
+position = "aktiva.B.II.4"
+norm = "§ 266 Abs. 2 B.II.4 HGB"
+skr04 = "1435"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "0868"
+bezeichnung = "Verlustvortrag"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A.IV"
+position = "passiva.A.IV"
+norm = "§ 266 Abs. 3 A.IV HGB"
+skr04 = "2978"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-25

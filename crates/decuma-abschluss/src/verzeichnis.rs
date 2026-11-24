@@ -96,6 +96,9 @@ pub struct Anlage {
     pub voll_im_ersten_jahr: bool,
     #[serde(default)]
     pub abgang: Option<NaiveDate>,
+    /// How the share of the year of the Abgang is counted: the person's answer, no default.
+    #[serde(default)]
+    pub zeitanteil: Option<Zeitanteil>,
 }
 
 impl Anlage {
@@ -139,7 +142,11 @@ impl Anlage {
             Behandlung::Anlage => {
                 let Some(l) = self.linear() else { return Betrag::ZERO };
                 match self.abgang.filter(|a| afa::wj_jahr(*a, wj_monat) == jahr) {
-                    Some(a) => afa::bis_abgang(&l, wj_monat, r.rundung, a, r.zeitanteil).0,
+                    // Without the person's answer nothing is computed for the year of the Abgang.
+                    Some(a) => match self.zeitanteil {
+                        Some(z) => afa::bis_abgang(&l, wj_monat, r.rundung, a, z).0,
+                        None => Betrag::ZERO,
+                    },
                     None => afa::im_jahr(&afa::plan(&l, wj_monat, r.rundung), jahr),
                 }
             }
@@ -157,19 +164,44 @@ impl Anlage {
 /// year is due, its unit is a parameter: the amount is offered to the person to confirm.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Abgang {
-    pub afa: Betrag,
-    pub restbuchwert: Betrag,
+    /// None while the way of counting is not answered.
+    pub afa: Option<Betrag>,
+    pub restbuchwert: Option<Betrag>,
     pub ertrag: Betrag,
-    pub bestaetigen: bool,
+    /// A Rückfrage without a preselected answer: how the share of the year is counted.
+    pub frage: bool,
 }
 
-pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Betrag) -> Abgang {
-    let (afa, rest) = afa::bis_abgang(a, wj_monat, r.rundung, tag, r.zeitanteil);
-    Abgang {
-        afa,
-        restbuchwert: rest,
-        ertrag: erloes,
-        bestaetigen: !afa.is_zero(),
+/// No product default (verdict 6 of 2026-11-25): a share of a year is computed only with the
+/// person's own setting `z`; without it the Abgang asks and nothing is booked.
+pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Betrag, z: Option<Zeitanteil>) -> Abgang {
+    // Whatever the unit, nothing is left to share when the year starts at book value zero.
+    let (null, rest0) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateOhneAbgangsmonat);
+    let (mit, _) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateMitAbgangsmonat);
+    if null.is_zero() && mit.is_zero() {
+        return Abgang {
+            afa: Some(Betrag::ZERO),
+            restbuchwert: Some(rest0),
+            ertrag: erloes,
+            frage: false,
+        };
+    }
+    match z {
+        Some(z) => {
+            let (afa, rest) = afa::bis_abgang(a, wj_monat, r.rundung, tag, z);
+            Abgang {
+                afa: Some(afa),
+                restbuchwert: Some(rest),
+                ertrag: erloes,
+                frage: false,
+            }
+        }
+        None => Abgang {
+            afa: None,
+            restbuchwert: None,
+            ertrag: erloes,
+            frage: true,
+        },
     }
 }
 
