@@ -1,0 +1,150 @@
+# Ported from the category catalog `testfaelle/kategorien/ausgaben.toml` of the knowledge base
+# (decuma-plugin 75337b3): the account fields only (ids, Kategorie, Konto SKR04, GuV position),
+# unchanged; treatment, Kennzahlen and prose stay with the full port of Books 3. Runner:
+# crates/decuma-buchhaltung/tests/regelwerk.rs (kategorien_konten_des_katalogs).
+
+[[fall]]
+id = "kat-aus-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (`VST_KEINE`) und „Anwendung“ (Miete ohne Umsatzsteuer); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6310)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 275 Abs. 2 Nr. 8 HGB"
+kategorie = "Miete ohne Umsatzsteuer (Büro, Lager)"
+konto_skr04 = "6310"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-002"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `VST_KEINE`) und „Folgen für die Software“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E10) und Risiko 4 (Coworking)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 12, § 9 Abs. 1 und 2 UStG"
+kategorie = "Miete mit ausgewiesener Umsatzsteuer"
+konto_skr04 = "6310"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-003"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Anwendung“ (Versicherungen, `VST_KEINE`); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6400)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 10 Buchst. a UStG (von der kb nicht ausgeführt)"
+kategorie = "Versicherung für den Betrieb"
+konto_skr04 = "6400"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-004"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Anwendung“ (Bankgebühren, `VST_KEINE`); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6855); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E6a, E6b)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 4 Nr. 8 Buchst. d UStG"
+kategorie = "Kontoführung und Bankgebühren"
+konto_skr04 = "6855"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-005"
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E20, E20a); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (inländische Eingangsleistung mit Rechnung); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6805)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 13b Abs. 2 Nr. 12, Abs. 5 Satz 6 UStG"
+kategorie = "Telefon, Mobilfunk und Internet"
+konto_skr04 = "6805"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-006"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (`VST_19`) und „Folgen für die Software“ (Kleinbetragsrechnung); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6815)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; §§ 33, 35 UStDV"
+kategorie = "Bürobedarf und Verbrauchsmaterial"
+konto_skr04 = "6815"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-007"
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Bücher, Zeitschriften und digitale Medien, § 12 Abs. 2 Nr. 1 und 14 UStG“, „Anwendung“ (Tabelle, Konto 6820) und „Folgen für die Software“"
+norm = "§ 12 Abs. 2 Nr. 1 mit Anlage 2 Nr. 49 UStG; § 12 Abs. 2 Nr. 14 UStG; Abschnitt 12.17 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Fachbücher und Fachzeitschriften"
+konto_skr04 = "6820"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-008"
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E13, E14); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6825)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Rechts- und Steuerberatung"
+konto_skr04 = "6825"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-009"
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E13); kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Abschlussbuchungen“ (Buchung 5, Konto 6827); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Probe an der Muster GmbH (6827 in GuV 8)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 249 Abs. 1 HGB"
+kategorie = "Kosten des Jahresabschlusses"
+konto_skr04 = "6827"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-010"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (inländische Eingangsleistung mit Rechnung); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Laufende Buchführung durch einen Dienstleister"
+konto_skr04 = "6830"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-011"
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Porto und Versand, § 4 Nr. 11b UStG“, „Anwendung“ (Tabelle, Konto 6800) und „Folgen für die Software“"
+norm = "§ 4 Nr. 11b und Nr. 8 Buchst. i UStG; Abschnitt 4.11b.1 Abs. 2, 5 und 6 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Porto und Versand"
+konto_skr04 = "6800"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-012"
+quelle_kb = "kb/umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md, Abschnitte „Fortbildung, § 4 Nr. 21 und 22 UStG“, „Anwendung“ (Tabelle, Konto 6821) und „Folgen für die Software“"
+norm = "§ 4 Nr. 21 Buchst. a und Nr. 22 Buchst. a UStG; Abschnitte 4.21.1 Abs. 2, 4.21.5, 4.21.7, 4.22.1 Abs. 3 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Fortbildung, Seminare und Kurse"
+konto_skr04 = "6821"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-013"
+quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (IHK-Beitrag); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E15, E16); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
+norm = "§ 1 Abs. 1 Nr. 1 UStG; §§ 2, 3 IHKG"
+kategorie = "Beiträge an Kammern und Verbände"
+konto_skr04 = "6420"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-014"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“ und Tabelle „Kostenart, Norm, Kennzahlen“ (Werbung von EU-Anbieter); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E3); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 3a Abs. 2, § 13b Abs. 1 und Abs. 2 Nr. 1 UStG"
+kategorie = "Werbung und Anzeigen"
+konto_skr04 = "6600"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-015"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`, `RC_INLAND_SONST`); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Offene Punkte“ (Fremdleistungen unter 5 b oder 8); kb/accounting/kontenrahmen-skr04.md, Abschnitt „Operative SaaS-Gesellschaft“ (Fremdleistungen getrennt); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 13b Abs. 2 Nr. 4 und Abs. 5 Satz 2 UStG; § 275 Abs. 2 Nr. 5 Buchst. b und Nr. 8 HGB"
+kategorie = "Leistung eines Subunternehmers aus Deutschland"
+
+[[fall]]
+id = "kat-aus-016"
+quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 6837, Software-Abos Inland) und Abschnitt „Ausgangslage“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E18)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+kategorie = "Software und Cloud-Dienste eines Anbieters aus Deutschland"
+konto_skr04 = "6837"
+guv_posten = "8"
+
+[[fall]]
+id = "kat-aus-017"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`RC_EU_19`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“; kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Summen- und Saldenliste vor Abschlussbuchungen“ (Konto 5923); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Ergebnis“ (bezogene Leistungen nicht in die ZM)"
+norm = "§ 3a Abs. 2, § 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+kategorie = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
+konto_skr04 = "5923"
+guv_posten = "5 b"
+
+[[fall]]
+id = "kat-aus-018"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`RC_AUSLAND_19`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ergebnis“; kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Eingangsseite“ (E2, E9); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Konten je Funktion“"
+norm = "§ 3a Abs. 2, § 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+kategorie = "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)"
+
+[[fall]]
+id = "kat-aus-019"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_KEINE`); kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Tabelle „Kostenart, Norm, Kennzahlen“ (Rechnung ohne USt von EU-Anbieter)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 19 Abs. 1 UStG; § 13b Abs. 1 und 2 UStG"
+kategorie = "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)"

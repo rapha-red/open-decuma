@@ -174,3 +174,59 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
         }
     }
 }
+
+/// The account fields of the kb's category catalog (tests/cases/katalog/kategorien-konten, ported
+/// from testfaelle/kategorien, decuma-plugin 75337b3): every Kategorie the catalog names exists with
+/// that label, books on the SKR04 Konto the catalog gives, in its GuV position, and has its SKR03
+/// counterpart in the same position.
+#[test]
+fn kategorien_konten_des_katalogs() {
+    #[derive(serde::Deserialize)]
+    struct Datei {
+        fall: Vec<Fall>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Fall {
+        id: String,
+        quelle_kb: String,
+        norm: String,
+        kategorie: String,
+        #[serde(default)]
+        konto_skr04: Option<String>,
+        #[serde(default)]
+        guv_posten: Option<String>,
+    }
+    let kategorien: Vec<KategorieRegel> = eintraege(Art::Kategorie, None);
+    let skr04: Vec<KontoRegel> = eintraege(Art::Kontenrahmen, Some("skr04"));
+    let skr03: Vec<KontoRegel> = eintraege(Art::Kontenrahmen, Some("skr03"));
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/cases/katalog/kategorien-konten"
+    );
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).unwrap() {
+        let d: Datei = toml::from_str(&std::fs::read_to_string(e.unwrap().path()).unwrap()).unwrap();
+        for f in d.fall {
+            n += 1;
+            assert!(!f.quelle_kb.is_empty() && !f.norm.is_empty(), "{}", f.id);
+            let k = kategorien
+                .iter()
+                .find(|k| k.satz == f.kategorie)
+                .unwrap_or_else(|| panic!("{}: no Kategorie {:?}", f.id, f.kategorie));
+            if let Some(nr) = &f.konto_skr04 {
+                assert_eq!(&k.konto, nr, "{}", f.id);
+            }
+            let konto = skr04.iter().find(|x| x.nummer == k.konto).unwrap();
+            if let Some(p) = &f.guv_posten {
+                assert_eq!(konto.position, format!("guv.{}", p.replace(' ', ".")), "{}", f.id);
+            }
+            let k3 = skr03
+                .iter()
+                .find(|x| x.skr04.as_deref() == Some(konto.nummer.as_str()))
+                .unwrap_or_else(|| panic!("{}: no SKR03 counterpart of {}", f.id, konto.nummer));
+            assert_eq!(k3.position, konto.position, "{}", f.id);
+        }
+    }
+    assert_eq!(n, 28, "the catalog's 28 cases");
+}
