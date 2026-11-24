@@ -500,3 +500,150 @@ Payroll of a Betrieb month by month (issue #133, ADR 0040), backend first; scree
 ### Not yet in this contract
 
 The Freigabe, input sheet and Übermittlung of the Lohnsteuer-Anmeldung through the Filing engine (after ADR 0037 is on main), Entgeltbescheinigung and Lohnkonto as PDF, payments with Offene Posten and SEPA, ELStAM, the prepared reports for the SV-Meldeportal, Minijob and Midijob runs (the engines exist; the run refuses them), screens.
+## Work 1
+
+Team and Zugriffe, Regeln with test run and pause, the Freigaberichtlinie with conditions, outbound and inbound webhooks, the Kanal e-mail for Belege, notifications (issue #125, ADR 0030). Mandant-scoped unless marked "Account" or "public".
+
+### Change to the command layer (for every branch that rebases on this one)
+
+- **Step 1 (Zugriff).** `Policy::admit` admits a human on a Mandant when the Account is its Inhaber (`Access::Inhaber`) or holds a Zugriff in state `erteilt` (`Access::Zugriff { freigabe }`); anything else is `not_found`, exactly as for a Mandant that does not exist. A revoked Zugriff is therefore refused on the next request, with the same answer.
+- **Capabilities.** For a team member `Policy::decide` checks the right of the entry before the Freigaberichtlinie: `freigabe` for Freigabeklasse `filing`; `verwalten` for administration Commands (no Freigabeklasse) unless the Command sets `const FUER_TEAM: bool = true`; every other Command (the books: Belege, Buchungen, Rechnungen, exports) is part of every Zugriff unless "Nur lesen" is on. Queries need no right. `const NUR_INHABER: bool` marks what stays the Inhaber's even with `verwalten` (`mandant.loeschen`; later the transfer of ownership); `Access::Zugriff { freigabe, verwalten }`. A missing right is `not_allowed`; `detail` names it, `next_step` "den Inhaber um das Recht bitten".
+- **The Freigabe mark.** `HUMAN_INHABER_ONLY` on a Command of Freigabeklasse `filing` admits a human who is the Inhaber or a team member with `freigabe`. An API-Schlüssel, a Regel, an Agent and the installation stay refused (`needs_human`), whatever any data say; a team member without `freigabe` gets `needs_human` with `next_step` "Freigabe anfragen" (`freigabe.anfragen`). On every other human-only Command a team member with `verwalten` passes unless it is `NUR_INHABER`; otherwise `not_allowed`.
+- **The Freigabe as data (D-260).** Beside the mark, `Policy::freigabe_ohne_menschen` asks the Freigaberichtlinie whether an Actor that is no human of the Mandant may give the Freigabe: a row of Freigabeklasse `filing` with `entscheidung: "freigabe"` for that Actor kind or Actor. The shipped policy has no such row and no Command of the open layer writes one (`setzen` and `zelle_setzen` refuse the class `filing`), so today only a human of the Mandant gives a Freigabe; widening it later is a change of data. `meldung.freigeben` and the Übermittlung Commands stay on REST, CLI and MCP; a caller who may not use them gets `needs_human` with `next_step`.
+- **Policy with the payload.** `Policy::decide` takes the payload as a fifth argument (conditions of the Freigaberichtlinie). `Command::betrag(&Payload) -> Option<Betrag>` (default `None`) names the amount a condition compares; `buchung.erfassen`, `buchung.buchen` and `zahlung.erfassen` implement it.
+- **Nested Commands.** `Ctx::ausfuehren(name, payload, begruendung)` runs another registered Command inside the running transaction (policy and capability checked for the same Actor, "human Inhaber only" refused) and appends its own log entry before the outer one. Used by `bestaetigung.annehmen` and the inbound webhook.
+- **Rechnungen and Mahnungen (Books 3).** Name their Commands `rechnung.*` and `mahnung.*`, or give the sending ones Freigabeklasse `external_communication`, so that the capability `rechnungen` covers them.
+
+### Team and Zugriffe
+
+`Rechte` = `{verwalten: bool, freigabe: bool, lohn: bool}` (prototype version 10, "team right Verwalten"): "Sieht und bearbeitet die Bücher" is always part of a Zugriff (Belege, Buchungen, Rechnungen, exports); `verwalten` covers the administration of the Inhaber (Bankkonten, settings, Kategorien, Regeln, webhooks, imports, the team, the Freigaberichtlinie, own API-Schlüssel); `freigabe` is "Darf Meldungen freigeben"; `lohn` is "Sieht Lohn". Default of an invitation: `verwalten` on, `freigabe` and `lohn` off. What stays with the Inhaber, refused with `not_allowed` and `next_step` "Das legt der Inhaber fest.": deleting the Mandant, the Inhaber's row, a team member's own row (`zugriff.rechte_setzen`, `zugriff.nur_lesen`, `zugriff.entziehen` on oneself), and switching `freigabe` for anyone (in `zugriff.rechte_setzen` and `zugriff.einladen`). The Freigabe of a Meldung by a member needs `freigabe`.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `team.liste` (query) | `Listenabfrage` | `Liste` of `Teamzeile`; text `name`, `email`; categorical `art` (`inhaber`, `teammitglied`, `einladung`), `zustand`; sortable `name`, `zuletzt_aktiv`. No CSV |
+| `zugriff.lesen` (query) | `{zugriff_id}` | `Zugriff` plus `verlauf`: the last 100 Command-Log entries of that Account in the Mandant, `[{seq, at, command, begruendung}]` |
+| `zugriff.einladen` | `{email, rechte?, gueltig_tage?}` (default 7 days) | `{einladung_id, link, laeuft_ab_am, per_mail}`; `link` (`<public url>/#/einladung?token=...`) is in every result and kept out of the Command-Log; with SMTP it is mailed to `email` (`per_mail: true`); on an installation without SMTP nothing is sent (`per_mail: false`) and Konto > Team shows "Link kopieren". `conflict`: a Zugriff or an open invitation for that address exists, or the ceiling of persons is reached (`DECUMA_TEAM_MAX`, unset in the open layer) |
+| `einladung.zurueckziehen` | `{einladung_id}` | `{einladung_id, zustand: "zurueckgezogen"}` |
+| `einladung.erneut_senden` | `{einladung_id}` | `{einladung_id, link, laeuft_ab_am, per_mail}`: a new link and expiry, mailed again where SMTP exists; the earlier link stops working. `conflict` when accepted or withdrawn |
+| `einladung.link` | `{einladung_id}` | `{einladung_id, link}`: "Link kopieren" on a pending invitation (also by a member with `verwalten`): a new token, shown once and kept out of the Command-Log; the earlier link stops working. No link is ever stored. `conflict` when the invitation was accepted, withdrawn or has expired |
+| `einladung.lesen` (query, public) | `{token}` | `{zustand: "offen" \| "abgelaufen" \| "angenommen" \| "zurueckgezogen", mandant_anzeigename, eingeladen_von, email, rechte, laeuft_ab_am}`; `email` is the invited address the sign-in and the registration show prefilled and fixed. Nothing else of the Mandant, and never whether an Account exists for the address. `not_found` for an unknown or malformed token |
+| `einladung.annehmen` (Account) | `{token}` | `{mandant_id, zugriff_id}`; the Mandant appears in `mandant.liste`; the app switches into it. `conflict` for `abgelaufen` (`next_step` "den Inhaber um eine neue Einladung bitten"), `angenommen` ("anmelden und den Mandanten wählen"), `zurueckgezogen` ("den Inhaber fragen"); `not_allowed` when the Account's address is not the invited one (`next_step` "Abmelden und mit der eingeladenen Adresse anmelden, oder um eine Einladung an diese Adresse bitten") |
+| `einladung.registrieren` (public) | `{token, passwort, anzeigename?}` | `{account_id, mandant_id, zugriff_id, email_bestaetigt}`: registration through the link with the invited address and acceptance in one step; it works while general registration is closed (`DECUMA_REGISTRIERUNG`). The address counts as confirmed (`email_bestaetigt: true`, the link reached it; D-257); no confirmation mail is sent. Then `sitzung.anmelden`. `conflict` for a link that is not open (as `einladung.annehmen`) and when an Account with the address exists (`next_step`: sign in and accept); `validation`: password rule |
+| `zugriff.rechte_setzen` | `{zugriff_id, rechte}` | `Zugriff`; immediate effect. Also by a member with `verwalten`, for others and without changing `freigabe`. Warning `recht_freigabe_erteilt` when `freigabe` is switched on: "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet den Mandanten." |
+| `zugriff.nur_lesen` | `{zugriff_id, nur_lesen: bool}` | `Zugriff`; `true` switches every capability off in one step, `false` restores the switches as they were ("Rückgängig") |
+| `zugriff.entziehen` | `{zugriff_id}` | `{zugriff_id, zustand: "widerrufen", schluessel_widerrufen}`: the next request of that Account on the Mandant is refused, its API-Schlüssel of the Mandant are revoked; the Verlauf keeps the name |
+| `zugriff.meiner` (query) | `{}` | `{art: "inhaber" \| "teammitglied", mandant_anzeigename, rechte, freigabe_erlaubt}`: the quiet line of the shell |
+| `freigabe.anfragen` | `{meldung, notiz?}` | `{meldung, angefragt_am}`; notifies the Inhaber once per Meldung and person; changes nothing else |
+
+- `Teamzeile` = `{id, art, name, email, rechte_text, rechte, nur_lesen, zustand, zuletzt_aktiv, laeuft_ab_am}`; `id` is the `zugriff_id` (an invitation: its `einladung_id`; the Inhaber: the Account id); `zustand` `erteilt`, `widerrufen` or `offen`/`abgelaufen` for an invitation; `rechte_text` the words of the table: "verwaltet" or "arbeitet mit", plus "gibt frei"; "nur lesen".
+- `Zugriff` = `{zugriff_id, account_id, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am, zuletzt_aktiv}`.
+- API-Schlüssel: a team member may create keys for the Mandant (`api_schluessel.anlegen`) with any Freigabeklasse but `filing` (none under "Nur lesen"); such a key acts within the member's rights as they are at each request.
+- Invitation flow of `#/einladung`: `einladung.lesen` gives the state of the link and the text; "Annehmen" leads to sign-in (then `einladung.annehmen`) or registration (`einladung.registrieren`, which also accepts). The invited address must equal the Account's address (case and surrounding spaces ignored); it need not be confirmed yet, since the link reached it. Konto > Team lists a pending invitation as a `Teamzeile` with `art: "einladung"` and `zustand: "offen"` or `"abgelaufen"` ("Erneut senden": `einladung.erneut_senden`; "Zurückziehen": `einladung.zurueckziehen`).
+
+### Regeln
+
+`RegelDaten` = `{name, art: "kontierungsregel" | "automatisierung" | "webhook_aktion", ausloeser, bedingung: Bedingung | null, aktion: {command, payload}}`.
+
+- `ausloeser` is an event type of `ereignis.typen`. `Bedingung` = `{alle: [Bedingung]}` | `{eines: [Bedingung]}` | `{nicht: Bedingung}` | `{feld, op, wert}`; `op` one of `gleich`, `ungleich`, `kleiner`, `kleiner_gleich`, `groesser`, `groesser_gleich` (amounts and dates), `enthaelt`, `beginnt_mit` (text, ignoring case), `eines_von` (`wert` a list). `feld` names a field of the event type (`ereignis.typen`), typed `text`, `betrag`, `datum` or `id`.
+- `aktion.payload` is a template: a string that is exactly `"{{feld}}"` becomes the field's value, `{{feld}}` inside a longer string is replaced by its text. `aktion.command` is a Mandant Command of the registry that is not "human Inhaber only".
+- An unknown event type, field or Command is `validation` and names it.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `ereignis.typen` (query, public) | `{}` | `[{typ, beschreibung, felder: [{name, typ}]}]` |
+| `regel.anlegen` | `{regel: RegelDaten}` | `Regel`, paused (`aktiv: false`) |
+| `regel.aendern` | `{regel_id, regel: RegelDaten}` | `Regel`; a Regel paused by the loop limit may be switched on again afterwards |
+| `regel.testen` (query) | `{regel: RegelDaten}` | `Testlauf`: the Regel as it stands in the editor against the Events of the last 90 days; changes nothing |
+| `regel.aktivieren` | `{regel_id, pruefsumme?}` | `Regel`; warning `regel_ungetestet` unless `pruefsumme` is the one `regel.testen` returned for the current definition. `conflict` (`next_step` "Regel bearbeiten") when the Regel was paused by the loop limit and not changed since |
+| `regel.pausieren` | `{regel_id}` | `Regel` |
+| `regel.lesen` (query) | `{regel_id}` | `Regel` |
+| `regel.liste` (query) | `Listenabfrage` | `Liste` of `Regel`; text `name`, `satz`; categorical `art`, `aktiv`; sortable `name`, `geaendert_am` |
+| `regel.verlauf` (query) | `{regel_id}` | `[{at, command, ergebnis: "ok" \| code, objekt: {buchung_id?, vorgang_id?, beleg_id?}, seq, detail}]`: every Command the Regel issued (Command-Log, `ergebnis: "ok"`) or tried (attempts), newest first. A Buchung in it is corrected with the normal `buchung.korrigieren` or `buchung.stornieren`; there is no Command that reverses several |
+| `regel.entwurf_aus_vorgang` (query) | `{vorgang_id}` | `{regel: RegelDaten, satz}` for "Immer so behandeln" of a booked Vorgang with one Kategorie: condition Aussteller and brutto between half and twice the booked amount, action `buchung.erfassen` with that Kategorie and "Wie bezahlt?". `validation` for a Vorgang that is not booked or has several Kategorien. The app sends it to `regel.anlegen` and `regel.aktivieren` |
+| `regel.vorlagen` (query) | `{}` | `[{vorlage, regel: RegelDaten, satz}]`: the shipped Regeln, created with `regel.anlegen` and off until switched on (`bankumsatz_passt_zuordnen`) |
+
+- `Regel` = `{regel_id, ...RegelDaten, satz, aktiv, pausiert_grund: null | "von_hand" | "schleife", pruefsumme, erstellt_am, geaendert_am}`; `satz` is the one sentence ("Wenn ein Beleg gelesen wurde und Aussteller enthält "Muster Energie", dann buchung.erfassen."); the editor shows `regel` as JSON too.
+- `Testlauf` = `{pruefsumme, ereignisse, treffer, faelle: [{event_id, at, typ, aktion: {command, payload}}] (at most 20), warnungen}`. Warnings: `regel_haette_nie_gegriffen`; `regel_greift_sehr_oft` (more than 30 times in 90 days; `text` names the count); `regel_ueberschneidet_sich` (another active Regel with the same trigger matches one of the cases; names it).
+- Execution: the engine is an outbox consumer. It issues `aktion` as Actor `{kind: "regel", id}` with the Begründung `Regel <id>: Event <event id>, Tiefe <n>`. Events of a Command a Regel issued count one level deeper; at depth 5 the Regel is paused with `pausiert_grund: "schleife"` and issues nothing. A paused Regel issues nothing.
+- A Regel acts within the Freigaberichtlinie. A Command it may not run alone is not dropped: it becomes a pending confirmation.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `bestaetigung.liste` (query) | `Listenabfrage` | `Liste` of `{bestaetigung_id, regel_id, regel_name, command, payload, satz, zustand: "offen" \| "angenommen" \| "abgelehnt", erstellt_am, entschieden_am}`; categorical `zustand` ("Zu erledigen" is `filter: {zustand: ["offen"]}`) |
+| `bestaetigung.annehmen` | `{bestaetigung_id}` | `{bestaetigung_id, zustand, ergebnis}`: runs the Command as the confirming person (Begründung names the Regel as origin). `conflict` when not `offen` |
+| `bestaetigung.ablehnen` | `{bestaetigung_id}` | `{bestaetigung_id, zustand}` |
+
+### Freigaberichtlinie with conditions
+
+- `freigaberichtlinie.setzen` and `freigaberichtlinie.lesen` accept and return `bedingung` (a `Bedingung` over the fields `betrag` and `command` of the Command) and the Actor kind `teammitglied`. A row with a condition decides only when the condition holds; otherwise, and when the Command names no amount, it asks. Rows of Freigabeklasse `filing` take `allow` or `ask` as before (they govern the Übermittlung Commands of an API-Schlüssel); the Freigabe itself passes only for a human of the Mandant or by a row `freigabe` (D-260), which no Command writes. `zelle_setzen` refuses the row `filing` (`validation`): the screen cannot change it.
+
+| Name | Payload | Result |
+|---|---|---|
+| `freigaberichtlinie.tabelle` (query) | `{}` | `{zeilen: [{freigabeklasse, zellen: {teammitglied, regel, agent, api_schluessel}}]}` in the order `ledger_write` (Buchung), `money` (Zahlung), `external_communication`, `filing` (Übermittlung); a cell is `{entscheidung: "darf_allein" \| "fragt_nach", bis_betrag, fest}`; the row `filing` has `fest: true` and the text "nur ein Mensch des Mandanten" |
+| `freigaberichtlinie.zelle_setzen` | `{freigabeklasse, spalte, entscheidung, bis_betrag?}` | the table. `validation` for `filing` |
+
+### Outbound webhooks
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `webhook.anlegen` | `{url, ereignisse: [typ], beschreibung?}` | `{webhook_id, geheimnis}`; `geheimnis` shown once, kept out of the Command-Log. `validation`: not `https` (plain `http` only to a configured allowed network), an unknown event type, or a host that resolves to an internal address (loopback, private, link-local, CGNAT, unique local, multicast, unspecified, documentation) |
+| `webhook.aendern` | `{webhook_id, url?, ereignisse?, beschreibung?}` | `Webhook`; the same checks |
+| `webhook.geheimnis_rotieren` | `{webhook_id}` | `{webhook_id, geheimnis}` |
+| `webhook.pausieren`, `webhook.aktivieren`, `webhook.loeschen` | `{webhook_id}` | `Webhook` (`loeschen`: `{webhook_id}`) |
+| `webhook.liste` (query) | `{}` | `[Webhook]` |
+| `webhook.zustellungen` (query) | `Listenabfrage` | `Liste` of `Zustellung`; date `erstellt_am`; categorical `status`, `ereignis_typ`, `webhook_id`; sortable `erstellt_am`. No CSV |
+| `ereignis.liste` (query) | `Listenabfrage` | `Liste` of `{event_id, seq, typ, at, status}`; `status` over the webhook deliveries: `zugestellt`, `fehlgeschlagen`, `offen`, `ohne_webhook`; date `at`; categorical `typ`, `status`; sortable `seq`, `at`. No CSV (the tab has no export menu) |
+| `webhook.senden` | `{webhook_id, daten}` | `{webhook_id}`: the action of a Webhook-Aktion; delivered like an Event of type `webhook.nachricht` to this webhook only. Freigabeklasse `external_communication` |
+
+- Signing secrets are stored encrypted with the instance key `DECUMA_GEHEIMNIS_SCHLUESSEL` (table `geheimnis`), shown once, never logged, and left out of the Mandant export (`manifest.json` names the omitted tables under `ausgelassen` with the reason). Without the key `webhook.anlegen` is `conflict` with a FIX message for the operator. The inbound secret is kept as its SHA-256 only.
+- `Webhook` = `{webhook_id, url, ereignisse, beschreibung, aktiv, pausiert_grund: null | "von_hand" | "fehler", erstellt_am, fehlschlaege_in_folge}`.
+- `Zustellung` = `{zustellung_id, webhook_id, event_id, ereignis_typ, erstellt_am, status: "offen" | "zugestellt" | "fehlgeschlagen", http_code, dauer_ms, versuche, letzter_versuch_am, fehler}`.
+- A delivery is `POST <url>` with `Content-Type: application/json`, body `{id, typ, at, daten}`, headers `Decuma-Event`, `Decuma-Event-Id` and `Decuma-Signatur: t=<unix seconds>,v1=<hex HMAC-SHA256(geheimnis, "<t>.<body>")>` (`scripts/verify_webhook.py` checks one). A receiver accepts a delivery only within 5 minutes of `t` (replay protection); the script checks the same tolerance. 2xx is success; redirects are not followed; 10 s timeout. A failure is retried with the dispatcher's backoff (30 s, doubling, measured with the instance clock); the fifth failure marks it `fehlgeschlagen`; three failed deliveries in a row pause the webhook (`pausiert_grund: "fehler"`, Event `webhook.pausiert`, a notification). The target is resolved again before every try and refused when it resolves to an internal address. `DECUMA_WEBHOOK_ERLAUBTE_NETZE` (comma-separated CIDR) lets a self-hoster allow internal targets.
+
+### Inbound webhook
+
+| Name | Payload | Result |
+|---|---|---|
+| `eingang_webhook.anlegen` | `{}` | `{url, geheimnis}`: creates or rotates the one inbound address of the Mandant; `geheimnis` shown once, kept out of the Command-Log |
+| `eingang_webhook.lesen` (query) | `{}` | `{url, erstellt_am, rotiert_am, fehlversuche: [{at, grund}]}` or null |
+| `POST /v1/eingang/{mandant_id}` (route) | header `Authorization: Bearer <geheimnis>`, required `Idempotency-Key`; body either one document (`Content-Type` a Beleg type, limits as for uploads) or `application/json` `{beleg: BelegdatenEingabe}` (a Beleg with its fields, stored as the JSON it arrived as) or `{bankumsaetze: <payload of bankumsaetze.einliefern>}` | the result of the Einlieferung (`beleg.einliefern` or `bankumsaetze.einliefern`), Kanal `webhook`. `not_authenticated` for a wrong secret (recorded as an attempt); `idempotency_conflict` for the same key with another body; `validation` without a key |
+
+### Kanal e-mail for Belege
+
+| Name | Payload | Result |
+|---|---|---|
+| `email_empfang.lesen` (query) | `{}` | `{adresse, absender, nachrichten: [EmailNachricht] (newest 50), betreiber_hinweis}`; `adresse` null before one is created or when the installation has no receiving domain |
+| `email_empfang.adresse_anlegen` | `{name?}` | `{adresse}` (`name-xxxxxxxx@<DECUMA_EMAIL_DOMAIN>`; creates or rotates; the old address is refused from then on) |
+| `email_empfang.absender_setzen` | `{absender: [string]}` | `{absender}`: addresses or `@domain`; empty means everyone |
+
+- `EmailNachricht` = `{nachricht_id, message_id, von, betreff, empfangen_am, ergebnis: "angenommen" | "abgelehnt", grund: null | "absender_nicht_erlaubt" | "ohne_anhang" | "zu_gross", einlieferung_id, beleg_ids, rueckfrage_id, warnungen}`; a refused sender carries the warning `absender_nicht_erlaubt`.
+- The receiver (`DECUMA_EMAIL_EMPFANG`, a listen address such as `0.0.0.0:25`, and `DECUMA_EMAIL_DOMAIN`; off when unset; `DECUMA_EMAIL_MAX_MB`, default 30) refuses an unknown address at `RCPT`, a sender outside the allow-list at `RCPT`, and a message over the limit, without an attachment of an accepted type and without a link after `DATA`; each refusal for a known address is listed with its reason. An accepted message is one Einlieferung (Kanal `email`, key the Message-ID); each attachment of an accepted type becomes a Beleg; the whole message is stored unchanged as the record. A message with only a link to an invoice becomes an Einlieferung with the Rückfrage `beleg_als_link` ("Beleg herunterladen und hochladen"). Nothing in a message is executed and no link is fetched.
+- Spoofed senders: the receiver itself checks neither SPF nor DKIM. A message counts as authenticated only when a trusted relay in front of it (`DECUMA_EMAIL_AUTHSERV_ID`, its authserv-id) reports `dmarc=pass` in `Authentication-Results`; a Regel never acts alone on a Beleg from an unauthenticated message: its Command becomes a pending confirmation. A sender refused at `RCPT` is listed at most once per hour; further attempts leave no record. A wrong inbound-webhook secret is recorded at most once per sender address and hour.
+- `POST /dev/email?an=<address>&von=<address>` (`decuma dev` only): delivers the raw message in the body as the receiver would.
+- Delivery reports of sent Rechnungen and Mahnungen come with Books 3.
+
+### Notifications
+
+Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung period ended and is not transmitted), `freigabe_angefragt`, `frist_naht`, `webhook_pausiert`, `uebermittlung_bestaetigt`. Each sends once per person and channel, also when an Event is delivered twice; nothing else is ever sent.
+
+| Name | Payload | Result |
+|---|---|---|
+| `benachrichtigung.liste` (query) | `Listenabfrage` | `Liste` of `{benachrichtigung_id, anlass, text, link, erstellt_am, gelesen}` for the caller; categorical `anlass`, `gelesen` |
+| `benachrichtigung.zaehler` (query) | `{}` | `{ungelesen}`: the count on the bell |
+| `benachrichtigung.gelesen` | `{ids?: [uuid]}` (none: all) | `{gelesen}` |
+| `benachrichtigung.einstellungen` (query, Account) | `{}` | `{anlaesse: [{anlass, email, push}], frist_vorlauf_tage}` (default every channel on, 7 days) |
+| `benachrichtigung.einstellungen_setzen` (Account) | `{anlaesse?, frist_vorlauf_tage?}` | as the query |
+| `push.schluessel` (query, public; flag `web_push`) | `{}` | `{vapid_public_key}` (base64url) |
+| `push.abonnieren` (Account; flag `web_push`) | `{endpoint, p256dh, auth}` | `{push_id}`; the browser's subscription (the app asks for the permission only after its own explanation step; states `erlaubt`, `abgelehnt`, `nicht_unterstuetzt` are the browser's) |
+| `push.abbestellen` (Account; flag `web_push`) | `{push_id}` | `{push_id}` |
+
+- E-mail goes through the mail port of App 1. Web push is the browser standard (RFC 8030 with VAPID, RFC 8292, and message encryption, RFC 8291); it needs the browser vendor's push service and is therefore behind the feature flag `web_push`, off by default (`DECUMA_VAPID_PRIVATE_KEY`, base64url of the P-256 private key, and `DECUMA_VAPID_SUBJECT` required when on).
+- Fristen: a job of the installation checks once an hour and emits `frist.erinnerung` when the Frist of a Meldung lies within the person's `frist_vorlauf_tage`, and `meldung.bereit` when a period ended.
+
+### Events
+
+The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a reading or a correction), `rueckfrage.geoeffnet`, `buchung.gebucht`, `bankumsatz.eingegangen`, `uebermittlung.ergebnis`, `freigabe.angefragt`, `frist.erinnerung`, `meldung.bereit`, `webhook.pausiert`, `webhook.nachricht`, `regel.pausiert`, plus the earlier `mandant.angelegt`, `stammdaten.geaendert`. Fields per type: `ereignis.typen`.
+
+### Export and isolation
+
+The export contains the new tables (`zugriff`, `einladung`, `regel`, `bestaetigung`, `webhook`, `webhook_zustellung`, `eingang_webhook`, `email_adresse`, `email_nachricht`, `benachrichtigung`); the Account-scoped `account_mandant` (now with `art`), `benachrichtigung_einstellung` and `push_abo` are covered by the isolation suite as Account tables.

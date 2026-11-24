@@ -325,6 +325,11 @@ async fn schreiben(
         "mandant_id": mandant,
         "erstellt_am": now,
         "dateien": w.manifest,
+        // Left out on purpose, with the reason (a secret never leaves the installation).
+        "ausgelassen": decuma_store::not_exported_reasons()
+            .into_iter()
+            .map(|(t, grund)| serde_json::json!({ "tabelle": t, "grund": grund }))
+            .collect::<Vec<_>>(),
     }))?;
     w.zip.start_file("manifest.json", Schreiber::optionen())?;
     w.zip.write_all(&manifest)?;
@@ -384,6 +389,11 @@ async fn originale(
         "mandant_id": mandant,
         "erstellt_am": now,
         "dateien": w.manifest,
+        // Left out on purpose, with the reason (a secret never leaves the installation).
+        "ausgelassen": decuma_store::not_exported_reasons()
+            .into_iter()
+            .map(|(t, grund)| serde_json::json!({ "tabelle": t, "grund": grund }))
+            .collect::<Vec<_>>(),
     }))?;
     w.zip.start_file("manifest.json", Schreiber::optionen())?;
     w.zip.write_all(&manifest)?;

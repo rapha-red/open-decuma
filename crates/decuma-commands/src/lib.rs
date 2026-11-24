@@ -8,16 +8,18 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use decuma_core::{AccountId, Clock, MandantId, Uuid};
+use decuma_core::{AccountId, Betrag, Clock, MandantId, Uuid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
+pub mod bedingung;
 pub mod chain;
 pub mod liste;
 pub mod outbox;
 pub mod surface;
+pub mod tresor;
 pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -351,11 +353,23 @@ pub trait Command: Send + Sync + 'static {
     const SECRET: &'static [&'static str] = &[];
     /// Callable without credentials (registration, sign-in, the installation's flags).
     const PUBLIC: bool = false;
+    /// An administration Command for persons (no Freigabeklasse) that a team member may run too;
+    /// otherwise administration is the Inhaber's. Not offered to programs (MCP tool list).
+    const FUER_TEAM: bool = false;
+    /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
+    /// transferring it, managing the team.
+    const NUR_INHABER: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
 
     fn handle(payload: Self::Payload, ctx: &mut Ctx) -> impl Future<Output = Result<Self::Output, Error>> + Send;
+
+    /// The amount a condition of the Freigaberichtlinie compares ("Buchung up to an amount");
+    /// none means a conditional row asks.
+    fn betrag(_payload: &Self::Payload) -> Option<Betrag> {
+        None
+    }
 }
 
 type Run = for<'a> fn(Value, &'a mut Ctx) -> BoxFuture<'a, Result<Value, Error>>;
@@ -372,6 +386,10 @@ pub struct Entry {
     pub flag: Option<&'static str>,
     pub secret: &'static [&'static str],
     pub public: bool,
+    pub fuer_team: bool,
+    pub nur_inhaber: bool,
+    /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
+    pub betrag: fn(&Value) -> Option<Betrag>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -385,6 +403,9 @@ fn validation(e: serde_json::Error) -> Error {
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
         C::Payload::deserialize(v).map(|_| ()).map_err(validation)
+    }
+    fn betrag<C: Command>(v: &Value) -> Option<Betrag> {
+        C::Payload::deserialize(v).ok().as_ref().and_then(C::betrag)
     }
     fn run<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
         Box::pin(async move {
@@ -404,6 +425,9 @@ pub fn entry<C: Command>() -> Entry {
         flag: C::FLAG,
         secret: C::SECRET,
         public: C::PUBLIC,
+        fuer_team: C::FUER_TEAM,
+        nur_inhaber: C::NUR_INHABER,
+        betrag: betrag::<C>,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -597,6 +621,53 @@ impl Ctx {
         self.target = target;
         Ok(())
     }
+    /// Runs another registered Command inside this transaction, for the same Actor and target:
+    /// the policy (with the capabilities of a team member) is asked, "human Inhaber only" is
+    /// refused, and the inner Command gets its own log entry before the outer one. Its Events go
+    /// out with the outer Command's.
+    /// `begruendung` replaces the outer Begründung for the inner entry (the origin of a confirmed
+    /// Command).
+    pub async fn ausfuehren(&mut self, name: &str, payload: Value, begruendung: Option<&str>) -> Result<Value, Error> {
+        let registry = self.registry.clone();
+        let entry = registry
+            .get(name)
+            .filter(|e| e.kind == Kind::Command && e.scope == self.target.scope())
+            .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown command: {name}")))?;
+        (entry.validate)(&payload)?;
+        if entry.human_inhaber_only {
+            return Err(
+                Error::new(Code::NotAllowed, format!("{name} cannot run inside another Command"))
+                    .de(format!("{name} kann nicht innerhalb eines anderen Befehls laufen.")),
+            );
+        }
+        let policy = self.policy.clone();
+        let actor = self.actor.clone();
+        if policy
+            .decide(&mut self.tx, &actor, self.target, entry, &payload)
+            .await?
+            == Decision::AskHuman
+        {
+            return Err(needs_confirmation(entry));
+        }
+        let logged = redact(&payload, entry.secret);
+        let out = (entry.run)(payload, self).await?;
+        chain::append(
+            &mut self.tx,
+            self.target,
+            &chain::Fields {
+                at: self.now,
+                actor: &actor,
+                command: entry.name,
+                payload: &logged,
+                result: &redact(&out, entry.secret),
+                freigabeklasse: entry.freigabeklasse,
+                begruendung: begruendung.or(self.begruendung.as_deref()),
+            },
+            None,
+        )
+        .await?;
+        Ok(out)
+    }
     /// Appends an entry with this Command's Actor, time and Begründung to the chain of another
     /// target (creating a Mandant is entry 1 of its chain). Switches the setting to it.
     pub async fn log_in(
@@ -627,11 +698,36 @@ impl Ctx {
     }
 }
 
-/// Whether an admitted Actor is the human Inhaber of the target.
+/// Whether an admitted Actor is the human Inhaber of the target, a human team member with a
+/// Zugriff (and whether it allows a Freigabe), or someone else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Inhaber,
+    Zugriff { freigabe: bool, verwalten: bool },
     Other,
+}
+
+impl Access {
+    /// The mark "human Inhaber only": a human who is the Inhaber; for the Freigabe of a filing
+    /// (Freigabeklasse `filing`) also a human team member with the Freigabe capability. Fixed in
+    /// code: an API-Schlüssel, a Regel, an Agent and the installation never pass, whatever the
+    /// data say.
+    pub fn human_inhaber_only_passes(self, actor: &Actor, entry: &Entry) -> bool {
+        matches!(actor, Actor::Human { .. })
+            && match self {
+                Access::Inhaber => true,
+                // The Freigabe needs its own capability; Verwalten passes the other human-only
+                // Commands except those marked NUR_INHABER (deleting the Mandant, the team).
+                Access::Zugriff { freigabe, verwalten } => {
+                    if entry.freigabeklasse == Some(Freigabeklasse::Filing) {
+                        freigabe
+                    } else {
+                        verwalten && !entry.nur_inhaber
+                    }
+                }
+                Access::Other => false,
+            }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -649,13 +745,28 @@ pub trait Policy: Send + Sync {
         actor: &'a Actor,
         target: Target,
     ) -> BoxFuture<'a, Result<Access, Error>>;
+    /// `payload` is the validated payload (conditions of the Freigaberichtlinie read it).
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
         target: Target,
         entry: &'a Entry,
+        payload: &'a Value,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
+    /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
+    /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
+    /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
+    /// the Mandant gives a Freigabe.
+    fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(false) })
+    }
     /// Whether the Actor could ever execute the entry on the target; a Command that only needs
     /// a human's confirmation stays visible. Filters the MCP tools.
     fn visible<'a>(
@@ -695,6 +806,7 @@ impl Policy for HumansOnly {
         actor: &'a Actor,
         _: Target,
         _: &'a Entry,
+        _: &'a Value,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let d = if matches!(actor, Actor::Human { .. }) {
             Decision::Allow
@@ -836,41 +948,23 @@ impl Executor {
             }
         }
         (entry.validate)(&call.payload)?;
-        if entry.human_inhaber_only && !(matches!(call.actor, Actor::Human { .. }) && access == Access::Inhaber) {
-            // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do
-            // it, whatever the policy says (needs_human). Other human-only Commands stay not_allowed.
-            let (code, en, de) =
-                if matches!(call.actor, Actor::Human { .. }) || entry.freigabeklasse != Some(Freigabeklasse::Filing) {
-                    (
-                        Code::NotAllowed,
-                        "is for the human Inhaber only",
-                        "darf nur der Inhaber selbst ausführen",
-                    )
-                } else {
-                    (
-                        Code::NeedsHuman,
-                        "needs the human Inhaber in person",
-                        "braucht den Inhaber selbst",
-                    )
-                };
-            let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
-            if let Some(m) = call.payload.get("meldung").and_then(Value::as_str) {
-                e = e
-                    .next(format!(
-                        "The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{m}/freigabe"
-                    ))
-                    .next_de(format!(
-                        "Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"
-                    ));
-            }
-            return Err(e);
+        let durch_richtlinie = entry.human_inhaber_only
+            && entry.freigabeklasse == Some(Freigabeklasse::Filing)
+            && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
+            && self
+                .policy
+                .freigabe_ohne_menschen(&mut tx, &call.actor, call.target)
+                .await?;
+        if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
+            return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
         }
-        if self.policy.decide(&mut tx, &call.actor, call.target, entry).await? == Decision::AskHuman {
-            return Err(Error::new(
-                Code::NeedsHuman,
-                format!("{} needs the confirmation of a human", entry.name),
-            )
-            .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name)));
+        if self
+            .policy
+            .decide(&mut tx, &call.actor, call.target, entry, &call.payload)
+            .await?
+            == Decision::AskHuman
+        {
+            return Err(needs_confirmation(entry));
         }
         let mut ctx = Ctx {
             tx,
@@ -979,6 +1073,65 @@ impl Executor {
         ctx.tx.rollback().await?;
         out
     }
+}
+
+fn needs_confirmation(entry: &Entry) -> Error {
+    Error::new(
+        Code::NeedsHuman,
+        format!("{} needs the confirmation of a human", entry.name),
+    )
+    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name))
+}
+
+/// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
+fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Value) -> Error {
+    let filing = entry.freigabeklasse == Some(Freigabeklasse::Filing);
+    let meldung = payload.get("meldung").and_then(Value::as_str);
+    // A team member without the Freigabe capability asks the Inhaber for it.
+    if filing && matches!(actor, Actor::Human { .. }) && matches!(access, Access::Zugriff { .. }) {
+        let wo = meldung
+            .map(|m| format!(" (#/steuern/{m}/freigabe)"))
+            .unwrap_or_default();
+        return Error::new(
+            Code::NeedsHuman,
+            format!(
+                "{} needs the Inhaber or a team member allowed to give a Freigabe",
+                entry.name
+            ),
+        )
+        .de(format!(
+            "{} braucht den Inhaber oder eine Person mit dem Recht zur Freigabe.",
+            entry.name
+        ))
+        .next(format!("Ask the Inhaber for the Freigabe: freigabe.anfragen{wo}."))
+        .next_de(format!("Freigabe anfragen{wo}"));
+    }
+    // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do it,
+    // whatever the policy says (needs_human). Other human-only Commands stay not_allowed.
+    let (code, en, de) = if matches!(actor, Actor::Human { .. }) || !filing {
+        (
+            Code::NotAllowed,
+            "is for the human Inhaber only",
+            "darf nur der Inhaber selbst ausführen",
+        )
+    } else {
+        (
+            Code::NeedsHuman,
+            "needs the human Inhaber in person",
+            "braucht den Inhaber selbst",
+        )
+    };
+    let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
+    if let Some(m) = meldung {
+        e = e
+            .next(format!(
+                "The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{m}/freigabe"
+            ))
+            .next_de(format!(
+                "Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"
+            ));
+    }
+    e
 }
 
 /// Puts the warnings into the result: as the field `warnungen` of an object result, or around any

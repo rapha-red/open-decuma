@@ -32,6 +32,7 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0026 | [Fristen computed on read from rule data and master data](0026-fristen.md) | accepted |
 | 0027 | [Books 2: Bankkonto and bank import](0027-books-2-bank-import.md) | accepted |
 | 0028 | [Books 2: Offene Posten, payments, Abgleich, Istversteuerung, Kleinunternehmer](0028-books-2-abgleich.md) | accepted |
+| 0030 | [Work 1: Zugriffe, Regel engine, webhooks, e-mail receiver, notifications](0030-work-1.md) | accepted |
 | 0038 | [Domain test kit: case files, invariants, coverage of the rule data](0038-domain-test-kit.md) | accepted |
 | 0039 | [Trust: no verification state in user-facing text; gate rule](0039-trust-no-verification-state-in-user-text.md) | accepted |
 | 0040 | [Lohn 1: payroll engines as pure functions over versioned rule data, the payroll month as a run of Abrechnungen](0040-lohn-1.md) | accepted |
