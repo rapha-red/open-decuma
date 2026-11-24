@@ -580,6 +580,7 @@ kennzahlen = [
   { kennzahl = "45", zeilen = "36" },
   { kennzahl = "66", zeilen = "38" },
   { kennzahl = "61", zeilen = "39" },
+  { kennzahl = "62", zeilen = "40" },
   { kennzahl = "67", zeilen = "41" },
 # internal (ADR 0039, not shown): { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
   { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: nicht unterstützt" },
