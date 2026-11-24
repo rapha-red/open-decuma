@@ -212,7 +212,7 @@ Commands:
   freigaberichtlinie.setzen
           Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
   freigaberichtlinie.tabelle
-          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
+          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
   freigaberichtlinie.zelle_setzen
           Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste
@@ -349,18 +349,28 @@ Commands:
           Create a Regel (trigger, condition, action); it is off until regel.aktivieren.
   regel.entwurf_aus_vorgang
           The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.
+  regel.erneut_anwenden
+          Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen. Vorgänge the condition no longer matches stay in the Eingang.
   regel.lesen
           One Regel with its sentence, state and JSON definition.
   regel.liste
           The Regeln of the Mandant.
   regel.pausieren
           Pause a Regel: it issues nothing until switched on again.
+  regel.ruecknahme_vormerken
+          Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).
+  regel.ruecknahme_vorschau
+          The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries. This is the dry run; it changes nothing.
+  regel.ruecknahmen
+          The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden).
   regel.testen
           Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing.
   regel.verlauf
           Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren.
   regel.vorlagen
           The shipped Regeln, to create with regel.anlegen; each off until switched on.
+  regel.zuruecknehmen
+          Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden.
   regelwerk.gueltig
           The version of a rule set valid on a date, with its content and source.
   regelwerk.versionen

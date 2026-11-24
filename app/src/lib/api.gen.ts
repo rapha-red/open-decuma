@@ -1755,6 +1755,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/regel.erneut_anwenden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen. Vorgänge the condition no longer matches stay in the Eingang. */
+        post: operations["regel.erneut_anwenden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/regel.pausieren": {
         parameters: {
             query?: never;
@@ -1766,6 +1783,40 @@ export interface paths {
         put?: never;
         /** Pause a Regel: it issues nothing until switched on again. */
         post: operations["regel.pausieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.ruecknahme_vormerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only). */
+        post: operations["regel.ruecknahme_vormerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/regel.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden. */
+        post: operations["regel.zuruecknehmen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2801,7 +2852,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel. */
+        /** The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel. */
         post: operations["freigaberichtlinie.tabelle"];
         delete?: never;
         options?: never;
@@ -3347,6 +3398,40 @@ export interface paths {
         put?: never;
         /** The Regeln of the Mandant. */
         post: operations["regel.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.ruecknahme_vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries. This is the dry run; it changes nothing. */
+        post: operations["regel.ruecknahme_vorschau"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/regel.ruecknahmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden). */
+        post: operations["regel.ruecknahmen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4091,7 +4176,7 @@ export interface components {
         Art: "forderung" | "verbindlichkeit";
         /** @enum {string} */
         Art2: "kontierungsregel" | "automatisierung" | "webhook_aktion";
-        Art3: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid";
+        Art3: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid" | "storno";
         AusfuehrenPayload: {
             /** Format: date */
             datum: string;
@@ -4128,6 +4213,42 @@ export interface components {
              * @default null
              */
             rechnungsdatum?: string | null;
+        };
+        Auswahl: {
+            /**
+             * Format: date-time
+             * @description Only what the Regel did up to this time.
+             * @default null
+             */
+            bis?: string | null;
+            /**
+             * @description Meldungen already transmitted whose Buchungen are reversed too (a human with the Freigabe
+             *     capability and the second factor only); each then needs a Berichtigung.
+             * @default []
+             */
+            festgeschrieben?: string[];
+            /**
+             * @description Also what other Regeln did in reaction to this one; each must be paused.
+             * @default false
+             */
+            mit_folgeregeln?: boolean;
+            /**
+             * Format: uint
+             * @description The part, when the selection holds more than GRENZE Buchungen (1 is the newest).
+             * @default null
+             */
+            teil?: number | null;
+            /**
+             * @description Only what these versions of the Regel did (1 is the version as created).
+             * @default []
+             */
+            versionen?: number[];
+            /**
+             * Format: date-time
+             * @description Only what the Regel did from this time on (the time of its Command, not the Buchungsdatum).
+             * @default null
+             */
+            von?: string | null;
         };
         Bankdaten: {
             alt: boolean;
@@ -4990,6 +5111,20 @@ export interface components {
             grund: string;
             notiz?: string | null;
         };
+        Erneut: {
+            /** @description Booked by the Regel now. */
+            gebucht: string[];
+            /** @description The condition no longer matches, or the Command was refused: they stay in the Eingang. */
+            im_eingang: string[];
+            /** @description Waiting for a person's confirmation (Freigaberichtlinie). */
+            vorgemerkt: string[];
+        };
+        ErneutPayload: {
+            /** Format: uuid */
+            regel_id: string;
+            /** Format: uuid */
+            ruecknahme_id: string;
+        };
         Ersatz: {
             buchung: components["schemas"]["ManuelleBuchung"];
         } | {
@@ -5042,6 +5177,43 @@ export interface components {
             serie_id: string;
         };
         Fall: {
+            /**
+             * Format: date-time
+             * @description When the Command ran.
+             */
+            am: string;
+            /** @description What it depends on: the payment, the later Buchung, the Folgeregel, the Storno or the Meldung. */
+            bezug?: string | null;
+            brutto: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /**
+             * @description stornieren, loesen (a payment the Regel matched: Storno, the Offener Posten reopens, the
+             *     Bankumsatz is open again) or ueberspringen.
+             */
+            ergebnis: string;
+            /**
+             * @description The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
+             *     posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+             */
+            grund?: string | null;
+            naechster_schritt?: string | null;
+            /** Format: int64 */
+            nummer: number;
+            /**
+             * Format: uuid
+             * @description The Regel that posted it (this one or a Folgeregel).
+             */
+            regel_id: string;
+            /**
+             * Format: int64
+             * @description The version of that Regel when its Command ran.
+             */
+            version: number;
+        };
+        Fall2: {
             aktion: components["schemas"]["Aktion"];
             /** Format: date-time */
             at: string;
@@ -5113,6 +5285,14 @@ export interface components {
             norm: string;
             text: string;
         };
+        Folgeregel: {
+            aktiv: boolean;
+            /** Format: uint */
+            buchungen: number;
+            name: string;
+            /** Format: uuid */
+            regel_id: string;
+        };
         /** @enum {string} */
         Format: "json" | "csv";
         Formular: {
@@ -5168,11 +5348,8 @@ export interface components {
             /** @description gueltig, verbraucht or verfallen. */
             zustand: string;
         };
-        /**
-         * @description How much consent a Command needs.
-         * @enum {string}
-         */
-        Freigabeklasse: "ledger_write" | "filing" | "money" | "external_communication";
+        /** @description How much consent a Command needs. */
+        Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "sammelkorrektur";
         FreigebenPayload: {
             /** @description "Ich habe die Werte geprüft". */
             geprueft: boolean;
@@ -5399,6 +5576,13 @@ export interface components {
         Grund2: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
         Grund3: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        Gruppe: {
+            /** Format: uint */
+            anzahl: number;
+            brutto: string | number;
+            grund: string;
+            naechster_schritt: string;
+        };
         Gueltig: {
             eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["Version"];
@@ -6560,6 +6744,16 @@ export interface components {
             /** @description The secret, shown once. Give it as bearer token or in DECUMA_API_KEY. */
             token: string;
         };
+        NichtRuecknehmbar: {
+            /** Format: date-time */
+            am: string;
+            /** @description rechnung_ausgestellt, extern_gesendet or stammdaten. */
+            art: string;
+            command: string;
+            naechster_schritt: string;
+            /** @description The ids and values of the Command as logged (recipient, Rechnung, new value). */
+            objekt: unknown;
+        };
         NichtUnterstuetzt: {
             grund?: string | null;
             kennzahl: string;
@@ -7327,6 +7521,28 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
         };
+        Rueckgekehrt: {
+            /** @description Still unbooked. */
+            offen: boolean;
+            /** @description The Regel as it now stands matches it. */
+            passt: boolean;
+            /** Format: uuid */
+            vorgang_id: string;
+        };
+        Ruecknahme: {
+            actor: unknown;
+            /** Format: date-time */
+            am: string;
+            /** Format: uint */
+            anzahl: number;
+            begruendung: string;
+            brutto: string | number;
+            /** Format: uuid */
+            ruecknahme_id: string;
+            /** @description The skipped items not settled since (a Buchung reversed or corrected since is settled). */
+            uebersprungen: unknown[];
+            vorgaenge: components["schemas"]["Rueckgekehrt"][];
+        };
         Rundungsparameter: {
             name: string;
             quelle: components["schemas"]["Fundstelle"];
@@ -7624,6 +7840,12 @@ export interface components {
             vorgang_id?: string | null;
             vorgang_zustand?: string | null;
         };
+        StornoPaar: {
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: uuid */
+            storno_id: string;
+        };
         StornoPayload: {
             /**
              * Format: date
@@ -7736,7 +7958,7 @@ export interface components {
              */
             ereignisse: number;
             /** @description At most 20. */
-            faelle: components["schemas"]["Fall"][];
+            faelle: components["schemas"]["Fall2"][];
             pruefsumme: string;
             /** Format: uint */
             treffer: number;
@@ -7978,6 +8200,12 @@ export interface components {
             /** @description uebermittelt or berichtigt. */
             zustand: string;
         };
+        Version3: {
+            /** Format: uint */
+            buchungen: number;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         VersionInfo: {
             /** Format: date */
@@ -8073,6 +8301,10 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        Vorgemerkt: {
+            /** Format: uuid */
+            bestaetigung_id: string;
+        };
         Vorjahr: {
             betrag: string | number;
             grenze: string | number;
@@ -8090,6 +8322,76 @@ export interface components {
             payload: unknown;
             /** Format: uuid */
             regel_id: string;
+        };
+        VormerkenPayload2: {
+            actor: unknown;
+            payload: components["schemas"]["ZuruecknehmenPayload"];
+        };
+        Vorschau: {
+            /**
+             * Format: uint
+             * @description Abgleiche released; each reopens its Offene Posten.
+             */
+            abgleiche: number;
+            aktiv: boolean;
+            /**
+             * Format: uint
+             * @description Buchungen reversed by this part.
+             */
+            anzahl: number;
+            brutto: string | number;
+            /**
+             * Format: uint
+             * @description Entwürfe of Rechnungen and Mahnungen the Regel created, discarded.
+             */
+            entwuerfe: number;
+            /** @description The items of this part, one page: reversed and skipped. */
+            faelle: components["schemas"]["Fall"][];
+            /** Format: uint */
+            faelle_gesamt: number;
+            folgeregeln: components["schemas"]["Folgeregel"][];
+            nicht_ruecknehmbar: components["schemas"]["NichtRuecknehmbar"][];
+            /** Format: uuid */
+            regel_id: string;
+            satz: string;
+            /** Format: uint */
+            teil: number;
+            /** Format: uint */
+            teile: number;
+            uebersprungen: components["schemas"]["Gruppe"][];
+            umsatzsteuer: string | number;
+            versionen: components["schemas"]["Version3"][];
+            /** @description Over the selection and every item with its outcome; the Command carries it. */
+            vorschau_hash: string;
+            /**
+             * Format: uint
+             * @description Open confirmations of the Regel, withdrawn.
+             */
+            vorschlaege: number;
+            vorsteuer: string | number;
+            warnungen: components["schemas"]["Warnung"][];
+            zeitraeume: components["schemas"]["Zeitraum"][];
+        };
+        VorschauPayload: {
+            /**
+             * @default {
+             *       "bis": null,
+             *       "festgeschrieben": [],
+             *       "mit_folgeregeln": false,
+             *       "teil": null,
+             *       "versionen": [],
+             *       "von": null
+             *     }
+             */
+            auswahl?: components["schemas"]["Auswahl"];
+            /** Format: uuid */
+            regel_id: string;
+            /**
+             * Format: uint
+             * @description The page of `faelle` (1 is the first).
+             * @default null
+             */
+            seite?: number | null;
         };
         Vorschlag: {
             /** @description Why, in the caller's language; with the hint on the exemption where it applies. */
@@ -8307,6 +8609,22 @@ export interface components {
             steuer?: components["schemas"]["Feld4"] | null;
             steuersatz?: components["schemas"]["Feld4"] | null;
         };
+        Zeitraum: {
+            /**
+             * Format: uint
+             * @description Buchungen of the selection in it (reversed or, for a transmitted period, skipped).
+             */
+            anzahl: number;
+            bezeichnung: string;
+            meldung: string;
+            /** @description Its Buchungen are skipped (transmitted, not included). */
+            uebersprungen: boolean;
+            /** @description The Umsatzsteuer and the Vorsteuer of their lines in this period. */
+            umsatzsteuer: string | number;
+            vorsteuer: string | number;
+            /** @description entwurf, freigegeben, uebermittelt, berichtigung_noetig. */
+            zustand: string;
+        };
         ZeitraumAusgabe: {
             /** @description monat or quartal. */
             art: string;
@@ -8461,6 +8779,33 @@ export interface components {
             /** Format: uuid */
             zuordnung_id: string;
         };
+        Zurueckgenommen: {
+            /** Format: uint */
+            abgleiche: number;
+            /** Format: uint */
+            anzahl: number;
+            begruendung: string;
+            brutto: string | number;
+            /** Format: uint */
+            entwuerfe: number;
+            nicht_ruecknehmbar: components["schemas"]["NichtRuecknehmbar"][];
+            /** Format: uuid */
+            regel_id: string;
+            /** Format: uuid */
+            ruecknahme_id: string;
+            stornos: components["schemas"]["StornoPaar"][];
+            /** Format: uint */
+            teil: number;
+            /** Format: uint */
+            teile: number;
+            /** @description What was left alone, each with its reason and next step. */
+            uebersprungen: components["schemas"]["Fall"][];
+            /** @description The Vorgänge back in the Eingang, as one group. */
+            vorgaenge: string[];
+            /** Format: uint */
+            vorschlaege: number;
+            zeitraeume: components["schemas"]["Zeitraum"][];
+        };
         Zurueckgezogen: {
             /** Format: uuid */
             einladung_id: string;
@@ -8472,6 +8817,31 @@ export interface components {
             /** Format: uuid */
             vorgang_id: string;
             zustand: string;
+        };
+        ZuruecknehmenPayload: {
+            /**
+             * @default {
+             *       "bis": null,
+             *       "festgeschrieben": [],
+             *       "mit_folgeregeln": false,
+             *       "teil": null,
+             *       "versionen": [],
+             *       "von": null
+             *     }
+             */
+            auswahl?: components["schemas"]["Auswahl"];
+            /**
+             * @description Why; it becomes the Begründung of every Storno.
+             * @default null
+             */
+            begruendung?: string | null;
+            /** Format: uuid */
+            regel_id: string;
+            /**
+             * @description The `vorschau_hash` of regel.ruecknahme_vorschau for exactly this selection.
+             * @default null
+             */
+            vorschau_hash?: string | null;
         };
         ZuruecksetzenPayload: {
             neues_passwort: string;
@@ -12630,6 +13000,46 @@ export interface operations {
             };
         };
     };
+    "regel.erneut_anwenden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ErneutPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erneut"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "regel.pausieren": {
         parameters: {
             query?: never;
@@ -12657,6 +13067,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Regel2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.ruecknahme_vormerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VormerkenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorgemerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuruecknehmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zurueckgenommen"];
                 };
             };
             /** @description Problem */
@@ -16325,6 +16817,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Liste10"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.ruecknahme_vorschau": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorschauPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschau"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "regel.ruecknahmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RegelId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ruecknahme"][];
                 };
             };
             /** @description Problem */
