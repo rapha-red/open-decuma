@@ -1,0 +1,2320 @@
+//! Books 3: the Rechnung. An Entwurf has no number and lives outside the Journal;
+//! `rechnung.ausstellen` gives it the next number of its Nummernkreis, renders and stores the PDF
+//! as its Beleg and posts the Buchung against Forderungen through the capture of Books 1, so the
+//! Offener Posten of Books 2 arises. An issued Rechnung never changes (a trigger refuses it);
+//! Storno- and Korrekturrechnung are new Rechnungen that name it. Own and delivered Rechnungen keep
+//! their numbers, judged per source (ADR 0029).
+
+use chrono::{Datelike, Duration, NaiveDate};
+use decuma_belege::Ablage;
+use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache, Target};
+use decuma_core::{Betrag, Uuid};
+use decuma_ports::{Anhang, Nachricht, Postausgang};
+use rust_decimal::RoundingStrategy;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::erfassung::{BelegdatenEingabe, Bezahlt, Erfassung, ZeileErfassung};
+use crate::partner::{self, Geschaeftspartner, Kundenart, ProduktArt, Sitz};
+use crate::pdf::{self, BREITE, Dokument, RAND};
+use crate::regeln::{self, KategorieRegel, satz_text, steuer_aus_netto};
+use crate::{actor_json, betrieb, internal, json, not_found, validation};
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PositionEingabe {
+    #[serde(default)]
+    pub produkt_id: Option<Uuid>,
+    #[serde(default)]
+    pub bezeichnung: Option<String>,
+    #[serde(default = "eins")]
+    pub menge: Betrag,
+    #[serde(default)]
+    pub einheit: Option<String>,
+    #[serde(default)]
+    pub preis_netto: Option<Betrag>,
+    #[serde(default)]
+    pub kategorie: Option<String>,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+}
+
+fn eins() -> Betrag {
+    Betrag::ONE
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Zeitraum {
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RechnungEingabe {
+    /// Only for rechnung.entwurf_aendern.
+    #[serde(default)]
+    pub rechnung_id: Option<Uuid>,
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub kunde_id: Uuid,
+    pub positionen: Vec<PositionEingabe>,
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    pub leistungszeitraum: Option<Zeitraum>,
+    #[serde(default)]
+    pub zahlungsziel_tage: Option<i32>,
+    /// Markdown: paragraphs, # headings, - lists, **bold**; no HTML, nothing fetched.
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub angebot_id: Option<Uuid>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Position {
+    pub pos: u32,
+    pub produkt_id: Option<Uuid>,
+    pub bezeichnung: String,
+    pub menge: Betrag,
+    pub einheit: String,
+    pub preis_netto: Betrag,
+    pub netto: Betrag,
+    pub kategorie: String,
+    pub steuersatz: Betrag,
+    pub steuerschluessel: String,
+    pub behandlung: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Hinweis {
+    pub code: String,
+    pub text: String,
+    pub norm: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Absender {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub strasse: Option<String>,
+    #[serde(default)]
+    pub plz: Option<String>,
+    #[serde(default)]
+    pub ort: Option<String>,
+    #[serde(default)]
+    pub land: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub telefon: Option<String>,
+    #[serde(default)]
+    pub iban: Option<String>,
+    #[serde(default)]
+    pub bic: Option<String>,
+    #[serde(default)]
+    pub steuernummer: Option<String>,
+    #[serde(default)]
+    pub ust_idnr: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct SteuerZeile {
+    pub satz: Betrag,
+    pub netto: Betrag,
+    pub steuer: Betrag,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Summen {
+    pub netto: Betrag,
+    pub steuer: Vec<SteuerZeile>,
+    pub brutto: Betrag,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Datei {
+    pub art: String,
+    pub hash: String,
+    pub medientyp: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zustellung {
+    pub zustellung_id: Uuid,
+    pub weg: String,
+    pub an: Option<String>,
+    pub am: chrono::DateTime<chrono::Utc>,
+    pub datum: NaiveDate,
+    pub zustand: String,
+    pub grund: Option<String>,
+    pub von: Value,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Fehlend {
+    pub feld: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Schritt {
+    pub code: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Rechnung {
+    pub rechnung_id: Uuid,
+    pub betrieb_id: Uuid,
+    pub art: String,
+    pub zustand: String,
+    pub nummer: Option<String>,
+    pub quelle: Option<String>,
+    pub eigene_nummer: bool,
+    pub rechnungsdatum: Option<NaiveDate>,
+    pub faellig_am: Option<NaiveDate>,
+    pub leistungsdatum: Option<NaiveDate>,
+    pub leistungszeitraum: Option<Zeitraum>,
+    pub kunde: Geschaeftspartner,
+    pub absender: Absender,
+    pub positionen: Vec<Position>,
+    pub summen: Summen,
+    pub hinweise: Vec<Hinweis>,
+    pub text: Option<String>,
+    pub zahlungsziel_tage: Option<i32>,
+    pub storno_von: Option<Uuid>,
+    pub korrektur_von: Option<Uuid>,
+    pub storniert_durch: Option<Uuid>,
+    pub korrigiert_durch: Option<Uuid>,
+    pub angebot_id: Option<Uuid>,
+    pub serie_id: Option<Uuid>,
+    pub buchung_id: Option<Uuid>,
+    pub posten_id: Option<Uuid>,
+    pub offen: Betrag,
+    pub gezahlt: Betrag,
+    pub dateien: Vec<Datei>,
+    pub zustellungen: Vec<Zustellung>,
+    pub fehlend: Vec<Fehlend>,
+    pub naechster_schritt: Schritt,
+    pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
+    pub ausgestellt_von: Option<Value>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Rechnungszeile {
+    pub rechnung_id: Uuid,
+    pub nummer: Option<String>,
+    pub art: String,
+    pub zustand: String,
+    pub kunde_id: Uuid,
+    pub kunde: String,
+    pub rechnungsdatum: Option<NaiveDate>,
+    pub faellig_am: Option<NaiveDate>,
+    pub netto: Betrag,
+    pub brutto: Betrag,
+    pub offen: Betrag,
+    pub quelle: Option<String>,
+}
+
+fn rund(b: Betrag) -> Betrag {
+    b.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+}
+
+// ---------- treatment and content ----------
+
+const RC_HINWEIS: &str = "Steuerschuldnerschaft des Leistungsempfängers";
+
+fn hinweis_der_kategorie(k: &str) -> Option<Hinweis> {
+    let (code, text, norm) = match k {
+        "erloes_kleinunternehmer" => (
+            "kleinunternehmer",
+            "Steuerfrei nach § 19 UStG (Kleinunternehmer)",
+            "§ 34a UStDV; Abschnitt 14.7a Abs. 1 UStAE",
+        ),
+        "erloes_eu_unternehmer" => ("steuerschuldnerschaft", RC_HINWEIS, "§ 14a Abs. 1 UStG"),
+        "erloes_kunde_schuldet_steuer" => ("steuerschuldnerschaft", RC_HINWEIS, "§ 14a Abs. 5 UStG"),
+        // [nicht verifiziert] wording of the product: the kb names no note for a service to a
+        // business outside the EU (open point of ADR 0029).
+        "erloes_drittland_unternehmer" => (
+            "nicht_steuerbar",
+            "Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)",
+            "§ 3a Abs. 2 UStG",
+        ),
+        _ => return None,
+    };
+    Some(Hinweis {
+        code: code.into(),
+        text: text.into(),
+        norm: norm.into(),
+    })
+}
+
+fn nicht_ableitbar(n: usize, warum_en: &str, warum_de: &str) -> Error {
+    validation(
+        format!("position {n}: the treatment is not derived ({warum_en}); choose the Kategorie of the position"),
+        format!("Position {n}: Die Behandlung lässt sich nicht ableiten ({warum_de}); wähle die Kategorie der Position."),
+    )
+    .next("Choose the Kategorie of the position (kategorie.liste, richtung einnahme).")
+    .next_de("Kategorie der Position wählen")
+}
+
+fn ku_steuer() -> Error {
+    validation(
+        "a Kleinunternehmer shows no tax on a Rechnung (§ 19 UStG, § 34a UStDV)",
+        "Ein Kleinunternehmer weist auf der Rechnung keine Steuer aus (§ 19 UStG, § 34a UStDV).",
+    )
+    .next("Create the position without tax (Kleinunternehmer).")
+    .next_de("Position ohne Steuer (Kleinunternehmer) anlegen")
+}
+
+/// Resolves the positions: Produkt values of the day, the treatment by the rule (the table of the
+/// contract), the rate and key of the Kategorie, the net amount to the cent. Returns the notes
+/// the treatments require.
+pub(crate) async fn behandeln(
+    ctx: &mut Ctx,
+    kunde: &Geschaeftspartner,
+    eingabe: &[PositionEingabe],
+    tag: NaiveDate,
+) -> Result<(Vec<Position>, Vec<Hinweis>), Error> {
+    if eingabe.is_empty() {
+        return Err(validation("a Rechnung has at least one position", "Eine Rechnung hat mindestens eine Position."));
+    }
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
+    let (_, kategorien) = regeln::kategorien(ctx, tag).await?;
+    let mut out = vec![];
+    let mut hinweise: Vec<Hinweis> = vec![];
+    for (i, e) in eingabe.iter().enumerate() {
+        let n = i + 1;
+        let produkt = match e.produkt_id {
+            Some(id) => {
+                let p = partner::produkt(ctx, id).await?;
+                if p.archiviert_am.is_some() {
+                    return Err(validation(
+                        format!("position {n}: Produkt {} is archived", p.name),
+                        format!("Position {n}: Das Produkt {} ist archiviert.", p.name),
+                    ));
+                }
+                Some(p)
+            }
+            None => None,
+        };
+        let bezeichnung = e
+            .bezeichnung
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .or(produkt.as_ref().map(|p| p.name.clone()))
+            .ok_or_else(|| {
+                validation(
+                    format!("position {n} needs a Produkt or a bezeichnung"),
+                    format!("Position {n} braucht ein Produkt oder eine Bezeichnung."),
+                )
+            })?;
+        let art = produkt.as_ref().map_or(ProduktArt::Leistung, |p| p.art);
+        let satz_gegeben = e.steuersatz.or(produkt.as_ref().and_then(|p| p.steuersatz));
+        let kname = match (&e.kategorie, ku) {
+            (Some(k), _) => k.clone(),
+            (None, true) => "erloes_kleinunternehmer".into(),
+            (None, false) => match (kunde.sitz, kunde.kundenart, &kunde.ust_idnr, art) {
+                (Sitz::Inland, ..) => match (&produkt, satz_gegeben.map(|s| satz_text(Some(s)))) {
+                    (Some(p), _) => p.kategorie.clone(),
+                    // A free line in Germany: the inland Kategorie of the rate (rule data keys).
+                    (None, Some(s)) if s == "19" || s == "7" => format!("erloes_inland_{s}"),
+                    (None, _) => {
+                        return Err(nicht_ableitbar(
+                            n,
+                            "a free line without Produkt and rate",
+                            "freie Zeile ohne Produkt und Steuersatz",
+                        ));
+                    }
+                },
+                (_, _, _, ProduktArt::Lieferung) => {
+                    return Err(nicht_ableitbar(n, "a Lieferung abroad", "Lieferung ins Ausland"));
+                }
+                (Sitz::Eu, Some(Kundenart::Unternehmer), Some(_), _) => "erloes_eu_unternehmer".into(),
+                (Sitz::Drittland, Some(Kundenart::Unternehmer), _, _) => "erloes_drittland_unternehmer".into(),
+                (Sitz::Eu, Some(Kundenart::Unternehmer), None, _) => {
+                    return Err(nicht_ableitbar(
+                        n,
+                        "an EU Kunde without USt-IdNr. counts as a consumer",
+                        "ein EU-Kunde ohne USt-IdNr. gilt als Verbraucher",
+                    ));
+                }
+                _ => {
+                    return Err(nicht_ableitbar(
+                        n,
+                        "the place of a service to a consumer abroad depends on the 10,000 euro threshold of § 3a Abs. 5 UStG",
+                        "der Ort einer Leistung an einen Verbraucher im Ausland hängt von der 10.000-Euro-Schwelle des § 3a Abs. 5 UStG ab",
+                    ));
+                }
+            },
+        };
+        let k: &KategorieRegel = kategorien
+            .iter()
+            .find(|k| k.schluessel == kname && k.richtung == "einnahme")
+            .ok_or_else(|| {
+                validation(
+                    format!("position {n}: {kname:?} is no revenue Kategorie valid on {tag}"),
+                    format!("Position {n}: {kname:?} ist am {tag} keine Kategorie für Einnahmen."),
+                )
+                .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
+                .next_de("Wähle eine Kategorie aus kategorie.liste mit richtung einnahme.")
+            })?;
+        let satz_key = if k.steuerschluessel.len() == 1 {
+            k.steuerschluessel.keys().next().cloned().unwrap_or_default()
+        } else {
+            let s = satz_text(satz_gegeben);
+            if !k.steuerschluessel.contains_key(&s) {
+                return Err(validation(
+                    format!("position {n}: Kategorie {kname} needs a steuersatz"),
+                    format!("Position {n}: Die Kategorie {kname} braucht einen Steuersatz."),
+                ));
+            }
+            s
+        };
+        let satz: Betrag = satz_key.parse().map_err(internal)?;
+        if ku && (satz > Betrag::ZERO || e.steuersatz.is_some_and(|s| s > Betrag::ZERO) || kname != "erloes_kleinunternehmer")
+        {
+            return Err(ku_steuer());
+        }
+        let preis = e.preis_netto.or(produkt.as_ref().map(|p| p.preis_netto)).ok_or_else(|| {
+            validation(
+                format!("position {n} needs a net price"),
+                format!("Position {n} braucht einen Nettopreis."),
+            )
+        })?;
+        if let Some(h) = hinweis_der_kategorie(&kname)
+            && !hinweise.contains(&h)
+        {
+            hinweise.push(h);
+        }
+        out.push(Position {
+            pos: n as u32,
+            produkt_id: e.produkt_id,
+            bezeichnung,
+            menge: e.menge,
+            einheit: e.einheit.clone().or(produkt.as_ref().map(|p| p.einheit.clone())).unwrap_or_default(),
+            preis_netto: preis,
+            netto: rund(e.menge * preis),
+            kategorie: kname.clone(),
+            steuersatz: satz,
+            steuerschluessel: k.steuerschluessel[&satz_key].clone(),
+            behandlung: k.satz.clone(),
+        });
+    }
+    Ok((out, hinweise))
+}
+
+/// Net per key and rate, the tax of each sum to the cent (Abschnitt 14.5 Abs. 20 UStAE: lines
+/// with the same key share the tax of their sum, as the Journal computes it).
+pub(crate) fn summen(pos: &[Position]) -> Summen {
+    let mut gruppen: Vec<(String, Betrag, Betrag)> = vec![];
+    for p in pos {
+        match gruppen.iter_mut().find(|g| g.0 == p.steuerschluessel) {
+            Some(g) => g.2 += p.netto,
+            None => gruppen.push((p.steuerschluessel.clone(), p.steuersatz, p.netto)),
+        }
+    }
+    let netto: Betrag = pos.iter().map(|p| p.netto).sum();
+    let steuer: Vec<SteuerZeile> = gruppen
+        .iter()
+        .filter(|g| g.1 > Betrag::ZERO)
+        .map(|g| SteuerZeile {
+            satz: g.1,
+            netto: g.2,
+            steuer: steuer_aus_netto(g.2, g.1),
+        })
+        .collect();
+    let brutto = netto + steuer.iter().map(|s| s.steuer).sum::<Betrag>();
+    Summen { netto, steuer, brutto }
+}
+
+/// What § 14 Abs. 4 Satz 1 UStG (§ 34a UStDV for a Kleinunternehmer, § 14a Abs. 1 Satz 3 UStG
+/// for an EU business) needs and the Rechnung lacks; the product sets date, number, amounts and
+/// notes itself.
+fn fehlend(a: &Absender, k: &Geschaeftspartner, pos: &[Position], leistung: bool, en: bool) -> Vec<Fehlend> {
+    let mut f = vec![];
+    let mut fehlt = |feld: String, de: String, eng: String| {
+        f.push(Fehlend {
+            feld,
+            text: if en { eng } else { de },
+        })
+    };
+    let leer = |s: &Option<String>| s.as_deref().is_none_or(|s| s.trim().is_empty());
+    for (feld, wert, de, eng) in [
+        ("name", &a.name, "Name", "name"),
+        ("strasse", &a.strasse, "Straße", "street"),
+        ("plz", &a.plz, "Postleitzahl", "postcode"),
+        ("ort", &a.ort, "Ort", "town"),
+    ] {
+        if leer(wert) {
+            fehlt(
+                format!("absender.{feld}"),
+                format!("{de} des Unternehmens (Rechnungsangaben)"),
+                format!("{eng} of the company (Rechnungsangaben)"),
+            );
+        }
+    }
+    if leer(&a.steuernummer) && leer(&a.ust_idnr) {
+        fehlt(
+            "absender.steuernummer".into(),
+            "Steuernummer oder USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
+            "Steuernummer or USt-IdNr. of the company (Konto > Unternehmen)".into(),
+        );
+    }
+    for (feld, wert, de, eng) in [
+        ("strasse", &k.strasse, "Straße", "street"),
+        ("plz", &k.plz, "Postleitzahl", "postcode"),
+        ("ort", &k.ort, "Ort", "town"),
+    ] {
+        if leer(wert) {
+            fehlt(
+                format!("kunde.{feld}"),
+                format!("{de} des Kunden (Formular des Kunden)"),
+                format!("{eng} of the Kunde (form of the Kunde)"),
+            );
+        }
+    }
+    for p in pos {
+        if p.einheit.trim().is_empty() {
+            fehlt(
+                format!("positionen.{}.einheit", p.pos),
+                format!("Einheit der Position {}", p.pos),
+                format!("unit of position {}", p.pos),
+            );
+        }
+        if p.menge.is_zero() {
+            fehlt(
+                format!("positionen.{}.menge", p.pos),
+                format!("Menge der Position {}", p.pos),
+                format!("quantity of position {}", p.pos),
+            );
+        }
+    }
+    if !leistung {
+        fehlt(
+            "leistungsdatum".into(),
+            "Leistungsdatum oder Leistungszeitraum (Entwurf)".into(),
+            "date or period of the service (Entwurf)".into(),
+        );
+    }
+    if pos.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
+        if leer(&k.ust_idnr) {
+            fehlt("kunde.ust_idnr".into(), "USt-IdNr. des Kunden".into(), "USt-IdNr. of the Kunde".into());
+        }
+        if leer(&a.ust_idnr) {
+            fehlt(
+                "absender.ust_idnr".into(),
+                "USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
+                "USt-IdNr. of the company (Konto > Unternehmen)".into(),
+            );
+        }
+    }
+    f
+}
+
+// ---------- storage ----------
+
+/// A stored Rechnung before its state is derived.
+#[derive(Clone)]
+pub(crate) struct Roh {
+    pub id: Uuid,
+    pub betrieb_id: Uuid,
+    pub art: String,
+    pub quelle: Option<String>,
+    pub nummer: Option<String>,
+    pub rechnungsdatum: Option<NaiveDate>,
+    pub faellig_am: Option<NaiveDate>,
+    pub leistungsdatum: Option<NaiveDate>,
+    pub leistungszeitraum: Option<Zeitraum>,
+    pub kunde_id: Uuid,
+    pub kunde: Option<Geschaeftspartner>,
+    pub absender: Option<Absender>,
+    pub positionen: Vec<Position>,
+    pub text: Option<String>,
+    pub zahlungsziel_tage: Option<i32>,
+    pub hinweise: Vec<Hinweis>,
+    pub storno_von: Option<Uuid>,
+    pub korrektur_von: Option<Uuid>,
+    pub angebot_id: Option<Uuid>,
+    pub serie_id: Option<Uuid>,
+    pub buchung_id: Option<Uuid>,
+    pub datei: Option<Vec<u8>>,
+    pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
+    pub ausgestellt_von: Option<Value>,
+}
+
+impl Roh {
+    /// The day that decides treatment and Meldezeitraum: the Leistungsdatum, or the end of the
+    /// period. A service over a period is dated at its end [nicht verifiziert]: the kb names no
+    /// rule for a Leistungszeitraum (open point of ADR 0029).
+    pub(crate) fn leistungstag(&self) -> Option<NaiveDate> {
+        self.leistungsdatum.or(self.leistungszeitraum.map(|z| z.bis))
+    }
+}
+
+const ROH_SQL: &str = "select id, betrieb_id, art, quelle, nummer, rechnungsdatum, faellig_am, leistungsdatum, leistung_von,
+  leistung_bis, kunde_id, kunde, absender, positionen, text, zahlungsziel_tage, hinweise, storno_von, korrektur_von,
+  angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von from rechnung";
+
+fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
+    use sqlx::Row;
+    fn von<T: serde::de::DeserializeOwned>(v: Option<Value>) -> Result<Option<T>, Error> {
+        v.map(serde_json::from_value).transpose().map_err(internal)
+    }
+    let von_d: Option<NaiveDate> = r.try_get("leistung_von")?;
+    let bis_d: Option<NaiveDate> = r.try_get("leistung_bis")?;
+    Ok(Roh {
+        id: r.try_get("id")?,
+        betrieb_id: r.try_get("betrieb_id")?,
+        art: r.try_get("art")?,
+        quelle: r.try_get("quelle")?,
+        nummer: r.try_get("nummer")?,
+        rechnungsdatum: r.try_get("rechnungsdatum")?,
+        faellig_am: r.try_get("faellig_am")?,
+        leistungsdatum: r.try_get("leistungsdatum")?,
+        leistungszeitraum: von_d.zip(bis_d).map(|(von, bis)| Zeitraum { von, bis }),
+        kunde_id: r.try_get("kunde_id")?,
+        kunde: von(r.try_get("kunde")?)?,
+        absender: von(r.try_get("absender")?)?,
+        positionen: serde_json::from_value(r.try_get("positionen")?).map_err(internal)?,
+        text: r.try_get("text")?,
+        zahlungsziel_tage: r.try_get("zahlungsziel_tage")?,
+        hinweise: serde_json::from_value(r.try_get("hinweise")?).map_err(internal)?,
+        storno_von: r.try_get("storno_von")?,
+        korrektur_von: r.try_get("korrektur_von")?,
+        angebot_id: r.try_get("angebot_id")?,
+        serie_id: r.try_get("serie_id")?,
+        buchung_id: r.try_get("buchung_id")?,
+        datei: r.try_get("datei")?,
+        erstellt_am: r.try_get("erstellt_am")?,
+        ausgestellt_am: r.try_get("ausgestellt_am")?,
+        ausgestellt_von: r.try_get("ausgestellt_von")?,
+    })
+}
+
+pub(crate) async fn alle_roh(ctx: &mut Ctx) -> Result<Vec<Roh>, Error> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!("{ROH_SQL} order by erstellt_am, id")))
+        .fetch_all(ctx.db())
+        .await?;
+    rows.into_iter().map(aus).collect()
+}
+
+pub(crate) async fn roh(ctx: &mut Ctx, id: Uuid) -> Result<Roh, Error> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("{ROH_SQL} where id = $1")))
+        .bind(id)
+        .fetch_optional(ctx.db())
+        .await?;
+    aus(row.ok_or_else(|| not_found("Rechnung", "Diese Rechnung"))?)
+}
+
+/// The sender: the stored Rechnungsangaben, filled from the Mandant's master data.
+pub(crate) async fn absender(ctx: &mut Ctx, betrieb: Uuid) -> Result<Absender, Error> {
+    let gespeichert: Option<Value> = sqlx::query_scalar("select absender from rechnungsangaben where betrieb_id = $1")
+        .bind(betrieb)
+        .fetch_optional(ctx.db())
+        .await?;
+    let mut a: Absender = gespeichert
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(internal)?
+        .unwrap_or_default();
+    let (name, stnr, ustid): (String, Option<String>, Option<String>) =
+        sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_one(ctx.db())
+            .await?;
+    a.name = a.name.filter(|s| !s.is_empty()).or(Some(name));
+    a.steuernummer = a.steuernummer.filter(|s| !s.is_empty()).or(stnr);
+    a.ust_idnr = a.ust_idnr.filter(|s| !s.is_empty()).or(ustid);
+    Ok(a)
+}
+
+type ZustellungRow = (
+    Uuid,
+    Option<Uuid>,
+    Option<Uuid>,
+    String,
+    Option<String>,
+    chrono::DateTime<chrono::Utc>,
+    NaiveDate,
+    String,
+    Option<String>,
+    Value,
+);
+
+/// Every delivery: (Rechnung, Mahnung, delivery); Rechnung null for a Mahnung.
+pub(crate) async fn zustellungen(ctx: &mut Ctx) -> Result<Vec<(Option<Uuid>, Option<Uuid>, Zustellung)>, Error> {
+    let rows: Vec<ZustellungRow> = sqlx::query_as(
+        "select id, rechnung_id, mahnung_id, weg, an, am, datum, zustand, grund, von from zustellung order by am, id",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.1,
+                r.2,
+                Zustellung {
+                    zustellung_id: r.0,
+                    weg: r.3,
+                    an: r.4,
+                    am: r.5,
+                    datum: r.6,
+                    zustand: r.7,
+                    grund: r.8,
+                    von: r.9,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Everything needed to derive the states of all Rechnungen at once.
+pub(crate) struct Lage {
+    pub roh: Vec<Roh>,
+    posten: Vec<crate::zahlung::OffenerPosten>,
+    zustellungen: Vec<(Option<Uuid>, Option<Uuid>, Zustellung)>,
+    reversed: Vec<Uuid>,
+    heute: NaiveDate,
+}
+
+pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
+    let heute = ctx.heute();
+    let roh = alle_roh(ctx).await?;
+    let posten = crate::zahlung::alle(ctx, heute, None).await?;
+    let zustellungen = zustellungen(ctx).await?;
+    let reversed: Vec<Uuid> = sqlx::query_scalar("select storno_von from buchung where storno_von is not null")
+        .fetch_all(ctx.db())
+        .await?;
+    Ok(Lage {
+        roh,
+        posten,
+        zustellungen,
+        reversed,
+        heute,
+    })
+}
+
+pub(crate) struct Stand {
+    pub zustand: &'static str,
+    pub offen: Betrag,
+    pub gezahlt: Betrag,
+    pub storniert_durch: Option<Uuid>,
+    pub korrigiert_durch: Option<Uuid>,
+    pub zustellungen: Vec<Zustellung>,
+}
+
+impl Lage {
+    pub(crate) fn stand(&self, r: &Roh) -> Stand {
+        let ausgegeben = |f: &dyn Fn(&Roh) -> Option<Uuid>| {
+            self.roh
+                .iter()
+                .find(|x| f(x) == Some(r.id) && x.ausgestellt_am.is_some())
+                .map(|x| x.id)
+        };
+        let storniert_durch = ausgegeben(&|x| x.storno_von);
+        let korrigiert_durch = ausgegeben(&|x| x.korrektur_von);
+        let zustellungen: Vec<Zustellung> = self
+            .zustellungen
+            .iter()
+            .filter(|z| z.0 == Some(r.id))
+            .map(|z| z.2.clone())
+            .collect();
+        let gesendet = zustellungen.last().is_some_and(|z| z.zustand != "zurueckgewiesen");
+        let posten = r.buchung_id.and_then(|b| self.posten.iter().find(|p| p.posten_id == b));
+        let (offen, gezahlt) = match (posten, r.buchung_id.is_some_and(|b| self.reversed.contains(&b))) {
+            (Some(p), false) => (p.rest, p.gezahlt),
+            _ => (Betrag::ZERO, Betrag::ZERO),
+        };
+        let zustand = if r.ausgestellt_am.is_none() {
+            "entwurf"
+        } else if storniert_durch.is_some() || korrigiert_durch.is_some() {
+            "storniert"
+        } else if r.art != "storno" && posten.is_some() && offen <= Betrag::ZERO {
+            "bezahlt"
+        } else if zustellungen.last().is_some_and(|z| z.zustand == "zurueckgewiesen") {
+            "nicht_zugestellt"
+        } else if gesendet && r.art != "storno" && r.faellig_am.is_some_and(|f| f < self.heute) && offen > Betrag::ZERO {
+            "ueberfaellig"
+        } else if gezahlt > Betrag::ZERO {
+            "teilweise_bezahlt"
+        } else if gesendet {
+            "gesendet"
+        } else {
+            "ausgestellt"
+        };
+        Stand {
+            zustand,
+            offen,
+            gezahlt,
+            storniert_durch,
+            korrigiert_durch,
+            zustellungen,
+        }
+    }
+}
+
+pub(crate) async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Rechnungszeile>, Error> {
+    let l = lage(ctx).await?;
+    let partner = partner::alle(ctx).await?;
+    Ok(l.roh
+        .iter()
+        .map(|r| {
+            let s = l.stand(r);
+            let sum = summen(&r.positionen);
+            Rechnungszeile {
+                rechnung_id: r.id,
+                nummer: r.nummer.clone(),
+                art: r.art.clone(),
+                zustand: s.zustand.into(),
+                kunde_id: r.kunde_id,
+                kunde: r
+                    .kunde
+                    .as_ref()
+                    .map(|k| k.name.clone())
+                    .or_else(|| partner.iter().find(|p| p.geschaeftspartner_id == r.kunde_id).map(|p| p.name.clone()))
+                    .unwrap_or_default(),
+                rechnungsdatum: r.rechnungsdatum,
+                faellig_am: r.faellig_am,
+                netto: sum.netto,
+                brutto: sum.brutto,
+                offen: s.offen,
+                quelle: r.quelle.clone(),
+            }
+        })
+        .collect())
+}
+
+pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
+    let l = lage(ctx).await?;
+    let r = l
+        .roh
+        .iter()
+        .find(|r| r.id == id)
+        .cloned()
+        .ok_or_else(|| not_found("Rechnung", "Diese Rechnung"))?;
+    let s = l.stand(&r);
+    let kunde = match &r.kunde {
+        Some(k) => k.clone(),
+        None => partner::einer(ctx, r.kunde_id).await?,
+    };
+    let absender = match &r.absender {
+        Some(a) => a.clone(),
+        None => absender(ctx, r.betrieb_id).await?,
+    };
+    let en = ctx.sprache == Sprache::En;
+    let fehlend_ = if r.ausgestellt_am.is_none() {
+        fehlend(&absender, &kunde, &r.positionen, r.leistungstag().is_some(), en)
+    } else {
+        vec![]
+    };
+    let schritt = |code: &str, en_t: &str, de_t: &str| Schritt {
+        code: code.into(),
+        text: if en { en_t.into() } else { de_t.into() },
+    };
+    let naechster_schritt = match s.zustand {
+        "entwurf" if !fehlend_.is_empty() => schritt("ergaenzen", "Complete the missing data.", "Fehlende Angaben ergänzen."),
+        "entwurf" => schritt("ausstellen", "Issue the Rechnung.", "Rechnung ausstellen."),
+        "ausgestellt" => schritt("senden", "Send the Rechnung.", "Rechnung senden."),
+        "nicht_zugestellt" => schritt(
+            "zustellung_pruefen",
+            "The delivery failed: check the address and send again, or mark it as sent another way.",
+            "Die Zustellung ist fehlgeschlagen: Adresse prüfen und erneut senden, oder als anders gesendet markieren.",
+        ),
+        "ueberfaellig" => schritt("mahnen", "Overdue: see the Mahnung case.", "Überfällig: zum Mahnfall."),
+        "gesendet" | "teilweise_bezahlt" => schritt("zahlung_abwarten", "Wait for the payment.", "Zahlung abwarten."),
+        _ => schritt("keiner", "Nothing to do.", "Nichts zu tun."),
+    };
+    let dateien = r
+        .datei
+        .as_ref()
+        .map(|h| Datei {
+            art: "pdf".into(),
+            hash: hex::encode(h),
+            medientyp: "application/pdf".into(),
+            name: format!("{}.pdf", r.nummer.clone().unwrap_or_else(|| "rechnung".into())),
+        })
+        .into_iter()
+        .collect();
+    Ok(Rechnung {
+        rechnung_id: r.id,
+        betrieb_id: r.betrieb_id,
+        art: r.art.clone(),
+        zustand: s.zustand.into(),
+        nummer: r.nummer.clone(),
+        quelle: r.quelle.clone(),
+        eigene_nummer: r.quelle.is_some(),
+        rechnungsdatum: r.rechnungsdatum,
+        faellig_am: r.faellig_am,
+        leistungsdatum: r.leistungsdatum,
+        leistungszeitraum: r.leistungszeitraum,
+        kunde,
+        absender,
+        summen: summen(&r.positionen),
+        positionen: r.positionen.clone(),
+        hinweise: r.hinweise.clone(),
+        text: r.text.clone(),
+        zahlungsziel_tage: r.zahlungsziel_tage,
+        storno_von: r.storno_von,
+        korrektur_von: r.korrektur_von,
+        storniert_durch: s.storniert_durch,
+        korrigiert_durch: s.korrigiert_durch,
+        angebot_id: r.angebot_id,
+        serie_id: r.serie_id,
+        buchung_id: r.buchung_id,
+        posten_id: r.buchung_id.filter(|_| r.art != "storno"),
+        offen: s.offen,
+        gezahlt: s.gezahlt,
+        dateien,
+        zustellungen: s.zustellungen,
+        fehlend: fehlend_,
+        naechster_schritt,
+        erstellt_am: r.erstellt_am,
+        ausgestellt_am: r.ausgestellt_am,
+        ausgestellt_von: r.ausgestellt_von.clone(),
+    })
+}
+
+fn unveraenderlich(nummer: &str) -> Error {
+    Error::new(Code::Conflict, format!("Rechnung {nummer} is issued and never changes"))
+        .de(format!("Die Rechnung {nummer} ist ausgestellt und lässt sich nicht mehr ändern."))
+        .next("Create a Stornorechnung or Korrekturrechnung.")
+        .next_de("Stornorechnung oder Korrekturrechnung erstellen")
+}
+
+/// Writes an Entwurf (new or replaced) after resolving its positions. `bezug`: Storno of,
+/// Korrektur of, series.
+pub(crate) async fn entwurf_schreiben(
+    ctx: &mut Ctx,
+    e: RechnungEingabe,
+    art: &str,
+    bezug: (Option<Uuid>, Option<Uuid>, Option<Uuid>),
+) -> Result<Uuid, Error> {
+    let betrieb = betrieb(ctx, e.betrieb_id).await?;
+    let kunde = partner::einer(ctx, e.kunde_id).await?;
+    if kunde.archiviert_am.is_some() || !kunde.ist_kunde() {
+        return Err(validation(
+            format!("{} is no active Kunde", kunde.name),
+            format!("{} ist kein aktiver Kunde.", kunde.name),
+        ));
+    }
+    if let Some(z) = e.leistungszeitraum
+        && z.bis < z.von
+    {
+        return Err(validation("the period ends before it begins", "Der Zeitraum endet vor seinem Beginn."));
+    }
+    let tag = e.leistungsdatum.or(e.leistungszeitraum.map(|z| z.bis)).unwrap_or_else(|| ctx.heute());
+    let (positionen, hinweise) = behandeln(ctx, &kunde, &e.positionen, tag).await?;
+    let (storno_von, korrektur_von, serie_id) = bezug;
+    let id = e.rechnung_id.unwrap_or_else(Uuid::new_v4);
+    sqlx::query(
+        "insert into rechnung (mandant_id, id, betrieb_id, art, kunde_id, positionen, leistungsdatum, leistung_von, leistung_bis,
+           zahlungsziel_tage, text, hinweise, storno_von, korrektur_von, angebot_id, serie_id, erstellt_am, erstellt_von)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         on conflict (id) do update set betrieb_id = $3, kunde_id = $5, positionen = $6, leistungsdatum = $7,
+           leistung_von = $8, leistung_bis = $9, zahlungsziel_tage = $10, text = $11, hinweise = $12, angebot_id = $15",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(betrieb)
+    .bind(art)
+    .bind(kunde.geschaeftspartner_id)
+    .bind(json(&positionen)?)
+    .bind(e.leistungsdatum)
+    .bind(e.leistungszeitraum.map(|z| z.von))
+    .bind(e.leistungszeitraum.map(|z| z.bis))
+    .bind(e.zahlungsziel_tage)
+    .bind(&e.text)
+    .bind(json(&hinweise)?)
+    .bind(storno_von)
+    .bind(korrektur_von)
+    .bind(e.angebot_id)
+    .bind(serie_id)
+    .bind(ctx.now)
+    .bind(actor_json(ctx)?)
+    .execute(ctx.db())
+    .await?;
+    Ok(id)
+}
+
+// ---------- rendering ----------
+
+pub(crate) fn betrag_text(b: Betrag) -> String {
+    let b = rund(b);
+    let s = format!("{:.2}", b.abs());
+    let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
+    let mut g = String::new();
+    for (i, c) in ganz.chars().enumerate() {
+        if i > 0 && (ganz.len() - i) % 3 == 0 {
+            g.push('.');
+        }
+        g.push(c);
+    }
+    format!("{}{g},{cent}", if b < Betrag::ZERO { "-" } else { "" })
+}
+
+pub(crate) fn datum_text(d: NaiveDate) -> String {
+    d.format("%d.%m.%Y").to_string()
+}
+
+fn menge_text(m: Betrag) -> String {
+    m.normalize().to_string().replace('.', ",")
+}
+
+/// The sender and the recipient block, shared by Rechnung and Mahnung.
+pub(crate) fn kopf(d: &mut Dokument, a: &Absender, k: &Geschaeftspartner, rechts: &[(String, String)]) {
+    let name = a.name.clone().unwrap_or_default();
+    if !d.logo(RAND, RAND, 170.0, 60.0) {
+        d.text(RAND, RAND + 18.0, 16.0, true, &name);
+    }
+    let ort = format!("{} {}", a.plz.clone().unwrap_or_default(), a.ort.clone().unwrap_or_default());
+    let zeile: Vec<String> = [Some(name), a.strasse.clone(), Some(ort)]
+        .into_iter()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    d.text(RAND, 150.0, 7.0, false, &zeile.join(" · "));
+    let mut empf = vec![k.name.clone()];
+    empf.extend(k.strasse.clone());
+    empf.push(format!("{} {}", k.plz.clone().unwrap_or_default(), k.ort.clone().unwrap_or_default()).trim().to_string());
+    if k.land != "DE" {
+        empf.push(k.land.clone());
+    }
+    for (i, z) in empf.iter().enumerate() {
+        d.text(RAND, 166.0 + 13.0 * i as f32, 10.0, false, z);
+    }
+    for (i, (l, w)) in rechts.iter().enumerate() {
+        let y = 166.0 + 13.0 * i as f32;
+        d.text(360.0, y, 9.0, false, l);
+        d.rechts(BREITE - RAND, y, 9.0, false, w);
+    }
+    d.y = 270.0;
+}
+
+pub(crate) fn fuss(a: &Absender) -> Vec<String> {
+    let ort = format!("{} {}", a.plz.clone().unwrap_or_default(), a.ort.clone().unwrap_or_default());
+    let z1 = vec![a.name.clone(), a.strasse.clone(), Some(ort)];
+    let z2 = vec![
+        a.steuernummer.as_ref().map(|s| format!("Steuernummer {s}")),
+        a.ust_idnr.as_ref().map(|s| format!("USt-IdNr. {s}")),
+        a.email.clone(),
+    ];
+    let z3 = vec![a.iban.as_ref().map(|s| format!("IBAN {s}")), a.bic.as_ref().map(|s| format!("BIC {s}"))];
+    [z1, z2, z3]
+        .into_iter()
+        .map(|z| {
+            z.into_iter()
+                .flatten()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        })
+        .filter(|z| !z.is_empty())
+        .collect()
+}
+
+/// Draws the free text (safe Markdown subset).
+pub(crate) fn freitext(d: &mut Dokument, text: &str) {
+    for (fett, z) in pdf::markdown(text) {
+        for l in pdf::umbrechen(&z, 9.0, fett, BREITE - 2.0 * RAND) {
+            d.weiter(12.0, 60.0);
+            d.text(RAND, d.y, 9.0, fett, &l);
+        }
+    }
+}
+
+pub(crate) struct Darstellung<'a> {
+    pub art: &'a str,
+    pub nummer: &'a str,
+    pub rechnungsdatum: NaiveDate,
+    pub faellig_am: NaiveDate,
+    pub leistungsdatum: Option<NaiveDate>,
+    pub leistungszeitraum: Option<Zeitraum>,
+    pub bezug: Option<(String, NaiveDate)>,
+    pub absender: &'a Absender,
+    pub kunde: &'a Geschaeftspartner,
+    pub positionen: &'a [Position],
+    pub hinweise: &'a [Hinweis],
+    pub text: Option<&'a str>,
+    pub logo: Option<pdf::Bild>,
+}
+
+/// The one template: the same fields always give the same bytes.
+pub(crate) fn rendern(r: &Darstellung) -> Vec<u8> {
+    let mut d = Dokument::neu(r.logo.clone(), fuss(r.absender));
+    let mut rechts = vec![
+        ("Rechnungsnummer".to_string(), r.nummer.to_string()),
+        ("Rechnungsdatum".into(), datum_text(r.rechnungsdatum)),
+    ];
+    match (r.leistungsdatum, r.leistungszeitraum) {
+        (_, Some(z)) => rechts.push((
+            "Leistungszeitraum".into(),
+            format!("{} bis {}", datum_text(z.von), datum_text(z.bis)),
+        )),
+        (Some(t), None) => rechts.push(("Leistungsdatum".into(), datum_text(t))),
+        _ => {}
+    }
+    if let Some(n) = &r.kunde.nummer {
+        rechts.push(("Kundennummer".into(), n.clone()));
+    }
+    if let Some(u) = r.kunde.ust_idnr.as_ref().filter(|_| r.kunde.sitz != Sitz::Inland) {
+        rechts.push(("USt-IdNr. Kunde".into(), u.clone()));
+    }
+    kopf(&mut d, r.absender, r.kunde, &rechts);
+    let titel = match r.art {
+        "storno" => "Stornorechnung",
+        "korrektur" => "Korrekturrechnung",
+        _ => "Rechnung",
+    };
+    d.text(RAND, d.y, 14.0, true, &format!("{titel} {}", r.nummer));
+    if let Some((nr, datum)) = &r.bezug {
+        d.weiter(16.0, 60.0);
+        // kb umsatzsteuer/storno-und-14c.md: the document names the original by number and date
+        // (Abschnitt 14.11 Abs. 1 UStAE) and shows the amounts with a minus sign.
+        let satz = match r.art {
+            "storno" => format!(
+                "Stornierung der Rechnung {nr} vom {}; die Rechnung wird in voller Höhe storniert.",
+                datum_text(*datum)
+            ),
+            _ => format!("Diese Rechnung korrigiert und ersetzt die Rechnung {nr} vom {}.", datum_text(*datum)),
+        };
+        d.text(RAND, d.y, 9.0, false, &satz);
+    }
+    d.weiter(26.0, 60.0);
+    let steuer_spalte = r.positionen.iter().any(|p| p.steuersatz > Betrag::ZERO);
+    let (x_menge, x_preis, x_ust, x_betrag) = (330.0, 420.0, 470.0, BREITE - RAND);
+    d.text(RAND, d.y, 8.0, true, "Pos.");
+    d.text(RAND + 28.0, d.y, 8.0, true, "Bezeichnung");
+    d.rechts(x_menge, d.y, 8.0, true, "Menge");
+    d.rechts(x_preis, d.y, 8.0, true, "Einzelpreis");
+    if steuer_spalte {
+        d.rechts(x_ust, d.y, 8.0, true, "USt");
+    }
+    d.rechts(x_betrag, d.y, 8.0, true, "Betrag (EUR)");
+    d.weiter(5.0, 60.0);
+    d.linie(RAND, BREITE - RAND, d.y);
+    for p in r.positionen {
+        d.weiter(14.0, 80.0);
+        d.text(RAND, d.y, 9.0, false, &p.pos.to_string());
+        d.rechts(x_menge, d.y, 9.0, false, &format!("{} {}", menge_text(p.menge), p.einheit));
+        d.rechts(x_preis, d.y, 9.0, false, &betrag_text(p.preis_netto));
+        if steuer_spalte && p.steuersatz > Betrag::ZERO {
+            d.rechts(x_ust, d.y, 9.0, false, &format!("{} %", satz_text(Some(p.steuersatz))));
+        }
+        d.rechts(x_betrag, d.y, 9.0, false, &betrag_text(p.netto));
+        for (i, z) in pdf::umbrechen(&p.bezeichnung, 9.0, false, 220.0).iter().enumerate() {
+            if i > 0 {
+                d.weiter(11.0, 80.0);
+            }
+            d.text(RAND + 28.0, d.y, 9.0, false, z);
+        }
+    }
+    d.weiter(8.0, 80.0);
+    d.linie(300.0, BREITE - RAND, d.y);
+    let s = summen(r.positionen);
+    let summe = |d: &mut Dokument, l: &str, b: Betrag, fett: bool| {
+        d.weiter(14.0, 60.0);
+        d.text(300.0, d.y, 9.0, fett, l);
+        d.rechts(x_betrag, d.y, 9.0, fett, &betrag_text(b));
+    };
+    if !s.steuer.is_empty() {
+        summe(&mut d, "Summe netto", s.netto, false);
+        for st in &s.steuer {
+            summe(
+                &mut d,
+                &format!("Umsatzsteuer {} % auf {}", satz_text(Some(st.satz)), betrag_text(st.netto)),
+                st.steuer,
+                false,
+            );
+        }
+    }
+    summe(&mut d, "Gesamtbetrag (EUR)", s.brutto, true);
+    d.weiter(10.0, 60.0);
+    for h in r.hinweise {
+        d.weiter(13.0, 60.0);
+        d.text(RAND, d.y, 9.0, true, &h.text);
+    }
+    if r.art != "storno" && s.brutto > Betrag::ZERO {
+        d.weiter(18.0, 60.0);
+        let mut z = format!("Zahlbar bis {} ohne Abzug.", datum_text(r.faellig_am));
+        if let Some(i) = &r.absender.iban {
+            z += &format!(" Bitte überweisen Sie auf IBAN {i} mit der Rechnungsnummer als Verwendungszweck.");
+        }
+        for l in pdf::umbrechen(&z, 9.0, false, BREITE - 2.0 * RAND) {
+            d.text(RAND, d.y, 9.0, false, &l);
+            d.weiter(12.0, 60.0);
+        }
+    }
+    if let Some(t) = r.text.filter(|t| !t.trim().is_empty()) {
+        d.weiter(10.0, 60.0);
+        freitext(&mut d, t);
+    }
+    d.fertig()
+}
+
+pub(crate) async fn logo(ctx: &mut Ctx, betrieb: Uuid) -> Result<Option<pdf::Bild>, Error> {
+    let hash: Option<Option<Vec<u8>>> = sqlx::query_scalar("select logo from rechnungsangaben where betrieb_id = $1")
+        .bind(betrieb)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(hash) = hash.flatten() else { return Ok(None) };
+    let bytes = datei_lesen(ctx, &hash).await?;
+    Ok(pdf::bild(&bytes))
+}
+
+pub(crate) async fn datei_lesen(ctx: &mut Ctx, hash: &[u8]) -> Result<Vec<u8>, Error> {
+    let Target::Mandant(m) = ctx.target else {
+        return Err(internal("files belong to a Mandant"));
+    };
+    let ablage = ctx.services.get::<Ablage>()?;
+    let h: [u8; 32] = hash.try_into().map_err(internal)?;
+    Ok(ablage.lesen(ctx.db(), m, &h).await?.1)
+}
+
+pub(crate) async fn ablegen(ctx: &mut Ctx, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let ablage = ctx.services.get::<Ablage>()?;
+    Ok(ablage.ablegen(ctx, bytes, "application/pdf").await?.to_vec())
+}
+
+pub(crate) fn hash_hex(h: &str) -> Result<Vec<u8>, Error> {
+    hex::decode(h)
+        .ok()
+        .filter(|b| b.len() == 32)
+        .ok_or_else(|| validation("a file is a SHA-256 in hex", "Eine Datei ist ein SHA-256 in Hex."))
+}
+
+async fn zahlungsziel(ctx: &mut Ctx, k: &Geschaeftspartner, eigen: Option<i32>, betrieb: Uuid) -> Result<i32, Error> {
+    let standard: Option<Option<i32>> =
+        sqlx::query_scalar("select zahlungsziel_tage from rechnungsangaben where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_optional(ctx.db())
+            .await?;
+    Ok(eigen.or(k.zahlungsziel_tage).or(standard.flatten()).unwrap_or(14))
+}
+
+async fn bezug_von(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Option<(String, NaiveDate)>, Error> {
+    let Some(id) = id else { return Ok(None) };
+    let o = roh(ctx, id).await?;
+    Ok(o.nummer.zip(o.rechnungsdatum))
+}
+
+// ---------- Commands ----------
+
+pub struct EntwurfAnlegen;
+
+impl Command for EntwurfAnlegen {
+    const NAME: &'static str = "rechnung.entwurf_anlegen";
+    const DESCRIPTION: &'static str = "Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungEingabe;
+    type Output = Rechnung;
+    async fn handle(mut e: RechnungEingabe, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        e.rechnung_id = None;
+        let id = entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
+        lesen(ctx, id).await
+    }
+}
+
+pub struct EntwurfAendern;
+
+impl Command for EntwurfAendern {
+    const NAME: &'static str = "rechnung.entwurf_aendern";
+    const DESCRIPTION: &'static str = "Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungEingabe;
+    type Output = Rechnung;
+    async fn handle(e: RechnungEingabe, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        let id = e.rechnung_id.ok_or_else(|| validation("rechnung_id is missing", "rechnung_id fehlt."))?;
+        let r = roh(ctx, id).await?;
+        if let Some(n) = &r.nummer {
+            return Err(unveraenderlich(n));
+        }
+        entwurf_schreiben(ctx, e, &r.art, (r.storno_von, r.korrektur_von, r.serie_id)).await?;
+        lesen(ctx, id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RechnungId {
+    pub rechnung_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Geloescht {
+    pub rechnung_id: Uuid,
+}
+
+pub struct EntwurfLoeschen;
+
+impl Command for EntwurfLoeschen {
+    const NAME: &'static str = "rechnung.entwurf_loeschen";
+    const DESCRIPTION: &'static str = "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungId;
+    type Output = Geloescht;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Geloescht, Error> {
+        let r = roh(ctx, p.rechnung_id).await?;
+        if let Some(n) = &r.nummer {
+            return Err(unveraenderlich(n));
+        }
+        sqlx::query("delete from rechnung where id = $1")
+            .bind(p.rechnung_id)
+            .execute(ctx.db())
+            .await?;
+        Ok(Geloescht {
+            rechnung_id: p.rechnung_id,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Inhalt {
+    pub medientyp: String,
+    /// base64.
+    pub inhalt: String,
+}
+
+pub struct Vorschau;
+
+impl Command for Vorschau {
+    const NAME: &'static str = "rechnung.vorschau";
+    const DESCRIPTION: &'static str = "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.";
+    const KIND: Kind = Kind::Query;
+    type Payload = RechnungId;
+    type Output = Inhalt;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Inhalt, Error> {
+        use base64::Engine;
+        let r = lesen(ctx, p.rechnung_id).await?;
+        let bytes = match r.dateien.first() {
+            Some(d) => datei_lesen(ctx, &hash_hex(&d.hash)?).await?,
+            None => {
+                let datum = ctx.heute();
+                let ziel = zahlungsziel(ctx, &r.kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
+                let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
+                let logo = logo(ctx, r.betrieb_id).await?;
+                rendern(&Darstellung {
+                    art: &r.art,
+                    nummer: "ENTWURF",
+                    rechnungsdatum: datum,
+                    faellig_am: datum + Duration::days(ziel.into()),
+                    leistungsdatum: r.leistungsdatum,
+                    leistungszeitraum: r.leistungszeitraum,
+                    bezug,
+                    absender: &r.absender,
+                    kunde: &r.kunde,
+                    positionen: &r.positionen,
+                    hinweise: &r.hinweise,
+                    text: r.text.as_deref(),
+                    logo,
+                })
+            }
+        };
+        Ok(Inhalt {
+            medientyp: "application/pdf".into(),
+            inhalt: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    }
+}
+
+/// The next number of the product's Nummernkreis of a Betrieb; the counter moves on.
+async fn naechste_nummer(ctx: &mut Ctx, betrieb: Uuid, jahr: i32) -> Result<(String, i64), Error> {
+    sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")
+        .bind(ctx.target.id())
+        .bind(betrieb)
+        .execute(ctx.db())
+        .await?;
+    // The row lock makes two callers wait for each other (the chain lock of the Mandant does too).
+    let (muster, n): (String, i64) =
+        sqlx::query_as("select muster, naechste from rechnungsangaben where betrieb_id = $1 for update")
+            .bind(betrieb)
+            .fetch_one(ctx.db())
+            .await?;
+    sqlx::query("update rechnungsangaben set naechste = naechste + 1 where betrieb_id = $1")
+        .bind(betrieb)
+        .execute(ctx.db())
+        .await?;
+    Ok((nummer_nach(&muster, jahr, n), n))
+}
+
+pub(crate) fn nummer_nach(muster: &str, jahr: i32, n: i64) -> String {
+    let mut s = muster.replace("{jahr}", &jahr.to_string());
+    if let Some(i) = s.find("{nummer:") {
+        let ende = s[i..].find('}').map_or(s.len() - 1, |e| i + e);
+        let breite: usize = s[i + 8..ende].parse().unwrap_or(1);
+        s.replace_range(i..=ende, &format!("{n:0breite$}"));
+    }
+    s.replace("{nummer}", &n.to_string())
+}
+
+/// One capture line per Kategorie and rate, "noch offen" against Forderungen, the given Beleg.
+async fn buchen_mit_beleg(
+    ctx: &mut Ctx,
+    r: &Roh,
+    kunde: &Geschaeftspartner,
+    nummer: &str,
+    datum: NaiveDate,
+    beleg: Uuid,
+    korrektur: Option<Uuid>,
+) -> Result<Uuid, Error> {
+    let mut zeilen: Vec<ZeileErfassung> = vec![];
+    for p in &r.positionen {
+        match zeilen
+            .iter_mut()
+            .find(|z| z.kategorie.as_deref() == Some(&p.kategorie) && z.steuersatz == Some(p.steuersatz))
+        {
+            Some(z) => z.netto = Some(z.netto.unwrap_or_default() + p.netto),
+            None => zeilen.push(ZeileErfassung {
+                kategorie: Some(p.kategorie.clone()),
+                netto: Some(p.netto),
+                steuersatz: Some(p.steuersatz),
+                ..Default::default()
+            }),
+        }
+    }
+    let e = Erfassung {
+        beleg_id: Some(beleg),
+        eigenbeleg: None,
+        vorgang_id: None,
+        betrieb_id: Some(r.betrieb_id),
+        belegdaten: BelegdatenEingabe {
+            belegart: Some(crate::eingang::Belegart::Rechnung),
+            aussteller: Some(kunde.name.clone()),
+            belegdatum: Some(datum),
+            leistungsdatum: r.leistungstag(),
+            rechnungsnummer: Some(nummer.into()),
+            brutto: Some(summen(&r.positionen).brutto),
+            zeilen,
+            ..Default::default()
+        },
+        erstattung: false,
+        bezahlt: Some(Bezahlt::NochOffen),
+        text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
+        geschaeftspartner_id: Some(kunde.geschaeftspartner_id),
+    };
+    crate::erfassung::erfassen(ctx, e, korrektur, None, None)
+        .await?
+        .buchung_id
+        .ok_or_else(|| {
+            validation(
+                "this Rechnung looks like one booked already (same content); see the Rückfrage in the Eingang",
+                "Diese Rechnung sieht aus wie eine schon gebuchte (gleicher Inhalt); sieh die Rückfrage im Eingang.",
+            )
+        })
+}
+
+async fn buchen(ctx: &mut Ctx, r: &Roh, kunde: &Geschaeftspartner, nummer: &str, datum: NaiveDate, seiten: &[Vec<u8>], korrektur: Option<Uuid>) -> Result<Uuid, Error> {
+    let beleg = crate::journal::neuer_beleg(ctx, seiten, None, None, None, &[], None).await?;
+    buchen_mit_beleg(ctx, r, kunde, nummer, datum, beleg, korrektur).await
+}
+
+/// Refuses a Storno or Korrektur of a Rechnung whose Posten has payments.
+async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
+    let nr = o.nummer.clone().unwrap_or_default();
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from zahlung z where z.posten_id = $1 and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
+    )
+    .bind(o.buchung_id)
+    .fetch_one(ctx.db())
+    .await?;
+    if n > 0 {
+        return Err(Error::new(Code::Conflict, format!("payments are linked to Rechnung {nr}"))
+            .de(format!("Mit der Rechnung {nr} sind Zahlungen verbunden."))
+            .next("Reverse the payment first (buchung.stornieren or Zuordnung lösen).")
+            .next_de("Zahlung zuerst zurückbuchen"));
+    }
+    Ok(())
+}
+
+/// kb accounting/e-rechnung.md and umsatzsteuer/rechnungsanforderungen-vorsteuer.md: a structured
+/// E-Rechnung is due between businesses at home, not for a Kleinunternehmer (§ 34a Satz 4 UStDV)
+/// and not up to 250 euro (Abschnitt 14.6 Abs. 4 UStAE); until 2026 a PDF with consent, 2027
+/// depending on the Gesamtumsatz 2026, from 2028 always (§ 27 Abs. 38 UStG).
+fn e_rechnung(ctx: &mut Ctx, k: &Geschaeftspartner, leistung: NaiveDate, brutto: Betrag, ku: bool) -> Vec<Hinweis> {
+    let pflicht = k.sitz == Sitz::Inland && k.kundenart == Some(Kundenart::Unternehmer) && !ku && brutto > Betrag::from(250);
+    if !pflicht {
+        return vec![];
+    }
+    if leistung.year() >= 2027 {
+        ctx.warn(
+            "e_rechnung",
+            "A structured E-Rechnung is required for this Kunde: from 2027 unless your Gesamtumsatz 2026 was at most 800,000 euro, from 2028 always (§ 27 Abs. 38 UStG). This build issues PDF only.",
+            "Für diesen Kunden ist eine strukturierte E-Rechnung vorgeschrieben: ab 2027, außer dein Gesamtumsatz 2026 lag bei höchstens 800.000 Euro, ab 2028 immer (§ 27 Abs. 38 UStG). Dieser Build stellt nur PDF aus.",
+        );
+        return vec![];
+    }
+    vec![Hinweis {
+        code: "e_rechnung_zustimmung".into(),
+        text: "Für Leistungen bis 31.12.2026 ist eine PDF-Rechnung an einen inländischen Unternehmer mit seiner Zustimmung zulässig.".into(),
+        norm: "§ 27 Abs. 38 Nr. 1 UStG".into(),
+    }]
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AusstellenPayload {
+    pub rechnung_id: Uuid,
+    #[serde(default)]
+    pub rechnungsdatum: Option<NaiveDate>,
+}
+
+pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Rechnung, Error> {
+    let r = roh(ctx, p.rechnung_id).await?;
+    if let Some(n) = &r.nummer {
+        return Err(unveraenderlich(n));
+    }
+    let kunde = partner::einer(ctx, r.kunde_id).await?;
+    let a = absender(ctx, r.betrieb_id).await?;
+    let datum = p.rechnungsdatum.unwrap_or_else(|| ctx.heute());
+    let tag = r.leistungstag().unwrap_or(datum);
+    // The rule again on the day: the status may have changed since the Entwurf.
+    let eingabe: Vec<PositionEingabe> = r
+        .positionen
+        .iter()
+        .map(|p| PositionEingabe {
+            produkt_id: None,
+            bezeichnung: Some(p.bezeichnung.clone()),
+            menge: p.menge,
+            einheit: Some(p.einheit.clone()),
+            preis_netto: Some(p.preis_netto),
+            kategorie: Some(p.kategorie.clone()),
+            steuersatz: Some(p.steuersatz),
+        })
+        .collect();
+    let (_, mut hinweise) = behandeln(ctx, &kunde, &eingabe, tag).await?;
+    let f = fehlend(&a, &kunde, &r.positionen, r.leistungstag().is_some(), ctx.sprache == Sprache::En);
+    if !f.is_empty() {
+        let liste = f.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join("; ");
+        return Err(validation(
+            format!("the Rechnung lacks mandatory content (§ 14 Abs. 4 UStG): {liste}"),
+            format!("Der Rechnung fehlen Pflichtangaben (§ 14 Abs. 4 UStG): {liste}"),
+        )
+        .next(format!("Enter: {liste}"))
+        .next_de(format!("Eintragen: {liste}")));
+    }
+    let original = match r.storno_von.or(r.korrektur_von) {
+        Some(o) => {
+            let o = roh(ctx, o).await?;
+            ohne_zahlungen(ctx, &o).await?;
+            Some(o)
+        }
+        None => None,
+    };
+    let (nummer, zaehler) = naechste_nummer(ctx, r.betrieb_id, datum.year()).await?;
+    let ziel = zahlungsziel(ctx, &kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
+    let faellig = datum + Duration::days(ziel.into());
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
+    hinweise.extend(e_rechnung(ctx, &kunde, tag, summen(&r.positionen).brutto, ku));
+    if r.positionen.iter().any(|p| p.kategorie == "erloes_eu_unternehmer") {
+        partner::warnen_ustid(ctx, &kunde);
+    }
+    let gedruckt: Vec<Hinweis> = hinweise.iter().filter(|h| h.code != "e_rechnung_zustimmung").cloned().collect();
+    let logo = logo(ctx, r.betrieb_id).await?;
+    let bytes = rendern(&Darstellung {
+        art: &r.art,
+        nummer: &nummer,
+        rechnungsdatum: datum,
+        faellig_am: faellig,
+        leistungsdatum: r.leistungsdatum,
+        leistungszeitraum: r.leistungszeitraum,
+        bezug: original.as_ref().and_then(|o| o.nummer.clone().zip(o.rechnungsdatum)),
+        absender: &a,
+        kunde: &kunde,
+        positionen: &r.positionen,
+        hinweise: &gedruckt,
+        text: r.text.as_deref(),
+        logo,
+    });
+    let hash = ablegen(ctx, bytes).await?;
+    let buchung_id = match (r.art.as_str(), &original) {
+        ("storno", Some(o)) => {
+            let s = crate::journal::stornieren(ctx, o.buchung_id.ok_or_else(|| internal("original without Buchung"))?).await?;
+            let beleg = crate::journal::neuer_beleg(ctx, std::slice::from_ref(&hash), None, None, None, &[], None).await?;
+            sqlx::query("insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)")
+                .bind(ctx.target.id())
+                .bind(s.storno_id)
+                .bind(beleg)
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+            s.storno_id
+        }
+        ("korrektur", Some(o)) => {
+            let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
+            crate::journal::stornieren(ctx, alt).await?;
+            buchen(ctx, &r, &kunde, &nummer, datum, std::slice::from_ref(&hash), Some(alt)).await?
+        }
+        _ => buchen(ctx, &r, &kunde, &nummer, datum, std::slice::from_ref(&hash), None).await?,
+    };
+    sqlx::query(
+        "update rechnung set nummer = $2, zaehler = $3, rechnungsdatum = $4, faellig_am = $5, kunde = $6, absender = $7,
+           hinweise = $8, buchung_id = $9, datei = $10, ausgestellt_am = $11, ausgestellt_von = $12 where id = $1",
+    )
+    .bind(r.id)
+    .bind(&nummer)
+    .bind(zaehler)
+    .bind(datum)
+    .bind(faellig)
+    .bind(json(&kunde)?)
+    .bind(json(&a)?)
+    .bind(json(&hinweise)?)
+    .bind(buchung_id)
+    .bind(&hash)
+    .bind(ctx.now)
+    .bind(actor_json(ctx)?)
+    .execute(ctx.db())
+    .await?;
+    lesen(ctx, r.id).await
+}
+
+pub struct Ausstellen;
+
+impl Command for Ausstellen {
+    const NAME: &'static str = "rechnung.ausstellen";
+    const DESCRIPTION: &'static str = "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = AusstellenPayload;
+    type Output = Rechnung;
+    async fn handle(p: AusstellenPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        ausstellen(ctx, p).await
+    }
+}
+
+async fn ableiten_von(ctx: &mut Ctx, id: Uuid, art: &str) -> Result<Rechnung, Error> {
+    let o = roh(ctx, id).await?;
+    let nr = o.nummer.clone().ok_or_else(|| {
+        Error::new(Code::Conflict, "an Entwurf is changed or deleted, not reversed")
+            .de("Ein Entwurf wird geändert oder gelöscht, nicht storniert.")
+    })?;
+    if o.art == "storno" {
+        return Err(Error::new(Code::Conflict, format!("{nr} is a Stornorechnung")).de(format!("{nr} ist eine Stornorechnung.")));
+    }
+    let l = lage(ctx).await?;
+    let s = l.stand(&o);
+    let wartend = l
+        .roh
+        .iter()
+        .find(|x| (x.storno_von == Some(id) || x.korrektur_von == Some(id)) && x.ausgestellt_am.is_none());
+    if let Some(x) = s.storniert_durch.or(s.korrigiert_durch).or(wartend.map(|x| x.id)) {
+        return Err(Error::new(Code::Conflict, format!("Rechnung {nr} is reversed or corrected already ({x})"))
+            .de(format!("Die Rechnung {nr} ist schon storniert oder korrigiert ({x}).")));
+    }
+    ohne_zahlungen(ctx, &o).await?;
+    let positionen = o
+        .positionen
+        .iter()
+        .map(|p| PositionEingabe {
+            produkt_id: None,
+            bezeichnung: Some(p.bezeichnung.clone()),
+            menge: if art == "storno" { -p.menge } else { p.menge },
+            einheit: Some(p.einheit.clone()),
+            preis_netto: Some(p.preis_netto),
+            kategorie: Some(p.kategorie.clone()),
+            steuersatz: Some(p.steuersatz),
+        })
+        .collect();
+    let e = RechnungEingabe {
+        rechnung_id: None,
+        betrieb_id: Some(o.betrieb_id),
+        kunde_id: o.kunde_id,
+        positionen,
+        leistungsdatum: o.leistungsdatum,
+        leistungszeitraum: o.leistungszeitraum,
+        zahlungsziel_tage: o.zahlungsziel_tage,
+        text: if art == "storno" { None } else { o.text.clone() },
+        angebot_id: None,
+    };
+    let bezug = if art == "storno" { (Some(id), None, None) } else { (None, Some(id), None) };
+    let neu = entwurf_schreiben(ctx, e, art, bezug).await?;
+    lesen(ctx, neu).await
+}
+
+pub struct Stornieren;
+
+impl Command for Stornieren {
+    const NAME: &'static str = "rechnung.stornieren";
+    const DESCRIPTION: &'static str = "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated); issuing it reverses the original Buchung and closes the Offener Posten. The original keeps its number.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungId;
+    type Output = Rechnung;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        ableiten_von(ctx, p.rechnung_id, "storno").await
+    }
+}
+
+pub struct Korrigieren;
+
+impl Command for Korrigieren {
+    const NAME: &'static str = "rechnung.korrigieren";
+    const DESCRIPTION: &'static str = "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung; issuing it reverses the original Buchung and books the corrected one; the Offener Posten follows the corrected amount.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungId;
+    type Output = Rechnung;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        ableiten_von(ctx, p.rechnung_id, "korrektur").await
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EinliefernPayload {
+    /// The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
+    #[serde(default)]
+    pub quelle: Option<String>,
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub kunde_id: Uuid,
+    pub nummer: String,
+    pub rechnungsdatum: NaiveDate,
+    #[serde(default)]
+    pub faellig_am: Option<NaiveDate>,
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
+    #[serde(default)]
+    pub leistungszeitraum: Option<Zeitraum>,
+    #[serde(default)]
+    pub positionen: Option<Vec<PositionEingabe>>,
+    #[serde(default)]
+    pub netto: Option<Betrag>,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    #[serde(default)]
+    pub kategorie: Option<String>,
+    /// The document's files (POST /v1/dateien); without them the PDF is rendered from the fields.
+    #[serde(default)]
+    pub seiten: Option<Vec<String>>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+/// The numeric tail of an invoice number and what comes before it.
+fn schwanz(n: &str) -> (&str, Option<u64>) {
+    let i = n.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    (&n[..i], n[i..].parse().ok())
+}
+
+pub struct Einliefern;
+
+impl Command for Einliefern {
+    const NAME: &'static str = "rechnung.einliefern";
+    const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const IDEMPOTENT: bool = true;
+    type Payload = EinliefernPayload;
+    type Output = Rechnung;
+    async fn handle(p: EinliefernPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        let quelle = p
+            .quelle
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .unwrap_or("hochgeladen")
+            .to_string();
+        let nummer = p.nummer.trim().to_string();
+        if nummer.is_empty() {
+            return Err(validation("the number is missing", "Die Rechnungsnummer fehlt."));
+        }
+        let positionen = match (&p.positionen, p.netto) {
+            (Some(ps), None) if !ps.is_empty() => ps.clone(),
+            (None, Some(netto)) => vec![PositionEingabe {
+                produkt_id: None,
+                bezeichnung: Some(format!("Rechnung {nummer}")),
+                menge: Betrag::ONE,
+                einheit: Some("pauschal".into()),
+                preis_netto: Some(netto),
+                kategorie: p.kategorie.clone(),
+                steuersatz: p.steuersatz,
+            }],
+            _ => {
+                return Err(validation(
+                    "give either positionen or netto with steuersatz",
+                    "Gib entweder positionen oder netto mit steuersatz an.",
+                ));
+            }
+        };
+        let heute = ctx.heute();
+        if p.leistungsdatum.or(p.leistungszeitraum.map(|z| z.bis)).is_none_or(|t| t > heute) {
+            ctx.warn(
+                "leistungsdatum_fehlt_oder_in_der_zukunft",
+                "The date of the service is missing or lies in the future; it decides the Meldezeitraum.",
+                "Das Leistungsdatum fehlt oder liegt in der Zukunft; es entscheidet über den Meldezeitraum.",
+            );
+        }
+        let bestand: Vec<String> = alle_roh(ctx)
+            .await?
+            .into_iter()
+            .filter(|r| r.quelle.as_deref() == Some(quelle.as_str()))
+            .filter_map(|r| r.nummer)
+            .collect();
+        if bestand.contains(&nummer) {
+            ctx.warn(
+                "nummer_schon_vorhanden",
+                &format!("the number {nummer} exists already from {quelle}; saved anyway"),
+                &format!("Die Nummer {nummer} gibt es aus {quelle} schon; trotzdem gespeichert."),
+            );
+        } else if let (vor, Some(n)) = schwanz(&nummer) {
+            let hoechste = bestand
+                .iter()
+                .map(|x| schwanz(x))
+                .filter(|(v, _)| *v == vor)
+                .filter_map(|(_, m)| m)
+                .max();
+            if let Some(m) = hoechste.filter(|m| n > m + 1) {
+                let breite = nummer.len() - vor.len();
+                let fehlen: Vec<String> = (m + 1..n).take(10).map(|x| format!("{vor}{x:0breite$}")).collect();
+                let mehr = if n - m - 1 > 10 { " ..." } else { "" };
+                ctx.warn(
+                    "luecke_in_der_nummernfolge",
+                    &format!("missing in the series of {quelle}: {}{mehr}", fehlen.join(", ")),
+                    &format!("In der Folge von {quelle} fehlen: {}{mehr}", fehlen.join(", ")),
+                );
+            }
+        }
+        let e = RechnungEingabe {
+            rechnung_id: None,
+            betrieb_id: p.betrieb_id,
+            kunde_id: p.kunde_id,
+            positionen,
+            leistungsdatum: p.leistungsdatum,
+            leistungszeitraum: p.leistungszeitraum,
+            zahlungsziel_tage: None,
+            text: p.text.clone(),
+            angebot_id: None,
+        };
+        let id = entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
+        let r = roh(ctx, id).await?;
+        let kunde = partner::einer(ctx, r.kunde_id).await?;
+        let a = absender(ctx, r.betrieb_id).await?;
+        let ziel = zahlungsziel(ctx, &kunde, None, r.betrieb_id).await?;
+        let faellig = p.faellig_am.unwrap_or(p.rechnungsdatum + Duration::days(ziel.into()));
+        let mut seiten: Vec<Vec<u8>> = p.seiten.iter().flatten().map(|h| hash_hex(h)).collect::<Result<_, _>>()?;
+        for h in &seiten {
+            let da: bool = sqlx::query_scalar("select exists(select 1 from datei where hash = $1)")
+                .bind(h)
+                .fetch_one(ctx.db())
+                .await?;
+            if !da {
+                return Err(validation("no stored file with this hash", "Keine abgelegte Datei mit diesem Hash.")
+                    .next("Upload the file first (POST /v1/dateien).")
+                    .next_de("Lade die Datei zuerst hoch (POST /v1/dateien)."));
+            }
+        }
+        if seiten.is_empty() {
+            let logo = logo(ctx, r.betrieb_id).await?;
+            let bytes = rendern(&Darstellung {
+                art: "rechnung",
+                nummer: &nummer,
+                rechnungsdatum: p.rechnungsdatum,
+                faellig_am: faellig,
+                leistungsdatum: r.leistungsdatum,
+                leistungszeitraum: r.leistungszeitraum,
+                bezug: None,
+                absender: &a,
+                kunde: &kunde,
+                positionen: &r.positionen,
+                hinweise: &r.hinweise,
+                text: r.text.as_deref(),
+                logo,
+            });
+            seiten.push(ablegen(ctx, bytes).await?);
+        }
+        let buchung_id = buchen(ctx, &r, &kunde, &nummer, p.rechnungsdatum, &seiten, None).await?;
+        sqlx::query(
+            "update rechnung set quelle = $2, nummer = $3, rechnungsdatum = $4, faellig_am = $5, kunde = $6, absender = $7,
+               buchung_id = $8, datei = $9, ausgestellt_am = $10, ausgestellt_von = $11 where id = $1",
+        )
+        .bind(id)
+        .bind(&quelle)
+        .bind(&nummer)
+        .bind(p.rechnungsdatum)
+        .bind(faellig)
+        .bind(json(&kunde)?)
+        .bind(json(&a)?)
+        .bind(buchung_id)
+        .bind(&seiten[0])
+        .bind(ctx.now)
+        .bind(actor_json(ctx)?)
+        .execute(ctx.db())
+        .await?;
+        lesen(ctx, id).await
+    }
+}
+
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "rechnung.lesen";
+    const DESCRIPTION: &'static str = "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = RechnungId;
+    type Output = Rechnung;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        lesen(ctx, p.rechnung_id).await
+    }
+}
+
+const RECHNUNGEN: Spalten = Spalten {
+    text: &["nummer", "kunde"],
+    datum: Some("rechnungsdatum"),
+    kategorien: &["zustand", "kunde_id", "art"],
+    sortierbar: &["rechnungsdatum", "nummer", "brutto", "faellig_am"],
+    csv: Some(&[
+        "nummer",
+        "art",
+        "zustand",
+        "kunde",
+        "rechnungsdatum",
+        "faellig_am",
+        "netto",
+        "brutto",
+        "offen",
+        "quelle",
+    ]),
+};
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct RechnungListe {
+    #[serde(flatten)]
+    pub liste: Liste<Rechnungszeile>,
+    pub summe_offen: Betrag,
+    pub summe_ueberfaellig: Betrag,
+}
+
+pub struct ListeAbfrage;
+
+impl Command for ListeAbfrage {
+    const NAME: &'static str = "rechnung.liste";
+    const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Listenabfrage;
+    type Output = RechnungListe;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<RechnungListe, Error> {
+        let zeilen = zeilen(ctx).await?;
+        let (_, idx) = q.auswahl(&zeilen, &RECHNUNGEN)?;
+        let summe_offen = idx.iter().map(|i| zeilen[*i].offen).sum();
+        let summe_ueberfaellig = idx
+            .iter()
+            .filter(|i| zeilen[**i].zustand == "ueberfaellig")
+            .map(|i| zeilen[*i].offen)
+            .sum();
+        Ok(RechnungListe {
+            liste: q.anwenden(zeilen, &RECHNUNGEN)?,
+            summe_offen,
+            summe_ueberfaellig,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Dateien {
+    pub dateien: Vec<Datei>,
+}
+
+pub struct Ausgeben;
+
+impl Command for Ausgeben {
+    const NAME: &'static str = "rechnung.ausgeben";
+    const DESCRIPTION: &'static str = "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF only; ZUGFeRD and XRechnung wait for their kb document.";
+    const KIND: Kind = Kind::Query;
+    type Payload = RechnungId;
+    type Output = Dateien;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Dateien, Error> {
+        let r = lesen(ctx, p.rechnung_id).await?;
+        if r.nummer.is_none() {
+            return Err(Error::new(Code::Conflict, "an Entwurf has no files yet")
+                .de("Ein Entwurf hat noch keine Dateien.")
+                .next("Issue it first, or use rechnung.vorschau.")
+                .next_de("Erst ausstellen, oder rechnung.vorschau nutzen."));
+        }
+        Ok(Dateien { dateien: r.dateien })
+    }
+}
+
+// ---------- Rechnungsangaben ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Rechnungsangaben {
+    pub betrieb_id: Uuid,
+    pub absender: Absender,
+    pub logo: Option<String>,
+    pub muster: String,
+    pub naechste_nummer: i64,
+    pub beispiel: String,
+    pub zahlungsziel_tage: Option<i32>,
+    pub mail_konfiguriert: bool,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BetriebPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+}
+
+async fn angaben(ctx: &mut Ctx, betrieb: Uuid) -> Result<Rechnungsangaben, Error> {
+    let row: Option<(Option<Vec<u8>>, String, i64, Option<i32>)> =
+        sqlx::query_as("select logo, muster, naechste, zahlungsziel_tage from rechnungsangaben where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_optional(ctx.db())
+            .await?;
+    let (logo, muster, naechste, ziel) = row.unwrap_or((None, "RE-{jahr}-{nummer:4}".into(), 1, None));
+    let absender = absender(ctx, betrieb).await?;
+    let jahr = ctx.heute().year();
+    Ok(Rechnungsangaben {
+        betrieb_id: betrieb,
+        absender,
+        logo: logo.map(hex::encode),
+        beispiel: nummer_nach(&muster, jahr, naechste),
+        muster,
+        naechste_nummer: naechste,
+        zahlungsziel_tage: ziel,
+        mail_konfiguriert: mail_konfiguriert(ctx),
+    })
+}
+
+pub(crate) fn mail_konfiguriert(ctx: &Ctx) -> bool {
+    ctx.services.get::<Postausgang>().is_ok_and(|p| p.0.konfiguriert())
+}
+
+pub struct AngabenLesen;
+
+impl Command for AngabenLesen {
+    const NAME: &'static str = "rechnungsangaben.lesen";
+    const DESCRIPTION: &'static str = "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BetriebPayload;
+    type Output = Rechnungsangaben;
+    async fn handle(p: BetriebPayload, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        angaben(ctx, b).await
+    }
+}
+
+fn doppelt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Ok(Some(Option::deserialize(d)?))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AngabenSetzen {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    #[serde(default)]
+    pub absender: Option<Absender>,
+    /// A stored file (POST /v1/dateien); null removes the logo.
+    #[serde(default, deserialize_with = "doppelt")]
+    pub logo: Option<Option<String>>,
+    #[serde(default)]
+    pub muster: Option<String>,
+    #[serde(default)]
+    pub naechste_nummer: Option<i64>,
+    #[serde(default)]
+    pub zahlungsziel_tage: Option<i32>,
+}
+
+pub struct AngabenSetzenCmd;
+
+impl Command for AngabenSetzenCmd {
+    const NAME: &'static str = "rechnungsangaben.setzen";
+    const DESCRIPTION: &'static str = "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AngabenSetzen;
+    type Output = Rechnungsangaben;
+    async fn handle(p: AngabenSetzen, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")
+            .bind(ctx.target.id())
+            .bind(b)
+            .execute(ctx.db())
+            .await?;
+        if p.muster.is_some() || p.naechste_nummer.is_some() {
+            let ausgestellt: bool = sqlx::query_scalar(
+                "select exists(select 1 from rechnung where betrieb_id = $1 and quelle is null and nummer is not null)",
+            )
+            .bind(b)
+            .fetch_one(ctx.db())
+            .await?;
+            if ausgestellt {
+                return Err(Error::new(
+                    Code::Conflict,
+                    "the Nummernkreis has issued Rechnungen; its pattern and next number stay (gapless)",
+                )
+                .de("Im Nummernkreis gibt es ausgestellte Rechnungen; Muster und nächste Nummer bleiben (lückenlos)."));
+            }
+        }
+        if let Some(m) = &p.muster
+            && !(m.contains("{nummer}") || m.contains("{nummer:"))
+        {
+            return Err(validation(
+                "the pattern needs {nummer} or {nummer:4}",
+                "Das Muster braucht {nummer} oder {nummer:4}.",
+            ));
+        }
+        if p.naechste_nummer.is_some_and(|n| n < 1) {
+            return Err(validation("the next number is 1 or more", "Die nächste Nummer ist 1 oder größer."));
+        }
+        let logo = match &p.logo {
+            Some(Some(h)) => {
+                let hash = hash_hex(h)?;
+                let bytes = datei_lesen(ctx, &hash).await?;
+                if pdf::bild(&bytes).is_none() {
+                    return Err(validation(
+                        "the logo is a JPEG or a PNG with 8 bit RGB or grey, without transparency, not interlaced",
+                        "Das Logo ist ein JPEG oder ein PNG mit 8 Bit RGB oder Graustufen, ohne Transparenz, nicht interlaced.",
+                    ));
+                }
+                Some(Some(hash))
+            }
+            Some(None) => Some(None),
+            None => None,
+        };
+        sqlx::query(
+            "update rechnungsangaben set absender = coalesce($2, absender), muster = coalesce($3, muster),
+               naechste = coalesce($4, naechste), zahlungsziel_tage = coalesce($5, zahlungsziel_tage),
+               logo = case when $6 then $7 else logo end where betrieb_id = $1",
+        )
+        .bind(b)
+        .bind(p.absender.as_ref().map(json).transpose()?)
+        .bind(&p.muster)
+        .bind(p.naechste_nummer)
+        .bind(p.zahlungsziel_tage)
+        .bind(logo.is_some())
+        .bind(logo.flatten())
+        .execute(ctx.db())
+        .await?;
+        angaben(ctx, b).await
+    }
+}
+
+// ---------- sending ----------
+
+pub(crate) fn ohne_mailserver() -> Error {
+    Error::new(Code::Conflict, "no mail server is configured; nothing was sent")
+        .de("Es ist kein Mailserver eingerichtet; nichts wurde gesendet.")
+        .next("Enter the mail server in the settings of the installation (DECUMA_SMTP_HOST); issuing and downloading work regardless.")
+        .next_de("Mailserver in den Einstellungen der Installation eintragen (DECUMA_SMTP_HOST)")
+}
+
+/// Sends one message through the mail port and records the delivery; a rejection is a result.
+pub(crate) async fn zustellen(
+    ctx: &mut Ctx,
+    bezug: (Option<Uuid>, Option<Uuid>),
+    an: &str,
+    betreff: String,
+    text: String,
+    a: &Absender,
+    datei: (String, Vec<u8>),
+) -> Result<Zustellung, Error> {
+    let post = ctx.services.get::<Postausgang>()?;
+    let n = Nachricht {
+        an: an.into(),
+        betreff,
+        text,
+        link: None,
+        absender_name: Some(format!("{} über Decuma", a.name.clone().unwrap_or_default())),
+        antwort_an: a.email.clone(),
+        anhaenge: vec![Anhang {
+            name: datei.0,
+            medientyp: "application/pdf".into(),
+            groesse: datei.1.len(),
+            inhalt: datei.1,
+        }],
+    };
+    // ponytail: the mail leaves before the commit; a failing commit after a sent mail leaves no
+    // record (rare; an outbox consumer takes this over when the receiver of Work 1 arrives).
+    let (zustand, grund) = match post.0.senden(&n).await {
+        Ok(()) => ("uebergeben", None),
+        Err(e) => ("zurueckgewiesen", Some(e)),
+    };
+    let z = Zustellung {
+        zustellung_id: Uuid::new_v4(),
+        weg: "email".into(),
+        an: Some(an.into()),
+        am: ctx.now,
+        datum: ctx.heute(),
+        zustand: zustand.into(),
+        grund,
+        von: actor_json(ctx)?,
+    };
+    zustellung_schreiben(ctx, bezug, &z).await?;
+    Ok(z)
+}
+
+pub(crate) async fn zustellung_schreiben(ctx: &mut Ctx, bezug: (Option<Uuid>, Option<Uuid>), z: &Zustellung) -> Result<(), Error> {
+    sqlx::query(
+        "insert into zustellung (mandant_id, id, rechnung_id, mahnung_id, weg, an, am, datum, zustand, grund, von)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(ctx.target.id())
+    .bind(z.zustellung_id)
+    .bind(bezug.0)
+    .bind(bezug.1)
+    .bind(&z.weg)
+    .bind(&z.an)
+    .bind(z.am)
+    .bind(z.datum)
+    .bind(&z.zustand)
+    .bind(&z.grund)
+    .bind(&z.von)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SendenPayload {
+    pub rechnung_id: Uuid,
+    /// Default: the Kunde's e-mail for invoices.
+    #[serde(default)]
+    pub an: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Gesendet {
+    pub rechnung_id: Uuid,
+    pub zustand: String,
+    pub zustellung: Zustellung,
+}
+
+pub(crate) async fn senden(ctx: &mut Ctx, p: SendenPayload) -> Result<Gesendet, Error> {
+    let r = lesen(ctx, p.rechnung_id).await?;
+    let Some(nummer) = r.nummer.clone() else {
+        return Err(Error::new(Code::Conflict, "an Entwurf is not sent")
+            .de("Ein Entwurf wird nicht gesendet.")
+            .next("Issue it first.")
+            .next_de("erst ausstellen"));
+    };
+    if !mail_konfiguriert(ctx) {
+        return Err(ohne_mailserver());
+    }
+    let an = p.an.clone().or(r.kunde.email_rechnung.clone()).ok_or_else(|| {
+        validation("the Kunde has no e-mail for invoices", "Der Kunde hat keine E-Mail-Adresse für Rechnungen.")
+            .next("Enter the e-mail address of the Kunde.")
+            .next_de("E-Mail-Adresse beim Kunden eintragen")
+    })?;
+    let bytes = datei_lesen(ctx, &hash_hex(&r.dateien[0].hash)?).await?;
+    let name = r.absender.name.clone().unwrap_or_default();
+    let titel = match r.art.as_str() {
+        "storno" => "Stornorechnung",
+        "korrektur" => "Korrekturrechnung",
+        _ => "Rechnung",
+    };
+    let datum = r.rechnungsdatum.map(datum_text).unwrap_or_default();
+    let frist = r
+        .faellig_am
+        .filter(|_| r.art != "storno")
+        .map(|f| format!(", zahlbar bis {}", datum_text(f)))
+        .unwrap_or_default();
+    let text = format!(
+        "Guten Tag,\n\nanbei erhalten Sie die {titel} {nummer} vom {datum} über {} EUR{frist}.\n\nMit freundlichen Grüßen\n{name}\n",
+        betrag_text(r.summen.brutto)
+    );
+    let z = zustellen(
+        ctx,
+        (Some(r.rechnung_id), None),
+        &an,
+        format!("{titel} {nummer} von {name}"),
+        text,
+        &r.absender,
+        (format!("{nummer}.pdf"), bytes),
+    )
+    .await?;
+    let r = lesen(ctx, p.rechnung_id).await?;
+    Ok(Gesendet {
+        rechnung_id: r.rechnung_id,
+        zustand: r.zustand,
+        zustellung: z,
+    })
+}
+
+pub struct Senden;
+
+impl Command for Senden {
+    const NAME: &'static str = "rechnung.senden";
+    const DESCRIPTION: &'static str = "Send an issued Rechnung by e-mail with its PDF (from \"<Absender> über Decuma\", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
+    const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/rechnungen/{rechnung_id}");
+    type Payload = SendenPayload;
+    type Output = Gesendet;
+    async fn handle(p: SendenPayload, ctx: &mut Ctx) -> Result<Gesendet, Error> {
+        senden(ctx, p).await
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AndererWeg {
+    Post,
+    EigenesMailprogramm,
+    Persoenlich,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarkierenPayload {
+    pub rechnung_id: Uuid,
+    pub datum: NaiveDate,
+    pub weg: AndererWeg,
+}
+
+pub(crate) fn anders_gesendet(ctx: &Ctx, datum: NaiveDate, weg: AndererWeg, frueheste: Option<NaiveDate>) -> Result<Zustellung, Error> {
+    if datum > ctx.heute() || frueheste.is_some_and(|f| datum < f) {
+        return Err(validation(
+            "the day of sending lies before the document or after today",
+            "Der Versandtag liegt vor dem Dokument oder nach heute.",
+        ));
+    }
+    Ok(Zustellung {
+        zustellung_id: Uuid::new_v4(),
+        weg: partner::text_von(&weg),
+        an: None,
+        am: ctx.now,
+        datum,
+        zustand: "uebergeben".into(),
+        grund: None,
+        von: actor_json(ctx)?,
+    })
+}
+
+pub struct AlsGesendetMarkieren;
+
+impl Command for AlsGesendetMarkieren {
+    const NAME: &'static str = "rechnung.als_gesendet_markieren";
+    const DESCRIPTION: &'static str = "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = MarkierenPayload;
+    type Output = Rechnung;
+    async fn handle(p: MarkierenPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        let r = roh(ctx, p.rechnung_id).await?;
+        if r.nummer.is_none() {
+            return Err(Error::new(Code::Conflict, "an Entwurf is not sent").de("Ein Entwurf wird nicht gesendet."));
+        }
+        let z = anders_gesendet(ctx, p.datum, p.weg, r.rechnungsdatum)?;
+        zustellung_schreiben(ctx, (Some(r.id), None), &z).await?;
+        lesen(ctx, r.id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn number_patterns() {
+        assert_eq!(super::nummer_nach("RE-{jahr}-{nummer:4}", 2026, 7), "RE-2026-0007");
+        assert_eq!(super::nummer_nach("{nummer}", 2026, 12), "12");
+        assert_eq!(super::schwanz("A-0012"), ("A-", Some(12)));
+        assert_eq!(super::betrag_text("-1234567.5".parse().unwrap()), "-1.234.567,50");
+    }
+}
