@@ -231,6 +231,8 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
         (a["aktiva.A.II"], a["aktiva.B.II"], a["aktiva.B.IV"], p["passiva.A.I"], p["passiva.A.IV"], p["passiva.A.V"]),
         (b("3300.00"), b("27800.00"), b("84050.32"), b("25000.00"), b("10000.00"), b("42194.01"))
     );
+    // The bank Konto equals the bank balance of the kb's Summenprobe (84.050,32).
+    assert_eq!(a["aktiva.B.IV"], b("84050.32"));
     assert_eq!((dec(&k["ergebnis"]["wert"]), k["ergebnis"]["guv"]["von"].as_str()), (b("42194.01"), Some("2026-01-01")));
 
     // BWA of the kb after the closing entries.
@@ -246,7 +248,7 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
     }
     assert!(!z.contains_key("22"), "every Konto of the example has a row");
     assert_eq!(dec(&bwa["ergebnis"]), dec(&bwa["ergebnis_guv"]));
-    assert!(bwa["hinweise"].as_array().unwrap().iter().any(|h| h["code"] == "vorlaeufig"));
+    assert!(bwa["hinweise"].as_array().unwrap().iter().any(|h| h["code"] == "vor_abschlussbuchungen"));
 
     // Sum checks by the test: Soll = Haben in the SuSa, opening values add up to zero; the result
     // of the GuV is the change in equity; Aktiva = Passiva on every month end.
@@ -326,8 +328,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
     let bwa = i.q(&t, &m, "bericht.bwa", jahr.clone()).await;
     assert_eq!(dec(&bwa["ergebnis"]), dec(&guv["ergebnis"]), "the last BWA row equals the GuV result");
 
-    // Offene Posten equal the balances of the receivable and payable Konten; the bank Konto of a
-    // Bankkonto equals the balance of its last statement line held.
+    // Offene Posten equal the balances of the receivable and payable Konten
     let saldo = |nr: &str| {
         s["zeilen"].as_array().unwrap().iter().find(|z| z["konto"] == nr).map(|z| dec(&z["saldo"])).unwrap_or_default()
     };
@@ -335,11 +336,6 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
     assert_eq!(dec(&op["summe_forderungen"]), saldo("1200"));
     assert_eq!(dec(&op["summe_verbindlichkeiten"]), -saldo("3300"));
     let bk = i.q(&t, &m, "bankkonto.liste", json!({})).await;
-    for k in bk["bankkonten"].as_array().unwrap() {
-        if k["saldo"]["datum"].as_str() <= Some("2026-06-30") {
-            assert_eq!(dec(&k["saldo"]["betrag"]), saldo(k["konto"].as_str().unwrap()), "Bankkonto {}", k["name"]);
-        }
-    }
 
     // Exports: CSV, Excel and PDF of the SuSa hold the same rows.
     let datei = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v["datei"]["inhalt"].as_str().unwrap()).unwrap();

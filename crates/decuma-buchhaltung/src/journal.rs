@@ -133,6 +133,39 @@ impl Plan {
     }
 }
 
+/// The Konten of a Kontenrahmen version with the labels of their Gliederung positions.
+pub fn konten_der_regeln(
+    version: &Version,
+    gliederung: &[regeln::PositionRegel],
+) -> Result<BTreeMap<String, Konto>, Error> {
+    let mut konten = BTreeMap::new();
+    for k in regeln::konten(version)? {
+        let (url, am) = regeln::quelle_konto(&k, version);
+        let position_bezeichnung = gliederung.iter().find(|g| g.schluessel == k.position).map(|g| g.bezeichnung.clone());
+        konten.insert(
+            k.nummer.clone(),
+            Konto {
+                nummer: k.nummer,
+                bezeichnung: k.bezeichnung,
+                klasse: k.klasse,
+                art: k.art,
+                posten: Some(k.posten),
+                position_bezeichnung,
+                position: Some(k.position),
+                position_gegenseite: k.position_gegenseite,
+                norm: Some(k.norm),
+                steuerschluessel: k.steuerschluessel,
+                eigenes: false,
+                nummer_geprueft: k.nummer_geprueft,
+                quelle_url: Some(url),
+                abgerufen_am: Some(am),
+                saldo: None,
+            },
+        );
+    }
+    Ok(konten)
+}
+
 /// The Kontenplan of a Betrieb: the Kontenrahmen version it started from (on its first Buchung or
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
@@ -163,35 +196,12 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
         }
     };
     let (_, gliederung) = regeln::gliederung(ctx, version.gueltig_ab).await?;
+    let mut konten = konten_der_regeln(&version, &gliederung)?;
     let bez = |p: &Option<String>| {
         p.as_ref()
             .and_then(|p| gliederung.iter().find(|g| &g.schluessel == p))
             .map(|g| g.bezeichnung.clone())
     };
-    let mut konten = BTreeMap::new();
-    for k in regeln::konten(&version)? {
-        let (url, am) = regeln::quelle_konto(&k, &version);
-        konten.insert(
-            k.nummer.clone(),
-            Konto {
-                nummer: k.nummer,
-                bezeichnung: k.bezeichnung,
-                klasse: k.klasse,
-                art: k.art,
-                posten: Some(k.posten),
-                position_bezeichnung: bez(&Some(k.position.clone())),
-                position: Some(k.position),
-                position_gegenseite: k.position_gegenseite,
-                norm: Some(k.norm),
-                steuerschluessel: k.steuerschluessel,
-                eigenes: false,
-                nummer_geprueft: k.nummer_geprueft,
-                quelle_url: Some(url),
-                abgerufen_am: Some(am),
-                saldo: None,
-            },
-        );
-    }
     let eigene: Vec<(String, String, String)> =
         sqlx::query_as("select nummer, art, bezeichnung from konto_eigen where betrieb_id = $1")
             .bind(betrieb)

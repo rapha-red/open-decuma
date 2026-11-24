@@ -1,0 +1,15 @@
+titel = "An Einzelwertberichtigung reduces the Forderungen aus Lieferungen und Leistungen inside their position"
+kb = "jahresabschluss/beispiel-muster-gmbh-2026.md, Abschlussbuchungen Nr. 4; jahresabschluss/gliederung-bilanz-und-guv.md, Bilanz Aktivseite B. II. 1. (1246-1249 Wertberichtigungen)"
+norm = "§ 266 Abs. 2 B. II. 1. HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-05-01"
+zeilen = [["1200", "s", "1190.00"], ["4400", "h", "1190.00"]]
+[[buchung]]
+datum = "2026-12-31"
+zeilen = [["6923", "s", "1000.00"], ["1246", "h", "1000.00"]]
+[erwartet]
+werte = { "aktiva.B.II.1" = "190.00", "passiva.A.V" = "190.00" }
+geprueft = true

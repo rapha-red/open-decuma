@@ -1,0 +1,17 @@
+titel = "Short form of the micro company: interest income is a sonstiger Ertrag, interest cost a sonstige Aufwendung, both taxes one position"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, GuV der Kleinstkapitalgesellschaft (§ 275 Abs. 5 HGB)"
+norm = "§ 275 Abs. 5 HGB"
+bericht = "guv"
+form = "kleinst"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-06-30"
+zeilen = [["1800", "s", "50.00"], ["7100", "h", "50.00"]]
+[[buchung]]
+datum = "2026-06-30"
+zeilen = [["7320", "s", "30.00"], ["7650", "s", "20.00"], ["7610", "s", "10.00"], ["1800", "h", "60.00"]]
+[erwartet]
+werte = { "guv.k.2" = "50.00", "guv.k.6" = "-30.00", "guv.k.7" = "-30.00", "guv.k.8" = "-10.00" }
+fehlt = ["guv.11", "guv.13"]
+ergebnis = "-10.00"

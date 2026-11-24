@@ -1,0 +1,15 @@
+titel = "An Erfolgskonto no row reads (5000 under Wareneinsatz by purchase) lands in the row nicht zugeordnet, and the last row still equals the GuV result"
+kb = "accounting/bwa-betriebswirtschaftliche-auswertung.md, Zuordnung der Konten zu den Zeilen (von keiner Zeile abgefragt); Folgen für die Software, Regeln (Vollständigkeit prüfen)"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB (no statute prescribes the BWA)"
+bericht = "bwa"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-02-01"
+zeilen = [["1800", "s", "1000.00"], ["4400", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-02-02"
+zeilen = [["5000", "s", "200.00"], ["1800", "h", "200.00"]]
+[erwartet]
+werte = { "4" = "0", "22" = "-200.00", "S8" = "800.00", "S9" = "800.00" }
+ergebnis = "800.00"

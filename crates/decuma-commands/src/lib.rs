@@ -1019,7 +1019,7 @@ async fn datei_anfuegen(
         .next_de("Zeitraum verkleinern oder den vollständigen Export verwenden"));
     }
     let mandant: Option<String> = match ctx.target {
-        Target::Mandant(m) => sqlx::query_scalar("select anzeigename from mandant where id = $1")
+        Target::Mandant(m) => sqlx::query_scalar("select anzeigename from mandant where mandant_id = $1")
             .bind(m.0)
             .fetch_optional(ctx.db())
             .await?,
@@ -1036,14 +1036,17 @@ async fn datei_anfuegen(
         mandant.unwrap_or_default(),
         format!("{}: {name}", ctx.sprache.pick("Report", "Bericht")),
     ];
-    if let Some((a, b)) = zeitraum {
-        kopf.push(format!(
-            "{}: {} bis {}",
+    let alle = ctx.sprache.pick("all", "alle").to_string();
+    kopf.push(match zeitraum {
+        Some((a, b)) => format!(
+            "{}: {} {} {}",
             ctx.sprache.pick("Period", "Zeitraum"),
-            a.unwrap_or_default(),
-            b.unwrap_or_default()
-        ));
-    }
+            a.unwrap_or_else(|| alle.clone()),
+            ctx.sprache.pick("to", "bis"),
+            b.unwrap_or_else(|| alle.clone())
+        ),
+        None => format!("{}: {alle}", ctx.sprache.pick("Period", "Zeitraum")),
+    });
     kopf.push(format!("{}: {zeit}", ctx.sprache.pick("Exported", "Exportiert")));
     let kopf = export::Kopf { zeilen: kopf };
     let (bytes, medientyp) = match format {

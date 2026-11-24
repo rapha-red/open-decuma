@@ -613,11 +613,13 @@ dependencies = [
  "decuma-core",
  "decuma-mandant",
  "decuma-meldung",
+ "decuma-regelwerk",
  "rust_decimal",
  "schemars",
  "serde",
  "serde_json",
  "sqlx",
+ "toml",
 ]
 
 [[package]]

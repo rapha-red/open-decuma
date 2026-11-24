@@ -117,6 +117,12 @@ pub struct Kopf {
     pub datei: Option<decuma_commands::export::Datei>,
 }
 
+/// An amount with two places, as the CSV and the exports show it.
+fn zwei(mut b: Betrag) -> String {
+    b.rescale(2);
+    b.to_string()
+}
+
 fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
     match ctx.sprache {
         decuma_commands::Sprache::De => de.into(),
@@ -126,14 +132,14 @@ fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
 
 /// A line of the Journal as the reports need it.
 #[derive(Clone, Debug)]
-pub(crate) struct Zeile {
-    datum: NaiveDate,
-    konto: String,
-    soll: Betrag,
-    haben: Betrag,
-    kostenstelle: Option<Uuid>,
+pub struct Zeile {
+    pub datum: NaiveDate,
+    pub konto: String,
+    pub soll: Betrag,
+    pub haben: Betrag,
+    pub kostenstelle: Option<Uuid>,
     /// A line of an Eröffnungsbuchung (a Buchung with a line on a Saldenvortrag Konto).
-    eb: bool,
+    pub eb: bool,
 }
 
 impl Zeile {
@@ -144,7 +150,7 @@ impl Zeile {
 
 /// Everything a report reads: the Kontenplan with positions, the Gliederung, the lines up to the
 /// last day any column needs, the Wirtschaftsjahr.
-pub(crate) struct Basis {
+pub struct Basis {
     pub betrieb: Uuid,
     pub plan: Plan,
     pub zeilen: Vec<Zeile>,
@@ -373,9 +379,9 @@ pub(crate) async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<S
     })
 }
 
-fn vorlaeufig(ctx: &Ctx, bis: NaiveDate) -> Hinweis {
+fn vor_abschluss(ctx: &Ctx, bis: NaiveDate) -> Hinweis {
     Hinweis {
-        code: "vorlaeufig".into(),
+        code: "vor_abschlussbuchungen".into(),
         text: tx(
             ctx,
             format!("State of the books on {bis}. Closing and accrual entries are missing or may change it. Not a Jahresabschluss."),
@@ -518,8 +524,8 @@ fn baum_csv(knoten: &[Knoten], tiefe: usize, seite: &str, out: &mut Vec<Vec<Stri
             k.position.clone(),
             format!("{}{}", "  ".repeat(tiefe), k.bezeichnung),
             String::new(),
-            k.wert.to_string(),
-            k.vergleich.to_string(),
+            zwei(k.wert),
+            zwei(k.vergleich),
         ]);
         baum_csv(&k.kinder, tiefe + 1, seite, out);
         for kw in &k.konten {
@@ -528,8 +534,8 @@ fn baum_csv(knoten: &[Knoten], tiefe: usize, seite: &str, out: &mut Vec<Vec<Stri
                 k.position.clone(),
                 format!("{}{}", "  ".repeat(tiefe + 1), kw.bezeichnung),
                 kw.konto.clone().unwrap_or_default(),
-                kw.wert.to_string(),
-                kw.vergleich.to_string(),
+                zwei(kw.wert),
+                zwei(kw.vergleich),
             ]);
         }
     }
@@ -569,6 +575,52 @@ pub struct SusaAusgabe {
     pub vortrag: Betrag,
 }
 
+/// The rows of the Summen- und Saldenliste, their sums and the result of earlier Wirtschaftsjahre.
+pub fn susa(b: &Basis) -> (Vec<SusaZeile>, SusaSumme, Betrag) {
+    let wj = b.wj_beginn(b.z.von);
+    let mut m: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
+    let mut vortrag = Betrag::ZERO;
+    for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
+        let e = m.entry(z.konto.clone()).or_default();
+        let im = z.datum >= b.z.von;
+        if b.erfolg(&z.konto) {
+            if z.datum < wj {
+                vortrag += z.saldo();
+            } else if im {
+                e[1] += z.soll;
+                e[2] += z.haben;
+            } else {
+                e[0] += z.saldo();
+            }
+        } else if !im || z.eb {
+            e[0] += z.saldo();
+        } else {
+            e[1] += z.soll;
+            e[2] += z.haben;
+        }
+    }
+    let zeilen: Vec<SusaZeile> = m
+        .into_iter()
+        .filter(|(_, w)| w.iter().any(|x| !x.is_zero()))
+        .map(|(konto, [a, s, h])| SusaZeile {
+            bezeichnung: b.bezeichnung(&konto),
+            position: b.position(&konto).map(str::to_string),
+            konto,
+            anfangswert: a,
+            soll: s,
+            haben: h,
+            saldo: a + s - h,
+        })
+        .collect();
+    let summe = SusaSumme {
+        anfangswert: zeilen.iter().map(|z| z.anfangswert).sum(),
+        soll: zeilen.iter().map(|z| z.soll).sum(),
+        haben: zeilen.iter().map(|z| z.haben).sum(),
+        saldo: zeilen.iter().map(|z| z.saldo).sum(),
+    };
+    (zeilen, summe, vortrag)
+}
+
 pub struct Susa;
 
 impl Command for Susa {
@@ -579,47 +631,7 @@ impl Command for Susa {
     type Output = SusaAusgabe;
     async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<SusaAusgabe, Error> {
         let b = basis(ctx, &q, false).await?;
-        let wj = b.wj_beginn(b.z.von);
-        let mut m: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
-        let mut vortrag = Betrag::ZERO;
-        for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
-            let e = m.entry(z.konto.clone()).or_default();
-            let im = z.datum >= b.z.von;
-            if b.erfolg(&z.konto) {
-                if z.datum < wj {
-                    vortrag += z.saldo();
-                } else if im {
-                    e[1] += z.soll;
-                    e[2] += z.haben;
-                } else {
-                    e[0] += z.saldo();
-                }
-            } else if !im || z.eb {
-                e[0] += z.saldo();
-            } else {
-                e[1] += z.soll;
-                e[2] += z.haben;
-            }
-        }
-        let zeilen: Vec<SusaZeile> = m
-            .into_iter()
-            .filter(|(_, w)| w.iter().any(|x| !x.is_zero()))
-            .map(|(konto, [a, s, h])| SusaZeile {
-                bezeichnung: b.bezeichnung(&konto),
-                position: b.position(&konto).map(str::to_string),
-                konto,
-                anfangswert: a,
-                soll: s,
-                haben: h,
-                saldo: a + s - h,
-            })
-            .collect();
-        let summe = SusaSumme {
-            anfangswert: zeilen.iter().map(|z| z.anfangswert).sum(),
-            soll: zeilen.iter().map(|z| z.soll).sum(),
-            haben: zeilen.iter().map(|z| z.haben).sum(),
-            saldo: zeilen.iter().map(|z| z.saldo).sum(),
-        };
+        let (zeilen, summe, vortrag) = susa(&b);
         let mut rows: Vec<Vec<String>> = zeilen
             .iter()
             .map(|z| {
@@ -627,10 +639,10 @@ impl Command for Susa {
                     z.konto.clone(),
                     z.bezeichnung.clone(),
                     z.position.clone().unwrap_or_default(),
-                    z.anfangswert.to_string(),
-                    z.soll.to_string(),
-                    z.haben.to_string(),
-                    z.saldo.to_string(),
+                    zwei(z.anfangswert),
+                    zwei(z.soll),
+                    zwei(z.haben),
+                    zwei(z.saldo),
                 ]
             })
             .collect();
@@ -638,10 +650,10 @@ impl Command for Susa {
             String::new(),
             tx(ctx, "Sum", "Summe"),
             String::new(),
-            summe.anfangswert.to_string(),
-            summe.soll.to_string(),
-            summe.haben.to_string(),
-            summe.saldo.to_string(),
+            zwei(summe.anfangswert),
+            zwei(summe.soll),
+            zwei(summe.haben),
+            zwei(summe.saldo),
         ]);
         let csv = csv_text(&["konto", "bezeichnung", "position", "anfangswert", "soll", "haben", "saldo"], &rows);
         let kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
@@ -664,7 +676,7 @@ pub struct GuvAusgabe {
 }
 
 /// The GuV tree of the Basis in a form.
-fn guv_baum(b: &Basis, form: Form) -> (Vec<Knoten>, Betrag, Betrag, Vec<KontoWert>) {
+pub fn guv_baum(b: &Basis, form: Form) -> (Vec<Knoten>, Betrag, Betrag, Vec<KontoWert>) {
     let g = &b.plan.gliederung;
     let a = b.erfolg_werte(b.z);
     let v = b.v.map(|v| b.erfolg_werte(v)).unwrap_or_default();
@@ -688,7 +700,7 @@ fn guv_baum(b: &Basis, form: Form) -> (Vec<Knoten>, Betrag, Betrag, Vec<KontoWer
             Form::Klein => {
                 let t = top(g, pos);
                 let klein = g.iter().find(|p| p.schluessel == t).and_then(|p| p.klein.clone());
-                add(&mut konten, klein.unwrap_or(t), kw(wa, wv));
+                add(&mut konten, klein.unwrap_or_else(|| pos.to_string()), kw(wa, wv));
             }
             Form::Kleinst => {
                 let t = top(g, pos);
@@ -753,7 +765,7 @@ impl Command for Guv {
         baum_csv(&knoten, 0, "guv", &mut rows);
         let csv = csv_text(BAUM_CSV, &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
-        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
         let nr: Vec<String> = ohne.iter().filter_map(|k| k.konto.clone()).collect();
         kopf.hinweise.extend(ohne_position(ctx, &nr));
         Ok(GuvAusgabe { kopf, form: q.form, knoten, ergebnis, ergebnis_vergleich, nicht_zugeordnet: ohne })
@@ -841,6 +853,46 @@ fn bilanz_spalte(b: &Basis, stichtag: NaiveDate, spalte: usize, konten: &mut BTr
     ergebnis
 }
 
+/// The parts of a Bilanz: both sides as trees, the result of the year in both columns, the booked
+/// Konten without a position.
+pub struct BilanzTeile {
+    pub aktiva: Vec<Knoten>,
+    pub passiva: Vec<Knoten>,
+    pub ergebnis: Betrag,
+    pub ergebnis_v: Betrag,
+    pub ohne: Vec<String>,
+}
+
+/// The Bilanz on `b.z.bis` (comparison `b.v.bis`) in a form.
+pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
+    let (mut konten, mut ohne) = (BTreeMap::new(), vec![]);
+    let ergebnis = bilanz_spalte(&b, b.z.bis, 0, &mut konten, &mut ohne);
+    let ergebnis_v = match b.v {
+        Some(v) => bilanz_spalte(&b, v.bis, 1, &mut konten, &mut ohne),
+        None => Betrag::ZERO,
+    };
+    let g = &b.plan.gliederung;
+    let max = match form {
+        Form::Gross => 3,
+        Form::Klein => 2,
+        Form::Kleinst => 1,
+    };
+    let mut sichtbar_konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
+    for (pos, ks) in konten {
+        for k in ks {
+            add(&mut sichtbar_konten, sichtbar(g, &pos, max), k);
+        }
+    }
+    let seite = |s: &str| -> Vec<&PositionRegel> {
+        g.iter().filter(|p| p.schluessel.starts_with(s) && p.ebene <= max).collect()
+    };
+    let mut aktiva = baum(&seite("aktiva."), None, &mut sichtbar_konten);
+    let mut passiva = baum(&seite("passiva."), None, &mut sichtbar_konten);
+    leerposten_weg(&mut aktiva);
+    leerposten_weg(&mut passiva);
+    BilanzTeile { aktiva, passiva, ergebnis, ergebnis_v, ohne }
+}
+
 pub struct Bilanz;
 
 impl Command for Bilanz {
@@ -852,31 +904,7 @@ impl Command for Bilanz {
     async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BilanzAusgabe, Error> {
         let b = basis(ctx, &q, true).await?;
         mit_bilanz(ctx, b.z.bis).await?;
-        let (mut konten, mut ohne) = (BTreeMap::new(), vec![]);
-        let ergebnis = bilanz_spalte(&b, b.z.bis, 0, &mut konten, &mut ohne);
-        let ergebnis_v = match b.v {
-            Some(v) => bilanz_spalte(&b, v.bis, 1, &mut konten, &mut ohne),
-            None => Betrag::ZERO,
-        };
-        let g = &b.plan.gliederung;
-        let max = match q.form {
-            Form::Gross => 3,
-            Form::Klein => 2,
-            Form::Kleinst => 1,
-        };
-        let mut sichtbar_konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
-        for (pos, ks) in konten {
-            for k in ks {
-                add(&mut sichtbar_konten, sichtbar(g, &pos, max), k);
-            }
-        }
-        let seite = |s: &str| -> Vec<&PositionRegel> {
-            g.iter().filter(|p| p.schluessel.starts_with(s) && p.ebene <= max).collect()
-        };
-        let mut aktiva = baum(&seite("aktiva."), None, &mut sichtbar_konten);
-        let mut passiva = baum(&seite("passiva."), None, &mut sichtbar_konten);
-        leerposten_weg(&mut aktiva);
-        leerposten_weg(&mut passiva);
+        let BilanzTeile { aktiva, passiva, ergebnis, ergebnis_v, mut ohne } = bilanz(&b, q.form);
         let s = |k: &[Knoten]| -> (Betrag, Betrag) { (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum()) };
         let ((sa, sav), (sp, spv)) = (s(&aktiva), s(&passiva));
         let mut rows = vec![];
@@ -884,7 +912,7 @@ impl Command for Bilanz {
         baum_csv(&passiva, 0, "passiva", &mut rows);
         let csv = csv_text(BAUM_CSV, &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
-        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
         ohne.sort();
         ohne.dedup();
         kopf.hinweise.extend(ohne_position(ctx, &ohne));
@@ -980,6 +1008,70 @@ pub fn bwa_zeile<'a>(schema: &'a [BwaRegel], kennung: &str, nr: &str, c: Betrag)
     })
 }
 
+/// The BWA rows of the scheme for the Basis: the period, cumulated from the start of the
+/// Wirtschaftsjahr, the comparison; the last row and the GuV result of the period.
+pub fn bwa(b: &Basis, schema: &[BwaRegel]) -> (Vec<BwaZeile>, Betrag, Betrag) {
+    let kennung = b.plan.version.kennung.clone();
+    let kum = Zeitraum { von: b.wj_beginn(b.z.bis), bis: b.z.bis };
+    let spalten = [Some(b.z), Some(kum), b.v].map(|r| r.map(|r| b.erfolg_werte(r)).unwrap_or_default());
+    let mut werte: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
+    let mut konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
+    let fang = schema.iter().find(|r| r.art == "nicht_zugeordnet").map(|r| r.schluessel.clone()).unwrap_or_default();
+    for (i, s) in spalten.iter().enumerate() {
+        for (nr, c) in s {
+            let zeile = bwa_zeile(schema, &kennung, nr, *c).map_or(fang.clone(), |r| r.schluessel.clone());
+            werte.entry(zeile.clone()).or_default()[i] += *c;
+            if i != 1 {
+                let (w, x) = if i == 0 { (*c, Betrag::ZERO) } else { (Betrag::ZERO, *c) };
+                add(&mut konten, zeile, KontoWert { konto: Some(nr.clone()), bezeichnung: b.bezeichnung(nr), wert: w, vergleich: x, virtuell: None });
+            }
+        }
+    }
+    // Rows of kind konten and the catch-all from the Konten; sums from the rows they name.
+    let mut zeilen: Vec<BwaZeile> = vec![];
+    for r in schema {
+        let w = match r.art.as_str() {
+            "summe" => {
+                let mut s = [Betrag::ZERO; 3];
+                for n in &r.summe {
+                    if let Some(z) = zeilen.iter().find(|z| &z.zeile == n) {
+                        s[0] += z.wert;
+                        s[1] += z.kumuliert;
+                        s[2] += z.vergleich;
+                    }
+                }
+                s
+            }
+            "ueberschrift" => [Betrag::ZERO; 3],
+            _ => werte.get(&r.schluessel).copied().unwrap_or_default(),
+        };
+        if r.art == "nicht_zugeordnet" && w.iter().all(|x| x.is_zero()) {
+            continue;
+        }
+        let mut ks = konten.remove(&r.schluessel).unwrap_or_default();
+        ks.retain(|k| !k.wert.is_zero() || !k.vergleich.is_zero());
+        zeilen.push(BwaZeile {
+            zeile: r.schluessel.clone(),
+            bezeichnung: r.bezeichnung.clone(),
+            art: r.art.clone(),
+            wert: w[0],
+            kumuliert: w[1],
+            vergleich: w[2],
+            anteil: None,
+            konten: ks,
+        });
+    }
+    let basis_wert = zeilen.iter().find(|z| z.art == "summe").map(|z| z.wert).unwrap_or_default();
+    for z in &mut zeilen {
+        if !basis_wert.is_zero() && z.art != "ueberschrift" {
+            z.anteil = Some((z.wert * Betrag::ONE_HUNDRED / basis_wert).round_dp(2));
+        }
+    }
+    let ergebnis = zeilen.last().map(|z| z.wert).unwrap_or_default();
+    let ergebnis_guv = spalten[0].values().copied().sum();
+    (zeilen, ergebnis, ergebnis_guv)
+}
+
 pub struct Bwa;
 
 impl Command for Bwa {
@@ -992,71 +1084,14 @@ impl Command for Bwa {
         let b = basis(ctx, &q, false).await?;
         let v = regeln::version(ctx, "bwa", "standard", b.z.bis).await?;
         let schema: Vec<BwaRegel> = v.eintraege()?;
-        let kennung = b.plan.version.kennung.clone();
-        let kum = Zeitraum { von: b.wj_beginn(b.z.bis), bis: b.z.bis };
-        let spalten = [Some(b.z), Some(kum), b.v].map(|r| r.map(|r| b.erfolg_werte(r)).unwrap_or_default());
-        let mut werte: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
-        let mut konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
-        let fang = schema.iter().find(|r| r.art == "nicht_zugeordnet").map(|r| r.schluessel.clone()).unwrap_or_default();
-        for (i, s) in spalten.iter().enumerate() {
-            for (nr, c) in s {
-                let zeile = bwa_zeile(&schema, &kennung, nr, *c).map_or(fang.clone(), |r| r.schluessel.clone());
-                werte.entry(zeile.clone()).or_default()[i] += *c;
-                if i != 1 {
-                    let (w, x) = if i == 0 { (*c, Betrag::ZERO) } else { (Betrag::ZERO, *c) };
-                    add(&mut konten, zeile, KontoWert { konto: Some(nr.clone()), bezeichnung: b.bezeichnung(nr), wert: w, vergleich: x, virtuell: None });
-                }
-            }
-        }
-        // Rows of kind konten and the catch-all from the Konten; sums from the rows they name.
-        let mut zeilen: Vec<BwaZeile> = vec![];
-        for r in &schema {
-            let w = match r.art.as_str() {
-                "summe" => {
-                    let mut s = [Betrag::ZERO; 3];
-                    for n in &r.summe {
-                        if let Some(z) = zeilen.iter().find(|z| &z.zeile == n) {
-                            s[0] += z.wert;
-                            s[1] += z.kumuliert;
-                            s[2] += z.vergleich;
-                        }
-                    }
-                    s
-                }
-                "ueberschrift" => [Betrag::ZERO; 3],
-                _ => werte.get(&r.schluessel).copied().unwrap_or_default(),
-            };
-            if r.art == "nicht_zugeordnet" && w.iter().all(|x| x.is_zero()) {
-                continue;
-            }
-            let mut ks = konten.remove(&r.schluessel).unwrap_or_default();
-            ks.retain(|k| !k.wert.is_zero() || !k.vergleich.is_zero());
-            zeilen.push(BwaZeile {
-                zeile: r.schluessel.clone(),
-                bezeichnung: r.bezeichnung.clone(),
-                art: r.art.clone(),
-                wert: w[0],
-                kumuliert: w[1],
-                vergleich: w[2],
-                anteil: None,
-                konten: ks,
-            });
-        }
-        let basis_wert = zeilen.iter().find(|z| z.art == "summe").map(|z| z.wert).unwrap_or_default();
-        for z in &mut zeilen {
-            if !basis_wert.is_zero() && z.art != "ueberschrift" {
-                z.anteil = Some((z.wert * Betrag::ONE_HUNDRED / basis_wert).round_dp(2));
-            }
-        }
-        let ergebnis = zeilen.last().map(|z| z.wert).unwrap_or_default();
-        let ergebnis_guv = spalten[0].values().copied().sum();
+        let (zeilen, ergebnis, ergebnis_guv) = bwa(&b, &schema);
         let rows: Vec<Vec<String>> = zeilen
             .iter()
-            .map(|z| vec![z.zeile.clone(), z.bezeichnung.clone(), z.wert.to_string(), z.kumuliert.to_string(), z.vergleich.to_string()])
+            .map(|z| vec![z.zeile.clone(), z.bezeichnung.clone(), zwei(z.wert), zwei(z.kumuliert), zwei(z.vergleich)])
             .collect();
         let csv = csv_text(&["zeile", "bezeichnung", "wert", "kumuliert", "vergleich"], &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
-        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
         Ok(BwaAusgabe {
             kopf,
             schema: KontenrahmenKurz { kennung: v.kennung.clone(), gueltig_ab: v.gueltig_ab },
@@ -1151,10 +1186,10 @@ impl Command for Kostenstellen {
                 vec![
                     k.nummer.clone().unwrap_or_default(),
                     k.bezeichnung.clone(),
-                    k.ertrag.to_string(),
-                    k.aufwand.to_string(),
-                    k.ergebnis.to_string(),
-                    k.ergebnis_vergleich.to_string(),
+                    zwei(k.ertrag),
+                    zwei(k.aufwand),
+                    zwei(k.ergebnis),
+                    zwei(k.ergebnis_vergleich),
                 ]
             })
             .collect();
@@ -1312,7 +1347,7 @@ impl Command for Liquiditaet {
         }
         let rows: Vec<Vec<String>> = wochen
             .iter()
-            .map(|w| vec![w.von.to_string(), w.bis.to_string(), w.eingaenge.to_string(), w.ausgaenge.to_string(), w.steuern.to_string(), w.bestand.to_string()])
+            .map(|w| vec![w.von.to_string(), w.bis.to_string(), zwei(w.eingaenge), zwei(w.ausgaenge), zwei(w.steuern), zwei(w.bestand)])
             .collect();
         let csv = csv_text(&["von", "bis", "eingaenge", "ausgaenge", "steuern", "bestand"], &rows);
         let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
@@ -1502,7 +1537,7 @@ impl Command for Uebersicht {
         };
         let rows: Vec<Vec<String>> = monate
             .iter()
-            .map(|m| vec![m.monat.clone(), m.ertrag.to_string(), m.aufwand.to_string(), m.ergebnis.to_string(), m.liquiditaet.to_string()])
+            .map(|m| vec![m.monat.clone(), zwei(m.ertrag), zwei(m.aufwand), zwei(m.ergebnis), zwei(m.liquiditaet)])
             .collect();
         let csv = csv_text(&["monat", "ertrag", "aufwand", "ergebnis", "liquiditaet"], &rows);
         b.kostenstelle = None;

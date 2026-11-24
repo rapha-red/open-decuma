@@ -221,7 +221,7 @@ bereiche = { skr04 = ["7600-7649"] }
 
 [[eintrag]]
 schluessel = "S9"
-bezeichnung = "Vorläufiges Ergebnis"
+bezeichnung = "Ergebnis laut Buchführung"
 art = "summe"
 summe = ["S8", "23"]
 

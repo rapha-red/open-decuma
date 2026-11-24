@@ -1,0 +1,16 @@
+titel = "An Erfolgskonto starts each Wirtschaftsjahr at zero, also when the Wirtschaftsjahr starts in July"
+kb = "jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Bilanzidentität und Saldenvortrag (jedes Erfolgskonto beginnt mit null)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB"
+bericht = "susa"
+von = "2026-09-01"
+bis = "2026-09-30"
+wj_monat = 7
+[[buchung]]
+datum = "2026-05-01"
+zeilen = [["6300", "s", "100.00"], ["1800", "h", "100.00"]]
+[[buchung]]
+datum = "2026-08-01"
+zeilen = [["6300", "s", "40.00"], ["1800", "h", "40.00"]]
+[erwartet]
+werte = { "6300.anfangswert" = "40.00", "1800.anfangswert" = "-140.00" }
+vortrag = "100.00"

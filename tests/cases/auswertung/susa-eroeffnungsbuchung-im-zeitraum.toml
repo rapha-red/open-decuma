@@ -1,0 +1,19 @@
+titel = "The lines of an Eröffnungsbuchung inside the period are opening values, not Soll and Haben of the period"
+kb = "jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Bilanzidentität und Saldenvortrag; jahresabschluss/gliederung-bilanz-und-guv.md (Klasse 9 Vortragskonten, 9000 Saldenvorträge)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB"
+bericht = "susa"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["1800", "s", "5000.00"], ["9000", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-01-01"
+zeilen = [["9000", "s", "5000.00"], ["2900", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-02-01"
+zeilen = [["6300", "s", "100.00"], ["1800", "h", "100.00"]]
+[erwartet]
+werte = { "1800.anfangswert" = "5000.00", "1800.soll" = "0", "1800.haben" = "100.00", "1800.saldo" = "4900.00", "2900.anfangswert" = "-5000.00", "6300.soll" = "100.00" }
+fehlt = ["9000.anfangswert"]
+vortrag = "0"
