@@ -122,7 +122,8 @@ pub fn intern(ip: IpAddr) -> bool {
                 || (o[0] == 192 && o[1] == 0 && o[2] == 0)
         }
         IpAddr::V6(a) => {
-            if let Some(v4) = a.to_ipv4_mapped() {
+            // IPv4-mapped and IPv4-compatible (`::a.b.c.d`) forms count as their IPv4 address.
+            if let Some(v4) = a.to_ipv4() {
                 return intern(IpAddr::V4(v4));
             }
             let s = a.segments();
@@ -131,6 +132,7 @@ pub fn intern(ip: IpAddr) -> bool {
                 || a.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00
                 || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
                 || (s[0] == 0x2001 && s[1] == 0x0db8)
                 || (s[0] == 0x64 && s[1] == 0xff9b)
         }
@@ -618,7 +620,9 @@ impl Zusteller {
             Err(e) => return (None, 0, Err(e.message)),
         };
         let host = u.host_str().unwrap_or_default().to_string();
+        // No proxy from the environment: it would resolve the name again, past the check.
         let client = match reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(10))
             .resolve(&host, addr)
@@ -815,6 +819,8 @@ mod tests {
             "fd00::1",
             "fe80::1",
             "::ffff:10.0.0.1",
+            "::10.0.0.1",
+            "fec0::1",
             "203.0.113.5",
         ] {
             assert!(intern(a.parse().unwrap()), "{a}");

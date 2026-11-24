@@ -157,6 +157,7 @@ impl Push for WebPush {
             let aud = u.origin().ascii_serialization();
             let body = verschluesseln(abo, nachricht)?;
             let client = reqwest::Client::builder()
+                .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(10))
                 .resolve(u.host_str().unwrap_or_default(), addr)
