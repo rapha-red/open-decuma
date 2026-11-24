@@ -59,6 +59,15 @@ pub fn kursmonat(
     Ok(monat(leistung))
 }
 
+/// The exchange difference when a Posten booked from a foreign currency is settled by another euro
+/// amount (kb umsatzsteuer/waehrungsumrechnung.md, "Kursdifferenz bei der Zahlung"; accounts from
+/// kb accounting/konten-je-funktion-skr03-skr04.md): less received or more paid is Kursaufwand
+/// (6881), else Kursertrag (4847). No Steuerschlüssel: the tax stays as converted.
+pub fn kursdifferenz(posten: Betrag, geld: Betrag, forderung: bool) -> (&'static str, Betrag) {
+    let verlust = if forderung { geld < posten } else { geld > posten };
+    (if verlust { "6881" } else { "4847" }, (posten - geld).abs())
+}
+
 /// One line of the Rechnung a deduction refers to: its gross amount and rate (None: no tax).
 #[derive(Debug, Clone, Copy)]
 pub struct Anteil {

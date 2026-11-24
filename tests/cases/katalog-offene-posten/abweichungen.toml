@@ -337,3 +337,48 @@ herleitung = "Not expressible without the database runner: Posten, bookings, mat
 id = "op-verzug-011"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+
+[[abweichung]]
+id = "op-zahlstand-001"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-002"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-008"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."
+
+[[abweichung]]
+id = "op-zahlstand-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."

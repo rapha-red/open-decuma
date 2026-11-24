@@ -266,7 +266,11 @@ pub(crate) async fn privat_konto(ctx: &mut Ctx) -> Result<&'static str, Error> {
     let art: String = sqlx::query_scalar("select mandantenart from mandant")
         .fetch_one(ctx.db())
         .await?;
-    Ok(if art == "juristische_person" { "3640" } else { "2180" })
+    Ok(match art.as_str() {
+        "juristische_person" => "3510",
+        "natuerliche_person" => "2181",
+        _ => "2180",
+    })
 }
 
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,

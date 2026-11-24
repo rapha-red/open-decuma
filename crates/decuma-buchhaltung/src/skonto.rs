@@ -94,6 +94,7 @@ pub(crate) async fn zeilen(
                 (Art::Verbindlichkeit, "VST_7") => "5731".into(),
                 (Art::Verbindlichkeit, _) => "5736".into(),
                 (Art::Forderung, "UST_7") => "4731".into(),
+                (Art::Forderung, "KLEINUNTERNEHMER") => "4730".into(),
                 (Art::Forderung, _) => "4736".into(),
             }
         },

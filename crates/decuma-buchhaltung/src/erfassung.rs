@@ -491,7 +491,13 @@ pub(crate) async fn erfassen(
             let art: String = sqlx::query_scalar("select mandantenart from mandant")
                 .fetch_one(ctx.db())
                 .await?;
-            if art == "juristische_person" { "3640" } else { "2180" }
+            // kb buchfuehrung/zahlungsstand-eines-belegs.md: a Gesellschafter of a GmbH is owed the
+            // refund (3510); the Einzelunternehmer makes a Privateinlage (2181).
+            match art.as_str() {
+                "juristische_person" => "3510",
+                "natuerliche_person" => "2181",
+                _ => "2180",
+            }
         }
     };
     if e.bezahlt.is_none() {

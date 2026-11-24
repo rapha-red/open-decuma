@@ -692,6 +692,17 @@ async fn an_posten(
     let betrag = u.betrag.abs();
     let passend = (art == Art::Forderung) == (u.betrag > Betrag::ZERO);
     let (konto, _) = l.konto(u.bankkonto_id);
+    // A Posten booked from a foreign currency settled at another euro amount: the difference is an
+    // exchange difference of the payment and is booked (kb umsatzsteuer/waehrungsumrechnung.md,
+    // "Kursdifferenz bei der Zahlung"); the tax of the Rechnung does not change.
+    let differenz = match (differenz, posten.as_slice()) {
+        (None, [p])
+            if passend && p.rest != betrag && crate::waehrung::der_buchung(ctx, p.buchung_id).await?.is_some() =>
+        {
+            Some(Differenz::Kursdifferenz)
+        }
+        (d, _) => d,
+    };
     if let [p] = posten.as_slice()
         && p.ausfall.is_some()
         && passend
@@ -802,7 +813,9 @@ async fn an_posten(
                 // Less came in, or more went out, than the Posten: a loss; else a gain.
                 let verlust = (u.betrag > Betrag::ZERO) == (diff > Betrag::ZERO);
                 extra = vec![journal::Zeile {
-                    konto: if verlust { "6880" } else { "4840" }.into(),
+                    // kb accounting/konten-je-funktion-skr03-skr04.md: the difference at payment
+                    // (6880 and 4840 are for the valuation at the balance-sheet date).
+                    konto: if verlust { "6881" } else { "4847" }.into(),
                     seite: if verlust { Seite::Soll } else { Seite::Haben },
                     betrag: diff.abs(),
                     steuerschluessel: None,
@@ -1065,7 +1078,9 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         });
     }
     let mut e = p.erfassung.expect("counted above");
-    if matches!(p.differenz, Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz)) {
+    let fremd = e.belegdaten.waehrung.as_deref().is_some_and(|w| w != "EUR");
+    let differenz = p.differenz.or(fremd.then_some(Differenz::Kursdifferenz));
+    if matches!(differenz, Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz)) {
         // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
         // settles that Posten with the difference as answered.
         e.bezahlt = Some(Bezahlt::NochOffen);
@@ -1076,7 +1091,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
                 "Die Erfassung wurde zur Rückfrage, nicht zur Buchung; beantworte sie zuerst.",
             )
         })?;
-        return an_posten(ctx, &l, &u, &[id], p.differenz).await;
+        return an_posten(ctx, &l, &u, &[id], differenz).await;
     }
     e.bezahlt = Some(Bezahlt::Bank);
     let id = mit_erfassung(ctx, &u, e, konto).await?;

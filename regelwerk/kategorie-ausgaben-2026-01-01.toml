@@ -23,3 +23,51 @@ richtung = "ausgabe"
 konto = "6640"
 steuerschluessel = { "7" = "VST_7", "19" = "VST_19" }
 kb = "umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md"
+
+# Advertising and platform fees bought abroad (#141; kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
+# catalog kat-aus-020 to -023): the recipient owes the tax (§ 13b Abs. 1, Abs. 2 Nr. 1 UStG).
+# A platform fee that is an exempt payment service (§ 4 Nr. 8 UStG) is no case of these
+# Kategorien: the provider's document decides, then it is booked as Kontoführung und Bankgebühren.
+[[eintrag]]
+schluessel = "werbung_eu"
+satz = "Werbung bei einem Anbieter aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_EU_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "werbung_drittland"
+satz = "Werbung bei einem Anbieter außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "plattform_eu"
+satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5923"
+steuerschluessel = { "19" = "RC_EU_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "plattform_drittland"
+satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5925"
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24

@@ -235,7 +235,17 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             .or_else(|| g.get("kurs").map(|k| vec![k.clone()]))
             .unwrap_or_default()
             .iter()
-            .filter_map(|k| Some((monat(s(k, "monat")?)?, b(k, "ein_euro_in_usd")?)))
+            .filter_map(|k| {
+                let kurs = k
+                    .as_table()?
+                    .iter()
+                    .find(|(n, _)| n.starts_with("ein_euro_in_"))?
+                    .1
+                    .as_str()?
+                    .parse()
+                    .ok()?;
+                Some((monat(s(k, "monat")?)?, kurs))
+            })
             .collect();
         let rechne = |ist: bool, zahlung: Option<NaiveDate>| -> Result<(NaiveDate, decuma_core::Betrag), String> {
             let m = a::kursmonat(einnahme, ist, empfaenger, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
@@ -249,10 +259,11 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         };
         // A rate other than the monthly average is never taken (no Tageskurs in this product).
         if f.get("erwartet_ablehnung").is_some() {
-            return Some(if g.get("gewuenschte_bemessungsgrundlage_eur").is_some() {
-                Ok(())
-            } else {
-                Err("expected refusal".into())
+            // No Tageskurs in this product; a currency or month without a rate is not converted.
+            return Some(match rechne(ist, zahlung) {
+                Err(_) => Ok(()),
+                Ok(_) if g.get("gewuenschte_bemessungsgrundlage_eur").is_some() => Ok(()),
+                Ok(x) => Err(format!("converted {x:?}, expected a refusal")),
             });
         }
         if status == Some("nicht_berechenbar") {
@@ -278,6 +289,31 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
                 pruefe(true, z, i, "entgelt_eur")
                     .and_then(|_| pruefe(false, None, e.get("sollversteuerung").unwrap_or(e), "entgelt_eur")),
             );
+        }
+        if let Some(bu) = e.get("buchung") {
+            // The difference at payment is booked without a question (op-waehrung-002, -008).
+            let gebucht = b(g, "gebuchter_betrag_eur")?;
+            let geld = g.get("zahlung").and_then(|z| b(z, "belastung_eur"))?;
+            let (konto, betrag) = a::kursdifferenz(gebucht, geld, false);
+            let name = if konto == "6881" {
+                "Kursaufwand bei der Zahlung"
+            } else {
+                "Kursertrag bei der Zahlung"
+            };
+            let zeilen: Vec<&Value> = ["soll", "haben"]
+                .iter()
+                .filter_map(|x| bu.get(*x)?.as_array())
+                .flatten()
+                .collect();
+            let ok = zeilen
+                .iter()
+                .any(|l| s(l, "konto") == Some(name) && b(l, "betrag") == Some(betrag))
+                && b(e, "bemessungsgrundlage_eur").is_none_or(|x| x == gebucht);
+            return Some(if ok {
+                Ok(())
+            } else {
+                Err(format!("{konto} {betrag}, expected {bu}"))
+            });
         }
         let r = pruefe(ist, zahlung, e, "bemessungsgrundlage_eur");
         if let (Ok(()), Some(diff)) = (&r, b(e, "differenz_zum_belasteten_betrag")) {

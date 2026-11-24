@@ -516,7 +516,7 @@ impl Command for Eintragen {
                 })?;
                 let beleg = journal::eigenbeleg_anlegen(ctx, eb, p.datum, betrag, None).await?;
                 let (soll, haben) = if p.art == Art::Privateinlage {
-                    (k.konto.as_str(), "2180")
+                    (k.konto.as_str(), "2181")
                 } else {
                     ("2100", k.konto.as_str())
                 };

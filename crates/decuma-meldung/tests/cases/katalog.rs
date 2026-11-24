@@ -74,6 +74,7 @@ struct KGegeben {
 struct Mandant {
     art: String,
     besteuerung: String,
+    #[serde(default)]
     zeitraumart: String,
     #[serde(default)]
     dauerfristverlaengerung: bool,
@@ -146,6 +147,13 @@ struct Vorgang {
     unternehmerischer_anteil_prozent: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
+    /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
+    #[serde(default)]
+    #[allow(dead_code)]
+    betrag: Option<Betrag>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    skonto: Option<Betrag>,
     #[serde(default)]
     zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
     #[serde(default)]
@@ -163,7 +171,12 @@ struct Vorgang {
 #[serde(deny_unknown_fields)]
 struct KZahlung {
     datum: NaiveDate,
+    #[serde(alias = "betrag")]
     brutto: Betrag,
+    /// A refund to the customer (Kleinunternehmer cases).
+    #[serde(default)]
+    #[allow(dead_code)]
+    art: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -657,7 +670,48 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
     diff
 }
 
+/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -015): the Entgelte received per year
+/// (§ 19 Abs. 2 Satz 1 UStG), as decuma_buchhaltung::kleinunternehmer::vereinnahmt computes them.
+fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
+    let zahlungen: Vec<(NaiveDate, Betrag)> = k
+        .gegeben
+        .vorgaenge
+        .iter()
+        .flat_map(|v| v.zahlungen.iter().map(|z| (z.datum, z.brutto)))
+        .collect();
+    let r = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
+    if k.erwartet_status.as_deref() == Some("nicht_berechenbar") {
+        return match r {
+            Err(_) => Ok(Gedeckt::new()),
+            Ok(x) => Err(format!("computed {x:?}, expected nicht_berechenbar")),
+        };
+    }
+    let r = r.map_err(|e| e.to_string())?;
+    let erwartet = k
+        .erwartet
+        .get("gesamtumsatz")
+        .and_then(|v| v.as_array())
+        .ok_or("gesamtumsatz")?;
+    for e in erwartet {
+        let jahr = e.get("jahr").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
+        let betrag: Betrag = e
+            .get("betrag")
+            .and_then(|x| x.as_str())
+            .ok_or("betrag")?
+            .parse()
+            .map_err(|_| "betrag")?;
+        let ist = r.get(&jahr).copied().unwrap_or_default();
+        if ist != betrag {
+            return Err(format!("{jahr}: {ist}, expected {betrag}"));
+        }
+    }
+    Ok(Gedeckt::new())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
+        return gesamtumsatz_fall(k);
+    }
     let g = abbilden(r, k)?;
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
     if k.erwartet_ablehnung.is_some() {

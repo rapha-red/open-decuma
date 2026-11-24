@@ -371,10 +371,9 @@ async fn foreign_currency_at_the_monthly_rate() {
     i.ende().await;
 }
 
-/// Capture at a bank line when the Beleg in USD and the euro debited differ (#141): without an
-/// answer it is refused with the two answers in `next_step`; `kursdifferenz` books the Beleg at the
-/// monthly rate and the difference to Aufwendungen aus der Währungsumrechnung, so the tax stays as
-/// converted (catalog op-waehrung-002: 91.50 debited, 89.27 converted, difference 2.23); a debit
+/// Capture at a bank line when the Beleg in USD and the euro debited differ (#141): the Beleg is
+/// booked at the monthly rate and the difference, without a question, to the Kursaufwand bei der
+/// Zahlung (6881, kb umsatzsteuer/waehrungsumrechnung.md), so the tax stays as converted (catalog op-waehrung-002: 91.50 debited, 89.27 converted, difference 2.23); a debit
 /// longer than an euro Posten takes `bankgebuehr`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bank_line_in_another_amount_than_the_beleg() {
@@ -398,22 +397,12 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
     let erf = json!({ "beleg_id": bel["beleg_id"], "belegdaten": {
         "belegart": "rechnung", "aussteller": "Muster Cloud Inc.", "belegdatum": "2026-10-15", "leistungsdatum": "2026-10-15",
         "rechnungsnummer": "US-9", "waehrung": "USD", "zeilen": [{ "kategorie": "software_drittland", "netto": "100.00" }] } });
-    let (s, e) = i
-        .cmd(
-            &t,
-            &m,
-            "bankumsatz.zuordnen",
-            json!({ "umsatz_id": u[0], "erfassung": erf }),
-        )
-        .await;
-    assert_eq!(s, 422, "{e}");
-    assert!(e["next_step"].as_str().unwrap().contains("kursdifferenz"), "{e}");
     let r = i
         .ok(
             &t,
             &m,
             "bankumsatz.zuordnen",
-            json!({ "umsatz_id": u[0], "erfassung": erf, "differenz": "kursdifferenz" }),
+            json!({ "umsatz_id": u[0], "erfassung": erf }),
         )
         .await;
     let bu = i
@@ -427,7 +416,7 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             .find(|z| z["konto"] == k)
             .map(|z| (z["seite"].clone(), dec(&z["betrag"])))
     };
-    assert_eq!(z("6880"), Some((json!("soll"), b("2.23"))), "{bu}");
+    assert_eq!(z("6881"), Some((json!("soll"), b("2.23"))), "{bu}");
     assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
     // A euro Posten of 120.00 paid with a debit of 125.00: the bank's fee.
     let (s, p) = i
@@ -780,5 +769,48 @@ async fn kassenbuch() {
         .cmd(&t2, &m2, "kassenbuch.eintragen", json!({ "kasse_id": k2["kasse_id"], "art": "privatentnahme", "datum": "2026-10-02", "betrag": "10.00", "eigenbeleg": eb }))
         .await;
     assert_eq!(s, 422);
+    i.ende().await;
+}
+
+/// "Wie bezahlt? privat ausgelegt" (kb buchfuehrung/zahlungsstand-eines-belegs.md, catalog
+/// op-zahlstand-003 and -007): for a GmbH the refund is owed to the Gesellschafter (3510), for an
+/// Einzelunternehmen it is a Privateinlage (2181); the Vorsteuer of a Kleinbetragsrechnung stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn wie_bezahlt_privat_ausgelegt() {
+    let i = start("2027-01-12T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    for (email, art, konto) in [
+        ("auslage-gmbh@example.org", "juristische_person", "3510"),
+        ("auslage-ek@example.org", "natuerliche_person", "2181"),
+    ] {
+        let (t, m) = i.mandant(email, art, "soll", false).await;
+        let bel = i.beleg(&t, &m, email).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "buchung.erfassen",
+                json!({ "beleg_id": bel["beleg_id"], "bezahlt": "privat_ausgelegt", "belegdaten": {
+                "belegart": "kleinbetragsrechnung", "aussteller": "Muster Schreibwaren", "belegdatum": "2026-12-12",
+                "leistungsdatum": "2026-12-12", "rechnung_erhalten_am": "2026-12-12",
+                "zeilen": [{ "kategorie": "buerobedarf", "brutto": "23.80", "steuersatz": "19" }] } }),
+            )
+            .await;
+        let bu = i
+            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .await;
+        let z = |k: &str| {
+            bu["zeilen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|z| z["konto"] == k)
+                .map(|z| dec(&z["betrag"]))
+        };
+        assert_eq!(
+            (z(konto), z("1406")),
+            (Some(b("23.80")), Some(b("3.80"))),
+            "{art}: {bu}"
+        );
+    }
     i.ende().await;
 }

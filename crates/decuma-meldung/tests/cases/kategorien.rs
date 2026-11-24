@@ -95,6 +95,14 @@ fn schluessel(label: &str) -> Option<&'static str> {
             "software_drittland"
         }
         "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)" => "ohne_steuerausweis",
+        "Werbung bei einem Anbieter aus einem anderen EU-Staat (die Steuer schuldest du)" => "werbung_eu",
+        "Werbung bei einem Anbieter außerhalb der EU (die Steuer schuldest du)" => "werbung_drittland",
+        "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)" => {
+            "plattform_eu"
+        }
+        "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)" => {
+            "plattform_drittland"
+        }
         "Leistung an Kunden in Deutschland, 19 Prozent" => "erloes_inland_19",
         "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)" => "erloes_kleinunternehmer",
         "Leistung an Kunden in Deutschland, 7 Prozent" => "erloes_inland_7",

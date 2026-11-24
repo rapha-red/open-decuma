@@ -10,7 +10,11 @@
 # Konten of Bewirtung, Aufmerksamkeiten, Skonti, Forderungsverluste, low-value assets and the
 # Sammelposten, other Betriebs- und Geschäftsausstattung, Privatentnahmen and the exchange
 # differences of a payment in a foreign currency (4840, 6880), the Geldtransit of the Kassenbuch
-# (1460) and sonstige betriebliche Erträge (4830, for a Kassenüberschuss), each checked against the
+# (1460), sonstige betriebliche Erträge (4830, for a Kassenüberschuss), and from kb
+# accounting/konten-je-funktion-skr03-skr04.md the exchange difference at payment (4847, 6881;
+# 4840 and 6880 are for the valuation at the balance-sheet date), Privateinlagen of an
+# Einzelunternehmen (2181), the refund owed to a Gesellschafter (3510) or an employee (3500) and
+# Skonto without tax (4730), each checked against the
 # same list; the list marks 6930 to 6936 as Forderungsverluste of usual amount and 2100 for
 # Einzelunternehmen and Personengesellschaften.
 #
@@ -217,6 +221,18 @@ url = "https://www.gesetze-im-internet.de/hgb/__247.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "2181"
+bezeichnung = "Einlagen des Einzelunternehmers aus seinem Privatvermögen"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Einzelunternehmen)"
+norm = "§ 247 Abs. 1 HGB; § 4 Abs. 1 Satz 8 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__247.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "2900"
 bezeichnung = "Gezeichnetes Kapital"
 klasse = 2
@@ -265,6 +281,30 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "3500"
+bezeichnung = "Sonstige Verbindlichkeiten (Erstattung privat ausgelegter Betriebsausgaben eines Arbeitnehmers)"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+norm = "§ 266 Abs. 3 C. 8. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3510"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "3640"
@@ -470,6 +510,18 @@ url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "4730"
+bezeichnung = "Gewährte Skonti ohne Umsatzsteuer"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "4731"
 bezeichnung = "Gewährte Skonti, 7 Prozent"
 klasse = 4
@@ -510,6 +562,18 @@ abgerufen_am = 2026-11-24
 [[eintrag]]
 schluessel = "4840"
 bezeichnung = "Erträge aus der Währungsumrechnung"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+norm = "§ 275 Abs. 2 Nr. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4847"
+bezeichnung = "Kursertrag bei der Zahlung"
 klasse = 4
 art = "ertrag"
 posten = "GuV 4."
@@ -851,6 +915,18 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "6880"
 bezeichnung = "Aufwendungen aus der Währungsumrechnung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6881"
+bezeichnung = "Kursaufwand bei der Zahlung"
 klasse = 6
 art = "aufwand"
 posten = "GuV 8."

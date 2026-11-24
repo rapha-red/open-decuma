@@ -1,0 +1,66 @@
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/zahlungsstand.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "op-zahlstand-001"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitte „Was ein Beleg über die Zahlung beweist“ und „Entscheidungstabelle“ (erste Zeile)"
+norm = "GoBD Rz. 61, 82"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Eingangsrechnung auf den Namen der Gesellschaft", datum = "2027-01-14", netto = "1000.00", steuer = "190.00", brutto = "1190.00", zahlungshinweis = "zahlbar bis 28.01.2027 auf das angegebene Konto" } }
+erwartet = { vorschlag = "noch offen", antworten = ["noch offen", "Bankkonto", "privat ausgelegt"], buchung = { soll = [{ konto = "Aufwand", betrag = "1000.00" }, { konto = "Vorsteuer", betrag = "190.00" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00" }] }, posten = { art = "Verbindlichkeit", offen = "1190.00", status = "offen" }, zahlungsbuchung = false }
+
+[[fall]]
+id = "op-zahlstand-002"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitte „Bar nur mit Kasse“, „Entscheidungstabelle“ (Zahlungszeile bar, Mandant mit Kasse) und „Anwendung“ (Beispiel Buchbinderei)"
+norm = "§ 146 Abs. 1 Satz 1 und 2 AO; § 33 Satz 1, § 35 Abs. 1 UStDV"
+gegeben = { mandant = { art = "Einzelkauffrau (Beispiel Buchbinderei e. K.)", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = true }, beleg = { art = "Kassenbon, kein Empfänger genannt, Steuersatz 19 Prozent angegeben", datum = "2027-01-12", brutto = "23.80", zahlungshinweis = "Zahlungszeile bar" }, antwort = "bar, aus der Kasse des Betriebs" }
+erwartet = { vorschlag = "bar", frage = "Aus der Kasse des Betriebs oder privat ausgelegt?", antworten = ["noch offen", "Bankkonto", "bar", "privat ausgelegt"], buchung = { soll = [{ konto = "Bürobedarf", betrag = "20.00" }, { konto = "Vorsteuer", betrag = "3.80" }], haben = [{ konto = "Kasse", betrag = "23.80" }] }, kassenbucheintrag = { datum = "2027-01-12", ausgabe = "23.80" }, posten = "keiner" }
+
+[[fall]]
+id = "op-zahlstand-003"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitte „Bar nur mit Kasse“, „Privat ausgelegte Betriebsausgaben“ und „Anwendung“ (erstes Beispiel)"
+norm = "§ 146 Abs. 1 Satz 2 AO; § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 33 Satz 1, § 35 Abs. 1 UStDV"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Kassenbon, kein Empfänger genannt, Steuersatz 19 Prozent angegeben", datum = "2027-01-12", brutto = "23.80", zahlungshinweis = "Zahlungszeile bar" }, antwort = "privat ausgelegt, Gesellschafter-Geschäftsführer", ereignisse = [{ nr = 1, art = "Erfassung des Belegs", datum = "2027-01-12" }, { nr = 2, art = "Zahlungsausgang, Überweisung an den Gesellschafter", datum = "2027-01-30", betrag = "23.80" }] }
+erwartet = { vorschlag = "privat ausgelegt", frage = "Wer hat ausgelegt?", antworten = ["noch offen", "Bankkonto", "privat ausgelegt"], nach_ereignis = [{ ereignis = 1, buchung = { soll = [{ konto = "Bürobedarf", betrag = "20.00" }, { konto = "Vorsteuer", betrag = "3.80" }], haben = [{ konto = "Verbindlichkeiten gegenüber Gesellschaftern", betrag = "23.80" }] }, posten = [{ nr = 1, art = "Verbindlichkeit gegenüber dem Gesellschafter", offen = "23.80", status = "offen" }] }, { ereignis = 2, buchung = { soll = [{ konto = "Verbindlichkeiten gegenüber Gesellschaftern", betrag = "23.80", posten = 1 }], haben = [{ konto = "Bank", betrag = "23.80" }] }, posten = [{ nr = 1, art = "Verbindlichkeit gegenüber dem Gesellschafter", offen = "0.00", status = "ausgeglichen" }] }] }
+
+[[fall]]
+id = "op-zahlstand-004"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitte „Ergebnis“ (Bankbuchung aus dem Kontoumsatz), „Entscheidungstabelle“ (Lastschrift, Karte) und „Anwendung“ (Softwareanbieter)"
+norm = "GoBD Rz. 61, 82"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Eingangsrechnung auf den Namen der Gesellschaft", datum = "2027-02-01", netto = "100.00", steuer = "19.00", brutto = "119.00", zahlungshinweis = "Der Betrag wird von Ihrer hinterlegten Karte abgebucht" }, antwort = "Bankkonto (Karte zum Bankkonto des Betriebs)", ereignisse = [{ nr = 1, art = "Erfassung des Belegs", datum = "2027-02-01" }, { nr = 2, art = "Kontoumsatz, Belastung", datum = "2027-02-03", betrag = "119.00" }] }
+erwartet = { vorschlag = "Bankkonto, vorgemerkt", frage = "Wird vom Bankkonto des Betriebs eingezogen?", nach_ereignis = [{ ereignis = 1, buchung = { soll = [{ konto = "Aufwand", betrag = "100.00" }, { konto = "Vorsteuer", betrag = "19.00" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "119.00" }] }, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "119.00", status = "offen" }] }, { ereignis = 2, buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "119.00", posten = 1 }], haben = [{ konto = "Bank", betrag = "119.00" }] }, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "0.00", status = "ausgeglichen" }] }] }
+
+[[fall]]
+id = "op-zahlstand-005"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitte „Warum keine Zahlung unterstellt wird“ und „Entscheidungstabelle“ (bezahlt ohne Zahlungsart)"
+norm = "GoBD Rz. 61, 82; § 146 Abs. 1 Satz 1 AO"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Eingangsrechnung auf den Namen der Gesellschaft", datum = "2027-02-10", netto = "200.00", steuer = "38.00", brutto = "238.00", zahlungshinweis = "Betrag dankend erhalten" } }
+
+[[fall]]
+id = "op-zahlstand-006"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Privat ausgelegte Betriebsausgaben“ (Tabelle Vorsteuer, dritte Zeile) und „Anwendung“ (Hotelrechnung)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2a Abs. 3 Satz 1 und 4 UStAE; § 33 Satz 1 UStDV"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, beleg = { art = "Hotelrechnung, ausgestellt nur auf den Namen der Arbeitnehmerin mit Privatanschrift, kein Hinweis auf die Gesellschaft", datum = "2027-03-04", netto = "300.00", steuer = "57.00", brutto = "357.00", zahlungshinweis = "Kartenbeleg, private Karte" }, antwort = "privat ausgelegt, Arbeitnehmerin ohne Beteiligung; keine Rechnung auf den Namen der Gesellschaft" }
+erwartet = { vorschlag = "privat ausgelegt, ohne Vorsteuer", frage = "Liegt eine Rechnung auf den Namen des Betriebs vor?", vorsteuer = "0.00", buchung = { soll = [{ konto = "Reisekosten Arbeitnehmer", betrag = "357.00" }], haben = [{ konto = "sonstige Verbindlichkeiten", betrag = "357.00" }] }, posten = { art = "Verbindlichkeit gegenüber der Arbeitnehmerin", offen = "357.00", status = "offen" } }
+
+[[fall]]
+id = "op-zahlstand-007"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Privat ausgelegte Betriebsausgaben“ (erste Zeile) und „Anwendung“ (Beispiel Buchbinderei, zweite Hälfte)"
+norm = "§ 4 Abs. 1 Satz 8 EStG; § 33 Satz 1, § 35 Abs. 1 UStDV"
+gegeben = { mandant = { art = "Einzelkauffrau (Beispiel Buchbinderei e. K.)", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = true }, beleg = { art = "Kassenbon, kein Empfänger genannt, Steuersatz 19 Prozent angegeben", datum = "2027-01-12", brutto = "23.80", zahlungshinweis = "Zahlungszeile bar" }, antwort = "privat ausgelegt, Inhaberin" }
+erwartet = { vorschlag = "bar", frage = "Aus der Kasse des Betriebs oder privat ausgelegt?", buchung = { soll = [{ konto = "Bürobedarf", betrag = "20.00" }, { konto = "Vorsteuer", betrag = "3.80" }], haben = [{ konto = "Privateinlagen", betrag = "23.80" }] }, kassenbucheintrag = false, posten = "keiner" }
+
+[[fall]]
+id = "op-zahlstand-008"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Bankentgelte“; kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Bankentgelte)"
+norm = "GoBD Rz. 61, 62"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", kasse = false }, bankumsatz = { datum = "2027-01-31", richtung = "Belastung", betrag = "12.90", verwendungszweck = "Kontoführung Januar", auszug = 1, position = 14 } }
+erwartet = { frage = "keine", buchung = { soll = [{ konto = "Nebenkosten des Geldverkehrs", betrag = "12.90" }], haben = [{ konto = "Bank", betrag = "12.90" }] }, vorsteuer = "0.00", belegverweis = "Auszug 1, Position 14", eigenbeleg = false, posten = "keiner" }
+
+[[fall]]
+id = "op-zahlstand-009"
+quelle_kb = "kb/buchfuehrung/zahlungsstand-eines-belegs.md, Abschnitt „Folgen bei Istversteuerung und Einnahmenüberschussrechnung“; kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Istversteuerung: was die Voranmeldung aus einer Zahlung braucht“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 1 und 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", kasse = false }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0020", partner = "Beispiel AG", datum = "2027-01-20", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Monatsende ohne Zahlungseingang, Zahlungsstand „noch offen“", datum = "2027-01-31" }, { nr = 2, art = "Zahlungseingang", datum = "2027-02-04", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
