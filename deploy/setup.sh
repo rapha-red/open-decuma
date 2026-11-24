@@ -509,7 +509,8 @@ finish() {
   elif [ -t 1 ] && tty_available; then
     # Only to a terminal: in a log, the link would let whoever reads it create the first account.
     say "To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:"
-    compose exec decuma decuma einrichtungslink | sed 's/^/  /' || say "  The link could not be made. Make one with: $link_command"
+    # Not piped: the command checks that its own output is a terminal.
+    compose exec decuma decuma einrichtungslink || say "The link could not be made (the reason is above). Make one with: $link_command"
   else
     say "To create the first account, make a one-time link in this folder, in a terminal, and open it in your browser:"
     say "  $link_command"
