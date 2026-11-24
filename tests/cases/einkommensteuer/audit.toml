@@ -106,6 +106,26 @@ bruttoarbeitslohn = "40000"
 bruttoarbeitslohn = "20000"
 
 [[fall]]
+id = "est.audit.kirchensteuer-erstattungsueberhang"
+titel = "Mehr Kirchensteuer erstattet als gezahlt: der Überhang erhöht das Einkommen"
+klasse = "Kirchensteuer als Sonderausgabe mit Erstattungsüberhang"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Kirchensteuer"
+norm = "§ 10 Abs. 4b Satz 3 EStG; R 2 Abs. 1 Zeile 12 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+herleitung = "Gewinn 40.000, gezahlt 0, erstattet 500: Überhang 500 wird dem Gesamtbetrag der Einkünfte hinzugerechnet. Sonderausgaben: Pauschbetrag 36. Einkommen 40.000 - 36 + 500 = 40.464."
+[fall.erwartet]
+"einzeln.0.sonderausgaben.summe" = "36"
+"einzeln.0.einkommen" = "40464"
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+kirchensteuer_erstattet = "500"
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Atelier"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "40000"
+
+[[fall]]
 id = "est.audit.verbilligt-genau-66"
 titel = "Miete genau 66 Prozent der ortsüblichen Miete: voll entgeltlich"
 klasse = "Verbilligte Vermietung, Quote auf der oberen Grenze"

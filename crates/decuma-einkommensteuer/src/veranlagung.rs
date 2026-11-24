@@ -1011,7 +1011,9 @@ fn rechnung(
             push(&mut r.offen, HAERTEAUSGLEICH);
         }
     }
-    r.einkommen = r.gesamtbetrag_der_einkuenfte - r.sonderausgaben.summe - r.aussergewoehnliche_belastungen;
+    // Erstattungsüberhang of the Kirchensteuer is added (§ 10 Abs. 4b Satz 3 EStG; R 2 Abs. 1 Zeile 12).
+    let ueberhang = (-kist_sa).max(Z);
+    r.einkommen = r.gesamtbetrag_der_einkuenfte - r.sonderausgaben.summe - r.aussergewoehnliche_belastungen + ueberhang;
     let basis_zve = (r.einkommen - r.haerteausgleich).max(Z);
 
     // Kinder: Günstigerprüfung.
