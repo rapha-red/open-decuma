@@ -1532,3 +1532,49 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     assert_eq!(n, 0, "deleted at acceptance");
     i.ende().await;
 }
+
+// ---------- security guards (audit of Work 1) ----------
+
+/// An API-Schlüssel sets up no webhook, Regel or inbound channel whose work lies outside its
+/// Freigabeklassen (they act later in another name); with the class it may.
+#[tokio::test]
+async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
+    let i = start().await;
+    let (t, m) = i.gmbh("schluessel@example.com").await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let token = |r: Value| r["token"].as_str().unwrap().to_string();
+    let schmal = token(
+        i.ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Buchen", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await,
+    );
+    let hook = json!({ "url": "http://sink.test:1/h", "ereignisse": ["buchung.gebucht"] });
+    let regel = json!({ "regel": { "name": "Raus", "art": "automatisierung", "ausloeser": "buchung.gebucht",
+        "aktion": { "command": "webhook.senden", "payload": { "webhook_id": Uuid::nil(), "daten": {} } } } });
+    for (name, p) in [("webhook.anlegen", &hook), ("regel.anlegen", &regel)] {
+        let (s, r) = i.cmd(&schmal, &m, name, p.clone()).await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+    }
+    let (s, r) = i.cmd(&schmal, &m, "eingang_webhook.anlegen", json!({})).await;
+    assert_eq!(s, 200, "within ledger_write: {r}");
+    let breit = token(
+        i.ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Alles", "freigabeklassen": ["ledger_write", "external_communication"] }),
+        )
+        .await,
+    );
+    i.ok(&breit, &m, "webhook.anlegen", hook).await;
+    i.ok(&breit, &m, "regel.anlegen", regel).await;
+    i.ende().await;
+}
+

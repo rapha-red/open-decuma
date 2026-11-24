@@ -63,6 +63,7 @@ impl Command for WebhookAnlegen {
     type Payload = Leer;
     type Output = EingangNeu;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<EingangNeu, Error> {
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::LedgerWrite)).await?;
         let g = format!("dwi_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         sqlx::query(
             "insert into eingang_webhook (mandant_id, geheimnis_hash, erstellt_am) values ($1, $2, $3)
@@ -534,6 +535,7 @@ impl Command for AdresseAnlegen {
     type Payload = AdressePayload;
     type Output = Adresse;
     async fn handle(p: AdressePayload, ctx: &mut Ctx) -> Result<Adresse, Error> {
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::LedgerWrite)).await?;
         let Some(domain) = empfang(ctx).and_then(|e| e.domain) else {
             return Err(Error::new(Code::Conflict, "this installation receives no e-mail")
                 .de("Diese Installation empfängt keine E-Mails.")
@@ -594,6 +596,7 @@ impl Command for AbsenderSetzen {
     type Payload = AbsenderPayload;
     type Output = AbsenderPayload;
     async fn handle(p: AbsenderPayload, ctx: &mut Ctx) -> Result<AbsenderPayload, Error> {
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::LedgerWrite)).await?;
         let a: Vec<String> = p
             .absender
             .iter()

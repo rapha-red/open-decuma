@@ -7,7 +7,7 @@ use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
 use decuma_commands::outbox::{Consumer, Event};
 use decuma_commands::{
-    Actor, BoxFuture, Call, Code, Command, Ctx, Error, Executor, Kind, Registry, Scope, Sprache, Target,
+    Actor, BoxFuture, Call, Code, Command, Ctx, Error, Executor, Freigabeklasse, Kind, Registry, Scope, Sprache, Target,
 };
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
@@ -144,6 +144,11 @@ impl RegelDaten {
         Ok(typ)
     }
 
+    /// The Freigabeklasse of the action's Command.
+    fn klasse(&self, registry: &Registry) -> Option<Freigabeklasse> {
+        registry.get(&self.aktion.command).and_then(|e| e.freigabeklasse)
+    }
+
     pub fn satz(&self) -> String {
         let wenn = ereignisse::typ(&self.ausloeser).map_or(self.ausloeser.as_str(), |t| t.beschreibung);
         match &self.bedingung {
@@ -239,6 +244,7 @@ impl Command for Anlegen {
     type Output = Regel;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         p.regel.pruefen(&ctx.registry.clone())?;
+        crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into regel (mandant_id, id, name, art, ausloeser, bedingung, aktion, aktiv, erstellt_am, geaendert_am)
@@ -276,6 +282,7 @@ impl Command for Aendern {
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         lesen(ctx, p.regel_id).await?;
         p.regel.pruefen(&ctx.registry.clone())?;
+        crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
         sqlx::query(
             "update regel set name = $2, art = $3, ausloeser = $4, bedingung = $5, aktion = $6, geaendert_am = $7,
                pausiert_grund = case when pausiert_grund = 'schleife' then 'von_hand' else pausiert_grund end
@@ -313,6 +320,7 @@ impl Command for Aktivieren {
     type Output = Regel;
     async fn handle(p: AktivierenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         let r = lesen(ctx, p.regel_id).await?;
+        crate::schluessel_klasse(ctx, r.regel.klasse(&ctx.registry.clone())).await?;
         if r.pausiert_grund.as_deref() == Some("schleife") {
             return Err(Error::new(
                 Code::Conflict,

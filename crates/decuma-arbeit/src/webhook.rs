@@ -302,6 +302,7 @@ impl Command for Anlegen {
     type Output = Geheimnis;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
         typen_pruefen(&p.ereignisse)?;
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
         ziel(&netz(ctx), &p.url).await?;
         decuma_commands::tresor::pruefen(ctx)?;
         let id = Uuid::new_v4();
@@ -347,6 +348,7 @@ impl Command for Aendern {
     type Output = Webhook;
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Webhook, Error> {
         let w = lesen(ctx, p.webhook_id).await?;
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
         let url = p.url.unwrap_or(w.url);
         let ereignisse = p.ereignisse.unwrap_or(w.ereignisse);
         typen_pruefen(&ereignisse)?;
@@ -427,6 +429,7 @@ impl Command for Aktivieren {
     type Output = Webhook;
     async fn handle(p: WebhookId, ctx: &mut Ctx) -> Result<Webhook, Error> {
         lesen(ctx, p.webhook_id).await?;
+        crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
         sqlx::query("update webhook set aktiv = true, pausiert_grund = null, fehlschlaege_in_folge = 0 where id = $1")
             .bind(p.webhook_id)
             .execute(ctx.db())
