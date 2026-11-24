@@ -785,6 +785,7 @@ async fn einspielen(
 pub struct DateiImport {
     pub bankkonto_id: Uuid,
     /// The file, base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub inhalt: String,
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default)]

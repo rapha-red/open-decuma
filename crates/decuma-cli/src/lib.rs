@@ -7,7 +7,7 @@
 use std::io::IsTerminal;
 use std::path::PathBuf;
 
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgMatches};
 use decuma_commands::{Kind, Registry, Scope, Sprache};
 use serde_json::{Map, Value, json};
 
@@ -28,7 +28,9 @@ pub fn exit_code(code: &str) -> u8 {
 }
 
 const EXIT_CODES: &str = "Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, \
-6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict.";
+6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict, 11 second factor required.
+
+A value @PATH reads that file (a base64 field gets the file encoded); a boolean takes --flag or --flag=false.";
 
 /// Where credentials live when not in the environment: `<config dir>/decuma/`.
 pub fn config_dir() -> Option<PathBuf> {
@@ -51,6 +53,14 @@ pub struct Client {
     /// Sent as `Accept-Language`: the language of `detail`, `next_step` and warnings.
     pub sprache: Option<Sprache>,
     http: reqwest::Client,
+}
+
+fn transport(e: reqwest::Error) -> Problem {
+    Problem {
+        code: "internal".into(),
+        detail: e.to_string(),
+        body: Value::Null,
+    }
 }
 
 /// The language of the command line: from `LANG` (`de_DE.UTF-8` is German).
@@ -83,19 +93,7 @@ impl Client {
             .map(|s| s.trim().to_string())
     }
 
-    pub async fn call(
-        &self,
-        kind: Kind,
-        name: &str,
-        payload: Value,
-        begruendung: Option<String>,
-        idempotency_key: Option<String>,
-    ) -> Result<Value, Problem> {
-        let path = if kind == Kind::Command { "commands" } else { "queries" };
-        let mut req = self
-            .http
-            .post(format!("{}/v1/{path}/{name}", self.url))
-            .json(&json!({ "payload": payload, "begruendung": begruendung }));
+    fn send(&self, mut req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         if let Some(t) = &self.token {
             req = req.bearer_auth(t);
         }
@@ -105,14 +103,51 @@ impl Client {
         if let Some(s) = self.sprache {
             req = req.header("accept-language", s.as_str());
         }
+        req
+    }
+
+    /// `GET /v1/dateien/{ref}` (a file hash or a download reference, also as its path) into `ziel`.
+    pub async fn herunterladen(&self, r: &str, ziel: &std::path::Path) -> Result<u64, Problem> {
+        let r = r.trim_start_matches("/v1/dateien/");
+        let resp = self
+            .send(self.http.get(format!("{}/v1/dateien/{r}", self.url)))
+            .send()
+            .await
+            .map_err(transport)?;
+        if !resp.status().is_success() {
+            let body: Value = resp.json().await.map_err(transport)?;
+            return Err(Problem {
+                code: body["code"].as_str().unwrap_or("internal").into(),
+                detail: body["detail"].as_str().unwrap_or_default().into(),
+                body,
+            });
+        }
+        let bytes = resp.bytes().await.map_err(transport)?;
+        std::fs::write(ziel, &bytes).map_err(|e| Problem {
+            code: "internal".into(),
+            detail: format!("{}: {e}", ziel.display()),
+            body: Value::Null,
+        })?;
+        Ok(bytes.len() as u64)
+    }
+
+    pub async fn call(
+        &self,
+        kind: Kind,
+        name: &str,
+        payload: Value,
+        begruendung: Option<String>,
+        idempotency_key: Option<String>,
+    ) -> Result<Value, Problem> {
+        let path = if kind == Kind::Command { "commands" } else { "queries" };
+        let mut req = self.send(
+            self.http
+                .post(format!("{}/v1/{path}/{name}", self.url))
+                .json(&json!({ "payload": payload, "begruendung": begruendung })),
+        );
         if let Some(k) = idempotency_key {
             req = req.header("idempotency-key", k);
         }
-        let transport = |e: reqwest::Error| Problem {
-            code: "internal".into(),
-            detail: e.to_string(),
-            body: Value::Null,
-        };
         let resp = req.send().await.map_err(transport)?;
         let ok = resp.status().is_success();
         let body: Value = resp.json().await.map_err(transport)?;
@@ -174,18 +209,87 @@ fn property_type(schema: &Value) -> &str {
     }
 }
 
+fn required(schema: &Value) -> Vec<&str> {
+    schema["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+/// The allowed values of a schema: its `enum`, `const`, or those of its `oneOf`/`anyOf` branches.
+fn values(s: &Value) -> Vec<String> {
+    let mut out: Vec<String> = s["enum"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect();
+    out.extend(s["const"].as_str().map(String::from));
+    for k in ["oneOf", "anyOf"] {
+        for b in s[k].as_array().into_iter().flatten() {
+            out.extend(values(b));
+        }
+    }
+    out
+}
+
+/// A compact shape of a schema for `--help`: values `a | b`, objects `{field, optional?: shape}`,
+/// lists `[shape]`, otherwise the type.
+fn shape(s: &Value, depth: usize) -> String {
+    let v = values(s);
+    if !v.is_empty() {
+        return v.join(" | ");
+    }
+    let branches: Vec<&Value> = ["oneOf", "anyOf"]
+        .iter()
+        .flat_map(|k| s[*k].as_array().into_iter().flatten())
+        .filter(|b| b["type"] != "null")
+        .collect();
+    if !branches.is_empty() {
+        return branches.iter().map(|b| shape(b, depth)).collect::<Vec<_>>().join(" | ");
+    }
+    match property_type(s) {
+        "array" => format!("[{}]", shape(&s["items"], depth)),
+        "object" if depth < 4 && s["properties"].is_object() => {
+            let req = required(s);
+            let felder: Vec<String> = s["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, p)| {
+                    let name = if req.contains(&k.as_str()) {
+                        k.clone()
+                    } else {
+                        format!("{k}?")
+                    };
+                    let inner = shape(p, depth + 1);
+                    if ["string", "integer", "number", "boolean"].contains(&inner.as_str()) {
+                        name
+                    } else {
+                        format!("{name}: {inner}")
+                    }
+                })
+                .collect();
+            format!("{{{}}}", felder.join(", "))
+        }
+        t => t.to_string(),
+    }
+}
+
+fn base64_field(prop: &Value) -> bool {
+    prop["contentEncoding"] == "base64"
+}
+
 /// One subcommand per Command and query of the registry.
 pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
     registry
         .iter()
         .map(|e| {
             let schema = inline_schema(e.payload_schema);
-            let required: Vec<&str> = schema["required"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
+            let required = required(&schema);
             let mut cmd = clap::Command::new(e.name)
                 .about(e.description)
                 .after_help(EXIT_CODES)
@@ -245,11 +349,24 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                 }
                 let mut help = prop["description"].as_str().unwrap_or_default().to_string();
                 if required.contains(&name.as_str()) {
-                    help = format!("{help} (required)").trim().to_string();
+                    help = format!("(required) {help}");
                 }
-                let arg = Arg::new(name.clone()).long(flag).help(help);
+                let form = shape(prop, 0);
+                if !values(prop).is_empty() {
+                    help = format!("{help} [values: {}]", values(prop).join(", "));
+                } else if form.starts_with(['{', '[']) || form.contains(" | ") {
+                    help = format!("{help} [shape: {form}]");
+                }
+                if base64_field(prop) {
+                    help = format!("{help} [file: @PATH]");
+                }
+                let arg = Arg::new(name.clone()).long(flag).help(help.trim().to_string());
                 cmd = cmd.arg(if property_type(prop) == "boolean" {
-                    arg.action(ArgAction::SetTrue)
+                    arg.value_parser(clap::value_parser!(bool))
+                        .num_args(0..=1)
+                        .require_equals(true)
+                        .default_missing_value("true")
+                        .value_name("BOOL")
                 } else {
                     arg.value_name(property_type(prop).to_uppercase())
                 });
@@ -277,14 +394,31 @@ pub fn payload(registry: &Registry, name: &str, m: &ArgMatches) -> Result<Value,
             continue;
         }
         if property_type(prop) == "boolean" {
-            if m.get_flag(name) {
-                obj.insert(name.clone(), Value::Bool(true));
+            if let Some(b) = m.get_one::<bool>(name) {
+                obj.insert(name.clone(), Value::Bool(*b));
             }
         } else if let Some(v) = m.get_one::<String>(name) {
+            let gelesen;
+            let v = match v.strip_prefix('@') {
+                Some(path) => {
+                    let bytes =
+                        std::fs::read(path).map_err(|e| format!("--{}: {path}: {e}", name.replace('_', "-")))?;
+                    if base64_field(prop) {
+                        use base64::Engine;
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+                        obj.insert(name.clone(), Value::String(b64));
+                        continue;
+                    }
+                    gelesen = String::from_utf8(bytes)
+                        .map_err(|_| format!("--{}: {path} is not UTF-8 text", name.replace('_', "-")))?;
+                    &gelesen
+                }
+                None => v,
+            };
             let value = if property_type(prop) == "string" {
-                Value::String(v.clone())
+                Value::String(v.to_string())
             } else {
-                serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.clone()))
+                serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()))
             };
             obj.insert(name.clone(), value);
         }
@@ -397,12 +531,13 @@ pub async fn login(url: &str, email: &str, password: &str, code: Option<String>)
         )
         .await?;
     let token = out["token"].as_str().unwrap_or_default().to_string();
+    let dir = config_dir().unwrap_or_else(|| PathBuf::from("~/.config/decuma"));
+    // In the container the user has no home directory to keep a session in.
     let local = |e: std::io::Error| Problem {
         code: "internal".into(),
-        detail: e.to_string(),
-        body: Value::Null,
+        detail: format!("the session cannot be kept in {}: {e}", dir.display()),
+        body: json!({ "next_step": "Use an API-Schlüssel instead: set DECUMA_API_KEY (in the container: docker compose exec -e DECUMA_API_KEY decuma decuma ...), or run the decuma binary on the host with DECUMA_URL." }),
     };
-    let dir = config_dir().ok_or_else(|| local(std::io::Error::other("no configuration directory")))?;
     std::fs::create_dir_all(&dir).map_err(local)?;
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;

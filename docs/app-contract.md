@@ -20,7 +20,7 @@ What the web app (`app/`) uses of the instance: every Command, query and route, 
 | `GET /health` | `{status, time}` |
 | `GET /v1/openapi.json` | the OpenAPI document of this instance |
 | `GET /v1/dateien/{ref}` | download of a file reference (`download_url` of `mandant.exportieren`). Same credentials and headers as a Mandant query (`X-Decuma-Client: web`, the cookie, `Decuma-Mandant`); the app fetches it and saves the blob. Bound to the session or key that asked for it; expires at `gueltig_bis`. |
-| `POST /v1/dateien` and `GET /v1/dateien/{hash}` | upload and download of a Beleg's file (section Books 1) |
+| `POST /v1/dateien` and `GET /v1/dateien/{hash}` | upload and download of a Beleg's file (section Books 1); both are in the OpenAPI document. CLI: a base64 field (`contentEncoding: base64`) takes `@PATH`, `decuma datei-laden <hash or ref> --ziel <path>` downloads |
 | `GET /dev/post` | `decuma dev` only: the mail sink, `[{an, betreff, text, link}]`, oldest first |
 | `PUT /dev/clock` | `decuma dev` only: `{time}` moves the instance clock |
 

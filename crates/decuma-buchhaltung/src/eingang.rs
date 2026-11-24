@@ -130,6 +130,7 @@ fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
 pub struct DateiPayload {
     pub medientyp: String,
     /// The content, base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub inhalt: String,
 }
 

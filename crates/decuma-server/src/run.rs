@@ -134,6 +134,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 Ok(account) => println!("signed in, Account {account}"),
                 Err(p) => {
                     eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                    if let Some(next) = p.body["next_step"].as_str() {
+                        eprintln!("next: {next}");
+                    }
                     return Ok(decuma_cli::exit_code(&p.code));
                 }
             }
@@ -144,6 +147,25 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 return Ok(decuma_cli::exit_code(&p.code));
             }
             println!("signed out");
+        }
+        Builtin::DateiLaden {
+            r#ref,
+            ziel,
+            url,
+            mandant,
+        } => {
+            let mut client = Client::new(&url, Client::token_from_env_or_config(), mandant);
+            client.sprache = decuma_cli::sprache_aus_lang();
+            match client.herunterladen(&r#ref, &ziel).await {
+                Ok(n) => println!("{n} bytes to {}", ziel.display()),
+                Err(p) => {
+                    eprintln!("{}: {}", p.code.replace('_', " "), p.detail);
+                    if let Some(next) = p.body["next_step"].as_str() {
+                        eprintln!("next: {next}");
+                    }
+                    return Ok(decuma_cli::exit_code(&p.code));
+                }
+            }
         }
         Builtin::Mcp { url } => {
             let mut client = Client::new(&url, Client::token_from_env_or_config(), None);

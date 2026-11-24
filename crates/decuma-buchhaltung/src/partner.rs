@@ -901,6 +901,7 @@ fn vorschlag(name: &str) -> &'static str {
 #[serde(deny_unknown_fields)]
 pub struct ImportPayload {
     /// The CSV file, base64 (not written to the Command-Log).
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub inhalt: String,
     pub rolle: PartnerRolle,
     /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.

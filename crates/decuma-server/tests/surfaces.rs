@@ -212,7 +212,7 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .as_object()
             .unwrap()
             .keys()
-            .filter(|p| !p.starts_with("/v1/dateien/"))
+            .filter(|p| !p.starts_with("/v1/dateien"))
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
@@ -489,4 +489,40 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     .await;
     assert!(plain.get("warnungen").is_none());
     i.db.drop().await.unwrap();
+}
+
+/// `--help` names allowed values, the shape of nested fields, required fields and exit code 11;
+/// a boolean flag can be set to false.
+#[test]
+fn cli_help_names_values_and_a_boolean_can_be_false() {
+    let r = registry(&[]);
+    let mut root = decuma_server::cli(&r);
+    let help = root
+        .find_subcommand_mut("bankprofil.anlegen")
+        .unwrap()
+        .render_help()
+        .to_string();
+    for part in [
+        "(required)",
+        "TT-MM-JJJJ",
+        "kodierung: utf-8 | iso-8859-1",
+        "11 second factor required",
+    ] {
+        assert!(help.contains(part), "{part} missing in:\n{help}");
+    }
+    let m = decuma_server::cli(&r)
+        .try_get_matches_from([
+            "decuma",
+            "stammdaten.ab_setzen",
+            "--gueltig-ab",
+            "2026-01-01",
+            "--kleinunternehmer=false",
+            "--dauerfristverlaengerung",
+        ])
+        .unwrap();
+    let (name, sub) = m.subcommand().unwrap();
+    assert_eq!(
+        decuma_cli::payload(&r, name, sub).unwrap(),
+        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
+    );
 }
