@@ -13,11 +13,12 @@
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { kategorien, fragtErhalten, zurueck, BEZAHLT, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { kategorien, fragtErhalten, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import Zeilen, { frageOffen, leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
@@ -133,11 +134,7 @@
       <Zeilen bind:zeilen {liste} id="erf" />
       <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
-      <label class="field">
-        <span>{t('bezahlt.frage')}</span>
-        <select bind:value={f.bezahlt} disabled={!!umsatzId}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
-      </label>
-      <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
+      <WieBezahlt bind:value={f.bezahlt} disabled={!!umsatzId} />
       {#if !belegId}
         <fieldset>
           <legend>{t('eigenbeleg.titel')}</legend>

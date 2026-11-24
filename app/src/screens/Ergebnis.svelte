@@ -9,10 +9,11 @@
   import { href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, geld, eingabe, dezimal, fragtErhalten, BEZAHLT, type Bezahlt, type Feld, type Kategorie } from '../lib/buch'
+  import { kategorien, cent, geld, eingabe, dezimal, fragtErhalten, type Bezahlt, type Feld, type Kategorie } from '../lib/buch'
   import type { Karte } from '../lib/belege.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
+  import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
 
   let { karte }: { karte: Karte } = $props()
@@ -151,11 +152,7 @@
           <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>
         {/if}
         {#if erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={erhalten} required /></label>{/if}
-        <label class="field">
-          <span>{t('bezahlt.frage')}</span>
-          <select bind:value={bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
-        </label>
-        <p class="quiet">{t(`bezahlt.${bezahlt}.zeile` as Key)}</p>
+        <WieBezahlt bind:value={bezahlt} />
       </div>
       <Refusal {error} />
       <p class="actions left">

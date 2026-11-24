@@ -627,6 +627,7 @@ export const S = {
   'bezahlt.bank': { de: "Bankkonto", en: "Bank account" },
   'bezahlt.bar': { de: "Bar", en: "Cash" },
   'bezahlt.privat_ausgelegt': { de: "Privat ausgelegt", en: "Paid privately" },
+  'bezahlt.ohne_kasse': { de: 'Bar bezahlt? Ohne Kasse wähle „Privat ausgelegt“, oder leg unter Ausgaben > Kasse eine Kasse an.', en: 'Paid in cash? Without a Kasse choose "Paid privately", or add a Kasse under Ausgaben > Kasse.' },
   'bezahlt.noch_offen.zeile': { de: "Noch nicht bezahlt. Der Beleg bleibt ein offener Posten, bis die Zahlung zugeordnet ist.", en: "Not paid yet. The Beleg stays an open item until the payment is matched." },
   'bezahlt.bank.zeile': { de: "Vom Geschäftskonto bezahlt.", en: "Paid from the business account." },
   'bezahlt.bar.zeile': { de: "Bar bezahlt, gebucht gegen die Kasse.", en: "Paid in cash, booked against the Kasse (cash account)." },

@@ -9,7 +9,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { wer } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -18,6 +18,7 @@
   import Confirm from '../lib/Confirm.svelte'
   import NichtRelevant from '../lib/NichtRelevant.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import Zeilen, { frageOffen, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
@@ -313,11 +314,7 @@
             <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
-            <label class="field">
-              <span>{t('bezahlt.frage')}</span>
-              <select bind:value={f.bezahlt}>{#each BEZAHLT as b (b)}<option value={b}>{t(`bezahlt.${b}` as Key)}</option>{/each}</select>
-            </label>
-            <p class="quiet">{t(`bezahlt.${f.bezahlt}.zeile` as Key)}</p>
+            <WieBezahlt bind:value={f.bezahlt} />
           {/if}
           {#if bearbeitbar && bd}
             <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={f.begruendung} /></label>
