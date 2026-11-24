@@ -2,25 +2,51 @@
 //! MAIL, RCPT, DATA, RSET, NOOP, QUIT). It accepts mail only for existing addresses of the
 //! receiving domain and refuses everything else during the dialogue: no relay, no mailbox.
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use decuma_commands::{Code, Executor};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
 
 use crate::eingang::{EmailEmpfang, absender_erlaubt, zustellen};
 
 const MAX_ZEILE: usize = 1000;
+/// The port is open to the internet: an idle client is dropped (RFC 5321 4.5.3.2: 5 minutes),
+/// sessions at once are capped, and so are the recipients of one message (4.5.3.1.8: 100).
+const ZEITLIMIT: Duration = Duration::from_secs(300);
+const MAX_SITZUNGEN: usize = 64;
+const MAX_EMPFAENGER: usize = 100;
 
 /// Serves the receiver until the task is dropped.
 pub async fn dienen(listener: TcpListener, exec: Executor) {
+    let frei = Arc::new(Semaphore::new(MAX_SITZUNGEN));
     loop {
+        let Ok(platz) = frei.clone().acquire_owned().await else {
+            return;
+        };
         let Ok((s, _)) = listener.accept().await else { continue };
         let exec = exec.clone();
         tokio::spawn(async move {
             if let Err(e) = sitzung(s, &exec).await {
                 tracing::debug!(error = %e, "smtp session ended");
             }
+            drop(platz);
         });
     }
+}
+
+/// One line of at most `MAX_ZEILE` bytes, or a timeout error after `dauer` without one.
+async fn zeile_lesen<R: AsyncBufRead + Unpin>(
+    r: &mut R,
+    zeile: &mut Vec<u8>,
+    dauer: Duration,
+) -> std::io::Result<usize> {
+    zeile.clear();
+    tokio::time::timeout(dauer, (&mut *r).take(MAX_ZEILE as u64 + 2).read_until(b'\n', zeile))
+        .await
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "smtp client idle"))?
 }
 
 fn pfad(arg: &str) -> String {
@@ -44,13 +70,11 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
     w.write_all(format!("220 {domain} Decuma ESMTP\r\n").as_bytes()).await?;
     let mut von: Option<String> = None;
     let mut an: Vec<String> = vec![];
+    // RCPT commands of this message, accepted or not (each refusal is recorded).
+    let mut rcpt = 0;
     let mut zeile = Vec::new();
     loop {
-        zeile.clear();
-        let n = (&mut r)
-            .take(MAX_ZEILE as u64 + 2)
-            .read_until(b'\n', &mut zeile)
-            .await?;
+        let n = zeile_lesen(&mut r, &mut zeile, ZEITLIMIT).await?;
         if n == 0 {
             return Ok(());
         }
@@ -62,6 +86,7 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
             "MAIL" => {
                 von = Some(pfad(arg));
                 an.clear();
+                rcpt = 0;
                 "250 OK".into()
             }
             "RCPT" => {
@@ -70,6 +95,11 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                     w.write_all(b"503 MAIL first\r\n").await?;
                     continue;
                 };
+                rcpt += 1;
+                if rcpt > MAX_EMPFAENGER {
+                    w.write_all(b"452 too many recipients\r\n").await?;
+                    continue;
+                }
                 let in_domain = ziel.to_lowercase().ends_with(&format!("@{domain}")) && !domain.is_empty();
                 match (in_domain, absender_erlaubt(exec, &ziel, &v).await) {
                     (true, Ok(Some(true))) => {
@@ -94,11 +124,7 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                 let mut daten = Vec::new();
                 let mut zu_gross = false;
                 loop {
-                    zeile.clear();
-                    let n = (&mut r)
-                        .take(MAX_ZEILE as u64 + 2)
-                        .read_until(b'\n', &mut zeile)
-                        .await?;
+                    let n = zeile_lesen(&mut r, &mut zeile, ZEITLIMIT).await?;
                     if n == 0 {
                         return Ok(());
                     }
@@ -133,11 +159,13 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                     };
                 }
                 von = None;
+                rcpt = 0;
                 antwort
             }
             "RSET" => {
                 von = None;
                 an.clear();
+                rcpt = 0;
                 "250 OK".into()
             }
             "NOOP" => "250 OK".into(),
@@ -148,5 +176,20 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
             _ => "502 command not implemented".into(),
         };
         w.write_all(format!("{antwort}\r\n").as_bytes()).await?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_idle_client_is_dropped() {
+        let (_client, server) = tokio::io::duplex(64);
+        let mut r = BufReader::new(server);
+        let e = zeile_lesen(&mut r, &mut vec![], Duration::from_millis(20))
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
     }
 }
