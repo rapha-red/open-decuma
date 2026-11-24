@@ -86,6 +86,31 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let datum = |e: Option<&Value>| e.and_then(|e| tag(e, "datum"));
+    // A key of the expectation the runner does not compare must not pass silently.
+    let bekannt = [
+        "datum",
+        "kennzeichnung",
+        "daten",
+        "beispiel",
+        "gilt",
+        "karfreitag",
+        "ostermontag",
+        "christi_himmelfahrt",
+        "pfingstmontag",
+        "fronleichnam",
+    ];
+    if let Some(k) = e
+        .and_then(Value::as_table)
+        .and_then(|t| t.keys().find(|k| !bekannt.contains(&k.as_str())))
+    {
+        return Err(match k.as_str() {
+            "moeglicher_spaeterer_tag" => format!(
+                "the engine shows the earlier day but does not name {} as a possible later day",
+                e.and_then(|e| s(e, k)).unwrap_or_default()
+            ),
+            _ => format!("not expressible: the product gives no \"{k}\""),
+        });
+    }
     match regel {
         "Voranmeldung, Abgabe" | "Voranmeldung, Zahlung" => {
             let zahlung = regel.ends_with("Zahlung");
@@ -274,6 +299,19 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
     } else {
         op_fall
     };
+    let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
+        .ok()
+        .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+        .map(Value::Table)
+        .and_then(|v| v.get("abweichung").and_then(Value::as_array).cloned())
+        .unwrap_or_default();
+    let urteil_fehler = crate::urteile_pruefen(eintraege.iter().map(|a| {
+        (
+            s(a, "id").unwrap_or_default(),
+            s(a, "urteil").unwrap_or_default(),
+            s(a, "herleitung").unwrap_or_default(),
+        )
+    }));
     let bekannt: BTreeMap<String, String> = std::fs::read_to_string(dir.join("abweichungen.toml"))
         .ok()
         .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
@@ -288,7 +326,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         bestanden: 0,
         abweichend: vec![],
         nicht_abbildbar: 0,
-        fehler: vec![],
+        fehler: urteil_fehler,
     };
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -314,7 +352,9 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
             }
             match (res, bekannt.get(&id)) {
                 (Ok(()), None) => e.bestanden += 1,
-                (Err(_), Some(h)) if h.starts_with("Not expressible") => e.nicht_abbildbar += 1,
+                (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
+                    e.nicht_abbildbar += 1
+                }
                 (Err(_), Some(_)) => e.abweichend.push(id),
                 (Ok(()), Some(_)) => e
                     .fehler

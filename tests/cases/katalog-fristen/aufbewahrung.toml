@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/fristen/aufbewahrung.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/aufbewahrung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "fristen-aufbewahrung-001"
@@ -39,10 +39,10 @@ erwartet = { fristbeginn = "2027-12-31", jahre = 10, datum = "2037-12-31" }
 
 [[fall]]
 id = "fristen-aufbewahrung-006"
-quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Fristbeginn)"
-norm = "§ 147 Abs. 4 AO; § 257 Abs. 5 HGB"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Aufbewahrungsfristen“ (Jahresabschluss) und „Folgen für die Software“ (Löschsperre)"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1, Abs. 4 AO („der Jahresabschluss oder der Lagebericht aufgestellt“); § 257 Abs. 1 Nr. 1, Abs. 4, Abs. 5 HGB („der Jahresabschluß festgestellt“), https://www.gesetze-im-internet.de/ao_1977/__147.html und https://www.gesetze-im-internet.de/hgb/__257.html, abgerufen am 2026-11-24"
 gegeben = { regel = "Aufbewahrung", unterlage = "Jahresabschluss 2026", aufgestellt_am = "2027-12-15", festgestellt_am = "2028-01-20" }
+erwartet = { fristbeginn = "2028-12-31", jahre = 10, datum = "2038-12-31", nach_abgabenordnung = "2037-12-31", nach_handelsgesetzbuch = "2038-12-31" }
 
 [[fall]]
 id = "fristen-aufbewahrung-007"

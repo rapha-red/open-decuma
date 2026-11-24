@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/fristen/meldungen-und-lohn.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/meldungen-und-lohn.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "fristen-zm-001"
@@ -18,24 +18,24 @@ erwartet = { datum = "2026-03-25" }
 
 [[fall]]
 id = "fristen-zm-003"
-quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Offene Punkte“ (Verschiebung der Frist); kb/fristen/jahreskalender.md, Abschnitt „Quartalsweise“"
-norm = "§ 18a Abs. 2 Satz 1, Abs. 11 UStG; § 108 Abs. 3 AO"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitte „Ergebnis“ (Frist) und „Offene Punkte“ (Verschiebung der Frist); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Welcher Ort zählt“ (Zusammenfassende Meldung)"
+norm = "§ 18a Abs. 2 Satz 1, Abs. 11 UStG („ergänzend die für Steuererklärungen geltenden Vorschriften der Abgabenordnung anzuwenden“, https://www.gesetze-im-internet.de/ustg_1980/__18a.html, abgerufen am 2026-11-24); § 108 Abs. 3 AO"
 gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2027-Q1" }
+erwartet = { datum = "2027-04-26" }
 
 [[fall]]
 id = "fristen-zm-004"
-quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Anwendung“ (Beispiel bundesweiter Feiertag) und „Welcher Ort zählt“ (letzter Punkt); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Offene Punkte“"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Anwendung“ (Beispiel bundesweiter Feiertag) und „Welcher Ort zählt“ (Zusammenfassende Meldung); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Offene Punkte“"
 norm = "§ 18a Abs. 1 Satz 1, Abs. 11 UStG; § 108 Abs. 3 AO"
-erwartet_status = "nicht_berechenbar"
 gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-04" }
+erwartet = { datum = "2026-05-26" }
 
 [[fall]]
 id = "fristen-zm-005"
 quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Meldezeitraum und Frist“ (Abschnitt 18a.2 Abs. 1 Satz 3 UStAE); kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“"
-norm = "§ 18a Abs. 2 Satz 1 UStG; Abschnitt 18a.2 Abs. 1 Satz 3 UStAE"
+norm = "§ 18a Abs. 2 Satz 1, Abs. 11 UStG; Abschnitt 18a.2 Abs. 1 Satz 3 UStAE; § 108 Abs. 3 AO"
 gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-Q2", dauerfristverlaengerung = true }
-erwartet = { ohne_monatsverlaengerung = true, datum = { status = "nicht_berechenbar" } }
+erwartet = { ohne_monatsverlaengerung = true, datum = "2026-07-27" }
 
 [[fall]]
 id = "fristen-zm-006"
@@ -123,10 +123,17 @@ erwartet = { datum = "2027-12-28" }
 
 [[fall]]
 id = "fristen-sv-007"
-quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai); kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Offene Punkte“"
-norm = "§ 23 Abs. 1 Satz 2 SGB IV"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Bankarbeitstag“; kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV; Gemeinsames Rundschreiben der Spitzenorganisationen der Sozialversicherung „Fälligkeit des Gesamtsozialversicherungsbeitrags“ vom 23.11.2016, Abschnitt 4 („Deshalb gelten für die tatsächliche Bestimmung des drittletzten Bankarbeitstages auch die Verhältnisse am Sitz der jeweiligen Einzugsstelle (Hauptverwaltung). Dies gilt auch in den Fällen, in denen einer der drei letzten Bankarbeitstage auf einen nicht bundeseinheitlichen Feiertag fällt.“, https://www.informationsportal.de/wp-content/uploads/document__2576__2016-11-23-Gem-Rundschreiben-Faelligkeit-komplett.pdf, abgerufen am 2026-11-24)"
 gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-05", sitz_einzugsstelle = "HH" }
+erwartet = { datum = "2027-05-27" }
+
+[[fall]]
+id = "fristen-sv-014"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitte „Bankarbeitstag“ (Richtung eines Fehlers) und „Folgen für die Software“; kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Folgen für die Software“"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+erwartet_ablehnung = true
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2028-01", sitz_einzugsstelle = "NW" }
 
 [[fall]]
 id = "fristen-sv-008"

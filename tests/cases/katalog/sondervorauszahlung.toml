@@ -1,137 +1,45 @@
-# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/sondervorauszahlung.toml`
-# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/sondervorauszahlung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ustva-svz-001"
-klasse = "Monthly filer with Dauerfristverlängerung: the declared Sondervorauszahlung is deducted in December in Kz 39 (with cents); Kz 83 = line 48 minus Kz 39."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Ergebnis“ (Anrechnung), „Anrechnung, § 48 Abs. 4 UStDV“ und „Folgen für die Software“ (Anrechnungsregel)"
 norm = "§ 48 Abs. 4 Satz 1 UStDV; Abschnitt 18.4 Abs. 5 Satz 2 UStAE; Vordruck USt 1 A 2026 Zeile 48, 49, 50"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }
-sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "25000.00", steuer = "4750.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15" },
-  { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1315.79", steuer = "250.00", leistungsdatum = "2026-12-10", rechnungsdatum = "2026-12-10" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-12"
-vorgaenge = [1, 2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "25000", exakt = "25000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "4750.00" },
-  { feld = "Zeile 37", zeile = 37, gemeldet = "4750.00" },
-  { kz = "66", zeile = 38, gemeldet = "250.00" },
-  { feld = "Zeile 45", zeile = 45, gemeldet = "4500.00" },
-  { feld = "Zeile 48", zeile = 48, gemeldet = "4500.00" },
-  { kz = "39", zeile = 49, gemeldet = "4000.00" },
-  { kz = "83", zeile = 50, gemeldet = "500.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "25000.00", steuer = "4750.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1315.79", steuer = "250.00", leistungsdatum = "2026-12-10", rechnungsdatum = "2026-12-10", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-12", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "25000", exakt = "25000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "4750.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "4750.00" }, { kz = "66", zeile = 38, gemeldet = "250.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "4500.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "4500.00" }, { kz = "39", zeile = 49, gemeldet = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "500.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-svz-002"
-klasse = "December without turnover: the return is still filed for the deduction; Kz 83 is a refund of the Sondervorauszahlung."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Anrechnung, § 48 Abs. 4 UStDV“ (Abschnitt 18.4 Abs. 1 Satz 7 UStAE) und Abwandlung „Überschuss im Dezember“"
 norm = "§ 48 Abs. 4 Satz 1 und 2 UStDV; Abschnitt 18.4 Abs. 1 Satz 7 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }
-sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }
-vorgaenge = [
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-12"
-vorgaenge = []
-kennzahlen = [
-  { kz = "39", zeile = 49, gemeldet = "4000.00" },
-  { kz = "83", zeile = 50, gemeldet = "-4000.00" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }, vorgaenge = [] }
+erwartet = { zeitraum = [{ zeitraum = "2026-12", vorgaenge = [], kennzahlen = [{ kz = "39", zeile = 49, gemeldet = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "-4000.00" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-svz-003"
-klasse = "Quarterly filer with Dauerfristverlängerung: no Sondervorauszahlung, Kz 39 stays empty in Q4 too."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Quartalszahler“ und „Folgen für die Software“"
 norm = "§ 47 Abs. 1 Satz 1 UStDV; Vordruck USt 1 H 2026 (Hinweis für vierteljährliche Abgabe)"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = true }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-11-15", rechnungsdatum = "2026-11-15" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-Q4"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" },
-  { kz = "83", zeile = 50, gemeldet = "1900.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = true }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-11-15", rechnungsdatum = "2026-11-15", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q4", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" }, { kz = "83", zeile = 50, gemeldet = "1900.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-svz-004"
-klasse = "Waiver of the Dauerfristverlängerung during the year: deduction in the last period it applies to; December without Kz 39."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Anwendung“, Abwandlung „Verzicht im Lauf des Jahres“"
 norm = "Abschnitt 18.4 Abs. 5 Satz 5 UStAE; § 48 Abs. 4 Satz 1 UStDV"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true, dauerfristverlaengerung_gilt_letztmals_fuer = "2026-06" }
-sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "30000.00", steuer = "5700.00", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15" },
-  { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-06"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "30000", exakt = "30000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "5700.00" },
-  { feld = "Zeile 48", zeile = 48, gemeldet = "5700.00" },
-  { kz = "39", zeile = 49, gemeldet = "4000.00" },
-  { kz = "83", zeile = 50, gemeldet = "1700.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-12"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" },
-  { kz = "83", zeile = 50, gemeldet = "1900.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true, dauerfristverlaengerung_gilt_letztmals_fuer = "2026-06" }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "30000.00", steuer = "5700.00", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "30000", exakt = "30000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "5700.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "5700.00" }, { kz = "39", zeile = 49, gemeldet = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "1700.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-12", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" }, { kz = "83", zeile = 50, gemeldet = "1900.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-svz-005"
-klasse = "Business closed during the year: deduction in the return of the period of closure."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Anrechnung, § 48 Abs. 4 UStDV“ (Abschnitt 18.4 Abs. 5 Satz 4 UStAE)"
 norm = "Abschnitt 18.4 Abs. 5 Satz 4 UStAE; Anleitung USt 1 E 2026 zu Zeile 49"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true, betrieb_eingestellt_am = "2026-08-31" }
-sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "30000.00", steuer = "5700.00", leistungsdatum = "2026-08-20", rechnungsdatum = "2026-08-20" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-08"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "30000", exakt = "30000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "5700.00" },
-  { kz = "39", zeile = 49, gemeldet = "4000.00" },
-  { kz = "83", zeile = 50, gemeldet = "1700.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true, betrieb_eingestellt_am = "2026-08-31" }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_und_gezahlt_am = "2026-02-10" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "30000.00", steuer = "5700.00", leistungsdatum = "2026-08-20", rechnungsdatum = "2026-08-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-08", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "30000", exakt = "30000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "5700.00" }, { kz = "39", zeile = 49, gemeldet = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "1700.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-svz-006"
-klasse = "Sondervorauszahlung declared but not paid: whether it may be deducted in Kz 39 is not settled."
 quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Offene Punkte“ (Abzug der angemeldeten, noch nicht gezahlten Sondervorauszahlung)"
 norm = "§ 48 Abs. 4 Satz 1 UStDV („festgesetzte Sondervorauszahlung“); § 168 AO"
 erwartet_status = "nicht_berechenbar"
-grund = "The wording refers to the declared Sondervorauszahlung; nothing on whether payment is required."
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }
-sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_am = "2026-02-10", gezahlt = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "25000.00", steuer = "4750.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15" },
-]
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_am = "2026-02-10", gezahlt = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "25000.00", steuer = "4750.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15", gegenpartei = "Unternehmer, Inland" }] }

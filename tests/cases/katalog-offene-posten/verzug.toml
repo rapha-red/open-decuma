@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/offene-posten/verzug.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/verzug.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "op-verzug-001"
@@ -18,10 +18,10 @@ erwartet = { fristende_30_tage = "2026-04-01", art_des_verzugseintritts = "30-Ta
 
 [[fall]]
 id = "op-verzug-003"
-quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Offene Punkte“ (§ 193 BGB)"
-norm = "§ 286 Abs. 3, § 193 BGB"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitte „Verzug, § 286 BGB“ (Fristende an Sonnabend, Sonntag oder Feiertag) und „Folgen für die Software“"
+norm = "§ 286 Abs. 3, § 193, §§ 187 Abs. 1, 188 Abs. 1 BGB; Bundesgerichtshof, Urteil vom 01.02.2007, III ZR 159/06 („§ 193 BGB gilt sowohl für Fristen, nach deren Ablauf die Fälligkeit einer Forderung eintritt, als auch für solche, nach deren Ende der Verzug beginnt.“; gelesen in der nicht amtlichen Wiedergabe https://lexetius.com/2007,254, abgerufen am 2026-11-24)"
 gegeben = { posten = { art = "Forderung", partner = "Beispiel AG (Unternehmer)", rechnungsdatum = "2026-03-05", brutto = "1190.00" }, faelligkeit = "2026-03-05", zugang_der_rechnung = "2026-03-05", mahnung = false }
+erwartet = { fristende_30_tage_rechnerisch = "2026-04-04", fristende_30_tage = "2026-04-07", art_des_verzugseintritts = "30-Tage-Regel", verzug_ab = "2026-04-08" }
 
 [[fall]]
 id = "op-verzug-004"

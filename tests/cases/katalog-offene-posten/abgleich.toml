@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/offene-posten/abgleich.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/abgleich.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "op-abgleich-001"

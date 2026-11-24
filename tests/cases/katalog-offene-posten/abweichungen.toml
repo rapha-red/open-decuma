@@ -1,310 +1,387 @@
-# Cases of the ported catalog the engine disagrees with or cannot take, with our derivation.
+# Cases of the ported catalog the engine disagrees with or cannot take: verdict and our derivation.
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
 
 [[abweichung]]
 id = "op-abgleich-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-abgleich-008"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-008"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-009"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-010"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-011"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-auszug-012"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-008"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-009"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-010"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-011"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-012"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-013"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-014"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-015"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-016"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausgleich-017"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ist-002"
-herleitung = "Not expressible without the database: events other than payments of one Forderung."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: events other than payments of one Forderung."
 
 [[abweichung]]
 id = "op-ist-004"
-herleitung = "Not expressible without the database: events other than payments of one Forderung."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: events other than payments of one Forderung."
 
 [[abweichung]]
 id = "op-ist-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ist-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-waehrung-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-skonto-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-anzahlung-008"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-ausfall-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-001"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-002"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-003"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-004"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-005"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-006"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-007"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-008"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-009"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-010"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
 id = "op-verzug-011"
-herleitung = "Not expressible without the database: Posten, bookings, matching, statements, Verzug."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."

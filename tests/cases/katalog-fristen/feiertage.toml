@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/fristen/feiertage.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/feiertage.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "fristen-feiertag-001"
@@ -19,9 +19,16 @@ erwartet = { karfreitag = "2027-03-26", ostermontag = "2027-03-29", christi_himm
 [[fall]]
 id = "fristen-feiertag-003"
 quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“ (Buß- und Bettag) und Anmerkung zu Sachsen"
-norm = "Gesetz über Sonn- und Feiertage im Freistaat Sachsen § 1 Abs. 1"
-erwartet_status = "nicht_berechenbar"
+norm = "Gesetz über Sonn- und Feiertage im Freistaat Sachsen § 1 Abs. 1 („Buß- und Bettag“, ohne Datum), § 2 Nr. 2; Blockunterrichtspläne für die berufsbildende Schule im Freistaat Sachsen, Schuljahr 2026/2027 („18.11.2026 Buß- und Bettag“, https://www.lds.sachsen.de/anlagen/?ID=22231&art_param=104) und 2027/2028 („17.11.2027 Buß- und Bettag“, https://www.lds.sachsen.de/anlagen/?ID=23501&art_param=104), abgerufen am 2026-11-24"
 gegeben = { regel = "Buß- und Bettag", jahre = [2026, 2027], land = "SN" }
+erwartet = { daten = ["2026-11-18", "2027-11-17"] }
+
+[[fall]]
+id = "fristen-feiertag-016"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Feiertage der Länder“ und „Daten 2026 und 2027“"
+norm = "§ 108 Abs. 3 AO; § 193 BGB; Gesetz über Sonn- und Feiertage im Freistaat Sachsen § 1 Abs. 1"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2026-11-18", land = "SN" }
+erwartet = { datum = "2026-11-19" }
 
 [[fall]]
 id = "fristen-feiertag-004"
@@ -102,7 +109,7 @@ erwartet = { gilt = true, beispiel = { mit_feiertag = "2026-05-26", ohne_feierta
 
 [[fall]]
 id = "fristen-feiertag-015"
-quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai); kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Folgen für die Software“ (Kalender der Bankarbeitstage)"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitte „Bankarbeitstag“ (Richtung eines Fehlers) und „Folgen für die Software“; kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai)"
 norm = "§ 23 Abs. 1 Satz 2 SGB IV"
 gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-05", sitz_einzugsstelle = "NW", entfernter_feiertag = "Fronleichnam" }
 erwartet = { mit_feiertag = "2027-05-26", ohne_feiertag = "2027-05-27" }

@@ -27,14 +27,17 @@ How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing fi
 
 Design: `docs/adr/0038-domain-test-kit.md`. How to write and run cases: skill `.claude/skills/domain-tests`.
 
-## What runs on every change
+## What runs when
 
-Everything runs on the developer's machine; hosted CI is optional and mirrors it.
+Everything runs on the developer's machine; there is no hosted CI and no scheduled run.
 
-```
-cargo test -p decuma-meldung --test cases   # case files, catalog, invariants, coverage, record check (seconds)
-scripts/gate.sh                             # leakguard, fmt, clippy, Regelwerk check, the above, all tests, app build, Playwright
-```
+| Level | Command | When | Takes |
+|---|---|---|---|
+| quick | `scripts/test.sh quick` | in the loop of every change to domain logic or rule data | seconds once built, no database |
+| full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | before every merge | minutes, needs PostgreSQL and Node |
+| oracles | `scripts/test.sh oracles` | when a format writer changed | the first file 15 to 30 s, cached pinned artefacts |
+
+quick runs the unit tests of the pure crates, the case files and catalogs, the coverage matrix, the invariants and the record check. The catalogs of the knowledge base are ported by `scripts/katalog-port.sh <commit>` (checkout in `DECUMA_KATALOG_REPO`); the commit is recorded in `tests/cases/katalog/QUELLE`, so a bump is one change whose diff shows the changed cases. Every recorded disagreement carries a verdict (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and a reason; quick fails on one without.
 
 The case run prints its own summary lines (`domain cases: ...`, `oracle cases: ...`, `format cases: ...`, `invariants: ...`, `coverage: ...`); those lines, not an exit code, are the evidence in a report or pull request. `UPDATE_SNAPSHOTS=1` rewrites generated files.
 

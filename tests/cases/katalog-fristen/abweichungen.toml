@@ -1,334 +1,427 @@
-# Cases of the ported catalog the engine disagrees with or cannot take, with our derivation.
+# Cases of the ported catalog the engine disagrees with or cannot take: verdict and our derivation.
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
 
 [[abweichung]]
 id = "fristen-aufbewahrung-001"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-002"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-003"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-004"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-005"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-006"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-007"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-008"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-009"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-010"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-aufbewahrung-011"
-herleitung = "Not expressible: the product has no rule \"Aufbewahrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Aufbewahrung\"."
 
 [[abweichung]]
 id = "fristen-einspruch-001"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-002"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-003"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-004"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-005"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-006"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-007"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-008"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-009"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-010"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
+
+[[abweichung]]
+id = "fristen-einspruch-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-011"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-012"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist, Steueranmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist, Steueranmeldung\"."
 
 [[abweichung]]
 id = "fristen-einspruch-013"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist, ohne Rechtsbehelfsbelehrung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist, ohne Rechtsbehelfsbelehrung\"."
 
 [[abweichung]]
 id = "fristen-einspruch-014"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-einspruch-015"
-herleitung = "Not expressible: the product has no rule \"Einspruchsfrist\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
 
 [[abweichung]]
 id = "fristen-feiertag-003"
-herleitung = "Not expressible: the product has no rule \"Buß- und Bettag\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Buß- und Bettag\"."
+
+[[abweichung]]
+id = "fristen-feiertag-016"
+urteil = "fix_engine"
+herleitung = "The holiday data of Sachsen leave out Buß- und Bettag (listed as not checked); the catalog now settles it as a statewide holiday in Sachsen, so 18.11.2026 moves to 19.11.2026. Rule data: add the day with its source."
 
 [[abweichung]]
 id = "fristen-feiertag-010"
-herleitung = "The shift is computed without municipal holidays (Fronleichnam in Sachsen applies only in parts of the Land), as the catalog expects, but the bare shift carries no mark; the Frist of a Voranmeldung names the holidays not checked in its explanation."
+urteil = "fix_engine"
+herleitung = "The shift is computed without municipal holidays, as the catalog expects, but the bare shift carries no mark (\"ohne Gemeindefeiertag gerechnet\"); the Frist of a Voranmeldung names the holidays not checked in its explanation only."
 
 [[abweichung]]
 id = "fristen-feiertag-013"
-herleitung = "Not expressible: the product has no rule \"behördlicher Termin\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"behördlicher Termin\"."
 
 [[abweichung]]
 id = "fristen-feiertag-015"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-jahr-001"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-002"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-003"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-004"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-005"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-006"
-herleitung = "Not expressible: the product has no rule \"Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-jahr-007"
-herleitung = "Not expressible: the product has no rule \"E-Bilanz\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"E-Bilanz\"."
 
 [[abweichung]]
 id = "fristen-abschluss-001"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Aufstellung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-002"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Aufstellung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-003"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Feststellung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-004"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Feststellung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-005"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Offenlegung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-006"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Offenlegung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-007"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, Offenlegung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
 
 [[abweichung]]
 id = "fristen-abschluss-008"
-herleitung = "Not expressible: the product has no rule \"Jahresabschluss, alle Schritte\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresabschluss, alle Schritte\"."
 
 [[abweichung]]
 id = "fristen-zahlung-001"
-herleitung = "Not expressible: the product has no rule \"Körperschaftsteuer-Vorauszahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Körperschaftsteuer-Vorauszahlung\"."
 
 [[abweichung]]
 id = "fristen-zahlung-002"
-herleitung = "Not expressible: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
 
 [[abweichung]]
 id = "fristen-zahlung-003"
-herleitung = "Not expressible: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
 
 [[abweichung]]
 id = "fristen-zahlung-004"
-herleitung = "Not expressible: the product has no rule \"Abschlusszahlung, ein Monat nach Bekanntgabe\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Abschlusszahlung, ein Monat nach Bekanntgabe\"."
 
 [[abweichung]]
 id = "fristen-zahlung-005"
-herleitung = "Not expressible: the product has no rule \"Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-zm-001"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-zm-002"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-zm-003"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-zm-004"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-zm-005"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-zm-006"
-herleitung = "Not expressible: the product has no rule \"Zusammenfassende Meldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
 id = "fristen-lsta-001"
-herleitung = "Not expressible: the product has no rule \"Lohnsteuer-Anmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
 
 [[abweichung]]
 id = "fristen-lsta-002"
-herleitung = "Not expressible: the product has no rule \"Lohnsteuer-Anmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
 
 [[abweichung]]
 id = "fristen-lsta-003"
-herleitung = "Not expressible: the product has no rule \"Lohnsteuer-Anmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
 
 [[abweichung]]
 id = "fristen-lsta-004"
-herleitung = "Not expressible: the product has no rule \"Lohnsteuer-Anmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
 
 [[abweichung]]
 id = "fristen-lsta-005"
-herleitung = "Not expressible: the product has no rule \"Lohnsteuerbescheinigung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnsteuerbescheinigung\"."
 
 [[abweichung]]
 id = "fristen-sv-001"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-002"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-003"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-004"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-005"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-006"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-007"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
+
+[[abweichung]]
+id = "fristen-sv-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
 id = "fristen-sv-008"
-herleitung = "Not expressible: the product has no rule \"Beitragsnachweis\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Beitragsnachweis\"."
 
 [[abweichung]]
 id = "fristen-sv-009"
-herleitung = "Not expressible: the product has no rule \"Sozialversicherungsbeiträge, Restbeitrag\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge, Restbeitrag\"."
 
 [[abweichung]]
 id = "fristen-sv-010"
-herleitung = "Not expressible: the product has no rule \"Beitrag zur Unfallversicherung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Beitrag zur Unfallversicherung\"."
 
 [[abweichung]]
 id = "fristen-sv-011"
-herleitung = "Not expressible: the product has no rule \"Jahresmeldung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Jahresmeldung\"."
 
 [[abweichung]]
 id = "fristen-sv-012"
-herleitung = "Not expressible: the product has no rule \"Lohnnachweis zur Unfallversicherung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Lohnnachweis zur Unfallversicherung\"."
 
 [[abweichung]]
 id = "fristen-sv-013"
-herleitung = "Not expressible: the product has no rule \"Anmeldung zur Sozialversicherung\"."
-
-[[abweichung]]
-id = "fristen-ustva-008"
-herleitung = "Open in the catalog (from which day the month of the Dauerfristverlängerung runs when the unextended 10th falls on a weekend). The engine shows 10.11.2026, the earlier of the two candidates: the product's decision (owner) is to show the earlier date where it tells the user when to act, and to judge lateness by the later one; the lateness part is not built yet (case fristen.dfv.verspaetung_spaeterer_kandidat)."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Anmeldung zur Sozialversicherung\"."
 
 [[abweichung]]
 id = "fristen-ustva-012"
-herleitung = "Not expressible: the product has no rule \"Schonfrist der Zahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-013"
-herleitung = "Not expressible: the product has no rule \"Schonfrist der Zahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-014"
-herleitung = "Not expressible: the product has no rule \"Schonfrist der Zahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-015"
-herleitung = "Not expressible: the product has no rule \"Tag der Zahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Tag der Zahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-016"
-herleitung = "Not expressible: the product has no rule \"Säumniszuschlag\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Säumniszuschlag\"."
 
 [[abweichung]]
 id = "fristen-ustva-017"
-herleitung = "Not expressible: the product has no rule \"Sondervorauszahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sondervorauszahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-018"
-herleitung = "Not expressible: the product has no rule \"Sondervorauszahlung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Sondervorauszahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-019"
-herleitung = "Not expressible: the product has no rule \"Antrag auf Dauerfristverlängerung\"."
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product has no rule \"Antrag auf Dauerfristverlängerung\"."

@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/fristen/jahr-und-abschluss.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/jahr-und-abschluss.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "fristen-jahr-001"
@@ -11,7 +11,7 @@ erwartet = { datum = "2027-08-02" }
 
 [[fall]]
 id = "fristen-jahr-002"
-quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Absatz zu den Übergangsjahren)"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Tabelle zu den Besteuerungszeiträumen 2024 bis 2026)"
 norm = "§ 149 Abs. 2 Satz 1 AO"
 gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2025, beraten = false, land = "NW" }
 erwartet = { datum = "2026-07-31" }
@@ -32,10 +32,10 @@ erwartet = { datum = "2028-02-29", kennzeichnung = "ohne Feiertagsprüfung" }
 
 [[fall]]
 id = "fristen-jahr-005"
-quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Absatz zu den Übergangsjahren)"
-norm = "Art. 97 § 36 Abs. 3 EGAO; § 149 Abs. 3 AO"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Absatz und Tabelle zu den Besteuerungszeiträumen 2024 bis 2026)"
+norm = "Art. 97 § 36 Abs. 3 Nr. 1 Buchst. e EGAO („für den Besteuerungszeitraum 2024 der 30. April 2026“, https://www.gesetze-im-internet.de/aoeg_1977/art_97__36.html, abgerufen am 2026-11-24); § 149 Abs. 3 AO"
 gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2024, beraten = true, land = "NW" }
+erwartet = { datum = "2026-04-30" }
 
 [[fall]]
 id = "fristen-jahr-006"
@@ -95,10 +95,10 @@ erwartet = { datum = "2027-04-30" }
 
 [[fall]]
 id = "fristen-abschluss-007"
-quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Offene Punkte“; kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitt „Offene Punkte“"
-norm = "§ 325 Abs. 1a Satz 1 HGB; § 193 BGB"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Offene Punkte“; kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Folgen für die Software“ und „Offene Punkte“"
+norm = "§ 325 Abs. 1a Satz 1 HGB; § 193 BGB („eine Willenserklärung abzugeben oder eine Leistung zu bewirken“)"
 gegeben = { regel = "Jahresabschluss, Offenlegung", groessenklasse = "klein", kapitalmarktorientiert = false, abschlussstichtag = "2027-12-31" }
+erwartet = { datum = "2028-12-31", kennzeichnung = "ohne Wochenendverschiebung gerechnet" }
 
 [[fall]]
 id = "fristen-abschluss-008"

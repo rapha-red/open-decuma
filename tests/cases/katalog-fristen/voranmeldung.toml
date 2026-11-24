@@ -1,6 +1,6 @@
-# Ported from the independent case catalog `testfaelle/fristen/voranmeldung.toml` of the knowledge
-# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
-# reasons, steps) is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/voranmeldung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "fristen-ustva-001"
@@ -53,10 +53,10 @@ erwartet = { datum = "2027-04-12" }
 
 [[fall]]
 id = "fristen-ustva-008"
-quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Offene Punkte“ (Monatsverlängerung); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Offene Punkte“ (letzter Punkt)"
-norm = "§ 46 Satz 1 UStDV; § 108 Abs. 1 und 3 AO; § 190 BGB"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Dauerfristverlängerung“ und „Folgen für die Software“; kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“ (Fristenkalender)"
+norm = "§ 46 Satz 1 UStDV; § 18 Abs. 6 UStG; § 108 Abs. 3 AO; Steuerkalender der Finanzverwaltung Nordrhein-Westfalen („10. November 2026“, „Abgabe quartalsweise Umsatzsteuer-Voranmeldung mit Dauerfristverlängerung“; „Fällt ein festgelegter Termin auf einen Samstag, Sonntag oder gesetzlichen Feiertag, verschiebt sich dieser auf den nächsten Werktag.“, https://www.finanzamt.nrw.de/steuerkalender, abgerufen am 2026-11-24)"
 gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-Q3", dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2026-11-10" }
 
 [[fall]]
 id = "fristen-ustva-009"
@@ -88,10 +88,10 @@ erwartet = { datum = "2026-10-15" }
 
 [[fall]]
 id = "fristen-ustva-013"
-quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Zahlungsschonfrist“; kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Offene Punkte“"
-norm = "§ 240 Abs. 3 AO; § 108 Abs. 3 AO"
-erwartet_status = "nicht_berechenbar"
-gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2027-02-10", zahlungsweg = "Überweisung" }
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Zahlungsschonfrist“ und „Folgen für die Software“; kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“"
+norm = "§ 240 Abs. 3 Satz 1 AO; § 108 Abs. 1 und 3 AO; § 188 Abs. 1 BGB; Bundesfinanzhof, Beschluss vom 21.12.2010, V B 16/09, 17/09 („Fällt das Ende der Frist auf einen Sonntag, einen gesetzlichen Feiertag oder einen Sonnabend, so endet die Frist mit dem Ablauf des nächstfolgenden Werktags (§ 108 Abs. 3 AO).“, https://www.bundesfinanzhof.de/de/entscheidung/entscheidungen-online/detail/STRE201150070/, abgerufen am 2026-11-24)"
+gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2027-02-10", zahlungsweg = "Überweisung", land = "NW" }
+erwartet = { datum = "2027-02-15" }
 
 [[fall]]
 id = "fristen-ustva-014"

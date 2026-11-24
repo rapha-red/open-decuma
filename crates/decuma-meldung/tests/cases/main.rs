@@ -122,6 +122,22 @@ pub fn ablehnung_pruefen(f: &Fall, e: &decuma_commands::Error) -> Result<(), Str
     Ok(())
 }
 
+/// The verdicts a recorded disagreement may carry; each needs a reason, so none stays unexplained.
+pub const URTEILE: [&str; 5] = [
+    "fix_engine",
+    "rueckfrage",
+    "produktentscheidung",
+    "nicht_gebaut",
+    "nicht_vergleichbar",
+];
+
+pub fn urteile_pruefen<'a>(eintraege: impl Iterator<Item = (&'a str, &'a str, &'a str)>) -> Vec<String> {
+    eintraege
+        .filter(|(_, u, h)| !URTEILE.contains(u) || h.trim().is_empty())
+        .map(|(id, u, _)| format!("{id}: a disagreement needs urteil (one of {URTEILE:?}, not \"{u}\") and herleitung"))
+        .collect()
+}
+
 /// Compares a golden file of a format writer; `UPDATE_SNAPSHOTS=1` rewrites it.
 pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
     let p = wurzel().join("tests/cases/golden").join(name);
