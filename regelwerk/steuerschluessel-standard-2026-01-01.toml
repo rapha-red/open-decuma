@@ -256,6 +256,21 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "EUST"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+richtung = "eingang"
+behandlung = "Vorsteuer aus der entstandenen Einfuhrumsatzsteuer für Gegenstände, die für das Unternehmen eingeführt wurden; der Betrag steht im zollamtlichen Beleg (die Zeile ist der Betrag der Steuer selbst)"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 1 Abs. 1 Nr. 4, § 15 Abs. 1 Satz 1 Nr. 2, § 21 UStG; Abschnitt 15.11 Abs. 1 Satz 2 Nr. 2 UStAE"
+hinweis = "Nachweis durch den zollamtlichen Beleg; als Leistungsdatum gilt der Tag, an dem die Einfuhrumsatzsteuer entstanden ist."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "IGE_19"
 bezeichnung = "Innergemeinschaftlicher Erwerb, 19 Prozent"
 richtung = "eingang"

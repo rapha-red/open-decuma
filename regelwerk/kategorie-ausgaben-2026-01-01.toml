@@ -71,3 +71,14 @@ kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "einfuhrumsatzsteuer"
+satz = "Einfuhrumsatzsteuer laut Bescheid des Zolls (Ware aus einem Land außerhalb der EU)"
+richtung = "ausgabe"
+konto = "1433"
+steuerschluessel = { "0" = "EUST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24

@@ -406,6 +406,19 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-24
 
 [[eintrag]]
+schluessel = "62"
+typ = "feld"
+kennzahl = "62"
+zeile = 40
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz62"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG)"
+auswahl = [{ schluessel = ["EUST"], rolle = "basis", plus = "soll" }]
+# internal (ADR 0039, not shown): kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, row EUST: Kz 62 (Zeile 40), not in Zeile 37; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42 (Zeile 40). The deciding day is the day the EUSt arose (§ 15 Abs. 1 Satz 1 Nr. 2 UStG: "die entstandene Einfuhrumsatzsteuer"); catalog ustva-vst-012.
+fundstelle = "Vordruck USt 1 A 2026, Zeile 40; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42; § 15 Abs. 1 Satz 1 Nr. 2 UStG"
+
+[[eintrag]]
 schluessel = "67"
 typ = "feld"
 kennzahl = "67"
@@ -433,7 +446,7 @@ einheit = "cent"
 label = "ustva.z45"
 bezeichnung = "Verbleibender Betrag (Zeile 37 abzüglich der Zeilen 38 bis 44)"
 plus = ["z37"]
-minus = ["66", "61", "67"]
+minus = ["66", "61", "62", "67"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 45"
 
 [[eintrag]]
@@ -567,7 +580,6 @@ kennzahlen = [
   { kennzahl = "45", zeilen = "36" },
   { kennzahl = "66", zeilen = "38" },
   { kennzahl = "61", zeilen = "39" },
-  { kennzahl = "62", zeilen = "40", grund = "Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg)" },
   { kennzahl = "67", zeilen = "41" },
 # internal (ADR 0039, not shown): { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
   { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: nicht unterstützt" },

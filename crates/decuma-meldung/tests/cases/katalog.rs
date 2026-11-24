@@ -407,7 +407,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         let ohne_vst =
             key == "VST_KEINE" || key.starts_with("FREI") || key.starts_with("NSTB") || key == "KLEINUNTERNEHMER";
-        let (netto, brutto, steuer) = if key == "VST_KEINE" && v.steuer.is_some() {
+        let (netto, brutto, steuer) = if key == "EUST" {
+            // The line of the Einfuhrumsatzsteuer is the tax itself, from the customs notice.
+            (None, v.steuer, None)
+        } else if key == "VST_KEINE" && v.steuer.is_some() {
             // The gross of an expense without deduction is the cost.
             (None, v.netto.zip(v.steuer).map(|(n, s)| n + s), None)
         } else if ohne_vst {

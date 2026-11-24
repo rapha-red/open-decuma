@@ -14,11 +14,6 @@ id = "ustva-soll-anzahlung-001"
 urteil = "fix_engine"
 herleitung = "Books 4 (Anzahlungen): § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG is not built; a payment before the Leistung only warns (zahlung_vor_leistung), the whole Entgelt lands in May."
 
-[[abweichung]]
-id = "ustva-vst-012"
-urteil = "nicht_gebaut"
-herleitung = "Books 4 (Einfuhrumsatzsteuer): the rule data have no key EUST (Kz 62 is a line without rule); the capture refuses it."
-
 # Rule-data decisions: the catalog takes the kb's inference, the rule data do not guess.
 
 # Open in the source, the engine computes without blocking or asking.

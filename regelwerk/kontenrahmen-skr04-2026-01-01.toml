@@ -159,6 +159,19 @@ url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "1433"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+klasse = 1
+art = "steuer"
+posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 2 UStG"
+steuerschluessel = "EUST"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "1460"
 bezeichnung = "Geldtransit zwischen Kasse und Bank"
 klasse = 1

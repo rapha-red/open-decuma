@@ -1177,6 +1177,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/kasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch. */
+        post: operations["kasse.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kassenbuch.eintragen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day. */
+        post: operations["kassenbuch.eintragen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kassenbuch.stornieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew. */
+        post: operations["kassenbuch.stornieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kassensturz.erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg. */
+        post: operations["kassensturz.erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/konto.anlegen": {
         parameters: {
             query?: never;
@@ -2962,6 +3030,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/kasse.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kassen of the Mandant with opening balance and current balance. */
+        post: operations["kasse.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/kassenbuch.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording. */
+        post: operations["kassenbuch.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/kategorie.liste": {
         parameters: {
             query?: never;
@@ -4157,9 +4259,11 @@ export interface components {
         };
         /** @enum {string} */
         Art: "forderung" | "verbindlichkeit";
+        /** @description The fixed kinds of an entry (kb, "Feste Vorgangsarten"). */
+        Art2: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
         /** @enum {string} */
-        Art2: "kontierungsregel" | "automatisierung" | "webhook_aktion";
-        Art3: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid" | "kurs";
+        Art3: "kontierungsregel" | "automatisierung" | "webhook_aktion";
+        Art4: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze") | "zins" | "e_rechnung" | "ustid" | "kurs";
         AusbuchenPayload: {
             /** Format: date */
             datum: string;
@@ -4689,6 +4793,20 @@ export interface components {
             /** Format: uint32 */
             zeile: number;
         };
+        BuchPayload: {
+            /**
+             * Format: date
+             * @default null
+             */
+            bis?: string | null;
+            /** Format: uuid */
+            kasse_id: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            von?: string | null;
+        };
         Buchung: {
             actor: unknown;
             /** @description buchung or storno. */
@@ -4890,6 +5008,15 @@ export interface components {
             /** Format: uuid */
             einlieferung_id?: string | null;
         };
+        Eingetragen: {
+            bestand: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: uuid */
+            eintrag_id: string;
+            /** Format: int64 */
+            nummer: number;
+        };
         EinladenPayload: {
             email: string;
             /**
@@ -4953,6 +5080,69 @@ export interface components {
             unter_altem_wert: components["schemas"]["AlterWert"][];
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             weg: string;
+        };
+        Eintrag: {
+            art: string;
+            /** Format: uuid */
+            beleg_id?: string | null;
+            bestand: string | number;
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            eintrag_id: string;
+            /** Format: date-time */
+            erfasst_am: string;
+            /** Format: int64 */
+            nummer: number;
+            /** @description More than one business day between the event and its recording (shown, never prevented). */
+            spaet: boolean;
+            /** Format: uuid */
+            storno_von?: string | null;
+            text: string;
+        };
+        EintragId: {
+            /** Format: uuid */
+            eintrag_id: string;
+        };
+        EintragNeu: {
+            art: components["schemas"]["Art2"];
+            /**
+             * Format: uuid
+             * @description The Beleg (Geldtransit: the deposit slip), or the Eigenbeleg (Privateinlage, Privatentnahme).
+             * @default null
+             */
+            beleg_id?: string | null;
+            /**
+             * @description Amount (positive) for Privateinlage, Privatentnahme and Geldtransit.
+             * @default null
+             */
+            betrag?: string | number | null;
+            /**
+             * Format: date
+             * @description The day of the cash event.
+             */
+            datum: string;
+            /** @default null */
+            eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
+            /**
+             * @description Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid "bar".
+             * @default null
+             */
+            erfassung?: components["schemas"]["Erfassung"] | null;
+            /** Format: uuid */
+            kasse_id: string;
+            /** @description Tagesabschluss: its number, its Beleg and the sums per rate. */
+            tagesabschluss?: components["schemas"]["Tagesabschluss"] | null;
+            /** @default null */
+            text?: string | null;
+            /**
+             * @description Geldtransit: true when cash goes to the bank (Einzahlung), false when it comes from it.
+             * @default null
+             */
+            zur_bank?: boolean | null;
         };
         EmailEinstellungen: {
             absender: string[];
@@ -5565,7 +5755,7 @@ export interface components {
             version: components["schemas"]["Version"];
         };
         GueltigPayload: {
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date */
             datum: string;
             kennung: string;
@@ -5574,7 +5764,7 @@ export interface components {
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -5787,6 +5977,46 @@ export interface components {
             text: string;
             /** Format: uuid */
             umsatz_id?: string | null;
+        };
+        Kasse: {
+            anfangsbestand: string | number;
+            bestand: string | number;
+            /** Format: date */
+            eroeffnet_am: string;
+            /** Format: uuid */
+            kasse_id: string;
+            konto: string;
+            name: string;
+        };
+        KasseNeu: {
+            /** @description The counted cash at the start of `eroeffnet_am`. */
+            anfangsbestand: string | number;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            eroeffnet_am: string;
+            /**
+             * @description The Konto of the Kasse (default 1600; a further Kasse needs an own Konto of kind aktiv).
+             * @default null
+             */
+            konto?: string | null;
+            name: string;
+        };
+        Kassenbuch: {
+            anfangsbestand: string | number;
+            eintraege: components["schemas"]["Eintrag"][];
+            endbestand: string | number;
+            kasse: components["schemas"]["Kasse"];
+        };
+        Kassensturz: {
+            /** @description Counted minus Soll: below zero a Fehlbetrag, above zero an Überschuss. */
+            differenz: string | number;
+            eintrag?: components["schemas"]["Eingetragen"] | null;
+            gezaehlt: string | number;
+            sollbestand: string | number;
         };
         /** @description A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate. */
         Kategorie: {
@@ -6036,6 +6266,7 @@ export interface components {
         Leer14: Record<string, never>;
         Leer15: Record<string, never>;
         Leer16: Record<string, never>;
+        Leer17: Record<string, never>;
         Leer2: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
@@ -7440,7 +7671,7 @@ export interface components {
         Regel2: {
             aktion: components["schemas"]["Aktion"];
             aktiv: boolean;
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art3"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -7459,7 +7690,7 @@ export interface components {
         };
         RegelDaten: {
             aktion: components["schemas"]["Aktion"];
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art3"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -7871,6 +8102,29 @@ export interface components {
             tage: number;
             text: string;
         };
+        Sturz: {
+            /**
+             * @description Book the difference as an entry with Eigenbeleg (else only the proposal is returned).
+             * @default false
+             */
+            buchen?: boolean;
+            /** Format: date */
+            datum: string;
+            /** @description The counted cash. */
+            gezaehlt: string | number;
+            /** Format: uuid */
+            kasse_id: string;
+        };
+        /** @description One rate of the daily close of an external register; only cash sums go into the Kassenbuch. */
+        Summe: {
+            brutto: string | number;
+            steuersatz: string | number;
+            /**
+             * @description bar (only cash); card and other non-cash sums are booked against the payment provider's
+             *     Konto, not in the Kassenbuch (GoBD Rz. 55).
+             */
+            zahlungsart: string;
+        };
         Summen: {
             brutto: string | number;
             netto: string | number;
@@ -7915,6 +8169,12 @@ export interface components {
             zellen: {
                 [key: string]: components["schemas"]["Zelle"];
             };
+        };
+        Tagesabschluss: {
+            /** Format: uuid */
+            beleg_id: string;
+            nummer: string;
+            summen: components["schemas"]["Summe"][];
         };
         Tat: {
             /** Format: date-time */
@@ -8203,7 +8463,7 @@ export interface components {
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -8218,7 +8478,7 @@ export interface components {
         };
         VersionenPayload: {
             /** @default null */
-            art?: components["schemas"]["Art3"] | null;
+            art?: components["schemas"]["Art4"] | null;
             /** @default null */
             kennung?: string | null;
         };
@@ -11503,6 +11763,172 @@ export interface operations {
             };
         };
     };
+    "kasse.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KasseNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kasse"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kassenbuch.eintragen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EintragNeu"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingetragen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kassenbuch.stornieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EintragId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eingetragen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kassensturz.erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Sturz"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kassensturz"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "konto.anlegen": {
         parameters: {
             query?: never;
@@ -13584,7 +14010,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -15658,6 +16084,86 @@ export interface operations {
             };
         };
     };
+    "kasse.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer11"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kasse"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kassenbuch.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BuchPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kassenbuch"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "kategorie.liste": {
         parameters: {
             query?: never;
@@ -15990,7 +16496,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -16030,7 +16536,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -16824,7 +17330,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer12"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -17095,7 +17601,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -17135,7 +17641,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer14"];
                 };
             };
         };
@@ -17372,7 +17878,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer15"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };
@@ -17532,7 +18038,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };

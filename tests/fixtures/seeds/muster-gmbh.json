@@ -1263,6 +1263,59 @@
     {
       "als": "account",
       "auf": "mandant",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVzY2hlaWQgZGVzIFpvbGxzIMO8YmVyIEVpbmZ1aHJ1bXNhdHpzdGV1ZXIKJSVFT0YK"
+      },
+      "zeit": "2026-03-19T09:00:00Z",
+      "merke": {
+        "h23e": "hash"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h23e"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b23e": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-19",
+        "text": "Einfuhrumsatzsteuer laut Bescheid des Zolls",
+        "leistungsdatum": "2026-03-12",
+        "zeilen": [
+          {
+            "konto": "1433",
+            "seite": "soll",
+            "betrag": "190.00",
+            "steuerschluessel": "EUST"
+          },
+          {
+            "konto": "3300",
+            "seite": "haben",
+            "betrag": "190.00"
+          }
+        ],
+        "belege": [
+          "$b23e"
+        ]
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
       "command": "kasse.anlegen",
       "payload": {
         "name": "Kasse",
