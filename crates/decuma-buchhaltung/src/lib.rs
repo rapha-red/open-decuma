@@ -80,6 +80,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank::BankprofilAendern>(),
         entry::<bank::BankdateiImportieren>(),
         entry::<bank::BankumsaetzeEinliefern>(),
+        entry::<bank::BankimportSaldoPruefen>(),
+        entry::<bank::BankumsaetzeVorgelegtEntscheiden>(),
         entry::<abgleich::BankumsatzListe>(),
         entry::<abgleich::BankumsatzLesen>(),
         entry::<abgleich::Zuordnen>(),

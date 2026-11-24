@@ -548,6 +548,17 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     kopie["spalten"]["betrag"] = json!(7);
     kopie["spalten"]["saldo"] = json!(8);
     kopie["spalten"]["bankreferenz"] = json!(9);
+    kopie["ueberschriften"] = json!([
+        "Buchungstag",
+        "Valuta",
+        "Name",
+        "IBAN",
+        "Verwendungszweck",
+        "Waehrung",
+        "Betrag",
+        "Saldo",
+        "Bankreferenz"
+    ]);
     let neu = i
         .ok(
             &t,
@@ -716,5 +727,135 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
         json!({ "name": "Neobank", "profil": profil }),
     )
     .await;
+    i.ende().await;
+}
+
+/// A CSV file without a balance column (requirements answers 2 and 4 of 2026-11-24): a profile
+/// names its headings or says it has none; a saved profile without them takes them from the file
+/// once, confirmed. The file is read with the warning saldo_nicht_geprueft, shown on the Bankkonto
+/// until the closing balance completes the check (a wrong one is refused). An overlapping second
+/// file holds its repeated lines back in one Rückfrage, neither booked nor counted until decided;
+/// two equal lines in one file stay two.
+#[tokio::test]
+async fn csv_without_balance_column() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ohnesaldo@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let mut profil = json!({
+        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "datumsformat": "TT.MM.JJJJ",
+        "dezimaltrenner": ",", "tausendertrenner": ".",
+        "spalten": { "buchungstag": 1, "valuta": 2, "verwendungszweck": 3, "name": 4, "betrag": 5 },
+        "vorzeichen": { "art": "im_betrag" },
+    });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Ohne Angabe", "profil": profil.clone() }),
+        )
+        .await;
+    assert_eq!(s, 422, "a profile saying nothing about headings: {r}");
+    profil["ueberschriften"] = json!(["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"]);
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Neobank", "profil": profil }),
+        )
+        .await["profil_id"]
+        .clone();
+    // A profile saved before headings were required.
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query("update bankprofil set profil = profil - 'ueberschriften' where id = $1::uuid")
+        .bind(p.as_str().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let (s, r) = i.import(&t, &m, &k, "ohne-saldo-1.csv", Some(&p)).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(
+        r["detail"].as_str().unwrap().contains("Gegenpartei"),
+        "the file's headings are shown: {r}"
+    );
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k, "inhalt": b64(&datei("ohne-saldo-1.csv")), "profil_id": p, "ueberschriften_uebernehmen": true }),
+        )
+        .await;
+    assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
+    assert_eq!(codes(&r), ["ueberschriften_uebernommen", "saldo_nicht_geprueft"]);
+    assert!(r["endsaldo"].is_null());
+    let konto = |l: Value| l["bankkonten"][0].clone();
+    let offen = konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo_nicht_geprueft"].clone();
+    assert_eq!(offen.as_array().unwrap().len(), 1);
+    let rf = offen[0]["rueckfrage_id"].clone();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankimport.saldo_pruefen",
+            json!({ "rueckfrage_id": rf, "endsaldo": "9990.00" }),
+        )
+        .await;
+    assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
+    i.ok(
+        &t,
+        &m,
+        "bankimport.saldo_pruefen",
+        json!({ "rueckfrage_id": rf, "endsaldo": "9992.00" }),
+    )
+    .await;
+    assert_eq!(
+        konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo_nicht_geprueft"],
+        json!([])
+    );
+
+    let r = i.import(&t, &m, &k, "ohne-saldo-2.csv", Some(&p)).await.1;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_vorgelegt"].as_u64()),
+        (Some(1), Some(2)),
+        "{r}"
+    );
+    assert_eq!(r["saldo"]["betrag"], "10587.00", "held-back lines are not counted");
+    let vorgelegt = r["rueckfrage_ids"][0].clone();
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": vorgelegt, "antwort": "ja" }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    let entscheid = |z: Value| json!({ "rueckfrage_id": vorgelegt, "zeilen": z });
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsaetze.vorgelegt_entscheiden",
+            entscheid(json!([{ "nr": 1, "uebernehmen": false }])),
+        )
+        .await;
+    assert_eq!(s, 422, "every line needs an answer");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.vorgelegt_entscheiden",
+            entscheid(json!([{ "nr": 1, "uebernehmen": false }, { "nr": 2, "uebernehmen": true }])),
+        )
+        .await;
+    assert_eq!(r["umsatz_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo"]["betrag"],
+        "10583.00"
+    );
     i.ende().await;
 }

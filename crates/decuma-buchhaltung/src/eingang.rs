@@ -1148,6 +1148,9 @@ pub struct Rueckfrage {
     pub zustand: String,
     pub antwort: Option<String>,
     pub andere_beleg_id: Option<Uuid>,
+    /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zeilen: Vec<crate::bank::VorgelegteZeile>,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1321,6 +1324,10 @@ impl Command for VorgangLesen {
                 zustand,
                 antwort,
                 andere_beleg_id: andere,
+                zeilen: bezug
+                    .as_ref()
+                    .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
+                    .unwrap_or_default(),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
@@ -1778,7 +1785,7 @@ pub struct Beantwortet {
     pub buchung_id: Option<Uuid>,
 }
 
-async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, String, Value), Error> {
+pub(crate) async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, String, Value), Error> {
     let row: Option<(Uuid, String, Value, String)> =
         sqlx::query_as("select vorgang_id, art, antworten, zustand from rueckfrage where id = $1")
             .bind(id)
@@ -1837,6 +1844,17 @@ impl Command for RueckfrageBeantworten {
                         p.rueckfrage_id
                     )),
             );
+        }
+        if art == "saldo_nicht_geprueft" || art == "bankumsaetze_vorgelegt" {
+            let c = if art == "saldo_nicht_geprueft" {
+                "bankimport.saldo_pruefen with the closing balance of the statement"
+            } else {
+                "bankumsaetze.vorgelegt_entscheiden with an answer per line"
+            };
+            return Err(validation(
+                format!("this Rückfrage is answered with {c}"),
+                format!("Diese Rückfrage beantwortest du mit {c}."),
+            ));
         }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(

@@ -4,19 +4,4 @@
 [[abweichung]]
 id = "bank-camt-004"
 urteil = "produktentscheidung"
-herleitung = "ADR 0027 reads a batch resolved in the statement (several TxDtls, sum rule checked) as one Bankumsatz per TxDtls: three lines of 100.00, 200.00 and 300.00 with the bank reference of the entry. The bank balance moves by 600.00 once, as the catalog requires; the catalog wants one Bankumsatz of 600.00 holding three Einzelposten for the Abgleich. Changing it needs Einzelposten as rows of their own and the Abgleich on them (requirements session)."
-
-[[abweichung]]
-id = "bank-csv-005"
-urteil = "produktentscheidung"
-herleitung = "Not built: a mapping profile needs a balance column (ADR 0027, open point 3), since the continuity checks of the import rest on the balances. The catalog's profile has none and expects the lines read and marked as read without a balance check. Needs the decision how lines without a balance check are imported and shown."
-
-[[abweichung]]
-id = "bank-csv-006"
-urteil = "produktentscheidung"
-herleitung = "Not built: the catalog's profile has no balance column (ADR 0027, open point 3), so it cannot be given. The rule of the case itself is built: a profile names its headings word for word and a file with other headings is refused (unit test csv_headings_word_for_word); without a profile a CSV file is an unknown format."
-
-[[abweichung]]
-id = "bank-csv-007"
-urteil = "produktentscheidung"
-herleitung = "Not built: the catalog's profile has no balance column (ADR 0027, open point 3). With a balance column the running balance tells a second equal payment from a repeated line; without one the catalog wants the repeated lines of the second file presented to the user and not booked until decided, which needs a Rückfrage per line."
+herleitung = "Decided 2026-11-24 (requirements session): a batch resolved in the statement stays one Bankumsatz per TxDtls (ADR 0027), three lines of 100.00, 200.00 and 300.00 with the entry's bank reference. The catalog wants one Bankumsatz of 600.00 holding three items. The invariants the decision keeps: the entry counts once with its total, the items add up to it (bank-camt-005), every item carries the entry's one reference, a repeated import is recognised at that reference (unit test bank::tests::batch_items_count_once_and_are_known_by_the_entry_reference)."

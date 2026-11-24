@@ -56,9 +56,26 @@ pub struct Auszug {
     pub konto: Option<String>,
     /// The statement number (camt `ElctrncSeqNb`, MT940 `:28C:`).
     pub nummer: Option<u32>,
+    /// The opening and closing balance; none for a CSV file without a balance column.
+    pub salden: Option<Salden>,
+    pub zeilen: Vec<Zeile>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Salden {
     pub anfang: Saldo,
     pub ende: Saldo,
-    pub zeilen: Vec<Zeile>,
+}
+
+impl Auszug {
+    /// The day of the last line, else of the closing balance.
+    pub fn bis(&self) -> Option<NaiveDate> {
+        self.zeilen
+            .iter()
+            .map(|z| z.buchungstag)
+            .max()
+            .or(self.salden.map(|s| s.ende.datum))
+    }
 }
 
 // ---------- mapping profile ----------
@@ -161,8 +178,9 @@ pub struct Spalten {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<usize>,
     pub betrag: usize,
-    /// The balance after the line: a CSV file names no opening and closing balance otherwise.
-    pub saldo: usize,
+    /// The balance after the line; without it the import cannot check the balances of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saldo: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +229,9 @@ pub struct Profil {
     /// The headings of the last skipped line, word for word; a file with others is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ueberschriften: Option<Vec<String>>,
+    /// The file has no header row; stated instead of `ueberschriften`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ohne_ueberschriften: bool,
     #[serde(default)]
     pub fusszeilen: usize,
     pub datumsformat: Datumsformat,
@@ -224,9 +245,9 @@ pub struct Profil {
 impl Profil {
     pub fn pruefen(&self) -> Result<(), Error> {
         let s = &self.spalten;
-        let mut n = vec![s.buchungstag, s.betrag, s.saldo];
+        let mut n = vec![s.buchungstag, s.betrag];
         n.extend(
-            [s.valuta, s.name, s.iban, s.verwendungszweck, s.bankreferenz]
+            [s.saldo, s.valuta, s.name, s.iban, s.verwendungszweck, s.bankreferenz]
                 .into_iter()
                 .flatten(),
         );
@@ -235,6 +256,12 @@ impl Profil {
         }
         if n.contains(&0) {
             return Err(validation("columns count from 1", "Spalten zählen ab 1."));
+        }
+        if self.ueberschriften.is_some() == self.ohne_ueberschriften {
+            return Err(validation(
+                "a profile names the headings of the file word for word (ueberschriften) or states that it has no header row (ohne_ueberschriften)",
+                "Ein Profil nennt die Überschriften der Datei wörtlich (ueberschriften) oder sagt, dass sie keine Überschriftenzeile hat (ohne_ueberschriften).",
+            ));
         }
         if self.ueberschriften.is_some() && self.kopfzeilen == 0 {
             return Err(validation(
@@ -325,44 +352,55 @@ pub fn ein_auszug(v: Vec<Auszug>) -> Result<Auszug, Error> {
         .next()
         .ok_or_else(|| kaputt("the file holds no statement", "Die Datei enthält keinen Auszug."))?;
     for (i, n) in it.enumerate() {
-        if n.anfang.betrag != a.ende.betrag {
+        let (Some(na), Some(aa)) = (n.salden, a.salden) else {
+            return Err(kaputt("a statement has no balances", "Ein Auszug hat keine Salden."));
+        };
+        let (n_anfang, a_ende) = (na.anfang, aa.ende);
+        if n_anfang.betrag != a_ende.betrag {
             return Err(kaputt(
                 format!(
                     "statement {} opens with {} on {}, the statement before closed with {} on {}",
                     i + 2,
-                    n.anfang.betrag,
-                    n.anfang.datum,
-                    a.ende.betrag,
-                    a.ende.datum
+                    n_anfang.betrag,
+                    n_anfang.datum,
+                    a_ende.betrag,
+                    a_ende.datum
                 ),
                 format!(
                     "Auszug {} beginnt mit {} zum {}, der vorige endete mit {} zum {}.",
                     i + 2,
-                    n.anfang.betrag,
-                    n.anfang.datum,
-                    a.ende.betrag,
-                    a.ende.datum
+                    n_anfang.betrag,
+                    n_anfang.datum,
+                    a_ende.betrag,
+                    a_ende.datum
                 ),
             ));
         }
-        a.ende = n.ende;
+        a.salden = Some(Salden {
+            anfang: aa.anfang,
+            ende: na.ende,
+        });
         a.zeilen.extend(n.zeilen);
     }
     Ok(a)
 }
 
 /// The opening balance plus the lines is the closing balance.
+/// Without balances there is nothing to check here (the import marks it).
 pub fn saldenprobe(a: &Auszug) -> Result<(), Error> {
+    let Some(Salden { anfang, ende }) = a.salden else {
+        return Ok(());
+    };
     let summe: Betrag = a.zeilen.iter().map(|z| z.betrag).sum();
-    if a.anfang.betrag + summe != a.ende.betrag {
+    if anfang.betrag + summe != ende.betrag {
         return Err(validation(
             format!(
                 "the lines lead from {} ({}) to {}, the file states the closing balance {} ({})",
-                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
+                anfang.betrag, anfang.datum, anfang.betrag + summe, ende.betrag, ende.datum
             ),
             format!(
                 "Die Umsätze führen von {} ({}) zu {}, die Datei nennt als Schlusssaldo {} ({}).",
-                a.anfang.betrag, a.anfang.datum, a.anfang.betrag + summe, a.ende.betrag, a.ende.datum
+                anfang.betrag, anfang.datum, anfang.betrag + summe, ende.betrag, ende.datum
             ),
         )
         .next("Load the statement from the bank again, unchanged; a file whose lines do not add up is not read.")
@@ -817,8 +855,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
             .or_else(|| stmt.text(&["Acct", "Id", "Othr", "Id"]))
             .map(String::from),
         nummer: stmt.text(&["ElctrncSeqNb"]).and_then(|n| n.parse().ok()),
-        anfang,
-        ende,
+        salden: Some(Salden { anfang, ende }),
         zeilen,
     })
 }
@@ -1084,8 +1121,7 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
             iban: t.iban,
             konto: t.konto,
             nummer: t.nummer,
-            anfang,
-            ende,
+            salden: Some(Salden { anfang, ende }),
             zeilen,
         });
     }
@@ -1130,6 +1166,18 @@ pub(crate) fn datensaetze(text: &str, trenn: char) -> Vec<Vec<String>> {
     saetze
 }
 
+/// The cells of the last skipped line (the header row by the profile's count).
+fn ueberschriften_der_datei(saetze: &[Vec<String>], p: &Profil) -> Option<Vec<String>> {
+    let z = saetze.get(p.kopfzeilen.checked_sub(1)?)?;
+    Some(z.iter().map(|c| c.trim().to_string()).collect())
+}
+
+/// The headings a CSV file has for a profile that names none, to be confirmed by the person.
+pub fn ueberschriften_lesen(bytes: &[u8], p: &Profil) -> Option<Vec<String>> {
+    let text = dekodieren(ohne_bom(bytes), p.kodierung)?;
+    ueberschriften_der_datei(&datensaetze(&text, p.trennzeichen), p).filter(|k| !k.is_empty())
+}
+
 fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
     let passt_nicht = |en: String, de: String| {
         validation(
@@ -1147,6 +1195,15 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         )
     })?;
     let saetze = datensaetze(&text, p.trennzeichen);
+    if p.ueberschriften.is_none() && !p.ohne_ueberschriften {
+        let k = ueberschriften_der_datei(&saetze, p).unwrap_or_default();
+        return Err(validation(
+            format!("the mapping profile names no headings; this file has {k:?} in line {}", p.kopfzeilen),
+            format!("Das Zuordnungsprofil nennt keine Überschriften; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
+        )
+        .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bankprofil.aendern).")
+        .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut mit ueberschriften_uebernehmen true, das sie im Profil speichert; oder trage sie im Profil ein (bankprofil.aendern)."));
+    }
     if let Some(u) = &p.ueberschriften {
         let ist: Vec<&str> = p
             .kopfzeilen
@@ -1224,8 +1281,10 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
                 }
             })?;
         }
-        let v = zelle(sp.saldo, "balance", "der Saldo")?;
-        salden.push(zahl(v).ok_or_else(|| falsch(sp.saldo, v, "amount", "kein Betrag"))?);
+        if let Some(sl) = sp.saldo {
+            let v = zelle(sl, "balance", "der Saldo")?;
+            salden.push(zahl(v).ok_or_else(|| falsch(sl, v, "amount", "kein Betrag"))?);
+        }
         let text = |s: Option<usize>, was, de| -> Result<Option<String>, Error> {
             Ok(match s {
                 Some(s) => Some(zelle(s, was, de)?.trim().to_string()).filter(|t| !t.is_empty()),
@@ -1241,6 +1300,16 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             verwendungszweck: text(sp.verwendungszweck, "reference text", "der Verwendungszweck")?.unwrap_or_default(),
             bankreferenz: text(sp.bankreferenz, "bank reference", "die Bankreferenz")?,
             ..Default::default()
+        });
+    }
+    if p.spalten.saldo.is_none() {
+        return Ok(Auszug {
+            format: "csv",
+            iban: None,
+            konto: None,
+            nummer: None,
+            salden: None,
+            zeilen,
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
@@ -1268,14 +1337,16 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         iban: None,
         konto: None,
         nummer: None,
-        anfang: Saldo {
-            betrag: salden[0] - erste.betrag,
-            datum: erste.buchungstag,
-        },
-        ende: Saldo {
-            betrag: salden[salden.len() - 1],
-            datum: letzte.buchungstag,
-        },
+        salden: Some(Salden {
+            anfang: Saldo {
+                betrag: salden[0] - erste.betrag,
+                datum: erste.buchungstag,
+            },
+            ende: Saldo {
+                betrag: salden[salden.len() - 1],
+                datum: letzte.buchungstag,
+            },
+        }),
         zeilen,
     })
 }
