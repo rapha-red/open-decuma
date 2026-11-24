@@ -148,5 +148,37 @@ async fn changed_file_of_a_loaded_version_stops_the_start() {
         .await
         .unwrap();
     assert_eq!(v["inhalt"][0]["tage_nach_ende"], 10);
+
+    // The operator switch of `decuma migrate` (DECUMA_REGELWERK_ERSETZEN=1): the owner replaces a
+    // changed pre-release version, unless a Meldung was released (Freigabe) since it was loaded.
+    let owner = decuma_store::connect_with(db.owner.clone()).await.unwrap();
+    let admin = decuma_store::connect_with(db.admin.clone()).await.unwrap();
+    let ersetzt = decuma_regelwerk::ersetzen(&owner, &files, now()).await.unwrap();
+    assert_eq!(ersetzt.len(), 1, "{ersetzt:?}");
+    assert_eq!(laden(&exec.pool, &files, now()).await.unwrap(), 0);
+    sqlx::query("insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values (gen_random_uuid(), 'Muster GmbH', now(), 'juristische_person')")
+        .execute(&admin).await.unwrap();
+    sqlx::query("insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab, stammdaten, actor, erstellt_am)
+                 select mandant_id, gen_random_uuid(), 'ustva-2025-06', 1, sha256('x'), '{}', '{}', 'beispiel', '2025-01-01', '{}', '{}', now() from mandant")
+        .execute(&admin).await.unwrap();
+    files[0].text = files[0].text.replace("tage_nach_ende = 11", "tage_nach_ende = 12");
+    let err = decuma_regelwerk::ersetzen(&owner, &files, now())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("1 Freigabe(n) of a Meldung were given since it was loaded"),
+        "{err}"
+    );
+    // Nothing changed, and the table is insert-only again.
+    assert!(laden(&exec.pool, &files, now()).await.is_err());
+    assert!(
+        sqlx::query("update regelwerk_version set kennung = kennung")
+            .execute(&owner)
+            .await
+            .is_err()
+    );
+    owner.close().await;
+    admin.close().await;
     db.drop().await.unwrap();
 }

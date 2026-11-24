@@ -74,6 +74,15 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let pool = decuma_store::connect(&owner_database_url).await?;
             decuma_store::migrate_with(&pool, &build.migrator()).await?;
             println!("migrated");
+            if std::env::var("DECUMA_REGELWERK_ERSETZEN").is_ok_and(|v| v == "1") {
+                eprintln!(
+                    "WARNING: DECUMA_REGELWERK_ERSETZEN=1: built-in Regelwerk versions whose content changed are replaced \
+                     (pre-release upgrade, docs/self-hosting.md). Remove the setting after this run."
+                );
+                for v in decuma_regelwerk::ersetzen(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await? {
+                    eprintln!("WARNING: Regelwerk version replaced: {v}");
+                }
+            }
         }
         Builtin::Dev {
             postgres_url,

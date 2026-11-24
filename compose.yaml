@@ -36,6 +36,8 @@ services:
     command: ["migrate"]
     environment:
       DECUMA_OWNER_DATABASE_URL: postgres://decuma_owner:${DECUMA_OWNER_PASSWORD}@db/decuma
+      # Pre-release upgrade only (docs/self-hosting.md, Upgrade): replaces changed rule data versions.
+      DECUMA_REGELWERK_ERSETZEN: ${DECUMA_REGELWERK_ERSETZEN:-}
     depends_on:
       db: { condition: service_healthy }
 

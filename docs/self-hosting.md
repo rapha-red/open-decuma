@@ -199,6 +199,7 @@ Everything comes from the environment.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `DECUMA_OWNER_DATABASE_URL` | `migrate` | Connection as `decuma_owner` |
+| `DECUMA_REGELWERK_ERSETZEN` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
 | `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app` |
 | `DECUMA_ABLAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
@@ -244,6 +245,8 @@ decuma.example.com {
 ## Upgrade
 
 Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.
+
+An installation from before the first release may stop at start with "the Regelwerk version ... is already loaded with other content": rule data of 2026 were corrected in place before the release. If no Meldung was released (Freigabe) since that version was loaded, replace it once: back up, set `DECUMA_REGELWERK_ERSETZEN=1` for the migrate step (Docker: `DECUMA_REGELWERK_ERSETZEN=1 docker compose up -d`; without Docker: `DECUMA_REGELWERK_ERSETZEN=1 decuma migrate`), and read its warnings, one line per replaced version. Then remove the setting. If a Freigabe was given since, `migrate` refuses and changes nothing: restore the backup and stay on the release that loaded the version until a correction ships as a new version (ADR 0016).
 
 ## Verification
 

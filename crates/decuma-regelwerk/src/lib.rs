@@ -427,7 +427,10 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
         if loaded != v.hash {
             bail!(
                 "{}: the Regelwerk version {} {} valid from {} is already loaded with other content. \
-                 A loaded version never changes; a correction is a new version with its own gueltig_ab.",
+                 A loaded version never changes; a correction is a new version with its own gueltig_ab.\n\
+                 FIX: an installation that loaded a pre-release version: back up, then run `decuma migrate` \
+                 once with DECUMA_REGELWERK_ERSETZEN=1 (docs/self-hosting.md, Upgrade). It replaces the \
+                 version only while no Meldung was released (Freigabe) since it was loaded.",
                 v.datei,
                 v.art.as_str(),
                 v.kennung,
@@ -437,6 +440,89 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     }
     tx.commit().await?;
     Ok(neu)
+}
+
+/// The operator switch DECUMA_REGELWERK_ERSETZEN=1 of `decuma migrate` (ADR 0016): replaces every
+/// built-in version whose content changed since it was loaded (rule data of 2026 edited in place
+/// before the release), as the schema owner. Refused for a version loaded before a Freigabe of a
+/// Meldung: what was released may rest on it. Returns the versions replaced.
+pub async fn ersetzen(owner: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::Result<Vec<String>> {
+    let (versionen, findings) = lesen(files);
+    if !findings.is_empty() {
+        bail!("the Regelwerk has findings:\n{}", findings.join("\n"));
+    }
+    let mut tx = owner.begin().await?;
+    // The owner reads every Mandant's Freigaben once, and changes the insert-only table once, in
+    // this transaction only.
+    sqlx::query("alter table meldung_freigabe no force row level security")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("alter table regelwerk_version disable trigger insert_only")
+        .execute(&mut *tx)
+        .await?;
+    let mut ersetzt = vec![];
+    for v in &versionen {
+        let alt: Option<(Vec<u8>, DateTime<Utc>)> = sqlx::query_as(
+            "select inhalt_hash, geladen_am from regelwerk_version where art = $1 and kennung = $2 and gueltig_ab = $3",
+        )
+        .bind(v.art.as_str())
+        .bind(&v.kennung)
+        .bind(v.gueltig_ab)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((hash, geladen_am)) = alt else { continue };
+        if hash == v.hash {
+            continue;
+        }
+        let freigaben: i64 = sqlx::query_scalar("select count(*) from meldung_freigabe where erstellt_am >= $1")
+            .bind(geladen_am)
+            .fetch_one(&mut *tx)
+            .await?;
+        if freigaben > 0 {
+            bail!(
+                "{}: the Regelwerk version {} {} valid from {} changed, and {freigaben} Freigabe(n) of a Meldung were \
+                 given since it was loaded on {geladen_am}: it is not replaced.\n\
+                 FIX: restore the backup taken before the upgrade and run the release that loaded this version, or \
+                 ask the maintainers for a correction as a new version with its own gueltig_ab.",
+                v.datei,
+                v.art.as_str(),
+                v.kennung,
+                v.gueltig_ab
+            );
+        }
+        sqlx::query(
+            "update regelwerk_version set gueltig_bis = $4, quelle_url = $5, abgerufen_am = $6, verifikation = $7,
+               inhalt = $8, inhalt_hash = $9, geladen_am = $10
+             where art = $1 and kennung = $2 and gueltig_ab = $3",
+        )
+        .bind(v.art.as_str())
+        .bind(&v.kennung)
+        .bind(v.gueltig_ab)
+        .bind(v.gueltig_bis)
+        .bind(&v.quelle_url)
+        .bind(v.abgerufen_am)
+        .bind(sqlx::types::Json(v.verifikation))
+        .bind(&v.inhalt)
+        .bind(&v.hash)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        ersetzt.push(format!(
+            "{} {} valid from {} ({})",
+            v.art.as_str(),
+            v.kennung,
+            v.gueltig_ab,
+            v.datei
+        ));
+    }
+    sqlx::query("alter table regelwerk_version enable trigger insert_only")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("alter table meldung_freigabe force row level security")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(ersetzt)
 }
 
 /// A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).
